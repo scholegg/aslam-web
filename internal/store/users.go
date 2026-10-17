@@ -314,3 +314,12 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	_, err := s.w.ExecContext(ctx, "DELETE FROM sessoes WHERE token_hash = ?", tokenHash(token))
 	return err
 }
+
+// UserByLogin busca um usuário pelo login.
+func (s *Store) UserByLogin(ctx context.Context, login string) (*User, error) {
+	u, err := scanUser(s.r.QueryRowContext(ctx, "SELECT "+userCols+" FROM usuarios WHERE login = ?", strings.TrimSpace(login)))
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	return u, err
+}

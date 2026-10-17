@@ -18,6 +18,9 @@ import (
 //  LEITURA DO CSV (ReadCsvText / ReadCsvRows / BuildHeaderIndex)
 // ─────────────────────────────────────────────────────────────
 
+// bom: marca de ordem de bytes UTF-8 que o Excel grava no início do CSV.
+var bom = string(rune(0xFEFF))
+
 // RouteDateHeader: a data que define o mês da importação.
 const RouteDateHeader = "Previsão início(BRA)"
 
@@ -39,7 +42,7 @@ type CSVFile struct {
 // senão Windows-1252, como as exportações ANSI (B13).
 func decodeCSV(b []byte) string {
 	if utf8.Valid(b) {
-		return strings.TrimPrefix(string(b), "Feff")
+		return strings.TrimPrefix(string(b), bom)
 	}
 	out, err := charmap.Windows1252.NewDecoder().Bytes(b)
 	if err != nil {
@@ -62,7 +65,7 @@ func parseCSVRows(text string) [][]string {
 		if hasAny || cur.Len() > 0 || len(values) > 0 {
 			values = append(values, cur.String())
 			if len(rows) == 0 && len(values) > 0 {
-				values[0] = strings.TrimPrefix(values[0], "Feff")
+				values[0] = strings.TrimPrefix(values[0], bom)
 			}
 			if !(len(values) == 1 && strings.HasPrefix(strings.ToLower(strings.TrimSpace(values[0])), "sep=")) {
 				rows = append(rows, values)

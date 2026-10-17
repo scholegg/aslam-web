@@ -1,0 +1,58 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1300px] mx-auto">
+    {{template "admin_top" .}}
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">Importar a planilha do sistema antigo</h2>
+        <p class="text-[12px] text-ink-faint mb-4">
+            Lê as abas JANEIRO..DEZEMBRO (colunas mapeadas pelo cabeçalho, inclusive nomes antigos como "Motivo" e "Semana")
+            e a aba "Cálculos Descarga". As três fórmulas são recalculadas com os parâmetros vigentes; o relatório
+            mostra onde o valor da planilha diferia. Rode primeiro como simulação.
+        </p>
+        {{if $v.Erro}}<div class="alert-err mb-4" role="alert">{{$v.Erro}}</div>{{end}}
+        <form method="post" action="/admin/migracao?csrf={{.CSRF}}" enctype="multipart/form-data" class="grid grid-cols-1 min-[900px]:grid-cols-[1.5fr_120px_220px_auto_auto] gap-3 items-end">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Pasta de trabalho (.xlsx)</span>
+                <input type="file" name="arquivo" accept=".xlsx" required class="edit-input !py-2"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Ano das abas</span>
+                <input name="ano" type="number" min="2000" max="2100" class="edit-input font-mono" value="{{$v.Ano}}" required></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Competência com dados</span>
+                <select name="modo" class="edit-input">
+                    <option value="recusar">Não mexer (padrão)</option>
+                    <option value="substituir">Substituir pelos da planilha</option>
+                    <option value="acrescentar">Acrescentar no fim</option>
+                </select></label>
+            <label class="check pb-3"><input type="checkbox" name="simular" value="1" checked><span>Só simular</span></label>
+            <button type="submit" class="btn btn-accent">Enviar</button>
+        </form>
+    </section>
+
+    {{with $v.Report}}
+    <section class="card-plain p-5 overflow-x-auto">
+        <h2 class="text-[15px] font-semibold mb-1">{{if .Simulacao}}Simulação — nada foi gravado{{else}}Importação concluída{{end}}</h2>
+        <p class="text-[12px] text-ink-faint mb-3">{{.Arquivo}} · ano {{.Ano}} · {{.Calculos}} cálculo(s) de descarga{{if .Ignoradas}} · abas ignoradas: {{range $i, $a := .Ignoradas}}{{if $i}}, {{end}}{{$a}}{{end}}{{end}}</p>
+        <table class="data-table">
+            <thead><tr><th>Aba</th><th>Linhas</th><th>Importadas</th><th>Vazias</th><th>AEs</th><th>Cards (agora)</th><th>Observações</th></tr></thead>
+            <tbody>
+            {{range .Abas}}
+            <tr>
+                <td class="font-semibold">{{.Aba}}<div class="text-[11px] text-ink-faint">{{.Comp.Label}}</div></td>
+                <td class="font-mono">{{.Linhas}}</td><td class="font-mono">{{.Importadas}}</td><td class="font-mono">{{.Vazias}}</td><td class="font-mono">{{.AEs}}</td>
+                <td class="text-[11.5px] leading-5">entregue {{.Totais.Entregue}} · em viagem {{.Totais.EmViagem}} · aguardando {{.Totais.AguardandoDescarga}}<br>
+                    possível atraso {{.Totais.PossivelAtraso}} · em atraso {{.Totais.EmAtraso}} · devoluções {{.Totais.Devolucoes}} · alertas {{.Totais.Alerts}}</td>
+                <td class="text-[11.5px]">
+                    {{if .Recusada}}<div class="text-alert">Não gravada: {{.Recusada}}.</div>{{end}}
+                    {{if .FormulaDifs}}<div>{{.FormulaDifs}} linha(s) com Valor Autorizado diferente do recalculado.</div>{{end}}
+                    {{if .SemColunas}}<div class="text-ink-faint">Colunas ausentes: {{range $i, $c := .SemColunas}}{{if $i}}, {{end}}{{$c}}{{end}}</div>{{end}}
+                    {{if .Anomalias}}<details><summary class="cursor-pointer">{{len .Anomalias}} valor(es) ilegível(is)</summary>
+                        <ul class="mt-1 list-disc pl-4 text-ink-faint">{{range .Anomalias}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </section>
+    {{end}}
+</div>
+</div>
+</div>
+{{end}}

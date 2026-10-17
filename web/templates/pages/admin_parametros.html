@@ -1,0 +1,54 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1300px] mx-auto">
+    {{template "admin_top" .}}
+    {{if $v.Ok}}<div class="alert-ok">{{$v.Ok}}</div>{{end}}
+    {{if $v.Erro}}<div class="alert-err" role="alert">{{$v.Erro}}</div>{{end}}
+    <div class="meta-box">
+        Cada valor vale a partir da data de início. As fórmulas de cada viagem usam o valor vigente na data de
+        <b>Chegada no Cliente</b>: um reajuste não muda viagens anteriores a ele. O alerta de permanência usa sempre o valor vigente hoje.
+    </div>
+
+    {{range $v.Groups}}
+    <section class="card-plain p-5">
+        <div class="flex items-baseline gap-3 flex-wrap mb-1">
+            <h2 class="text-[15px] font-semibold">{{.Label}}</h2>
+            <span class="text-[12px] text-ink-faint">vigente hoje: <b class="text-white font-mono">{{dec .Atual 2}} {{.Unit}}</b></span>
+        </div>
+        <p class="text-[11.5px] text-ink-faint mb-3">{{.Help}}</p>
+        <form method="post" action="/admin/parametros" class="flex gap-3 items-end flex-wrap mb-4">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="chave" value="{{.Key}}">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Novo valor ({{.Unit}})</span>
+                <input name="valor" class="edit-input font-mono w-[150px]" inputmode="decimal" required></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Vale a partir de</span>
+                <input name="desde" type="date" class="edit-input w-[170px]" value="{{$v.Hoje}}" required></label>
+            <label class="flex flex-col gap-1.5 flex-1 min-w-[220px]"><span class="filter-label">Observação</span>
+                <input name="obs" class="edit-input" placeholder="Ex.: reajuste contratual 2027"></label>
+            <button type="submit" class="btn btn-accent">Gravar vigência</button>
+        </form>
+        <table class="data-table">
+            <thead><tr><th>Desde</th><th>Valor</th><th>Observação</th><th>Gravado por</th><th></th></tr></thead>
+            <tbody>
+            {{range .Rows}}
+            <tr>
+                <td class="font-mono">{{dateOnly .Desde}}</td>
+                <td class="font-mono">{{dec .Valor 2}}</td>
+                <td>{{.Observacao}}</td>
+                <td class="text-ink-faint">{{.CriadoPor}} · {{dateHM .CriadoEm}}</td>
+                <td class="text-right">
+                    <form method="post" action="/admin/parametros/{{.ID}}/remover" data-confirm="Remover a vigência de {{dateOnly .Desde}}? As viagens do período voltam a usar a vigência anterior.">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <button type="submit" class="btn btn-sm">Remover</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </section>
+    {{end}}
+</div>
+</div>
+</div>
+{{end}}

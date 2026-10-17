@@ -12,7 +12,7 @@
 {{/* ── Informações / Observações ── */}}
 {{define "modal_info"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="infoOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Informações">
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/info" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/info" hx-swap="none" hx-sync="this:drop">
         {{template "modal_head" (dict "title" (print "Informações • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
         <div class="panel-body">
             <div class="field">
@@ -32,7 +32,7 @@
 {{/* ── Devoluções ── */}}
 {{define "modal_devolucao"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="returnOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Devolução">
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/devolucao" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/devolucao" hx-swap="none" hx-sync="this:drop">
         {{template "modal_head" (dict "title" (print "Devolução • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
         <div class="panel-body">
             <div class="field">
@@ -55,7 +55,7 @@
 {{/* ── Gastos com descarga (Ctrl+Alt+G) ── */}}
 {{define "modal_descarga"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="dischargeOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Descarga">
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/descarga" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/descarga" hx-swap="none" hx-sync="this:drop">
         {{template "modal_head" (dict "title" (print "Descarga • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
         <div class="panel-body">
             <div class="field">
@@ -84,7 +84,7 @@
 {{/* ── Datas do documento (botão do olho) ── */}}
 {{define "modal_datas"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="docDateOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Datas do documento"{{if $m.Edit}} data-lock{{end}}>
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/datas" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/datas" hx-swap="none" hx-sync="this:drop">
         {{template "modal_head" (dict "title" (print "Documento " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp " · Emb. S" $m.SemanaEmb " · Ent. S" $m.SemanaEnt))}}
         <div class="panel-body">
             <div class="field"><div class="field-label">Início da Viagem</div>{{template "dval" (dateFull $t.InicioViagem)}}</div>
@@ -135,7 +135,7 @@
 {{/* ── Calculadora R$/Tonelada: Valor Descarga / (Peso / 1000) ── */}}
 {{define "modal_calc"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="calcOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="R$/Tonelada">
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/calculadora" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]"
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/calculadora" hx-swap="none" hx-sync="this:drop"
           data-calc data-peso="{{$m.PesoNum}}" data-valor="{{$m.ValorNum}}">
         {{template "modal_head" (dict "title" (print "R$/Tonelada • " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp))}}
         <div class="panel-body">
@@ -220,8 +220,8 @@
 
 {{/* ── Seletor de meses: só competências existentes ficam habilitadas ── */}}
 {{define "modal_meses"}}{{$v := .Data}}
-<div class="overlay blur" data-modal="monthPickerModal" role="dialog" aria-modal="true" aria-label="Selecionar mês">
-    <div class="panel mid glass !bg-[#101010] p-[18px] gap-[13px]">
+<div class="overlay overlay-blur" data-modal="monthPickerModal" role="dialog" aria-modal="true" aria-label="Selecionar mês">
+    <div class="panel mid p-[18px] gap-[13px]">
         <div class="flex items-center justify-between gap-3">
             <div><div class="text-[17px] font-bold tracking-[-0.02em]">Selecionar mês</div>
                 <div class="text-xs text-ink-faint mt-[3px]">Somente meses com competência cadastrada ficam habilitados</div></div>
@@ -251,8 +251,8 @@
 
 {{/* ── Mês da importação do CSV ── */}}
 {{define "modal_import_meses"}}{{$v := .Data}}
-<div class="overlay blur" data-modal="importMonthModal" data-cancel-token="{{$v.Token}}" role="dialog" aria-modal="true" aria-label="Selecionar mês da importação">
-    <div class="panel mid glass !bg-[#101010] p-[18px] gap-[13px]">
+<div class="overlay overlay-blur" data-modal="importMonthModal" data-cancel-token="{{$v.Token}}" role="dialog" aria-modal="true" aria-label="Selecionar mês da importação">
+    <div class="panel mid p-[18px] gap-[13px]">
         <div class="flex items-center justify-between gap-3">
             <div><div class="text-[17px] font-bold tracking-[-0.02em]">Selecionar mês da importação</div>
                 <div class="text-xs text-ink-faint mt-[3px] break-words">{{$v.FileName}}</div></div>

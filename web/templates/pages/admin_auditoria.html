@@ -1,0 +1,43 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1400px] mx-auto">
+    {{template "admin_top" .}}
+    <form method="get" action="/admin/auditoria" class="flex gap-3 items-end flex-wrap">
+        <label class="flex flex-col gap-1.5 flex-1 min-w-[260px]"><span class="filter-label">Buscar (documento, usuário, campo ou ação)</span>
+            <input name="q" class="edit-input" value="{{$v.Texto}}" placeholder="Ex.: 88607, Maria, gastosDescargas, importar_csv"></label>
+        {{if $v.ViagemID}}<input type="hidden" name="viagem" value="{{$v.ViagemID}}">{{end}}
+        <button type="submit" class="btn btn-accent">Buscar</button>
+        {{if or $v.Texto $v.ViagemID}}<a href="/admin/auditoria" class="btn">Limpar</a>{{end}}
+    </form>
+    <section class="card-plain p-5 overflow-x-auto">
+        <div class="text-[12px] text-ink-faint mb-2">{{num $v.Total}} registro(s){{if gt $v.Pages 1}} · página {{$v.Page}} de {{$v.Pages}}{{end}}</div>
+        <table class="data-table">
+            <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Competência</th><th>Documento</th><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead>
+            <tbody>
+            {{range $v.Entries}}
+            <tr>
+                <td class="font-mono text-[11.5px] whitespace-nowrap">{{dateFull .Em}}</td>
+                <td>{{.UsuarioNome}}</td>
+                <td class="whitespace-nowrap">{{.Acao}}</td>
+                <td class="whitespace-nowrap">{{if .Comp.Valid}}{{.Comp.Label}}{{end}}</td>
+                <td>{{if .ViagemID}}<a class="underline decoration-white/30" href="/admin/auditoria?viagem={{.ViagemID}}">{{dash .Documento}}</a>{{else}}{{.Documento}}{{end}}</td>
+                <td>{{with index $v.Labels .Campo}}{{.}}{{else}}{{.Campo}}{{end}}</td>
+                <td class="max-w-[260px] break-words text-ink-faint">{{.Antes}}</td>
+                <td class="max-w-[320px] break-words">{{.Depois}}{{if .Detalhe}}<div class="text-[11px] text-ink-faint">{{.Detalhe}}</div>{{end}}</td>
+            </tr>
+            {{else}}
+            <tr><td colspan="8" class="text-center text-ink-faint py-6">Nenhum registro.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{if gt $v.Pages 1}}
+        <div class="flex gap-2 justify-end mt-3">
+            {{if gt $v.Page 1}}<a class="btn btn-sm" href="/admin/auditoria?q={{$v.Texto}}{{if $v.ViagemID}}&viagem={{$v.ViagemID}}{{end}}&p={{sub $v.Page 1}}">‹ Anterior</a>{{end}}
+            {{if lt $v.Page $v.Pages}}<a class="btn btn-sm" href="/admin/auditoria?q={{$v.Texto}}{{if $v.ViagemID}}&viagem={{$v.ViagemID}}{{end}}&p={{add $v.Page 1}}">Próxima ›</a>{{end}}
+        </div>
+        {{end}}
+    </section>
+</div>
+</div>
+</div>
+{{end}}

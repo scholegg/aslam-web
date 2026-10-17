@@ -1,0 +1,26 @@
+{{define "content"}}{{$p := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative min-h-full flex items-center justify-center p-6">
+    <form method="post" action="/senha" class="glass w-full max-w-[400px] p-7 flex flex-col gap-4">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div>
+            <h1 class="text-[19px] font-semibold tracking-[-0.02em]">Trocar senha</h1>
+            <div class="text-xs text-ink-faint mt-0.5">{{.User.Nome}} · {{.User.Login}}</div>
+        </div>
+        {{if $p.Obrigatoria}}<div class="meta-box">Sua senha foi definida pelo administrador. Escolha uma senha nova para continuar.</div>{{end}}
+        {{if $p.Erro}}<div class="alert-err" role="alert">{{$p.Erro}}</div>{{end}}
+        <label class="flex flex-col gap-1.5"><span class="filter-label">Senha atual</span>
+            <input name="atual" type="password" class="edit-input" autocomplete="current-password" required autofocus></label>
+        <label class="flex flex-col gap-1.5"><span class="filter-label">Nova senha (mínimo 8 caracteres)</span>
+            <input name="nova" type="password" class="edit-input" autocomplete="new-password" minlength="8" required></label>
+        <label class="flex flex-col gap-1.5"><span class="filter-label">Repita a nova senha</span>
+            <input name="confirmacao" type="password" class="edit-input" autocomplete="new-password" minlength="8" required></label>
+        <div class="flex gap-2 justify-end mt-1">
+            {{if not $p.Obrigatoria}}<a href="/" class="btn">Cancelar</a>{{end}}
+            <button type="submit" class="btn btn-accent">Salvar</button>
+        </div>
+    </form>
+</div>
+</div>
+</div>
+{{end}}

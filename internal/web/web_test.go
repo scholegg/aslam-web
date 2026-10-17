@@ -1,0 +1,156 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"aslam/internal/domain"
+	"aslam/internal/store"
+	webassets "aslam/web"
+)
+
+func TestParseSearch(t *testing.T) {
+	q := parseSearch("revisadas Bertin  S31")
+	if !q.OnlyUnreviewed || q.Week != 31 || q.Text != "bertin" {
+		t.Errorf("parseSearch: %+v", q)
+	}
+	if q := parseSearch("S99 joão"); q.Week != 0 || q.Text != "s99 joão" {
+		t.Errorf("S99 continua texto: %+v", q)
+	}
+}
+
+func TestNormalizeDateFilterKey(t *testing.T) {
+	cases := map[string]string{
+		"22/06/2026": "22/06/2026", "22-06-2026": "22/06/2026", "22062026": "22/06/2026",
+		"20260622": "22/06/2026", "2026-06-22": "22/06/2026", "22.06": "22/06",
+	}
+	for in, want := range cases {
+		if got := normalizeDateFilterKey(in); got != want {
+			t.Errorf("normalizeDateFilterKey(%q) = %q; quer %q", in, got, want)
+		}
+	}
+}
+
+func TestObsPrevEMotivo(t *testing.T) {
+	base := time.Date(2026, 9, 28, 10, 0, 0, 0, domain.Loc)
+	d := &deriv{obs: "Prev: 01/09 Motivo: chuva na BR-163\nprev: 30/09/26 08:30h", prevEntrega: &base}
+	p := d.previsaoObs()
+	if p == nil || p.texto != "30/09/2026 08:30:00" {
+		t.Fatalf("último Prev: %+v", p)
+	}
+	d2 := &deriv{obs: "prev: 15/01 às 14h", prevEntrega: &base}
+	if p := d2.previsaoObs(); p == nil || p.date.Year() != 2027 || p.texto != "15/01/2027 14:00:00" {
+		t.Errorf("ano escolhido pela proximidade: %+v", p)
+	}
+	if p := (&deriv{obs: "Prev: 31/02"}).previsaoObs(); p != nil {
+		t.Errorf("31/02 é descartado: %+v", p)
+	}
+	if m := motivoAtrasoObs("Motivo: doca lotada; Prev: 21/10"); m != "doca lotada" {
+		t.Errorf("motivo: %q", m)
+	}
+}
+
+func TestAsciiJSON(t *testing.T) {
+	got := asciiJSON([]byte(`{"msg":"Observações 🚚"}`))
+	if strings.ContainsFunc(got, func(r rune) bool { return r > 127 }) {
+		t.Fatalf("sobrou caractere não ASCII: %s", got)
+	}
+	var back map[string]string
+	if err := json.Unmarshal([]byte(got), &back); err != nil || back["msg"] != "Observações 🚚" {
+		t.Errorf("ida e volta: %v %q", err, back["msg"])
+	}
+}
+
+// TestPagesRender sobe o servidor de verdade num banco temporário e
+// renderiza todas as páginas e fragmentos: erro de template quebra o teste.
+func TestPagesRender(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, "admin", "Admin", "senha-de-teste-1", store.PerfilAdmin, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := st.CreateSession(ctx, u, time.Hour, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+	sess, _ := st.SessionByToken(ctx, tok)
+
+	do := func(method, path string, body io.Reader, ct string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, body)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
+		req.Header.Set("HX-Request", "true")
+		req.Header.Set("X-CSRF-Token", sess.CSRF)
+		if ct != "" {
+			req.Header.Set("Content-Type", ct)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Importa um CSV mínimo para as telas terem dados.
+	csv := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n" +
+		"SINOP;AE1;CHEGADA AO CLIENTE;NO PRAZO;123;CLIENTE <b>X</b>;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 11:00;\r\n"
+	var mb bytes.Buffer
+	mw := multipart.NewWriter(&mb)
+	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
+	fw.Write([]byte(csv))
+	mw.Close()
+	rec := do("POST", "/importar/csv", &mb, mw.FormDataContentType())
+	if rec.Code != 200 {
+		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	body := rec.Body.String()
+	i := strings.Index(body, `"token":"`)
+	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
+	rec = do("POST", "/importar/csv/confirmar", strings.NewReader("token="+token+"&comp=2026-06"), "application/x-www-form-urlencoded")
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
+		t.Fatalf("confirmar: %s", rec.Header().Get("HX-Trigger"))
+	}
+
+	paths := []string{
+		"/?c=2026-06", "/painel/conteudo?c=2026-06&f=alerta", "/painel/atrasos?c=2026-06", "/painel/alertas?c=2026-06",
+		"/competencias?c=2026-06", "/viagens/1/datas", "/viagens/1/info", "/viagens/1/devolucao", "/viagens/1/descarga",
+		"/viagens/1/calculadora", "/relatorios", "/relatorios?m=2026-06&nav=liberacao", "/relatorios?nav=custos&m=2026-06",
+		"/relatorios?gran=e&nav=entregue", "/admin/usuarios", "/admin/parametros", "/admin/auditoria", "/admin/migracao", "/senha",
+	}
+	for _, p := range paths {
+		rec := do("GET", p, nil, "")
+		b := rec.Body.String()
+		if rec.Code != 200 || strings.Contains(b, "Não foi possível concluir") {
+			t.Errorf("GET %s: %d %s", p, rec.Code, rec.Header().Get("HX-Trigger"))
+		}
+		if strings.Contains(b, "<b>X</b>") {
+			t.Errorf("GET %s: HTML do dado não foi escapado", p)
+		}
+	}
+	// Sem o token CSRF, a gravação é recusada.
+	req := httptest.NewRequest("POST", "/viagens/1/info", strings.NewReader("observacoes=x"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("POST sem CSRF: %d", rr.Code)
+	}
+}

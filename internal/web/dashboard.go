@@ -342,6 +342,7 @@ func (s *Server) navViews(counts map[string]int, on string) []navView {
 
 func (s *Server) renderDsh(w http.ResponseWriter, r *http.Request, v *dshView) {
 	if isHX(r) && r.Header.Get("HX-Target") == "dsh" {
+		w.Header().Set("HX-Push-Url", cleanDshURL(r.URL.Query()))
 		s.fragment(w, r, "dsh_corpo", v)
 		return
 	}
@@ -364,3 +365,24 @@ func (v *dshView) QueryWith(kv ...string) string {
 var _ = strings.TrimSpace
 
 func unixLocal(ts int64) time.Time { return time.Unix(ts, 0).In(domain.Loc) }
+
+// dshDefaults: valores que não precisam aparecer na URL.
+var dshDefaults = map[string]string{"nav": "geral", "ldim": "filial", "lgran": "m", "lcol": "media", "ldir": "-1"}
+
+// cleanDshURL tira da URL os parâmetros vazios e os valores padrão, para o
+// endereço copiado (ou favoritado) continuar legível.
+func cleanDshURL(q url.Values) string {
+	out := url.Values{}
+	for k, vs := range q {
+		for _, v := range vs {
+			if v == "" || dshDefaults[k] == v {
+				continue
+			}
+			out.Add(k, v)
+		}
+	}
+	if len(out) == 0 {
+		return "/relatorios"
+	}
+	return "/relatorios?" + out.Encode()
+}

@@ -1,0 +1,59 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1300px] mx-auto">
+    {{template "admin_top" .}}
+    {{if $v.Ok}}<div class="alert-ok">{{$v.Ok}}</div>{{end}}
+    {{if $v.Erro}}<div class="alert-err" role="alert">{{$v.Erro}}</div>{{end}}
+
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-3">Novo usuário</h2>
+        <form method="post" action="/admin/usuarios" class="grid grid-cols-1 min-[900px]:grid-cols-[1fr_1.4fr_1fr_auto_auto_auto] gap-3 items-end">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Login</span><input name="login" class="edit-input" required autocomplete="off"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Nome</span><input name="nome" class="edit-input" required autocomplete="off"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial</span><input name="senha" type="password" class="edit-input" minlength="8" required autocomplete="new-password"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Perfil</span>
+                <select name="perfil" class="edit-input"><option value="operador">Operador</option><option value="admin">Administrador</option></select></label>
+            <label class="check pb-3"><input type="checkbox" name="trocar" value="1" checked><span>Trocar no 1º acesso</span></label>
+            <button type="submit" class="btn btn-accent">Criar</button>
+        </form>
+        <p class="text-[11px] text-ink-faint mt-3">Operador consulta, edita, importa e exporta. Administrador também gerencia usuários, parâmetros, auditoria, migração e backup.</p>
+    </section>
+
+    <section class="card-plain p-5 overflow-x-auto">
+        <h2 class="text-[15px] font-semibold mb-3">Usuários ({{len $v.Users}})</h2>
+        <table class="data-table">
+            <thead><tr><th>Login</th><th>Nome</th><th>Perfil</th><th>Ativo</th><th></th><th>Último acesso</th><th>Redefinir senha</th></tr></thead>
+            <tbody>
+            {{range $v.Users}}
+            <tr>
+                <td class="font-mono text-[12px] pt-3">{{.Login}}</td>
+                <td colspan="4">
+                    <form method="post" action="/admin/usuarios/{{.ID}}" class="flex gap-2 items-center flex-wrap">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <input name="nome" class="edit-input !py-1.5 max-w-[260px]" value="{{.Nome}}" required>
+                        <select name="perfil" class="edit-input !py-1.5 max-w-[160px]">
+                            <option value="operador"{{if eq .Perfil "operador"}} selected{{end}}>Operador</option>
+                            <option value="admin"{{if eq .Perfil "admin"}} selected{{end}}>Administrador</option>
+                        </select>
+                        <label class="check"><input type="checkbox" name="ativo" value="1"{{if .Ativo}} checked{{end}}><span>Ativo</span></label>
+                        <button type="submit" class="btn btn-sm">Salvar</button>
+                    </form>
+                </td>
+                <td class="text-[12px] text-ink-faint pt-3">{{if .UltimoLogin}}{{dateHM .UltimoLogin}}{{else}}nunca{{end}}{{if .TrocarSenha}}<br><span class="text-alert">troca de senha pendente</span>{{end}}</td>
+                <td>
+                    <form method="post" action="/admin/usuarios/{{.ID}}/senha" class="flex gap-2 items-center">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <input name="senha" type="password" class="edit-input !py-1.5 max-w-[170px]" minlength="8" placeholder="nova senha" required autocomplete="new-password">
+                        <button type="submit" class="btn btn-sm">Redefinir</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </section>
+</div>
+</div>
+</div>
+{{end}}

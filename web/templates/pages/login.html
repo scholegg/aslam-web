@@ -1,0 +1,29 @@
+{{define "content"}}{{$p := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative min-h-full flex items-center justify-center p-6">
+    <form method="post" action="/entrar" class="glass w-full max-w-[380px] p-7 flex flex-col gap-4" autocomplete="on">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-[12px] grid place-items-center bg-gradient-to-br from-accent to-accent-2 text-white [&>svg]:w-5 [&>svg]:h-5 [&>svg]:stroke-2">{{icon "truck"}}</div>
+            <div>
+                <h1 class="text-[19px] font-semibold tracking-[-0.02em]">Controle de Viagens</h1>
+                <div class="text-xs text-ink-faint">Aslam · Logística</div>
+            </div>
+        </div>
+        {{if $p.Erro}}<div class="alert-err" role="alert">{{$p.Erro}}</div>{{end}}
+        {{if $p.SemUso}}<div class="meta-box">Nenhum usuário cadastrado ainda. No servidor, crie o administrador com
+            <code class="font-mono text-[11px] text-alert">aslam usuario criar -login admin -perfil admin</code>.</div>{{end}}
+        <input type="hidden" name="volta" value="{{$p.Volta}}">
+        <label class="flex flex-col gap-1.5">
+            <span class="filter-label">Usuário</span>
+            <input name="login" class="edit-input" autocomplete="username" required autofocus value="{{$p.Login}}">
+        </label>
+        <label class="flex flex-col gap-1.5">
+            <span class="filter-label">Senha</span>
+            <input name="senha" type="password" class="edit-input" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-accent justify-center mt-1">Entrar</button>
+    </form>
+</div>
+</div>
+</div>
+{{end}}

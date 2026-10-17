@@ -1,0 +1,16 @@
+# Opcional: réplica contínua do SQLite num bucket S3-compatível (Cloudflare R2
+# ou Backblaze B2 têm cota gratuita). Perde no máximo alguns segundos se o
+# VPS sumir. Os backups diários do próprio Aslam continuam valendo.
+#
+# /etc/litestream.yml — as chaves vêm do ambiente do serviço litestream:
+#   LITESTREAM_ACCESS_KEY_ID / LITESTREAM_SECRET_ACCESS_KEY
+dbs:
+  - path: /var/lib/aslam/aslam.db
+    replicas:
+      - type: s3
+        bucket: aslam-backup
+        path: aslam
+        endpoint: https://<conta>.r2.cloudflarestorage.com
+        region: auto
+        retention: 720h
+        sync-interval: 10s

@@ -1,0 +1,23 @@
+# /etc/caddy/Caddyfile — troque o domínio pelo seu. O Caddy emite e renova
+# o certificado HTTPS (Let's Encrypt) sozinho.
+viagens.suaempresa.com.br {
+	encode zstd gzip
+
+	# Lote de DANFEs em PDF: o Aslam limita cada envio; aqui só a folga.
+	request_body {
+		max_size 250MB
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# Tempo real (Server-Sent Events): repassa cada evento na hora.
+		flush_interval -1
+	}
+
+	header {
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/aslam.log
+	}
+}

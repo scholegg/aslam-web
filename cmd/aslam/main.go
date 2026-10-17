@@ -1,0 +1,333 @@
+// Comando aslam: servidor web e tarefas de administração.
+//
+//	aslam serve                         sobe o site
+//	aslam usuario criar -login -nome -perfil
+//	aslam usuario senha -login
+//	aslam importar-planilha -arquivo -ano [-modo] [-simular]
+//	aslam backup -destino arquivo.db
+//	aslam versao
+//
+// Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
+// as flags de "serve" têm precedência.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // fuso embutido: o VPS pode não ter /usr/share/zoneinfo
+
+	"aslam/internal/domain"
+	"aslam/internal/planilha"
+	"aslam/internal/store"
+	"aslam/internal/web"
+	webassets "aslam/web"
+
+	"golang.org/x/term"
+)
+
+var version = "dev"
+
+func env(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+func envBool(key string, def bool) bool {
+	v := strings.ToLower(env(key, ""))
+	switch v {
+	case "1", "true", "sim", "yes", "on":
+		return true
+	case "0", "false", "nao", "não", "no", "off":
+		return false
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	if n, err := strconv.Atoi(env(key, "")); err == nil {
+		return n
+	}
+	return def
+}
+
+func usage() {
+	fmt.Fprint(os.Stderr, `Aslam — Controle de Viagens
+
+Uso:
+  aslam serve [flags]                       sobe o servidor web
+  aslam usuario criar -login L -nome N -perfil admin|operador
+  aslam usuario senha -login L              redefine a senha
+  aslam importar-planilha -arquivo X.xlsx -ano 2026 [-modo recusar|substituir|acrescentar] [-simular]
+  aslam backup -destino arquivo.db          cópia consistente do banco
+  aslam versao
+
+A senha é pedida no terminal (ou lida de ASLAM_SENHA, para scripts).
+`)
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags)
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	if tz := env("ASLAM_TZ", "America/Sao_Paulo"); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			domain.SetLocation(loc)
+		} else {
+			log.Fatalf("fuso inválido %q: %v", tz, err)
+		}
+	}
+	var err error
+	switch os.Args[1] {
+	case "serve":
+		err = cmdServe(os.Args[2:])
+	case "usuario":
+		err = cmdUsuario(os.Args[2:])
+	case "importar-planilha":
+		err = cmdImportar(os.Args[2:])
+	case "backup":
+		err = cmdBackup(os.Args[2:])
+	case "versao", "version", "-v", "--version":
+		fmt.Println("aslam", version)
+	case "-h", "--help", "help", "ajuda":
+		usage()
+	default:
+		usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "erro:", err)
+		os.Exit(1)
+	}
+}
+
+func openStore(path string) (*store.Store, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return nil, err
+	}
+	return store.Open(path)
+}
+
+func cmdServe(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", env("ASLAM_ADDR", "127.0.0.1:8080"), "endereço de escuta")
+	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco SQLite")
+	dev := fs.Bool("dev", envBool("ASLAM_DEV", false), "modo desenvolvimento (relê templates do disco)")
+	webDir := fs.String("web", env("ASLAM_WEB_DIR", "web"), "pasta web/ (só no modo dev)")
+	secure := fs.Bool("cookie-seguro", envBool("ASLAM_COOKIE_SECURE", true), "cookie só em HTTPS (desligue apenas em teste local)")
+	proxy := fs.Bool("proxy", envBool("ASLAM_TRUST_PROXY", true), "confiar em X-Forwarded-For (atrás do Caddy/Nginx)")
+	horas := fs.Int("sessao-horas", envInt("ASLAM_SESSION_HOURS", 12), "duração da sessão em horas")
+	backupDir := fs.String("backup-dir", env("ASLAM_BACKUP_DIR", "dados/backups"), "pasta dos backups diários")
+	backupKeep := fs.Int("backup-manter", envInt("ASLAM_BACKUP_KEEP", 14), "quantos backups diários manter (0 desliga)")
+	backupHour := fs.Int("backup-hora", envInt("ASLAM_BACKUP_HOUR", 2), "hora do backup diário (0-23)")
+	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
+	fs.Parse(args)
+
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	st, err := openStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	if n, _ := st.CountUsers(context.Background()); n == 0 {
+		logger.Printf("ATENÇÃO: nenhum usuário cadastrado. Crie o administrador com:\n  aslam usuario criar -login admin -nome \"Administrador\" -perfil admin")
+	}
+
+	srv, err := web.New(web.Config{
+		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
+		Dev: *dev, WebDir: *webDir, MaxUploadMB: int64(*upload), TrustedProxy: *proxy, BackupDir: *backupDir,
+	}, st, webassets.FS, logger)
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *backupKeep > 0 {
+		st.ScheduleBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+	}
+	if !*secure {
+		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
+	}
+	return srv.ListenAndServe(ctx)
+}
+
+// readPassword pede a senha sem eco, ou lê ASLAM_SENHA.
+func readPassword(prompt string, confirm bool) (string, error) {
+	if p := os.Getenv("ASLAM_SENHA"); p != "" {
+		return p, nil
+	}
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		return strings.TrimRight(line, "\r\n"), err
+	}
+	fmt.Fprint(os.Stderr, prompt)
+	b, err := term.ReadPassword(fd)
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", err
+	}
+	if confirm {
+		fmt.Fprint(os.Stderr, "Repita a senha: ")
+		b2, err := term.ReadPassword(fd)
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", err
+		}
+		if string(b) != string(b2) {
+			return "", errors.New("as senhas não conferem")
+		}
+	}
+	return string(b), nil
+}
+
+func cmdUsuario(args []string) error {
+	if len(args) == 0 {
+		usage()
+		return errors.New("informe criar ou senha")
+	}
+	fs := flag.NewFlagSet("usuario", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
+	login := fs.String("login", "", "login")
+	nome := fs.String("nome", "", "nome completo")
+	perfil := fs.String("perfil", store.PerfilOperador, "admin ou operador")
+	fs.Parse(args[1:])
+	if *login == "" {
+		return errors.New("informe -login")
+	}
+	st, err := openStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx := context.Background()
+	actor := store.Actor{Nome: "linha de comando"}
+
+	switch args[0] {
+	case "criar":
+		if *nome == "" {
+			*nome = *login
+		}
+		senha, err := readPassword("Senha (mínimo 8 caracteres): ", true)
+		if err != nil {
+			return err
+		}
+		u, err := st.CreateUser(ctx, actor, *login, *nome, senha, *perfil, false)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Usuário %q criado (perfil %s).\n", u.Login, u.Perfil)
+	case "senha":
+		u, err := st.UserByLogin(ctx, *login)
+		if err != nil {
+			return fmt.Errorf("usuário %q não encontrado", *login)
+		}
+		senha, err := readPassword("Nova senha: ", true)
+		if err != nil {
+			return err
+		}
+		if err := st.SetPassword(ctx, actor, u.ID, senha, false, ""); err != nil {
+			return err
+		}
+		fmt.Printf("Senha de %q redefinida; as sessões abertas foram encerradas.\n", u.Login)
+	default:
+		return fmt.Errorf("subcomando desconhecido: %s", args[0])
+	}
+	return nil
+}
+
+func cmdImportar(args []string) error {
+	fs := flag.NewFlagSet("importar-planilha", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
+	arquivo := fs.String("arquivo", "", "pasta de trabalho .xlsx do sistema antigo")
+	ano := fs.Int("ano", 0, "ano das abas JANEIRO..DEZEMBRO desta pasta")
+	modo := fs.String("modo", string(planilha.ModoRecusar), "recusar | substituir | acrescentar (competência que já tem dados)")
+	simular := fs.Bool("simular", false, "só mostra o relatório, sem gravar")
+	fs.Parse(args)
+	if *arquivo == "" || *ano == 0 {
+		return errors.New("informe -arquivo e -ano")
+	}
+	f, err := os.Open(*arquivo)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := openStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	rep, err := planilha.Importar(context.Background(), st, store.Actor{Nome: "linha de comando"}, f, filepath.Base(*arquivo), *ano, planilha.Modo(*modo), *simular)
+	if err != nil {
+		return err
+	}
+	printReport(rep)
+	return nil
+}
+
+func printReport(rep *planilha.Report) {
+	if rep.Simulacao {
+		fmt.Println("SIMULAÇÃO — nada foi gravado.")
+	}
+	fmt.Printf("Arquivo: %s · ano %d\n\n", rep.Arquivo, rep.Ano)
+	for _, a := range rep.Abas {
+		fmt.Printf("%-10s %s: %d linha(s), %d importada(s), %d vazia(s) ignorada(s), %d AE(s)\n",
+			a.Aba, a.Comp.Label(), a.Linhas, a.Importadas, a.Vazias, a.AEs)
+		t := a.Totais
+		fmt.Printf("           cards agora: entregue %d · em viagem %d · aguardando %d · possível atraso %d · em atraso %d · devoluções %d · alertas %d\n",
+			t.Entregue, t.EmViagem, t.AguardandoDescarga, t.PossivelAtraso, t.EmAtraso, t.Devolucoes, t.Alerts)
+		if a.Recusada != "" {
+			fmt.Printf("           NÃO GRAVADA: %s (use -modo substituir ou acrescentar)\n", a.Recusada)
+		}
+		if a.FormulaDifs > 0 {
+			fmt.Printf("           %d linha(s) com Valor Autorizado diferente do recalculado\n", a.FormulaDifs)
+		}
+		if len(a.SemColunas) > 0 {
+			fmt.Printf("           colunas ausentes na aba: %s\n", strings.Join(a.SemColunas, ", "))
+		}
+		for _, an := range a.Anomalias {
+			fmt.Printf("           valor ilegível: %s\n", an)
+		}
+	}
+	if len(rep.Ignoradas) > 0 {
+		fmt.Printf("\nAbas ignoradas (não são mensais): %s\n", strings.Join(rep.Ignoradas, ", "))
+	}
+	fmt.Printf("Cálculos de descarga: %d\n", rep.Calculos)
+}
+
+func cmdBackup(args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
+	dest := fs.String("destino", "", "arquivo de destino")
+	fs.Parse(args)
+	if *dest == "" {
+		return errors.New("informe -destino")
+	}
+	st, err := openStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := st.Backup(context.Background(), *dest); err != nil {
+		return err
+	}
+	fmt.Println("Backup gravado em", *dest)
+	return nil
+}

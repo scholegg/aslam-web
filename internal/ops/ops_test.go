@@ -38,7 +38,7 @@ func TestImportCSVAndUpdate(t *testing.T) {
 		";;;;;;;;;;;;;;;;",
 	}, "\r\n")
 
-	f, err := LoadCSV([]byte("Feff" + csv1))
+	f, err := LoadCSV([]byte(bom + csv1))
 	if err != nil {
 		t.Fatal(err)
 	}

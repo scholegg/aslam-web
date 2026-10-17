@@ -165,7 +165,26 @@ func trigger(w http.ResponseWriter, t triggers) {
 		return
 	}
 	b, _ := json.Marshal(t)
-	w.Header().Set("HX-Trigger", string(b))
+	w.Header().Set("HX-Trigger", asciiJSON(b))
+}
+
+// asciiJSON escapa todo caractere não ASCII como \uXXXX. Cabeçalho HTTP não
+// é UTF-8: o navegador lê os bytes como Latin-1 e "Observações" chegaria
+// como "ObservaÃ§Ãµes". O JSON escapado é decodificado de volta pelo htmx.
+func asciiJSON(b []byte) string {
+	var sb strings.Builder
+	for _, r := range string(b) {
+		switch {
+		case r < 0x80:
+			sb.WriteRune(r)
+		case r > 0xFFFF:
+			r -= 0x10000
+			fmt.Fprintf(&sb, `\u%04x\u%04x`, 0xD800+(r>>10), 0xDC00+(r&0x3FF))
+		default:
+			fmt.Fprintf(&sb, `\u%04x`, r)
+		}
+	}
+	return sb.String()
 }
 
 type toast struct {
@@ -399,6 +418,7 @@ var funcs = template.FuncMap{
 	"icon":  iconSVG,
 	"strs":  func(a ...string) []string { return a },
 	"lower": strings.ToLower,
+	"split": strings.Split,
 	"granLabel": func(g string) string {
 		switch g {
 		case "d":
