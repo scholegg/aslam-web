@@ -1,0 +1,18 @@
+# Contexto enviado ao builder do Fly: só o código. Banco, amostras reais,
+# credenciais e binários locais nunca saem da máquina.
+.git
+.claude
+.vscode
+.idea
+/tools/
+/bin/
+/dist/
+/dados/
+/amostras/
+**/*.db
+**/*.db-*
+**/*.exe
+**/.env
+**/*.pfx
+**/*.pem
+**/*.key

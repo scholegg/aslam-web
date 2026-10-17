@@ -176,8 +176,16 @@ func (l *loginLimiter) reset(key string) {
 
 func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustedProxy {
+		if s.cfg.IPHeader != "" {
+			if ip := strings.TrimSpace(r.Header.Get(s.cfg.IPHeader)); ip != "" {
+				return ip
+			}
+		}
+		// Só o último item foi posto pelo proxy; os anteriores vêm do
+		// cliente e serviriam para driblar o limite de tentativas de login.
 		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
-			return strings.TrimSpace(strings.Split(xf, ",")[0])
+			parts := strings.Split(xf, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

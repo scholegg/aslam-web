@@ -1,0 +1,120 @@
+# Deploy no Fly.io
+
+Uma máquina em São Paulo (`gru`) com um volume de 1 GB para o SQLite.
+O Litestream copia cada gravação para um bucket do Tigris (o armazenamento
+de objetos do Fly) em segundos. A máquina desliga quando ninguém está com o
+site aberto e religa no primeiro acesso.
+
+| Peça | Onde fica |
+|---|---|
+| Configuração do app | [`fly.toml`](../fly.toml) |
+| Imagem (Aslam + Litestream) | [`Dockerfile`](../Dockerfile) |
+| Inicialização, réplica e atalho de administração | [`deploy/fly/`](fly/) |
+
+> **Nunca rode mais de uma máquina.** O SQLite tem um só escritor, e cada
+> máquina teria o próprio disco. Use sempre `fly deploy --ha=false`.
+
+## Primeira vez
+
+Instale o [flyctl](https://fly.io/docs/flyctl/install/) e entre na conta:
+
+```bash
+fly auth login
+```
+
+Crie o app, o volume e o bucket. O `fly storage create` grava as chaves do
+bucket como secrets do app (`BUCKET_NAME`, `AWS_*`):
+
+```bash
+fly apps create aslam
+fly volumes create aslam_dados --app aslam --region gru --size 1 --yes
+fly storage create --app aslam --name aslam-litestream --yes
+```
+
+Publique:
+
+```bash
+fly deploy --ha=false
+```
+
+Crie o administrador. A senha é pedida no terminal:
+
+```bash
+fly ssh console --pty -C "aslam usuario criar -login admin -nome Administrador -perfil admin"
+```
+
+O site fica em https://aslam.fly.dev. Os demais usuários são criados em
+**Administração → Usuários**, e a planilha antiga é migrada em
+**Administração → Migração da planilha** (rode primeiro como simulação).
+
+## Atualizar
+
+```bash
+fly deploy --ha=false
+```
+
+As migrações do banco rodam sozinhas na subida.
+
+## Acompanhar
+
+```bash
+fly status
+fly logs
+```
+
+Na subida, o log mostra `Aslam ouvindo em :8080` e, quando a réplica está
+ligada, as mensagens do Litestream. Se aparecer `BUCKET_NAME não definido`,
+o banco não está sendo copiado: rode o `fly storage create` acima e
+publique de novo.
+
+## Backups
+
+- **Litestream (contínuo):** cada gravação vai para o Tigris em segundos,
+  com snapshot diário guardado por 7 dias.
+- **Snapshots do volume:** o Fly tira um por dia, guardado por 14 dias
+  (`fly volumes snapshots list <id do volume>`).
+- **Cópia no próprio volume:** às 02:00, quando a máquina está ligada,
+  guardando 7 dias em `/data/backups`.
+- **Sob demanda:** **Administração → Backup** baixa uma cópia consistente.
+
+## Restaurar
+
+Se o volume se perder, crie outro com o mesmo nome e publique de novo: na
+subida, o Litestream vê o volume vazio e restaura o banco do Tigris sozinho.
+
+```bash
+fly volumes create aslam_dados --app aslam --region gru --size 1 --yes
+fly deploy --ha=false
+```
+
+Para voltar o banco a um momento anterior (por exemplo, antes de uma
+importação errada):
+
+```bash
+fly ssh console
+```
+
+```bash
+litestream restore -config /etc/litestream.yml -timestamp 2026-10-17T14:00:00Z -o /data/restaurado.db /data/aslam.db
+```
+
+Confira o arquivo restaurado e troque pelo atual com o app parado. Na
+dúvida, baixe antes um backup pela tela de administração.
+
+## Domínio próprio
+
+```bash
+fly certs add viagens.suaempresa.com.br
+```
+
+O comando mostra os registros DNS a criar. O certificado sai sozinho
+quando o DNS propagar.
+
+## Custos
+
+- **Máquina:** `shared-cpu-1x` com 512 MB, cobrada só pelo tempo ligada.
+- **Volume:** 1 GB.
+- **Tigris:** os primeiros 5 GB são gratuitos.
+
+Com o site aberto só no horário comercial, o total fica em poucos dólares
+por mês.

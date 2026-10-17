@@ -129,7 +129,8 @@ func cmdServe(args []string) error {
 	dev := fs.Bool("dev", envBool("ASLAM_DEV", false), "modo desenvolvimento (relê templates do disco)")
 	webDir := fs.String("web", env("ASLAM_WEB_DIR", "web"), "pasta web/ (só no modo dev)")
 	secure := fs.Bool("cookie-seguro", envBool("ASLAM_COOKIE_SECURE", true), "cookie só em HTTPS (desligue apenas em teste local)")
-	proxy := fs.Bool("proxy", envBool("ASLAM_TRUST_PROXY", true), "confiar em X-Forwarded-For (atrás do Caddy/Nginx)")
+	proxy := fs.Bool("proxy", envBool("ASLAM_TRUST_PROXY", true), "confiar no IP informado pelo proxy (Caddy, Nginx, Fly.io)")
+	ipHeader := fs.String("ip-header", env("ASLAM_IP_HEADER", ""), "cabeçalho com o IP do cliente (Fly-Client-IP no Fly.io; vazio usa X-Forwarded-For)")
 	horas := fs.Int("sessao-horas", envInt("ASLAM_SESSION_HOURS", 12), "duração da sessão em horas")
 	backupDir := fs.String("backup-dir", env("ASLAM_BACKUP_DIR", "dados/backups"), "pasta dos backups diários")
 	backupKeep := fs.Int("backup-manter", envInt("ASLAM_BACKUP_KEEP", 14), "quantos backups diários manter (0 desliga)")
@@ -150,7 +151,7 @@ func cmdServe(args []string) error {
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
-		Dev: *dev, WebDir: *webDir, MaxUploadMB: int64(*upload), TrustedProxy: *proxy, BackupDir: *backupDir,
+		Dev: *dev, WebDir: *webDir, MaxUploadMB: int64(*upload), TrustedProxy: *proxy, IPHeader: *ipHeader, BackupDir: *backupDir,
 	}, st, webassets.FS, logger)
 	if err != nil {
 		return err

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Atalho para administrar pelo "fly ssh console": roda o aslam como o
+# usuário aslam, para que o banco e o WAL nunca fiquem com dono root.
+#   fly ssh console --pty -C "aslam usuario criar -login admin -nome Administrador -perfil admin"
+: "${ASLAM_DB:=/data/aslam.db}"
+export ASLAM_DB
+if [ "$(id -u)" = 0 ]; then
+    exec su-exec aslam /app/aslam "$@"
+fi
+exec /app/aslam "$@"

@@ -150,13 +150,15 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Close fecha as conexões (faz checkpoint do WAL).
+// Close fecha as conexões (faz checkpoint do WAL). O checkpoint é PASSIVE
+// porque o Litestream mantém uma leitura aberta: TRUNCATE esperaria por ela
+// até o busy_timeout e reiniciaria o WAL antes de ele ser replicado.
 func (s *Store) Close() error {
 	if s.r != nil {
 		s.r.Close()
 	}
 	if s.w != nil {
-		s.w.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+		s.w.Exec("PRAGMA wal_checkpoint(PASSIVE)")
 		return s.w.Close()
 	}
 	return nil

@@ -73,6 +73,37 @@ func TestAsciiJSON(t *testing.T) {
 
 // TestPagesRender sobe o servidor de verdade num banco temporário e
 // renderiza todas as páginas e fragmentos: erro de template quebra o teste.
+func TestClientIP(t *testing.T) {
+	req := func(remote string, hdr map[string]string) *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = remote
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		return r
+	}
+	forjado := map[string]string{"X-Forwarded-For": "1.1.1.1, 203.0.113.9", "Fly-Client-IP": "203.0.113.9"}
+	casos := []struct {
+		nome string
+		cfg  Config
+		r    *http.Request
+		want string
+	}{
+		{"sem proxy ignora cabeçalhos", Config{}, req("10.0.0.5:4000", forjado), "10.0.0.5"},
+		{"caddy usa o último X-Forwarded-For", Config{TrustedProxy: true}, req("127.0.0.1:4000", forjado), "203.0.113.9"},
+		{"fly usa Fly-Client-IP", Config{TrustedProxy: true, IPHeader: "Fly-Client-IP"}, req("172.16.0.2:4000", forjado), "203.0.113.9"},
+		{"fly sem o cabeçalho cai no X-Forwarded-For", Config{TrustedProxy: true, IPHeader: "Fly-Client-IP"},
+			req("172.16.0.2:4000", map[string]string{"X-Forwarded-For": "198.51.100.7"}), "198.51.100.7"},
+		{"proxy sem cabeçalho usa a conexão", Config{TrustedProxy: true}, req("127.0.0.1:4000", nil), "127.0.0.1"},
+	}
+	for _, c := range casos {
+		s := &Server{cfg: c.cfg}
+		if got := s.clientIP(c.r); got != c.want {
+			t.Errorf("%s: clientIP = %q, quer %q", c.nome, got, c.want)
+		}
+	}
+}
+
 func TestPagesRender(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "w.db"))

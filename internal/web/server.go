@@ -29,7 +29,8 @@ type Config struct {
 	Dev           bool   // relê templates do disco a cada requisição
 	WebDir        string // usado em Dev
 	MaxUploadMB   int64
-	TrustedProxy  bool // aceita X-Forwarded-For (atrás do Caddy/Nginx)
+	TrustedProxy  bool   // aceita o IP informado pelo proxy (Caddy, Nginx, Fly.io)
+	IPHeader      string // cabeçalho com o IP do cliente posto pelo proxy (Fly-Client-IP no Fly.io)
 	BackupDir     string
 	PublicBaseURL string
 }

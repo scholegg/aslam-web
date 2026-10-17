@@ -1,0 +1,22 @@
+# Réplica contínua do banco no Tigris (armazenamento S3 do Fly.io).
+# BUCKET_NAME, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY
+# são definidos como secrets do app pelo "fly storage create".
+
+# O Fly dá kill_timeout de 40 s: 15 s para o Aslam encerrar e o resto para
+# o último envio.
+shutdown-sync-timeout: 15s
+
+# Snapshot diário, guardado por 7 dias: dá para voltar a qualquer ponto
+# desse intervalo com "litestream restore -timestamp".
+snapshot:
+  interval: 24h
+  retention: 168h
+
+dbs:
+  - path: /data/aslam.db
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: aslam.db
+      endpoint: ${AWS_ENDPOINT_URL_S3}
+      region: auto

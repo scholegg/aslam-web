@@ -1,0 +1,58 @@
+# Aslam no Fly.io — passo a passo em deploy/FLY.md.
+# Uma única máquina em São Paulo: o SQLite tem um só escritor, então
+# NUNCA escale para mais de 1 (fly deploy --ha=false).
+
+app = "aslam"
+primary_region = "gru"
+kill_signal = "SIGINT"
+kill_timeout = 40
+swap_size_mb = 512
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ASLAM_ADDR = ":8080"
+  ASLAM_DB = "/data/aslam.db"
+  ASLAM_BACKUP_DIR = "/data/backups"
+  ASLAM_BACKUP_KEEP = "7"
+  ASLAM_BACKUP_HOUR = "2"
+  ASLAM_TZ = "America/Sao_Paulo"
+  ASLAM_COOKIE_SECURE = "true"
+  ASLAM_TRUST_PROXY = "true"
+  ASLAM_IP_HEADER = "Fly-Client-IP"
+  ASLAM_SESSION_HOURS = "12"
+  ASLAM_UPLOAD_MB = "50"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Desliga quando não há ninguém com o site aberto (a conexão de tempo real
+  # de cada aba mantém a máquina ligada) e religa no primeiro acesso.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # Cada aba aberta mantém uma requisição de tempo real (SSE) em andamento;
+  # o padrão do Fly (25 conexões) seria pouco.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[mounts]
+  source = "aslam_dados"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 14
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

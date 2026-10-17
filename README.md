@@ -15,7 +15,12 @@ make dev                 # ou ./build.ps1 dev no Windows
 go run ./cmd/aslam usuario criar -login admin -nome "Administrador" -perfil admin
 ```
 
-Abra http://127.0.0.1:8080. Para instalar na VPS, siga [deploy/INSTALACAO.md](deploy/INSTALACAO.md).
+Abra http://127.0.0.1:8080.
+
+Para publicar:
+
+- **Fly.io:** siga [deploy/FLY.md](deploy/FLY.md). Usa uma máquina em São Paulo e réplica contínua do banco no Tigris.
+- **VPS própria:** siga [deploy/INSTALACAO.md](deploy/INSTALACAO.md).
 
 | Comando | O que faz |
 |---|---|
@@ -63,7 +68,8 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `internal/web` | HTTP, sessão, CSRF, SSE, painel e dashboard |
 | `web/` | Templates, `app.js`, htmx, fontes e o CSS gerado |
 | `assets/app.css` | Entrada do Tailwind (`make css` gera `web/static/css/app.css`) |
-| `deploy/` | systemd, Caddy (HTTPS), variáveis de ambiente, Litestream |
+| `deploy/` | Fly.io (`fly/`, `FLY.md`); VPS: systemd, Caddy (HTTPS), variáveis de ambiente, Litestream |
+| `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 
 ## Testes
 
