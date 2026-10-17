@@ -1,0 +1,274 @@
+{{/* Cabeçalho comum dos painéis flutuantes. */}}
+{{define "modal_head"}}
+<div class="panel-head">
+    <div><div class="panel-title">{{.title}}</div><div class="panel-sub">{{.sub}}</div></div>
+    <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
+</div>
+<div class="panel-warn" data-stale hidden></div>
+{{end}}
+
+{{define "orig"}}{{range $k, $v := .}}<input type="hidden" name="orig_{{$k}}" value="{{$v}}">{{end}}{{end}}
+
+{{/* ── Informações / Observações ── */}}
+{{define "modal_info"}}{{$m := .Data}}{{$t := $m.T}}
+<div class="overlay" data-modal="infoOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Informações">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/info" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        {{template "modal_head" (dict "title" (print "Informações • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
+        <div class="panel-body">
+            <div class="field">
+                <div class="field-label">Observações</div>
+                <textarea name="observacoes" class="edit-input" rows="6" autofocus placeholder="Digite as observações deste documento.">{{$t.Observacoes}}</textarea>
+            </div>
+            {{template "orig" $m.Orig}}
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" class="btn btn-accent">Alterar</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{/* ── Devoluções ── */}}
+{{define "modal_devolucao"}}{{$m := .Data}}{{$t := $m.T}}
+<div class="overlay" data-modal="returnOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Devolução">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/devolucao" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        {{template "modal_head" (dict "title" (print "Devolução • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
+        <div class="panel-body">
+            <div class="field">
+                <div class="field-label">Observações</div>
+                <textarea name="obsDevolucao" class="edit-input" rows="5" autofocus placeholder="Descreva a devolução...">{{$t.ObsDevolucao}}</textarea>
+            </div>
+            <label class="check"><input type="checkbox" name="caso1" value="1"{{if ge $m.Caso 1}} checked{{end}}><span>Devolução informada</span></label>
+            <label class="check"><input type="checkbox" name="caso2" value="1"{{if ge $m.Caso 2}} checked{{end}}><span>Devolução revendida</span></label>
+            <label class="check"><input type="checkbox" name="caso3" value="1"{{if ge $m.Caso 3}} checked{{end}}><span>Devolução entregue</span></label>
+            {{template "orig" $m.Orig}}
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" class="btn btn-accent">Salvar</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{/* ── Gastos com descarga (Ctrl+Alt+G) ── */}}
+{{define "modal_descarga"}}{{$m := .Data}}{{$t := $m.T}}
+<div class="overlay" data-modal="dischargeOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Descarga">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/descarga" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        {{template "modal_head" (dict "title" (print "Descarga • " (dash $t.Documento)) "sub" (print "Competência " $m.Comp))}}
+        <div class="panel-body">
+            <div class="field">
+                <div class="field-label">Valor da descarga</div>
+                <input name="valor" class="edit-input money-input" type="text" inputmode="decimal" placeholder="Ex: 150,00" autocomplete="off" autofocus data-select value="{{$m.ValorInput}}" data-enter-submit>
+            </div>
+            <div class="field">
+                <div class="field-label">Motivo da descarga</div>
+                <select name="motivo" class="edit-input">
+                    <option value="">Selecione o motivo...</option>
+                    {{range $m.Motivos}}<option value="{{.}}"{{if eq . $t.MotivoDescarga}} selected{{end}}>{{.}}</option>{{end}}
+                    {{if $m.MotivoLeg}}<option value="{{$t.MotivoDescarga}}" selected>{{$t.MotivoDescarga}}</option>{{end}}
+                </select>
+            </div>
+            {{template "orig" $m.Orig}}
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" class="btn btn-accent" name="modo" value="save"{{if $m.HasValue}} disabled{{end}}>Salvar</button>
+            <button type="submit" class="btn btn-accent" name="modo" value="update"{{if not $m.HasValue}} disabled{{end}}>Alterar</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{/* ── Datas do documento (botão do olho) ── */}}
+{{define "modal_datas"}}{{$m := .Data}}{{$t := $m.T}}
+<div class="overlay" data-modal="docDateOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Datas do documento"{{if $m.Edit}} data-lock{{end}}>
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/datas" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]">
+        {{template "modal_head" (dict "title" (print "Documento " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp " · Emb. S" $m.SemanaEmb " · Ent. S" $m.SemanaEnt))}}
+        <div class="panel-body">
+            <div class="field"><div class="field-label">Início da Viagem</div>{{template "dval" (dateFull $t.InicioViagem)}}</div>
+            {{if $m.Edit}}
+            <div class="field">
+                <div class="field-label">Previsão de Entrega</div>
+                <input type="datetime-local" name="previsaoEntrega" class="edit-input mt-1" value="{{$m.PrevIso}}" autofocus>
+            </div>
+            {{else}}
+            <div class="field"><div class="field-label">Previsão de Entrega</div>{{template "dval" (dateFull $t.PrevisaoEntrega)}}</div>
+            {{end}}
+            <div class="field"><div class="field-label">Chegada no Cliente</div>{{template "dval" (dateFull $t.ChegadaCliente)}}</div>
+            <div class="field"><div class="field-label">Saída do Cliente</div>{{template "dval" (dateFull $t.SaidaCliente)}}</div>
+            <div class="field"><div class="field-label">Peso</div>{{template "dval" $m.Peso}}</div>
+            <div class="field"><div class="field-label">Valor Descarga</div>{{template "dval" $m.Valor}}</div>
+            <div class="field flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="field-label">R$/Tonelada</div>
+                    <div class="field-value{{if $m.RsTonEmpty}} empty{{end}}">{{if $m.RsTonEmpty}}Sem peso ou sem valor{{else}}{{$m.RsTon}}{{end}}</div>
+                </div>
+                <button type="button" class="btn btn-accent h-8 px-3.5 !rounded-[10px]" title="Abrir calculadora de R$/Tonelada"
+                        hx-get="/viagens/{{$t.ID}}/calculadora" hx-target="#modais" hx-swap="beforeend">Calculadora</button>
+            </div>
+            {{if $m.Edit}}
+            <label class="field check border-t border-white/10 mt-1.5">
+                <input type="checkbox" name="revisada" value="1">
+                <span>Marcar este registro como revisado (Revisada = 1)</span>
+            </label>
+            {{end}}
+            {{template "orig" $m.Orig}}
+            {{if $t.AtualizadoPor}}<div class="text-[10.5px] text-ink-faint">Última alteração: {{$t.AtualizadoPor}} em {{dateFull $t.AtualizadoEm}}</div>{{end}}
+        </div>
+        <div class="panel-actions">
+            {{if $m.Edit}}
+            <button type="button" class="btn" hx-get="/viagens/{{$t.ID}}/datas" hx-target="closest .overlay" hx-swap="outerHTML">Cancelar</button>
+            <button type="submit" class="btn btn-accent">Salvar</button>
+            {{else}}
+            <button type="button" class="btn btn-accent"{{if not $m.Editable}} disabled title="Disponível apenas para registros com Revisada = 0"{{else}} title="Habilitar edição da Previsão de Entrega"{{end}}
+                    hx-get="/viagens/{{$t.ID}}/datas?edit=1" hx-target="closest .overlay" hx-swap="outerHTML">Alterar</button>
+            {{end}}
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{define "dval"}}{{if .}}<div class="field-value">{{.}}</div>{{else}}<div class="field-value empty">Não informado</div>{{end}}{{end}}
+
+{{/* ── Calculadora R$/Tonelada: Valor Descarga / (Peso / 1000) ── */}}
+{{define "modal_calc"}}{{$m := .Data}}{{$t := $m.T}}
+<div class="overlay" data-modal="calcOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="R$/Tonelada">
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/calculadora" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button[type=submit]"
+          data-calc data-peso="{{$m.PesoNum}}" data-valor="{{$m.ValorNum}}">
+        {{template "modal_head" (dict "title" (print "R$/Tonelada • " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp))}}
+        <div class="panel-body">
+            <div class="field"><div class="field-label">Peso</div><div class="field-value">{{$m.Peso}}</div></div>
+            <div class="field"><div class="field-label">Peso em toneladas</div><div class="field-value">{{$m.PesoTon}}</div></div>
+            <div class="field"><div class="field-label">Valor Descarga (planilha)</div><div class="field-value">{{$m.Valor}}</div></div>
+            <div class="field"><div class="field-label">R$/Tonelada atual</div><div class="field-value">{{$m.RsTon}}</div></div>
+            <div class="field">
+                <div class="field-label">Valor solicitado pelo cliente</div>
+                <input name="solicitado" class="edit-input money-input mt-1 mb-2.5" type="text" inputmode="decimal" placeholder="Ex: 250,00" autocomplete="off" autofocus data-calc-input data-enter-submit>
+                <div class="calc-out">
+                    <div><span class="field-label">R$/Tonelada solicitado</span><b data-calc-rs>—</b></div>
+                    <div><span class="field-label">Diferença vs. atual</span><b data-calc-diff>—</b></div>
+                </div>
+            </div>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Fechar</button>
+            <button type="submit" class="btn btn-accent">Salvar cálculo</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{/* ── Viagens em atraso (Ctrl+Alt+A). Previsões editadas ficam só na tela. ── */}}
+{{define "modal_atrasos"}}{{$v := .Data}}
+<div class="overlay" data-modal="lateOverlay" data-kind="late" data-label="{{$v.CompLabel}}" data-refresh="/painel/atrasos?c={{$v.Comp}}&corpo=1" role="dialog" aria-modal="true" aria-label="Viagens em atraso">
+    <div class="panel wide">
+        {{template "modal_head" (dict "title" "Viagens em atraso" "sub" "")}}
+        <div class="panel-body" data-body>{{template "atrasos_corpo" .}}</div>
+    </div>
+</div>
+{{end}}
+
+{{define "atrasos_corpo"}}{{$v := .Data}}
+{{if $v.Trips}}
+<table class="late-table">
+    <thead><tr><th>Cidade origem</th><th>Situação tempo de entrega</th><th>Documento</th><th>Destinatário</th><th>Previsão de entrega</th><th class="w-[34px]"></th></tr></thead>
+    <tbody>
+    {{range $v.Trips}}
+    <tr data-key="{{.ID}}">
+        <td>{{dash .CidadeOrigem}}</td><td>{{dash .SituacaoTempoEntregaTratativa}}</td><td>{{dash .Documento}}</td><td>{{dash .Destinatario}}</td>
+        <td class="late-fc" data-default="{{isoMinute .PrevisaoEntrega}}" data-default-text="{{dash (dateFull .PrevisaoEntrega)}}"></td>
+        <td class="text-center"><button type="button" class="late-remove-btn" data-dismiss title="Remover desta lista">×</button></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+<div class="late-empty" data-empty{{if $v.Trips}} hidden{{end}}>Nenhuma viagem com status ATRASADA ou POSSÍVEL ATRASO nesta competência.</div>
+{{end}}
+
+{{/* ── Alertas de permanência (card) ── */}}
+{{define "modal_alertas"}}{{$v := .Data}}
+<div class="overlay" data-modal="alertOverlay" data-kind="alert" data-label="{{$v.CompLabel}}" data-refresh="/painel/alertas?c={{$v.Comp}}&corpo=1" role="dialog" aria-modal="true" aria-label="Alertas">
+    <div class="panel wide">
+        {{template "modal_head" (dict "title" (print "Alertas " $v.AlertHours "h") "sub" "")}}
+        <div class="panel-body" data-body>{{template "alertas_corpo" .}}</div>
+    </div>
+</div>
+{{end}}
+
+{{define "alertas_corpo"}}{{$v := .Data}}
+<div hidden data-ae-count="{{$v.AeCount}}" data-hours="{{$v.AlertHours}}"></div>
+{{if $v.Trips}}
+<table class="late-table">
+    <thead><tr><th>Cidade origem</th><th>Documento</th><th>Destinatário</th><th>Cidade/UF destinatário</th><th>Chegada no cliente</th><th>Horas no cliente</th><th class="w-[34px]"></th></tr></thead>
+    <tbody>
+    {{range $v.Trips}}
+    <tr data-key="{{.ID}}">
+        <td>{{dash .CidadeOrigem}}</td><td>{{dash .Documento}}</td><td>{{dash .Destinatario}}</td>
+        <td>{{with .CidadeDestinatario}}{{.}}{{end}}{{if and .CidadeDestinatario .EstadoDestinatario}} - {{end}}{{with .EstadoDestinatario}}{{.}}{{end}}{{if and (not .CidadeDestinatario) (not .EstadoDestinatario)}}—{{end}}</td>
+        <td>{{dash (dateFull .ChegadaCliente)}}</td><td>{{index $v.Hours .ID}}</td>
+        <td class="text-center"><button type="button" class="late-remove-btn" data-dismiss title="Remover desta lista">×</button></td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+<div class="late-empty" data-empty{{if $v.Trips}} hidden{{end}}>Nenhum veículo em alerta {{$v.AlertHours}}h nesta competência.</div>
+{{end}}
+
+{{/* ── Seletor de meses: só competências existentes ficam habilitadas ── */}}
+{{define "modal_meses"}}{{$v := .Data}}
+<div class="overlay blur" data-modal="monthPickerModal" role="dialog" aria-modal="true" aria-label="Selecionar mês">
+    <div class="panel mid glass !bg-[#101010] p-[18px] gap-[13px]">
+        <div class="flex items-center justify-between gap-3">
+            <div><div class="text-[17px] font-bold tracking-[-0.02em]">Selecionar mês</div>
+                <div class="text-xs text-ink-faint mt-[3px]">Somente meses com competência cadastrada ficam habilitados</div></div>
+            <button type="button" class="icon-btn sm" data-close title="Fechar">{{icon "x"}}</button>
+        </div>
+        <div data-grade>{{template "meses_grade" .}}</div>
+        <div class="flex justify-end pt-0.5"><button type="button" class="btn" data-close>Cancelar</button></div>
+    </div>
+</div>
+{{end}}
+
+{{define "meses_grade"}}{{$v := .Data}}
+<div class="flex items-center justify-center gap-2 mb-3">
+    {{range $v.Anos}}
+    <button type="button" class="btn btn-sm{{if eq . $v.Ano}} btn-accent{{end}}" hx-get="/competencias?ano={{.}}&c={{$v.Current}}&grade=1" hx-target="closest [data-grade]">{{.}}</button>
+    {{end}}
+</div>
+<div class="grid grid-cols-4 gap-[9px]">
+    {{range $v.Meses}}
+    <button type="button" class="month-btn{{if .Current}} current{{end}}" data-comp="{{.Comp}}"{{if not .Enabled}} disabled title="Mês sem competência cadastrada"{{else}} title="Abrir {{monthName .Mes}}/{{$v.Ano}} ({{.Docs}} documento(s))"{{end}}>
+        <span class="text-[15px] font-bold tracking-[.03em]">{{monthShort .Mes}}</span>
+        <span class="text-[9.5px] text-ink-soft uppercase tracking-[.05em]">{{monthName .Mes}}</span>
+    </button>
+    {{end}}
+</div>
+{{end}}
+
+{{/* ── Mês da importação do CSV ── */}}
+{{define "modal_import_meses"}}{{$v := .Data}}
+<div class="overlay blur" data-modal="importMonthModal" data-cancel-token="{{$v.Token}}" role="dialog" aria-modal="true" aria-label="Selecionar mês da importação">
+    <div class="panel mid glass !bg-[#101010] p-[18px] gap-[13px]">
+        <div class="flex items-center justify-between gap-3">
+            <div><div class="text-[17px] font-bold tracking-[-0.02em]">Selecionar mês da importação</div>
+                <div class="text-xs text-ink-faint mt-[3px] break-words">{{$v.FileName}}</div></div>
+            <button type="button" class="icon-btn sm" data-close title="Fechar">{{icon "x"}}</button>
+        </div>
+        <div class="meta-box">{{if gt $v.InvalidRows 0}}{{$v.InvalidRows}} linha(s) ignoradas por Previsão de Início vazia ou inválida.{{else}}Selecione o mês que será importado.{{end}}</div>
+        <div class="flex flex-col gap-[9px] overflow-auto pr-[3px]">
+            {{range $v.Months}}
+            <button type="button" class="import-opt" hx-post="/importar/csv/confirmar" hx-vals='{"token":"{{$v.Token}}","comp":"{{.Comp}}"}' hx-swap="none" hx-sync="closest .overlay:drop" data-import-opt>
+                <span class="text-[15px] font-bold">{{.Label}}</span>
+                <span class="text-[11.5px] text-ink-soft">{{.StartDate}} a {{.EndDate}}</span>
+                <span class="text-[11.5px] text-ink-soft">{{.Count}} registro(s)</span>
+            </button>
+            {{end}}
+        </div>
+        <div class="flex justify-end pt-0.5"><button type="button" class="btn" data-close>Cancelar</button></div>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,42 @@
+{{define "layout.html"}}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"selfRequestsOnly":true,"scrollIntoViewOnBoost":false}'>
+{{if .CSRF}}<meta name="csrf-token" content="{{.CSRF}}">{{end}}
+<title>{{.Title}} · Aslam</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{.AssetV}}">
+<link rel="preload" href="/static/fonts/poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css?v={{.AssetV}}">
+<script src="/static/js/htmx.min.js?v={{.AssetV}}" defer></script>
+<script src="/static/js/app.js?v={{.AssetV}}" defer></script>
+</head>
+<body data-page="{{.Page}}"{{if .User}} data-user="{{.User.Nome}}"{{end}} class="h-full overflow-hidden">
+{{template "content" .}}
+<div id="toast" class="toast" role="status" aria-live="polite"><span class="tdot"></span><span id="toastText"></span></div>
+</body>
+</html>{{end}}
+
+{{define "usermenu"}}
+<div class="relative" data-menu>
+    <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="{{.User.Nome}}">{{icon "user"}}</button>
+    <div class="menu" data-menu-panel hidden>
+        <div class="px-2.5 pt-1.5 pb-2 border-b border-white/10 mb-1">
+            <div class="text-[13px] font-semibold">{{.User.Nome}}</div>
+            <div class="text-[11px] text-ink-faint">{{.User.Login}} · {{if .User.IsAdmin}}administrador{{else}}operador{{end}}</div>
+        </div>
+        <a href="/">{{icon "home"}}Painel</a>
+        <a href="/relatorios">{{icon "reports"}}Relatórios</a>
+        {{if .User.IsAdmin}}
+        <a href="/admin/usuarios">{{icon "settings"}}Administração</a>
+        {{end}}
+        <a href="/senha">{{icon "user"}}Trocar senha</a>
+        <form method="post" action="/sair" class="m-0">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button type="submit">{{icon "logout"}}Sair</button>
+        </form>
+    </div>
+</div>
+{{end}}

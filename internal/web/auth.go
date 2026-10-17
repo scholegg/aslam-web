@@ -1,0 +1,309 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"aslam/internal/store"
+)
+
+const sessionCookie = "aslam_sessao"
+
+type ctxKey int
+
+const (
+	keySession ctxKey = iota
+	keyToken
+)
+
+func randomID(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func sessionOf(r *http.Request) *store.Session {
+	s, _ := r.Context().Value(keySession).(*store.Session)
+	return s
+}
+
+func userOf(r *http.Request) *store.User {
+	if s := sessionOf(r); s != nil {
+		return s.User
+	}
+	return nil
+}
+
+// actorOf: autor das alterações, com o ID da aba do navegador.
+func actorOf(r *http.Request) store.Actor {
+	a := userOf(r).Actor()
+	a.ClientID = r.Header.Get("X-Client-Id")
+	return a
+}
+
+func isHX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
+
+func (s *Server) loadSession(r *http.Request) (*store.Session, string) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return nil, ""
+	}
+	sess, err := s.st.SessionByToken(r.Context(), c.Value)
+	if err != nil {
+		return nil, ""
+	}
+	return sess, c.Value
+}
+
+func (s *Server) redirectLogin(w http.ResponseWriter, r *http.Request) {
+	dest := "/entrar"
+	if r.Method == http.MethodGet && !isHX(r) && r.URL.Path != "/" {
+		dest += "?volta=" + url.QueryEscape(r.URL.RequestURI())
+	}
+	if isHX(r) {
+		w.Header().Set("HX-Redirect", dest)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
+
+func (s *Server) checkCSRF(r *http.Request, sess *store.Session) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	tok := r.Header.Get("X-CSRF-Token")
+	if tok == "" {
+		// Upload multipart sem htmx: o token vem na URL, para não ler o corpo
+		// inteiro antes do limite de tamanho do handler.
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			tok = r.URL.Query().Get("csrf")
+		} else {
+			tok = r.PostFormValue("csrf")
+		}
+	}
+	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(sess.CSRF)) == 1
+}
+
+func (s *Server) authWith(next http.HandlerFunc, needAdmin, allowPwdChange bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sess, tok := s.loadSession(r)
+		if sess == nil {
+			s.redirectLogin(w, r)
+			return
+		}
+		if !s.checkCSRF(r, sess) {
+			s.fail(w, r, &userMsg{"Sessão expirada ou formulário inválido. Recarregue a página."}, http.StatusForbidden)
+			return
+		}
+		if sess.User.TrocarSenha && !allowPwdChange {
+			if isHX(r) {
+				w.Header().Set("HX-Redirect", "/senha")
+				return
+			}
+			http.Redirect(w, r, "/senha", http.StatusSeeOther)
+			return
+		}
+		if needAdmin && !sess.User.IsAdmin() {
+			s.fail(w, r, &userMsg{"Acesso restrito ao administrador."}, http.StatusForbidden)
+			return
+		}
+		ctx := context.WithValue(r.Context(), keySession, sess)
+		ctx = context.WithValue(ctx, keyToken, tok)
+		next(w, r.WithContext(ctx))
+	}
+}
+
+func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc  { return s.authWith(next, false, false) }
+func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.authWith(next, true, false) }
+func (s *Server) authAllowPwd(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, false, true)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  LIMITE DE TENTATIVAS DE LOGIN
+// ─────────────────────────────────────────────────────────────
+
+type loginLimiter struct {
+	mu sync.Mutex
+	m  map[string][]time.Time
+}
+
+func newLoginLimiter() *loginLimiter { return &loginLimiter{m: map[string][]time.Time{}} }
+
+const (
+	loginWindow     = 15 * time.Minute
+	loginMaxFails   = 8  // por login + IP
+	loginMaxFailsIP = 40 // por IP (vários usuários atrás do mesmo NAT)
+)
+
+func (l *loginLimiter) blocked(key string, max int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cut := time.Now().Add(-loginWindow)
+	keep := l.m[key][:0]
+	for _, t := range l.m[key] {
+		if t.After(cut) {
+			keep = append(keep, t)
+		}
+	}
+	l.m[key] = keep
+	return len(keep) >= max
+}
+
+func (l *loginLimiter) fail(key string) {
+	l.mu.Lock()
+	l.m[key] = append(l.m[key], time.Now())
+	l.mu.Unlock()
+}
+
+func (l *loginLimiter) reset(key string) {
+	l.mu.Lock()
+	delete(l.m, key)
+	l.mu.Unlock()
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.cfg.TrustedProxy {
+		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
+			return strings.TrimSpace(strings.Split(xf, ",")[0])
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// ─────────────────────────────────────────────────────────────
+//  HANDLERS
+// ─────────────────────────────────────────────────────────────
+
+type loginPage struct {
+	Erro   string
+	Login  string
+	Volta  string
+	Aviso  string
+	SemUso bool
+}
+
+func safeReturn(v string) string {
+	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.Contains(v, "\\") {
+		return "/"
+	}
+	return v
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if sess, _ := s.loadSession(r); sess != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	p := loginPage{Volta: safeReturn(r.URL.Query().Get("volta"))}
+	if n, _ := s.st.CountUsers(r.Context()); n == 0 {
+		p.SemUso = true
+	}
+	s.page(w, r, "login", "Entrar", p)
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	login := strings.TrimSpace(r.FormValue("login"))
+	senha := r.FormValue("senha")
+	volta := safeReturn(r.FormValue("volta"))
+	p := loginPage{Login: login, Volta: volta}
+
+	key := s.clientIP(r) + "|" + strings.ToLower(login)
+	if s.limiter.blocked(key, loginMaxFails) || s.limiter.blocked(s.clientIP(r)+"|*", loginMaxFailsIP) {
+		p.Erro = "Muitas tentativas. Aguarde 15 minutos e tente de novo."
+		w.WriteHeader(http.StatusTooManyRequests)
+		s.page(w, r, "login", "Entrar", p)
+		return
+	}
+	u, err := s.st.Authenticate(r.Context(), login, senha)
+	if err != nil {
+		s.limiter.fail(key)
+		s.limiter.fail(s.clientIP(r) + "|*")
+		p.Erro = store.ErrCredenciais.Error()
+		w.WriteHeader(http.StatusUnauthorized)
+		s.page(w, r, "login", "Entrar", p)
+		return
+	}
+	s.limiter.reset(key)
+	tok, err := s.st.CreateSession(r.Context(), u, s.cfg.SessionTTL, s.clientIP(r), r.UserAgent())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(s.cfg.SessionTTL.Seconds()),
+	})
+	if u.TrocarSenha {
+		volta = "/senha"
+	}
+	http.Redirect(w, r, volta, http.StatusSeeOther)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if tok, _ := r.Context().Value(keyToken).(string); tok != "" {
+		_ = s.st.DeleteSession(r.Context(), tok)
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
+	if isHX(r) {
+		w.Header().Set("HX-Redirect", "/entrar")
+		return
+	}
+	http.Redirect(w, r, "/entrar", http.StatusSeeOther)
+}
+
+type senhaPage struct {
+	Obrigatoria bool
+	Erro, Ok    string
+}
+
+func (s *Server) handlePasswordPage(w http.ResponseWriter, r *http.Request) {
+	s.page(w, r, "senha", "Trocar senha", senhaPage{Obrigatoria: userOf(r).TrocarSenha})
+}
+
+func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
+	u := userOf(r)
+	p := senhaPage{Obrigatoria: u.TrocarSenha}
+	atual, nova, conf := r.FormValue("atual"), r.FormValue("nova"), r.FormValue("confirmacao")
+	if _, err := s.st.Authenticate(r.Context(), u.Login, atual); err != nil {
+		p.Erro = "A senha atual não confere."
+	} else if nova != conf {
+		p.Erro = "A confirmação não é igual à nova senha."
+	} else if nova == atual {
+		p.Erro = "A nova senha precisa ser diferente da atual."
+	} else {
+		tok, _ := r.Context().Value(keyToken).(string)
+		if err := s.st.SetPassword(r.Context(), actorOf(r), u.ID, nova, false, tok); err != nil {
+			p.Erro = err.Error()
+		} else {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	s.page(w, r, "senha", "Trocar senha", p)
+}
+
+// userMsg: erro com mensagem já escrita para o operador.
+type userMsg struct{ msg string }
+
+func (e *userMsg) Error() string { return e.msg }
+
+var errNotFound = errors.New("não encontrado")

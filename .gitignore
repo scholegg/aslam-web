@@ -1,0 +1,29 @@
+# Binários de build (o Tailwind standalone tem 112 MB; baixe de novo com o script de build)
+/tools/
+/aslam
+/aslam.exe
+/bin/
+/dist/
+
+# Banco de dados e backups locais
+/dados/
+*.db
+*.db-wal
+*.db-shm
+
+# Amostras reais (CSV, DANFE, planilha de produção): dados de clientes
+/amostras/
+
+# Segredos
+.env
+*.pfx
+*.pem
+*.key
+
+# Editor / sistema
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

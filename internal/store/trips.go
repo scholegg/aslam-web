@@ -1,0 +1,516 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"aslam/internal/domain"
+)
+
+var tripColumns = func() []string {
+	cols := []string{"id", "ano", "mes", "ordem"}
+	for _, f := range domain.StoredFields {
+		cols = append(cols, f.DB)
+	}
+	return append(cols, "versao", "criado_em", "atualizado_em", "atualizado_por")
+}()
+
+var selectTrips = "SELECT " + strings.Join(tripColumns, ", ") + " FROM viagens"
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanTrip(sc rowScanner) (*domain.Trip, error) {
+	t := &domain.Trip{}
+	n := len(domain.StoredFields)
+	vals := make([]any, n)
+	for i, f := range domain.StoredFields {
+		switch f.Kind {
+		case domain.KText:
+			vals[i] = new(string)
+		case domain.KDate, domain.KDateTime:
+			vals[i] = new(sql.NullString)
+		case domain.KNumber:
+			vals[i] = new(sql.NullFloat64)
+		case domain.KInt:
+			vals[i] = new(sql.NullInt64)
+		}
+	}
+	var criado, atualizado string
+	dest := append([]any{&t.ID, &t.Ano, &t.Mes, &t.Ordem}, vals...)
+	dest = append(dest, &t.Versao, &criado, &atualizado, &t.AtualizadoPor)
+	if err := sc.Scan(dest...); err != nil {
+		return nil, err
+	}
+	for i, f := range domain.StoredFields {
+		v := domain.Value{Kind: f.Kind}
+		switch p := vals[i].(type) {
+		case *string:
+			v.S = *p
+		case *sql.NullString:
+			if p.Valid {
+				if tt, ok := domain.ParseDBTime(p.String); ok {
+					v.T = &tt
+				}
+			}
+		case *sql.NullFloat64:
+			if p.Valid {
+				x := p.Float64
+				v.N = &x
+			}
+		case *sql.NullInt64:
+			if p.Valid {
+				x := int(p.Int64)
+				v.I = &x
+			}
+		}
+		_ = t.Set(f.Key, v)
+	}
+	t.CriadoEm, _ = domain.ParseDBTime(criado)
+	t.AtualizadoEm, _ = domain.ParseDBTime(atualizado)
+	return t, nil
+}
+
+// dbValue converte o campo para o tipo do SQLite.
+func dbValue(f domain.Field, v domain.Value) any {
+	switch f.Kind {
+	case domain.KText:
+		return v.S
+	case domain.KDate:
+		if v.T == nil {
+			return nil
+		}
+		return v.T.Format("2006-01-02")
+	case domain.KDateTime:
+		if v.T == nil {
+			return nil
+		}
+		return v.T.Format(domain.DBTimeLayout)
+	case domain.KNumber:
+		if v.N == nil {
+			return nil
+		}
+		return *v.N
+	case domain.KInt:
+		if v.I == nil {
+			return nil
+		}
+		return *v.I
+	}
+	return nil
+}
+
+// ─────────────────────────────────────────────────────────────
+//  LEITURA (com cache)
+// ─────────────────────────────────────────────────────────────
+
+// Trips devolve os documentos da competência na ordem da planilha, com as
+// fórmulas calculadas. O slice e os registros são COMPARTILHADOS pelo
+// cache: quem lê não altera.
+func (s *Store) Trips(ctx context.Context, c Comp) ([]*domain.Trip, error) {
+	s.mu.Lock()
+	if e, ok := s.cache[c]; ok {
+		s.mu.Unlock()
+		return e.trips, nil
+	}
+	gen := s.gen[c]
+	s.mu.Unlock()
+
+	trips, err := s.queryTrips(ctx, s.r, "WHERE ano = ? AND mes = ? ORDER BY ordem, id", c.Ano, c.Mes)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range trips {
+		domain.ComputeFormulas(t, s.Params)
+		t.SearchText = domain.BuildSearchText(t)
+	}
+
+	s.mu.Lock()
+	if s.gen[c] == gen {
+		s.cache[c] = &compEntry{trips: trips}
+	}
+	s.mu.Unlock()
+	return trips, nil
+}
+
+// TripsOf junta várias competências, em ordem cronológica.
+func (s *Store) TripsOf(ctx context.Context, comps []Comp) ([]*domain.Trip, error) {
+	var all []*domain.Trip
+	for _, c := range comps {
+		ts, err := s.Trips(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, ts...)
+	}
+	return all, nil
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func (s *Store) queryTrips(ctx context.Context, q querier, where string, args ...any) ([]*domain.Trip, error) {
+	rows, err := q.QueryContext(ctx, selectTrips+" "+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.Trip
+	for rows.Next() {
+		t, err := scanTrip(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// Trip lê um documento direto do banco (fora do cache).
+func (s *Store) Trip(ctx context.Context, id int64) (*domain.Trip, error) {
+	ts, err := s.queryTrips(ctx, s.r, "WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	if len(ts) == 0 {
+		return nil, ErrNotFound
+	}
+	domain.ComputeFormulas(ts[0], s.Params)
+	return ts[0], nil
+}
+
+// CompInfo descreve uma competência existente.
+type CompInfo struct {
+	Comp
+	Docs int
+}
+
+// Competencias lista as competências existentes, em ordem cronológica.
+func (s *Store) Competencias(ctx context.Context) ([]CompInfo, error) {
+	rows, err := s.r.QueryContext(ctx, `
+		SELECT c.ano, c.mes, COUNT(v.id)
+		FROM competencias c LEFT JOIN viagens v ON v.ano = c.ano AND v.mes = c.mes
+		GROUP BY c.ano, c.mes ORDER BY c.ano, c.mes`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CompInfo
+	for rows.Next() {
+		var ci CompInfo
+		if err := rows.Scan(&ci.Ano, &ci.Mes, &ci.Docs); err != nil {
+			return nil, err
+		}
+		out = append(out, ci)
+	}
+	return out, rows.Err()
+}
+
+// CompExists: a competência existe (mesmo sem documentos).
+func (s *Store) CompExists(ctx context.Context, c Comp) (bool, error) {
+	var n int
+	err := s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM competencias WHERE ano = ? AND mes = ?", c.Ano, c.Mes).Scan(&n)
+	return n > 0, err
+}
+
+// ─────────────────────────────────────────────────────────────
+//  ESCRITA (dentro de Tx)
+// ─────────────────────────────────────────────────────────────
+
+// EnsureComp cria a competência se não existir (como GetOrCreateMonthSheet).
+func (tx *Tx) EnsureComp(c Comp) error {
+	_, err := tx.ExecContext(tx.ctx,
+		"INSERT INTO competencias (ano, mes, criada_em) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+		c.Ano, c.Mes, fmtTime(tx.now))
+	tx.Touch(c)
+	return err
+}
+
+// TripsForUpdate lê a competência dentro da transação (dado mais recente).
+func (tx *Tx) TripsForUpdate(c Comp) ([]*domain.Trip, error) {
+	var out []*domain.Trip
+	rows, err := tx.QueryContext(tx.ctx, selectTrips+" WHERE ano = ? AND mes = ? ORDER BY ordem, id", c.Ano, c.Mes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		t, err := scanTrip(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// TripForUpdate lê um documento dentro da transação.
+func (tx *Tx) TripForUpdate(id int64) (*domain.Trip, error) {
+	row := tx.QueryRowContext(tx.ctx, selectTrips+" WHERE id = ?", id)
+	t, err := scanTrip(row)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	return t, err
+}
+
+// AllTripsForUpdate: todas as competências (importação de DANFE).
+func (tx *Tx) AllTripsForUpdate() ([]*domain.Trip, error) {
+	rows, err := tx.QueryContext(tx.ctx, selectTrips+" ORDER BY ano, mes, ordem, id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.Trip
+	for rows.Next() {
+		t, err := scanTrip(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// NextOrdem: próxima posição no fim da competência.
+func (tx *Tx) NextOrdem(c Comp) (int64, error) {
+	var n sql.NullInt64
+	err := tx.QueryRowContext(tx.ctx, "SELECT MAX(ordem) FROM viagens WHERE ano = ? AND mes = ?", c.Ano, c.Mes).Scan(&n)
+	if !n.Valid {
+		return 1, err
+	}
+	return n.Int64 + 1, err
+}
+
+// InsertTrip grava um documento novo (ID e versão preenchidos no retorno).
+func (tx *Tx) InsertTrip(t *domain.Trip, acao string) error {
+	cols := []string{"ano", "mes", "ordem", "documento_chave"}
+	args := []any{t.Ano, t.Mes, t.Ordem, domain.NormalizeDocumentKey(t.Documento)}
+	for _, f := range domain.StoredFields {
+		cols = append(cols, f.DB)
+		args = append(args, dbValue(f, t.Get(f.Key)))
+	}
+	now := fmtTime(tx.now)
+	cols = append(cols, "versao", "criado_em", "atualizado_em", "atualizado_por")
+	args = append(args, 1, now, now, tx.actor.Nome)
+
+	q := fmt.Sprintf("INSERT INTO viagens (%s) VALUES (%s)", strings.Join(cols, ", "),
+		strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", "))
+	res, err := tx.ExecContext(tx.ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	t.ID, _ = res.LastInsertId()
+	t.Versao = 1
+	t.CriadoEm, t.AtualizadoEm, t.AtualizadoPor = tx.now, tx.now, tx.actor.Nome
+	tx.Touch(Comp{t.Ano, t.Mes})
+	tx.tripIDs = append(tx.tripIDs, t.ID)
+	return tx.Audit(AuditEntry{Acao: acao, ViagemID: t.ID, Comp: Comp{t.Ano, t.Mes}, Documento: t.Documento, Detalhe: "documento criado"})
+}
+
+// Change é uma diferença de campo, para a auditoria.
+type Change struct {
+	Key, Antes, Depois string
+}
+
+// UpdateTrip grava os campos que mudaram entre before e after, sobe a
+// versão e audita cada campo. Sem diferença, não grava nada.
+func (tx *Tx) UpdateTrip(before, after *domain.Trip, acao string) ([]Change, error) {
+	var sets []string
+	var args []any
+	var changes []Change
+	for _, f := range domain.StoredFields {
+		va, vb := before.Get(f.Key), after.Get(f.Key)
+		if va.Raw() == vb.Raw() {
+			continue
+		}
+		sets = append(sets, f.DB+" = ?")
+		args = append(args, dbValue(f, vb))
+		changes = append(changes, Change{Key: f.Key, Antes: va.Raw(), Depois: vb.Raw()})
+		if f.Key == "documento" {
+			sets = append(sets, "documento_chave = ?")
+			args = append(args, domain.NormalizeDocumentKey(after.Documento))
+		}
+	}
+	moved := before.Ano != after.Ano || before.Mes != after.Mes
+	if moved {
+		sets = append(sets, "ano = ?", "mes = ?", "ordem = ?")
+		args = append(args, after.Ano, after.Mes, after.Ordem)
+	}
+	if len(sets) == 0 {
+		return nil, nil
+	}
+	sets = append(sets, "versao = versao + 1", "atualizado_em = ?", "atualizado_por = ?")
+	args = append(args, fmtTime(tx.now), tx.actor.Nome, after.ID)
+	if _, err := tx.ExecContext(tx.ctx, "UPDATE viagens SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); err != nil {
+		return nil, err
+	}
+	after.Versao = before.Versao + 1
+	after.AtualizadoEm, after.AtualizadoPor = tx.now, tx.actor.Nome
+	tx.Touch(Comp{before.Ano, before.Mes})
+	tx.Touch(Comp{after.Ano, after.Mes})
+	tx.tripIDs = append(tx.tripIDs, after.ID)
+
+	comp := Comp{after.Ano, after.Mes}
+	for _, ch := range changes {
+		if err := tx.Audit(AuditEntry{Acao: acao, ViagemID: after.ID, Comp: comp, Documento: after.Documento,
+			Campo: ch.Key, Antes: ch.Antes, Depois: ch.Depois}); err != nil {
+			return nil, err
+		}
+	}
+	if moved {
+		if err := tx.Audit(AuditEntry{Acao: acao, ViagemID: after.ID, Comp: comp, Documento: after.Documento,
+			Campo: "competencia", Antes: Comp{before.Ano, before.Mes}.String(), Depois: comp.String()}); err != nil {
+			return nil, err
+		}
+	}
+	return changes, nil
+}
+
+// SaveWeeks grava só as semanas recalculadas, sem auditoria por linha (é
+// derivação automática, não decisão de ninguém).
+func (tx *Tx) SaveWeeks(trips []*domain.Trip) error {
+	if len(trips) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(tx.ctx, "UPDATE viagens SET semana_embarque = ?, semana_entrega = ? WHERE id = ?")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, t := range trips {
+		if _, err := stmt.ExecContext(tx.ctx, intOrNil(t.SemanaEmbarque), intOrNil(t.SemanaEntrega), t.ID); err != nil {
+			return err
+		}
+		tx.Touch(Comp{t.Ano, t.Mes})
+	}
+	return nil
+}
+
+func intOrNil(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// RefreshWeeks recalcula as duas semanas da competência inteira.
+func (tx *Tx) RefreshWeeks(c Comp) error {
+	trips, err := tx.TripsForUpdate(c)
+	if err != nil {
+		return err
+	}
+	return tx.SaveWeeks(domain.RefreshWeeks(trips))
+}
+
+// TouchedComps: competências alteradas até agora.
+func (tx *Tx) TouchedComps() []Comp {
+	out := make([]Comp, 0, len(tx.touched))
+	for c := range tx.touched {
+		out = append(out, c)
+	}
+	return out
+}
+
+// ─────────────────────────────────────────────────────────────
+//  AUDITORIA
+// ─────────────────────────────────────────────────────────────
+
+// AuditEntry é uma linha do histórico.
+type AuditEntry struct {
+	ID          int64
+	Em          time.Time
+	UsuarioNome string
+	Acao        string
+	ViagemID    int64
+	Comp        Comp
+	Documento   string
+	Campo       string
+	Antes       string
+	Depois      string
+	Detalhe     string
+}
+
+// Audit grava uma linha de auditoria com o autor da transação.
+func (tx *Tx) Audit(e AuditEntry) error {
+	var viagem, ano, mes any
+	if e.ViagemID > 0 {
+		viagem = e.ViagemID
+	}
+	if e.Comp.Valid() {
+		ano, mes = e.Comp.Ano, e.Comp.Mes
+	}
+	var uid any
+	if tx.actor.UserID > 0 {
+		uid = tx.actor.UserID
+	}
+	_, err := tx.ExecContext(tx.ctx, `INSERT INTO auditoria
+		(em, usuario_id, usuario_nome, acao, viagem_id, ano, mes, documento, campo, antes, depois, detalhe)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		fmtTime(tx.now), uid, tx.actor.Nome, e.Acao, viagem, ano, mes, e.Documento, e.Campo, e.Antes, e.Depois, e.Detalhe)
+	return err
+}
+
+// AuditFilter filtra a consulta do histórico.
+type AuditFilter struct {
+	Texto    string // documento, usuário ou campo
+	ViagemID int64
+	Limit    int
+	Offset   int
+}
+
+// AuditLog consulta o histórico, mais recente primeiro.
+func (s *Store) AuditLog(ctx context.Context, f AuditFilter) ([]AuditEntry, int, error) {
+	where := []string{"1=1"}
+	var args []any
+	if f.ViagemID > 0 {
+		where = append(where, "viagem_id = ?")
+		args = append(args, f.ViagemID)
+	}
+	if t := strings.TrimSpace(f.Texto); t != "" {
+		where = append(where, "(documento LIKE ? OR usuario_nome LIKE ? OR campo LIKE ? OR acao LIKE ?)")
+		like := "%" + t + "%"
+		args = append(args, like, like, like, like)
+	}
+	w := strings.Join(where, " AND ")
+	var total int
+	if err := s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM auditoria WHERE "+w, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if f.Limit <= 0 {
+		f.Limit = 50
+	}
+	rows, err := s.r.QueryContext(ctx, `SELECT id, em, usuario_nome, acao, COALESCE(viagem_id, 0), COALESCE(ano, 0), COALESCE(mes, 0),
+		documento, campo, antes, depois, detalhe FROM auditoria WHERE `+w+` ORDER BY id DESC LIMIT ? OFFSET ?`,
+		append(args, f.Limit, f.Offset)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []AuditEntry
+	for rows.Next() {
+		var e AuditEntry
+		var em string
+		if err := rows.Scan(&e.ID, &em, &e.UsuarioNome, &e.Acao, &e.ViagemID, &e.Comp.Ano, &e.Comp.Mes,
+			&e.Documento, &e.Campo, &e.Antes, &e.Depois, &e.Detalhe); err != nil {
+			return nil, 0, err
+		}
+		e.Em, _ = domain.ParseDBTime(em)
+		out = append(out, e)
+	}
+	return out, total, rows.Err()
+}
+
+// LastChange: última alteração de um documento (aviso "alterado por").
+func (s *Store) LastChange(ctx context.Context, id int64) (string, time.Time, error) {
+	var nome, em string
+	err := s.r.QueryRowContext(ctx, "SELECT atualizado_por, atualizado_em FROM viagens WHERE id = ?", id).Scan(&nome, &em)
+	if err == sql.ErrNoRows {
+		return "", time.Time{}, ErrNotFound
+	}
+	t, _ := domain.ParseDBTime(em)
+	return nome, t, err
+}

@@ -1,0 +1,316 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"aslam/internal/domain"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// Perfis.
+const (
+	PerfilAdmin    = "admin"
+	PerfilOperador = "operador"
+)
+
+// User é um usuário do sistema.
+type User struct {
+	ID          int64
+	Login       string
+	Nome        string
+	Perfil      string
+	Ativo       bool
+	TrocarSenha bool
+	UltimoLogin *time.Time
+	CriadoEm    time.Time
+}
+
+// IsAdmin: perfil administrador.
+func (u *User) IsAdmin() bool { return u != nil && u.Perfil == PerfilAdmin }
+
+// Actor converte o usuário em autor de alteração.
+func (u *User) Actor() Actor {
+	if u == nil {
+		return Actor{Nome: "sistema"}
+	}
+	return Actor{UserID: u.ID, Nome: u.Nome}
+}
+
+// Session é uma sessão autenticada.
+type Session struct {
+	User     *User
+	CSRF     string
+	ExpiraEm time.Time
+}
+
+// ErrCredenciais: login ou senha incorretos (mensagem única, sem dizer qual).
+var ErrCredenciais = errors.New("usuário ou senha incorretos")
+
+// MinSenha é o tamanho mínimo da senha.
+const MinSenha = 8
+
+// ValidatePassword aplica a política de senha.
+func ValidatePassword(p string) error {
+	if utf8.RuneCountInString(p) < MinSenha {
+		return errors.New("a senha precisa ter pelo menos 8 caracteres")
+	}
+	if len(p) > 72 {
+		return errors.New("a senha pode ter no máximo 72 bytes")
+	}
+	return nil
+}
+
+func hashPassword(p string) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(p), 12)
+	return string(h), err
+}
+
+// dummyHash equaliza o tempo de resposta quando o login não existe.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("aslam-dummy-password"), 12)
+
+func randomToken(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, ultimo_login, criado_em"
+
+func scanUser(sc rowScanner) (*User, error) {
+	u := &User{}
+	var ultimo sql.NullString
+	var criado string
+	if err := sc.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado); err != nil {
+		return nil, err
+	}
+	if ultimo.Valid {
+		if t, ok := domain.ParseDBTime(ultimo.String); ok {
+			u.UltimoLogin = &t
+		}
+	}
+	u.CriadoEm, _ = domain.ParseDBTime(criado)
+	return u, nil
+}
+
+// CountUsers: quantos usuários existem (primeiro acesso).
+func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	var n int
+	err := s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM usuarios").Scan(&n)
+	return n, err
+}
+
+// Users lista todos os usuários.
+func (s *Store) Users(ctx context.Context) ([]*User, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT "+userCols+" FROM usuarios ORDER BY ativo DESC, nome")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// UserByID busca um usuário.
+func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
+	u, err := scanUser(s.r.QueryRowContext(ctx, "SELECT "+userCols+" FROM usuarios WHERE id = ?", id))
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+// CreateUser cadastra um usuário.
+func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha, perfil string, trocarSenha bool) (*User, error) {
+	login = strings.TrimSpace(login)
+	nome = strings.TrimSpace(nome)
+	if login == "" || nome == "" {
+		return nil, errors.New("informe login e nome")
+	}
+	if perfil != PerfilAdmin && perfil != PerfilOperador {
+		return nil, errors.New("perfil inválido")
+	}
+	if err := ValidatePassword(senha); err != nil {
+		return nil, err
+	}
+	h, err := hashPassword(senha)
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	err = s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		now := fmtTime(tx.now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO usuarios (login, nome, senha_hash, perfil, ativo, trocar_senha, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, login, nome, h, perfil, trocarSenha, now, now)
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE") {
+				return errors.New("já existe um usuário com esse login")
+			}
+			return err
+		}
+		id, _ = res.LastInsertId()
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "criar", Depois: login + " (" + perfil + ")"})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+// UpdateUser altera nome, perfil e situação. Impede que o último admin
+// ativo perca o acesso.
+func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool) error {
+	if perfil != PerfilAdmin && perfil != PerfilOperador {
+		return errors.New("perfil inválido")
+	}
+	nome = strings.TrimSpace(nome)
+	if nome == "" {
+		return errors.New("informe o nome")
+	}
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var antesPerfil string
+		var antesAtivo bool
+		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo FROM usuarios WHERE id = ?", id).Scan(&antesPerfil, &antesAtivo); err != nil {
+			return ErrNotFound
+		}
+		if antesPerfil == PerfilAdmin && antesAtivo && (perfil != PerfilAdmin || !ativo) {
+			var admins int
+			_ = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND ativo = 1").Scan(&admins)
+			if admins <= 1 {
+				return errors.New("este é o único administrador ativo; cadastre outro antes")
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET nome = ?, perfil = ?, ativo = ?, atualizado_em = ? WHERE id = ?",
+			nome, perfil, ativo, fmtTime(tx.now), id); err != nil {
+			return err
+		}
+		if !ativo {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM sessoes WHERE usuario_id = ?", id); err != nil {
+				return err
+			}
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "alterar", Detalhe: nome,
+			Antes: antesPerfil + boolTxt(antesAtivo), Depois: perfil + boolTxt(ativo)})
+	})
+}
+
+func boolTxt(ativo bool) string {
+	if ativo {
+		return " (ativo)"
+	}
+	return " (inativo)"
+}
+
+// SetPassword troca a senha e encerra as outras sessões do usuário.
+func (s *Store) SetPassword(ctx context.Context, actor Actor, id int64, senha string, trocarNoProximo bool, manterToken string) error {
+	if err := ValidatePassword(senha); err != nil {
+		return err
+	}
+	h, err := hashPassword(senha)
+	if err != nil {
+		return err
+	}
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = ?, atualizado_em = ? WHERE id = ?",
+			h, trocarNoProximo, fmtTime(tx.now), id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessoes WHERE usuario_id = ? AND token_hash <> ?", id, tokenHash(manterToken)); err != nil {
+			return err
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "senha", Detalhe: "senha redefinida"})
+	})
+}
+
+// Authenticate confere login e senha.
+func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, error) {
+	var hash string
+	var u *User
+	row := s.r.QueryRowContext(ctx, "SELECT "+userCols+", senha_hash FROM usuarios WHERE login = ?", strings.TrimSpace(login))
+	u = &User{}
+	var ultimo sql.NullString
+	var criado string
+	err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &hash)
+	if err != nil {
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
+		return nil, ErrCredenciais
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(senha)) != nil || !u.Ativo {
+		return nil, ErrCredenciais
+	}
+	return u, nil
+}
+
+// CreateSession abre uma sessão e devolve o token (só o hash fica no banco).
+func (s *Store) CreateSession(ctx context.Context, u *User, ttl time.Duration, ip, agente string) (string, error) {
+	token := randomToken(32)
+	csrf := randomToken(24)
+	now := domain.Now()
+	if len(agente) > 300 {
+		agente = agente[:300]
+	}
+	_, err := s.w.ExecContext(ctx, `INSERT INTO sessoes (token_hash, usuario_id, csrf, criada_em, expira_em, ultimo_uso, ip, agente)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, tokenHash(token), u.ID, csrf, fmtTime(now), fmtTime(now.Add(ttl)), fmtTime(now), ip, agente)
+	if err != nil {
+		return "", err
+	}
+	_, _ = s.w.ExecContext(ctx, "UPDATE usuarios SET ultimo_login = ? WHERE id = ?", fmtTime(now), u.ID)
+	_, _ = s.w.ExecContext(ctx, "DELETE FROM sessoes WHERE expira_em < ?", fmtTime(now))
+	return token, nil
+}
+
+// SessionByToken valida o token e devolve a sessão.
+func (s *Store) SessionByToken(ctx context.Context, token string) (*Session, error) {
+	if token == "" {
+		return nil, ErrNotFound
+	}
+	row := s.r.QueryRowContext(ctx, `SELECT u.id, u.login, u.nome, u.perfil, u.ativo, u.trocar_senha, u.ultimo_login, u.criado_em,
+		s.csrf, s.expira_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?`, tokenHash(token))
+	u := &User{}
+	var ultimo sql.NullString
+	var criado, csrf, expira string
+	if err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &csrf, &expira); err != nil {
+		return nil, ErrNotFound
+	}
+	exp, _ := domain.ParseDBTime(expira)
+	if !u.Ativo || domain.Now().After(exp) {
+		return nil, ErrNotFound
+	}
+	return &Session{User: u, CSRF: csrf, ExpiraEm: exp}, nil
+}
+
+// DeleteSession encerra a sessão (logout).
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	_, err := s.w.ExecContext(ctx, "DELETE FROM sessoes WHERE token_hash = ?", tokenHash(token))
+	return err
+}

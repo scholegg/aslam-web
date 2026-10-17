@@ -1,0 +1,245 @@
+package web
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"aslam/internal/domain"
+	"aslam/internal/planilha"
+	"aslam/internal/store"
+)
+
+// ── Usuários ──────────────────────────────────────────────
+
+type usuariosView struct {
+	Users []*store.User
+	Erro  string
+	Ok    string
+}
+
+func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok string) {
+	users, err := s.st.Users(r.Context())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	s.page(w, r, "admin_usuarios", "Usuários", usuariosView{Users: users, Erro: erro, Ok: ok})
+}
+
+func (s *Server) handleUsuarios(w http.ResponseWriter, r *http.Request) {
+	s.renderUsuarios(w, r, "", r.URL.Query().Get("ok"))
+}
+
+func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
+	_, err := s.st.CreateUser(r.Context(), actorOf(r), r.FormValue("login"), r.FormValue("nome"),
+		r.FormValue("senha"), r.FormValue("perfil"), r.FormValue("trocar") != "")
+	if err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderUsuarios(w, r, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/usuarios?ok=Usuário+criado.", http.StatusSeeOther)
+}
+
+func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if err := s.st.UpdateUser(r.Context(), actorOf(r), id, r.FormValue("nome"), r.FormValue("perfil"), r.FormValue("ativo") != ""); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderUsuarios(w, r, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/usuarios?ok=Usuário+alterado.", http.StatusSeeOther)
+}
+
+func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if err := s.st.SetPassword(r.Context(), actorOf(r), id, r.FormValue("senha"), true, ""); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderUsuarios(w, r, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/usuarios?ok=Senha+redefinida.+O+usuário+vai+trocá-la+no+próximo+acesso.", http.StatusSeeOther)
+}
+
+// ── Parâmetros com vigência ───────────────────────────────
+
+type paramGroup struct {
+	Key, Label, Unit, Help string
+	Atual                  float64
+	Rows                   []store.ParamRow
+}
+
+type parametrosView struct {
+	Groups []paramGroup
+	Erro   string
+	Ok     string
+	Hoje   string
+}
+
+func (s *Server) renderParametros(w http.ResponseWriter, r *http.Request, erro, ok string) {
+	rows, err := s.st.ParamRows(r.Context())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	v := parametrosView{Erro: erro, Ok: ok, Hoje: domain.Now().Format("2006-01-02")}
+	for _, info := range domain.ParamInfo {
+		g := paramGroup{Key: info.Key, Label: info.Label, Unit: info.Unit, Help: info.Help, Atual: s.st.Params.Current(info.Key)}
+		for _, p := range rows {
+			if p.Chave == info.Key {
+				g.Rows = append(g.Rows, p)
+			}
+		}
+		v.Groups = append(v.Groups, g)
+	}
+	s.page(w, r, "admin_parametros", "Parâmetros", v)
+}
+
+func (s *Server) handleParametros(w http.ResponseWriter, r *http.Request) {
+	s.renderParametros(w, r, "", r.URL.Query().Get("ok"))
+}
+
+func (s *Server) handleParametroCriar(w http.ResponseWriter, r *http.Request) {
+	valor, ok := domain.ParseDecimalInput(r.FormValue("valor"))
+	if !ok || valor < 0 {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderParametros(w, r, "Informe um valor numérico válido.", "")
+		return
+	}
+	desde, err := time.ParseInLocation("2006-01-02", r.FormValue("desde"), domain.Loc)
+	if err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderParametros(w, r, "Informe a data de início da vigência.", "")
+		return
+	}
+	if err := s.st.AddParam(r.Context(), actorOf(r), r.FormValue("chave"), valor, desde, strings.TrimSpace(r.FormValue("obs"))); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderParametros(w, r, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/parametros?ok=Vigência+gravada.+As+viagens+foram+recalculadas.", http.StatusSeeOther)
+}
+
+func (s *Server) handleParametroRemover(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if err := s.st.DeleteParam(r.Context(), actorOf(r), id); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		s.renderParametros(w, r, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/parametros?ok=Vigência+removida.", http.StatusSeeOther)
+}
+
+// ── Auditoria ─────────────────────────────────────────────
+
+type auditoriaView struct {
+	Entries  []store.AuditEntry
+	Total    int
+	Texto    string
+	ViagemID int64
+	Page     int
+	Pages    int
+	Labels   map[string]string
+}
+
+func (s *Server) handleAuditoria(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("p"))
+	if page < 1 {
+		page = 1
+	}
+	vid, _ := strconv.ParseInt(q.Get("viagem"), 10, 64)
+	const per = 100
+	entries, total, err := s.st.AuditLog(r.Context(), store.AuditFilter{Texto: q.Get("q"), ViagemID: vid, Limit: per, Offset: (page - 1) * per})
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	labels := map[string]string{}
+	for _, f := range domain.Fields {
+		labels[f.Key] = f.Header
+	}
+	pages := (total + per - 1) / per
+	s.page(w, r, "admin_auditoria", "Auditoria", auditoriaView{Entries: entries, Total: total, Texto: q.Get("q"), ViagemID: vid,
+		Page: page, Pages: pages, Labels: labels})
+}
+
+// ── Migração da planilha antiga ───────────────────────────
+
+type migracaoView struct {
+	Ano    int
+	Erro   string
+	Report *planilha.Report
+}
+
+func (s *Server) handleMigracao(w http.ResponseWriter, r *http.Request) {
+	s.page(w, r, "admin_migracao", "Migração da planilha", migracaoView{Ano: domain.Now().Year()})
+}
+
+func (s *Server) handleMigracaoEnviar(w http.ResponseWriter, r *http.Request) {
+	v := migracaoView{Ano: domain.Now().Year()}
+	if err := s.readUpload(w, r, 200); err != nil {
+		v.Erro = err.Error()
+		s.page(w, r, "admin_migracao", "Migração da planilha", v)
+		return
+	}
+	ano, _ := strconv.Atoi(r.FormValue("ano"))
+	v.Ano = ano
+	file, hdr, err := r.FormFile("arquivo")
+	if err != nil {
+		v.Erro = "Selecione a planilha (.xlsx)."
+		s.page(w, r, "admin_migracao", "Migração da planilha", v)
+		return
+	}
+	defer file.Close()
+	rep, err := planilha.Importar(r.Context(), s.st, actorOf(r), file, filepath.Base(hdr.Filename), ano,
+		planilha.Modo(r.FormValue("modo")), r.FormValue("simular") != "")
+	if err != nil {
+		v.Erro = err.Error()
+	}
+	v.Report = rep
+	s.page(w, r, "admin_migracao", "Migração da planilha", v)
+}
+
+// ── Backup ────────────────────────────────────────────────
+
+func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
+	tmp, err := os.MkdirTemp("", "aslam-backup-")
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	defer os.RemoveAll(tmp)
+	p := filepath.Join(tmp, "aslam.db")
+	if err := s.st.Backup(r.Context(), p); err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aslam-%s.db"`, domain.Now().Format("20060102-1504")))
+	io.Copy(w, f)
+}

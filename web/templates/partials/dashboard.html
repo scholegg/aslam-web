@@ -1,0 +1,227 @@
+{{define "dsh_corpo"}}{{$v := .Data}}{{$f := $v.F}}
+<form id="dsh" class="dsh" role="main" aria-label="Painel analítico de viagens" data-view="{{$v.View}}"
+      hx-get="/relatorios" hx-target="#dsh" hx-swap="outerHTML" hx-push-url="true" hx-trigger="recarregar" hx-sync="this:replace">
+    <input type="hidden" name="nav" value="{{$f.Nav}}">
+    <input type="hidden" name="gran" value="{{$f.Gran}}">
+    <input type="hidden" name="ldim" value="{{$f.LDim}}">
+    <input type="hidden" name="lgran" value="{{$f.LGran}}">
+    <input type="hidden" name="lcol" value="{{$f.LCol}}">
+    <input type="hidden" name="ldir" value="{{$f.LDir}}">
+
+    <!-- ══ BARRA LATERAL ══ -->
+    <aside class="side">
+        <div class="brand">
+            <div class="brand-row"><div class="brand-mark">{{icon "caminhao"}}</div><div class="brand-name">Aslam</div></div>
+            <div class="brand-sub">Logística rodoviária</div>
+        </div>
+        <nav class="nav" aria-label="Recortes por situação">
+            {{range $v.Nav}}
+            <button type="button" class="nav-item{{if .On}} on{{end}}" data-set="nav" data-value="{{.ID}}" aria-pressed="{{if .On}}true{{else}}false{{end}}">
+                {{icon .Icon}}<span>{{if eq .ID "geral"}}{{.Label}}{{else}}{{.Label}}{{end}}</span><span class="nav-count">{{num .Count}}</span>
+            </button>
+            {{end}}
+        </nav>
+        <div class="filters">
+            <span class="lbl">Filtros</span>
+            <div class="f-group">
+                <span>Ano</span>
+                <select name="ano">{{range $v.Anos}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </div>
+            <div class="f-group">
+                <span>Meses (competências)</span>
+                <div class="months" role="group" aria-label="Meses">
+                    {{range $v.Chips}}
+                    <label class="mchip{{if .On}} on{{end}}" title="{{.Title}}"><input type="checkbox" name="m" value="{{.Comp}}" class="sr-only"{{if .On}} checked{{end}}>{{.Label}}<em>{{.Ano}}</em></label>
+                    {{end}}
+                </div>
+                <button type="button" class="months-all{{if $v.AllOn}} on{{end}}" data-clear-months>Todos os meses</button>
+            </div>
+            {{if ne $v.View "liberacao"}}
+            <div class="f-group">
+                <span>Semana de embarque</span>
+                <select name="sem"{{if $v.SemDisable}} disabled{{end}}><option value="">Todas as semanas</option>{{range $v.Semanas}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </div>
+            <div class="f-group">
+                <span>Transportadora</span>
+                <select name="transp"><option value="">Todas</option>{{range $v.Transps}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </div>
+            <div class="f-group">
+                <span>Estado destinatário</span>
+                <select name="uf"><option value="">Todos</option>{{range $v.UFs}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </div>
+            <div class="f-group">
+                <span>Cidade origem</span>
+                <select name="origem"><option value="">Todas</option>{{range $v.Origens}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </div>
+            {{end}}
+        </div>
+        <a class="btn-clear" href="/relatorios?ano={{$f.Ano}}" hx-get="/relatorios?ano={{$f.Ano}}" hx-target="#dsh" hx-swap="outerHTML" hx-push-url="true">Limpar filtros</a>
+    </aside>
+
+    <!-- ══ PRINCIPAL ══ -->
+    <main class="main relative">
+        <header class="head">
+            <div class="head-ic">{{icon "reports"}}</div>
+            <div>
+                <h1>Painel analítico de viagens</h1>
+                <p>{{if $v.Empty}}Sem dados{{else}}{{$v.Scope}}{{end}}</p>
+            </div>
+            <div class="head-right">
+                {{if eq $v.View "grade"}}
+                <label class="pill-btn chk-var" title="Mostrar no rodapé de cada card a variação em relação ao mês anterior">
+                    <input type="checkbox" id="dsh-chkVar" form="dsh-nada"><span>% vs. mês anterior</span>
+                </label>
+                {{end}}
+                <div><span class="lbl">Última atualização</span><strong>{{$v.UpdatedAt}}</strong></div>
+                <button type="button" class="pill-btn sq" data-reload title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
+                <a class="pill-btn" href="/">{{icon "back"}}Voltar ao painel</a>
+            </div>
+        </header>
+
+        {{if $v.Empty}}
+        <section class="card"><div class="empty pad"><b>Nenhum dado para o relatório</b>{{$v.Empty}}</div></section>
+        {{else if eq $v.View "liberacao"}}
+        {{template "dsh_lib" $v}}
+        {{else if eq $v.View "custos"}}
+        {{template "dsh_cmp" $v}}
+        {{else}}
+        <!-- LINHA 1 — KPIs -->
+        <section class="kpis" id="dsh-kpis" aria-label="Indicadores">{{$v.Kpis}}</section>
+
+        <!-- LINHA 2 — Situação e Evolução -->
+        <section class="row2">
+            <div class="card">
+                <div class="card-head"><span class="card-title">Situação das viagens</span></div>
+                <div class="card-ic tone-info">{{icon "situacao"}}</div>
+                <div class="donut-row">{{$v.StatusDonut}}</div>
+            </div>
+            <div class="card">
+                <div class="card-head">
+                    <span class="card-title">Evolução das viagens</span>
+                    <div class="gran" role="group" aria-label="Granularidade">
+                        {{range $g := (strs "d" "s" "m" "e")}}
+                        <a href="#" data-set="gran" data-value="{{$g}}" class="{{if eq $g $v.GranOn}}on{{end}}" aria-pressed="{{if eq $g $v.GranOn}}true{{else}}false{{end}}"{{if eq $g "e"}} title="Agrupar pela coluna Semana Embarque"{{end}}>{{granLabel $g}}</a>
+                        {{end}}
+                    </div>
+                </div>
+                <div class="card-ic tone-pos">{{icon "tendencia"}}</div>
+                <div class="chart-wrap">{{$v.Evo}}</div>
+                <div class="funnel">{{$v.Funnel}}</div>
+            </div>
+        </section>
+
+        <!-- LINHA 3 — Geografia, Top 5, Composição | Transportadora -->
+        <section class="row3">
+            <div class="col-geo">
+                <div class="card">
+                    <div class="card-head"><span class="card-title">Distribuição geográfica</span><span class="lbl">por UF de destino</span></div>
+                    <div class="card-ic tone-pos">{{icon "local"}}</div>
+                    <div class="geo"><div class="grid-map">{{$v.Map}}</div><div class="tw">{{$v.GeoTable}}</div></div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><span class="card-title">Top 5 destinatários</span></div>
+                    <div class="card-ic tone-purple">{{icon "ranking"}}</div>
+                    <div class="tw">{{$v.Top5}}</div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><span class="card-title">Composição de valores</span></div>
+                    <div class="card-ic tone-warn">{{icon "dinheiro"}}</div>
+                    <div class="donut-row">{{$v.ValueDonut}}</div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-head"><span class="card-title">Desempenho por transportadora</span></div>
+                <div class="card-ic tone-blue">{{icon "caminhao"}}</div>
+                <div class="tw">{{$v.Categoria}}</div>
+            </div>
+        </section>
+
+        <!-- LINHA 4 — Operação no cliente -->
+        <section class="row4">
+            <div class="card">
+                <div class="card-head"><span class="card-title">Atrasos e descarga no cliente</span><span class="lbl">ordenado por previsão e horas paradas</span></div>
+                <div class="card-ic tone-crit">{{icon "relogio"}}</div>
+                <div class="split">{{$v.ClientOps}}</div>
+            </div>
+        </section>
+
+        <!-- LINHA 5 — Semana de entrega -->
+        <section class="row4">
+            <div class="card">
+                <div class="card-head"><span class="card-title">Desempenho por Semana de Entrega</span><span class="lbl">Coluna Semana Entrega</span></div>
+                <div class="card-ic tone-info">{{icon "calendario"}}</div>
+                <div class="tw">{{$v.SemEntrega}}</div>
+            </div>
+        </section>
+
+        <!-- LINHA 6 — Movimentações -->
+        <section class="card">
+            <div class="card-head"><span class="card-title">Movimentações recentes</span></div>
+            <div class="card-ic tone-muted">{{icon "lista"}}</div>
+            <div>{{$v.Recent}}</div>
+            <div class="foot-link"><button type="button" data-see-all="{{$v.SeeAll}}">Ver todos os registros</button></div>
+        </section>
+        {{end}}
+        <div class="loading"><span class="text-[12px] text-dsh-label">Atualizando…</span></div>
+    </main>
+</form>
+{{end}}
+
+{{define "dsh_lib"}}{{$l := .Lib}}
+<section class="flex flex-col gap-[11px]" aria-label="Liberação de veículos">
+    <div class="lib-bar">
+        <span class="lbl">Comparar por</span>
+        <div class="lib-seg" role="group" aria-label="Comparar por">
+            <a href="#" data-set="ldim" data-value="filial" class="{{if eq $l.Dim "filial"}}on{{end}}">Filial</a>
+            <a href="#" data-set="ldim" data-value="cliente" class="{{if eq $l.Dim "cliente"}}on{{end}}">Cliente</a>
+            <a href="#" data-set="ldim" data-value="transportadora" class="{{if eq $l.Dim "transportadora"}}on{{end}}">Transportadora</a>
+        </div>
+        {{range $l.Dims}}
+        <details class="lib-dd" data-dd="{{.ID}}">
+            <summary>{{.Summary}}</summary>
+            <div class="lib-dd-panel">
+                <input type="search" placeholder="Buscar {{lower .Label}}…" data-dd-search form="dsh-nada">
+                <div class="lib-dd-list">
+                    {{$p := .Param}}{{range .Options}}<label><input type="checkbox" name="{{$p}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span>{{.Value}}</span></label>{{end}}
+                </div>
+                <button type="button" class="lib-dd-clear" data-dd-clear>Limpar seleção</button>
+            </div>
+        </details>
+        {{end}}
+        <span class="lib-sep"></span>
+        <span class="lbl">Evolução por</span>
+        <div class="lib-seg" role="group" aria-label="Evolução por">
+            <a href="#" data-set="lgran" data-value="s" class="{{if eq $l.Gran "s"}}on{{end}}">Semana</a>
+            <a href="#" data-set="lgran" data-value="m" class="{{if eq $l.Gran "m"}}on{{end}}">Mês</a>
+        </div>
+    </div>
+    <div class="lib-kpis">{{$l.Kpis}}</div>
+    <div class="lib-grid">
+        <div class="card lib-rank"><div class="card-head"><span class="card-title">Ranking de liberação</span><span class="lbl">{{$l.RankLbl}}</span></div>{{$l.Rank}}</div>
+        <div class="card lib-dist"><div class="card-head"><span class="card-title">Distribuição por faixas de horas</span><span class="lbl">% das viagens em cada faixa</span></div>{{$l.Dist}}</div>
+        <div class="card lib-evo"><div class="card-head"><span class="card-title">Evolução da média</span><span class="lbl">período da 1ª NFe da viagem</span></div>{{$l.Evo}}</div>
+        <div class="card lib-heat"><div class="card-head"><span class="card-title">Filial × Transportadora</span><span class="lbl">média de liberação</span></div><div class="tw">{{$l.Heat}}</div></div>
+        <div class="card lib-tab"><div class="card-head"><span class="card-title">Detalhe</span><span class="lbl">clique no cabeçalho para ordenar</span></div><div class="tw" data-sort-table>{{$l.Tab}}</div></div>
+    </div>
+</section>
+{{end}}
+
+{{define "dsh_cmp"}}{{$c := .Cmp}}
+<section class="flex flex-col gap-[11px]" aria-label="Comparativo de descargas e diárias">
+    <div class="lib-bar">{{$c.Bar}}</div>
+    {{if not $c.Ok}}
+    <div class="card">{{$c.Aviso}}</div>
+    {{else}}
+    <div class="cmp-grid">
+        <div class="card"><div class="card-head"><span class="card-title">Mês contra mês</span><span class="lbl">viagens = AEs · valores somados por documento</span></div>
+            <div class="card-ic tone-warn">{{icon "dinheiro"}}</div><div class="tw">{{$c.Tabela}}</div></div>
+        <div class="card"><div class="card-head"><span class="card-title">Gastos lado a lado</span><span class="lbl">variação do 2º mês sobre o 1º</span></div>
+            <div class="card-ic tone-purple">{{icon "ranking"}}</div><div class="cmp-bars">{{$c.Barras}}</div></div>
+    </div>
+    <div class="card"><div class="card-head"><span class="card-title">10 maiores clientes com descarga</span><span class="lbl">por valor pago no mês (Gastos com descargas)</span></div>
+        <div class="card-ic tone-warn">{{icon "descarga"}}</div><div class="split">{{$c.TopDesc}}</div></div>
+    <div class="card"><div class="card-head"><span class="card-title">10 maiores clientes com diárias</span><span class="lbl">por valor pago no mês (Valor Autorizado R$)</span></div>
+        <div class="card-ic tone-blue">{{icon "relogio"}}</div><div class="split">{{$c.TopDiar}}</div></div>
+    {{end}}
+</section>
+{{end}}

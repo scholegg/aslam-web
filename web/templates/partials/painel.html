@@ -1,0 +1,93 @@
+{{/* Cards de status. Cada card filtra pela AE; o de alertas abre a lista. */}}
+{{define "painel_stats"}}
+<div id="stats" class="flex gap-2 flex-none flex-wrap min-[1101px]:max-[1520px]:flex-nowrap">
+    {{range .Cards}}
+    <button type="button" class="glass stat-card{{if .On}} filter-on{{end}}" data-filter="{{.Filter}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="Clique para filtrar a lista">
+        <span class="stat-icon {{.Tone}}">{{icon .Icon}}</span>
+        <span class="flex flex-col"><span class="stat-label">{{.Label}}</span><span class="stat-value" id="{{.ID}}">{{.Value}}</span></span>
+    </button>
+    {{end}}
+    <button type="button" class="glass stat-card stat-alert{{if gt .AlertCard.Value 0}} has-alerts{{end}}" id="statAlertCard" title="Clique para ver os alertas {{.AlertHours}}h">
+        <span class="stat-icon alert-ic">{{icon .AlertCard.Icon}}</span>
+        <span class="flex flex-col"><span class="stat-label">{{.AlertCard.Label}}</span><span class="stat-value" id="statAlerts">{{.AlertCard.Value}}</span></span>
+    </button>
+</div>
+{{end}}
+
+{{define "painel_clear"}}
+<button type="button" class="btn-clear-filters{{if .ShowClear}} show{{end}}" id="btnClearFilters">{{icon "x"}} Limpar filtros</button>
+{{end}}
+
+{{define "painel_tabela"}}
+<div id="tabela" class="flex-1 flex flex-col min-h-0" data-page="{{.State.Page}}" data-pages="{{.PageCount}}" data-comp="{{.State.Comp}}"
+     data-filter="{{.State.Filter}}" data-label="{{.CompLabel}}">
+    <div class="tscroll">
+        <table class="ptable">
+            <thead><tr>
+                <th>Origem</th><th>Aut. Embarque</th><th class="col-doc">Documento</th><th class="col-wide">Destinatário</th><th>Cidade/UF</th>
+                <th class="col-wide">Motorista</th><th>Cavalo</th><th>Carreta</th><th class="col-wide">Transportadora</th><th>Prev. Entrega</th>
+            </tr></thead>
+            <tbody id="tbody">
+            {{range .Rows}}{{template "painel_linha" .}}{{else}}
+                <tr><td colspan="10"><div class="empty-state">
+                    {{if not $.CompExists}}A competência {{$.CompLabel}} ainda não existe.
+                    <div class="es-sub">Importe um CSV desse mês ou escolha outro mês no calendário.</div>
+                    {{else}}Nenhum registro encontrado
+                    <div class="es-sub">Tente alterar o filtro, a competência ou o termo de busca.</div>{{end}}
+                </div></td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    <div class="flex items-center justify-between pt-2 px-1 pb-0.5 flex-none">
+        <div class="text-[11px] text-ink-soft whitespace-nowrap" id="footInfo">Registros: {{.Total}}</div>
+        <div class="pager" id="pager"></div>
+    </div>
+</div>
+{{end}}
+
+{{define "painel_linha"}}{{$t := .T}}
+<tr data-id="{{$t.ID}}" class="{{.Class}}">
+    <td><span class="text-[12px]">{{dash $t.CidadeOrigem}}</span></td>
+    <td>{{dash $t.AutEmbarque}}</td>
+    <td>
+        <div class="flex items-center justify-between gap-2 min-w-0">
+            <span>{{dash $t.Documento}}</span>
+            <span class="ml-auto inline-flex items-center gap-[5px]">
+                <button type="button" class="doc-btn doc-eye-btn" data-tip="datas" aria-label="Visualizar datas do documento"
+                        hx-get="/viagens/{{$t.ID}}/datas" hx-target="#modais" hx-swap="beforeend">{{icon "eye"}}</button>
+                <button type="button" class="doc-btn doc-info-btn{{if .HasInfo}} has-info{{end}}" data-tip="info" aria-label="Informações / Observações" title="Informações / Observações"
+                        hx-get="/viagens/{{$t.ID}}/info" hx-target="#modais" hx-swap="beforeend">{{icon "info"}}</button>
+                <button type="button" class="doc-btn doc-return-btn{{if .OpenReturn}} is-open{{end}}" aria-label="Devoluções" title="Devoluções"
+                        hx-get="/viagens/{{$t.ID}}/devolucao" hx-target="#modais" hx-swap="beforeend">{{icon "return"}}</button>
+            </span>
+        </div>
+        <template class="tip-datas">
+            <div class="doc-tip-head"><span class="doc-tip-doc">{{dash $t.Documento}}</span><span class="doc-tip-week">Semana {{.Week}}</span></div>
+            {{range .TipDatas}}<div class="doc-tip-row"><span class="doc-tip-label">{{.Label}}</span><span class="doc-tip-value">{{.Value}}</span></div>{{end}}
+            {{if .TipDeriv}}<div class="doc-tip-sep"></div>
+            {{range .TipDeriv}}<div class="doc-tip-row{{if .Class}} {{.Class}}{{end}}"><span class="doc-tip-label">{{.Label}}</span><span class="doc-tip-value">{{.Value}}</span></div>{{end}}{{end}}
+        </template>
+        <template class="tip-info">
+            <div class="doc-tip-head"><span class="doc-tip-week">Observações</span></div>
+            {{if $t.Observacoes}}<div class="doc-tip-text">{{nl2br $t.Observacoes}}</div>{{else}}<div class="doc-tip-empty">Sem observações neste documento.</div>{{end}}
+        </template>
+    </td>
+    <td>{{dash $t.Destinatario}}</td>
+    <td>{{.CidadeUF}}</td>
+    <td>{{dash $t.Motorista}}</td>
+    <td class="font-mono text-[11px]">{{dash $t.PlacaVeiculo}}</td>
+    <td>{{dash $t.PlacaCarreta}}</td>
+    <td>{{dash $t.Transportadora}}</td>
+    <td class="font-mono text-[11px]">{{.Prev}}</td>
+</tr>
+{{end}}
+
+{{/* Resposta do htmx: a tabela + cards, contador, rótulo e botão Limpar (OOB). */}}
+{{define "painel_conteudo"}}{{$v := .Data}}
+{{template "painel_tabela" $v}}
+<div hx-swap-oob="innerHTML:#statsWrap">{{template "painel_stats" $v}}</div>
+<span hx-swap-oob="innerHTML:#tripCount">{{$v.TripCount}}</span>
+<span hx-swap-oob="innerHTML:#sheetLabel">{{$v.CompLabel}}</span>
+<div hx-swap-oob="innerHTML:#clearWrap">{{template "painel_clear" $v}}</div>
+{{end}}
