@@ -1,15 +1,17 @@
 {{/* Cards de status. Cada card filtra pela AE; o de alertas abre a lista. */}}
 {{define "painel_stats"}}
-<div id="stats" class="flex gap-2 flex-none flex-wrap min-[1101px]:max-[1520px]:flex-nowrap">
+<div id="stats" class="kpi-row flex-none">
     {{range .Cards}}
-    <button type="button" class="glass stat-card{{if .On}} filter-on{{end}}" data-filter="{{.Filter}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="Clique para filtrar a lista">
-        <span class="stat-icon {{.Tone}}">{{icon .Icon}}</span>
-        <span class="flex flex-col"><span class="stat-label">{{.Label}}</span><span class="stat-value" id="{{.ID}}">{{.Value}}</span></span>
+    <button type="button" class="stat-card{{if .On}} filter-on{{end}}" data-filter="{{.Filter}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="Clique para filtrar a lista">
+        <span class="stat-label">{{.Label}}</span>
+        <span class="stat-value" id="{{.ID}}">{{.Value}}</span>
+        <span class="stat-icon tone-{{.Tone}}">{{icon .Icon}}</span>
     </button>
     {{end}}
-    <button type="button" class="glass stat-card stat-alert{{if gt .AlertCard.Value 0}} has-alerts{{end}}" id="statAlertCard" title="Clique para ver os alertas {{.AlertHours}}h">
-        <span class="stat-icon alert-ic">{{icon .AlertCard.Icon}}</span>
-        <span class="flex flex-col"><span class="stat-label">{{.AlertCard.Label}}</span><span class="stat-value" id="statAlerts">{{.AlertCard.Value}}</span></span>
+    <button type="button" class="stat-card stat-alert{{if gt .AlertCard.Value 0}} has-alerts{{end}}" id="statAlertCard" title="Clique para ver os alertas {{.AlertHours}}h">
+        <span class="stat-label">{{.AlertCard.Label}}</span>
+        <span class="stat-value" id="statAlerts">{{.AlertCard.Value}}</span>
+        <span class="stat-icon tone-crit">{{icon .AlertCard.Icon}}</span>
     </button>
 </div>
 {{end}}
@@ -39,8 +41,9 @@
             </tbody>
         </table>
     </div>
-    <div class="flex items-center justify-between pt-2 px-1 pb-0.5 flex-none">
-        <div class="text-[11px] text-ink-soft whitespace-nowrap" id="footInfo">Registros: {{.Total}}</div>
+    <div class="flex items-center justify-between gap-4 pt-2 px-1 pb-0.5 border-t border-line flex-none">
+        <div class="text-[11px] text-label whitespace-nowrap tabular-nums" id="footInfo">Registros: {{.Total}}</div>
+        <div class="text-[10.5px] text-muted whitespace-nowrap overflow-hidden text-ellipsis hidden min-[1000px]:block">Ctrl+Alt+A atrasos · Ctrl+Alt+G descarga · Ctrl+Alt+N importar CSV</div>
         <div class="pager" id="pager"></div>
     </div>
 </div>
@@ -48,11 +51,11 @@
 
 {{define "painel_linha"}}{{$t := .T}}
 <tr data-id="{{$t.ID}}" class="{{.Class}}">
-    <td><span class="text-[12px]">{{dash $t.CidadeOrigem}}</span></td>
-    <td>{{dash $t.AutEmbarque}}</td>
+    <td>{{dash $t.CidadeOrigem}}</td>
+    <td class="td-num">{{dash $t.AutEmbarque}}</td>
     <td>
         <div class="flex items-center justify-between gap-2 min-w-0">
-            <span>{{dash $t.Documento}}</span>
+            <span class="text-ink font-semibold tabular-nums">{{dash $t.Documento}}</span>
             <span class="ml-auto inline-flex items-center gap-[5px]">
                 <button type="button" class="doc-btn doc-eye-btn" data-tip="datas" aria-label="Visualizar datas do documento"
                         hx-get="/viagens/{{$t.ID}}/datas" hx-target="#modais" hx-swap="beforeend">{{icon "eye"}}</button>
@@ -76,10 +79,10 @@
     <td>{{dash $t.Destinatario}}</td>
     <td>{{.CidadeUF}}</td>
     <td>{{dash $t.Motorista}}</td>
-    <td class="font-mono text-[11px]">{{dash $t.PlacaVeiculo}}</td>
-    <td>{{dash $t.PlacaCarreta}}</td>
+    <td class="td-num">{{dash $t.PlacaVeiculo}}</td>
+    <td class="td-num">{{dash $t.PlacaCarreta}}</td>
     <td>{{dash $t.Transportadora}}</td>
-    <td class="font-mono text-[11px]">{{.Prev}}</td>
+    <td class="td-key">{{.Prev}}</td>
 </tr>
 {{end}}
 

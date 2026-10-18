@@ -1,37 +1,31 @@
 {{define "content"}}{{$v := .Data}}
 <div class="canvas-bg h-full">
-<div id="screen" class="absolute inset-0 flex flex-col gap-[11px] px-[26px] py-5 max-[1100px]:px-4 max-[1100px]:py-3.5 max-[1100px]:gap-2">
+<div id="screen" class="absolute inset-0 flex flex-col gap-[11px] px-[15px] py-[13px]">
 
-    <!-- NAV -->
-    <div class="glass relative z-30 flex items-center gap-3 px-[13px] py-[9px] !rounded-[16px] min-h-[54px] flex-none">
-        <div class="flex gap-2">
+    <!-- CABEÇALHO (formato do dashboard) -->
+    <header class="app-head relative z-30 flex-none">
+        <div class="head-ic">{{icon "truck"}}</div>
+        <div class="min-w-0">
+            <h1>Controle de Viagens</h1>
+            <p>Logística · <span id="sheetLabel">{{$v.CompLabel}}</span></p>
+        </div>
+        <div class="head-right">
+            <span class="live hidden min-[900px]:inline" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
             <button type="button" class="icon-btn active" id="navHome" title="Início (volta ao filtro completo)" aria-label="Início">{{icon "home"}}</button>
             <button type="button" class="icon-btn" id="navCalendar" title="Meses" aria-label="Meses">{{icon "calendar"}}</button>
             <a class="icon-btn" id="btnReports" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
-        </div>
-        <div class="ml-auto flex items-center gap-2">
-            <span class="hidden min-[900px]:inline text-[11px] text-ink-faint" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
             {{template "usermenu" .}}
         </div>
-    </div>
-
-    <!-- CABEÇALHO -->
-    <div class="flex items-end justify-between px-1 flex-none">
-        <div>
-            <h1 class="text-[20px] font-semibold tracking-[-0.02em]">Controle de Viagens</h1>
-            <div class="text-xs text-ink-soft mt-0.5">Logística <span id="sheetLabel">{{$v.CompLabel}}</span></div>
-        </div>
-        <div class="text-[11px] text-ink-faint font-mono hidden min-[1000px]:block">Ctrl+Alt+A atrasos · Ctrl+Alt+G descarga · Ctrl+Alt+N importar CSV</div>
-    </div>
+    </header>
 
     <!-- CARDS -->
     <div id="statsWrap" class="contents">{{template "painel_stats" $v}}</div>
 
     <!-- TABELA -->
-    <div class="glass flex-1 flex flex-col px-[18px] pt-3 pb-[9px] min-h-0 overflow-hidden max-[1100px]:px-3 max-[1100px]:pt-2.5 max-[1100px]:pb-2">
+    <div class="glass flex-1 flex flex-col px-4 pt-3 pb-2.5 min-h-0 overflow-hidden max-[1100px]:px-3 max-[1100px]:pt-2.5 max-[1100px]:pb-2">
         <div class="flex items-center justify-between gap-3 flex-none">
-            <div class="text-sm font-semibold flex items-center gap-[9px] whitespace-nowrap" title="Total de viagens (AEs) na competência">
-                Viagens <span id="tripCount" class="text-[11px] font-semibold text-white bg-accent border border-red-500/50 px-[9px] py-0.5 rounded-full">{{$v.TripCount}}</span>
+            <div class="text-[12.5px] font-semibold tracking-[-0.01em] flex items-center gap-[9px] whitespace-nowrap" title="Total de viagens (AEs) na competência">
+                Viagens <span id="tripCount" class="pill tone-accent">{{$v.TripCount}}</span>
             </div>
             <div class="flex items-center gap-[7px] flex-wrap justify-end">
                 <button type="button" id="btnNewRecord" class="btn btn-accent btn-sm" title="Importar registros a partir de arquivo CSV (Ctrl+Alt+N)">Importar CSV</button>
@@ -41,7 +35,7 @@
             </div>
         </div>
 
-        <form id="estado" class="flex items-center gap-2.5 py-[9px] border-b border-white/[.13] mb-[9px] flex-none flex-wrap"
+        <form id="estado" class="flex items-center gap-2.5 py-[9px] border-b border-line mb-1.5 flex-none flex-wrap"
               hx-get="/painel/conteudo" hx-target="#tabela" hx-swap="outerHTML" hx-trigger="reload" hx-sync="this:replace">
             <input type="hidden" name="c" value="{{$v.State.Comp}}">
             <input type="hidden" name="f" value="{{$v.State.Filter}}">
@@ -51,7 +45,7 @@
                 <input type="text" id="filterDate" name="d" class="filter-input" inputmode="text" maxlength="10" placeholder="01/01/2026"
                        title="Data de entrega (01/01/2026) ou semana de entrega (S32)" autocomplete="off" value="{{$v.State.Date}}">
             </label>
-            <div class="w-px h-[18px] bg-white/20 flex-shrink-0"></div>
+            <div class="w-px h-[18px] bg-line flex-shrink-0"></div>
             <label class="flex items-center gap-[7px] flex-[1_1_260px] min-w-[220px]">
                 <span class="filter-label">Buscar</span>
                 <span class="tsearch">{{icon "search"}}
