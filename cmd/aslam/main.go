@@ -68,9 +68,9 @@ func usage() {
 
 Uso:
   aslam serve [flags]                       sobe o servidor web
-  aslam usuario criar -login L -nome N -perfil admin|operador
+  aslam usuario criar -login L -nome N -perfil admin|operador [-sem-senha]
   aslam usuario senha -login L              redefine a senha
-  aslam importar-planilha -arquivo X.xlsx -ano 2026 [-modo recusar|substituir|acrescentar] [-simular]
+  aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-modo recusar|substituir|acrescentar] [-simular]
   aslam backup -destino arquivo.db          cópia consistente do banco
   aslam versao
 
@@ -209,6 +209,7 @@ func cmdUsuario(args []string) error {
 	login := fs.String("login", "", "login")
 	nome := fs.String("nome", "", "nome completo")
 	perfil := fs.String("perfil", store.PerfilOperador, "admin ou operador")
+	semSenha := fs.Bool("sem-senha", false, "criar sem senha: o usuário cadastra a dele no primeiro acesso")
 	fs.Parse(args[1:])
 	if *login == "" {
 		return errors.New("informe -login")
@@ -226,15 +227,24 @@ func cmdUsuario(args []string) error {
 		if *nome == "" {
 			*nome = *login
 		}
-		senha, err := readPassword("Senha (mínimo 8 caracteres): ", true)
-		if err != nil {
-			return err
+		senha := ""
+		if !*semSenha {
+			if senha, err = readPassword("Senha (mínimo 8 caracteres): ", true); err != nil {
+				return err
+			}
+			if senha == "" {
+				return errors.New("informe a senha (ou use -sem-senha para o usuário cadastrar no primeiro acesso)")
+			}
 		}
 		u, err := st.CreateUser(ctx, actor, *login, *nome, senha, *perfil, false)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Usuário %q criado (perfil %s).\n", u.Login, u.Perfil)
+		if u.SemSenha {
+			fmt.Printf("Usuário %q criado sem senha (perfil %s): ele cadastra a senha no primeiro acesso.\n", u.Login, u.Perfil)
+		} else {
+			fmt.Printf("Usuário %q criado (perfil %s).\n", u.Login, u.Perfil)
+		}
 	case "senha":
 		u, err := st.UserByLogin(ctx, *login)
 		if err != nil {
@@ -258,12 +268,12 @@ func cmdImportar(args []string) error {
 	fs := flag.NewFlagSet("importar-planilha", flag.ExitOnError)
 	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
 	arquivo := fs.String("arquivo", "", "pasta de trabalho .xlsx do sistema antigo")
-	ano := fs.Int("ano", 0, "ano das abas JANEIRO..DEZEMBRO desta pasta")
+	ano := fs.Int("ano", 0, "ano das abas JANEIRO..DEZEMBRO (0: automático, pelas datas)")
 	modo := fs.String("modo", string(planilha.ModoRecusar), "recusar | substituir | acrescentar (competência que já tem dados)")
 	simular := fs.Bool("simular", false, "só mostra o relatório, sem gravar")
 	fs.Parse(args)
-	if *arquivo == "" || *ano == 0 {
-		return errors.New("informe -arquivo e -ano")
+	if *arquivo == "" {
+		return errors.New("informe -arquivo")
 	}
 	f, err := os.Open(*arquivo)
 	if err != nil {
@@ -287,28 +297,54 @@ func printReport(rep *planilha.Report) {
 	if rep.Simulacao {
 		fmt.Println("SIMULAÇÃO — nada foi gravado.")
 	}
-	fmt.Printf("Arquivo: %s · ano %d\n\n", rep.Arquivo, rep.Ano)
+	ano := "automático"
+	if rep.Ano != 0 {
+		ano = strconv.Itoa(rep.Ano)
+	}
+	fmt.Printf("Arquivo: %s · ano %s\n\n", rep.Arquivo, ano)
 	for _, a := range rep.Abas {
+		comp := "—"
+		if a.Comp.Mes != 0 {
+			comp = a.Comp.Label()
+			if a.PorData {
+				comp = "pela data → " + comp
+			}
+		}
 		fmt.Printf("%-10s %s: %d linha(s), %d importada(s), %d vazia(s) ignorada(s), %d AE(s)\n",
-			a.Aba, a.Comp.Label(), a.Linhas, a.Importadas, a.Vazias, a.AEs)
+			a.Aba, comp, a.Linhas, a.Importadas, a.Vazias, a.AEs)
 		t := a.Totais
 		fmt.Printf("           cards agora: entregue %d · em viagem %d · aguardando %d · possível atraso %d · em atraso %d · devoluções %d · alertas %d\n",
 			t.Entregue, t.EmViagem, t.AguardandoDescarga, t.PossivelAtraso, t.EmAtraso, t.Devolucoes, t.Alerts)
 		if a.Recusada != "" {
 			fmt.Printf("           NÃO GRAVADA: %s (use -modo substituir ou acrescentar)\n", a.Recusada)
 		}
+		if a.Aviso != "" {
+			fmt.Printf("           ao gravar: %s\n", a.Aviso)
+		}
+		if a.SemData > 0 {
+			fmt.Printf("           %d linha(s) sem data para definir o mês ficaram de fora\n", a.SemData)
+		}
+		if a.LinhaCab > 1 {
+			fmt.Printf("           cabeçalho na linha %d\n", a.LinhaCab)
+		}
 		if a.FormulaDifs > 0 {
 			fmt.Printf("           %d linha(s) com Valor Autorizado diferente do recalculado\n", a.FormulaDifs)
 		}
+		if a.SemanasCalc {
+			fmt.Println("           semanas calculadas pela menor data da AE")
+		}
 		if len(a.SemColunas) > 0 {
 			fmt.Printf("           colunas ausentes na aba: %s\n", strings.Join(a.SemColunas, ", "))
+		}
+		if len(a.Ignoradas) > 0 {
+			fmt.Printf("           colunas sem correspondência, ignoradas: %s\n", strings.Join(a.Ignoradas, ", "))
 		}
 		for _, an := range a.Anomalias {
 			fmt.Printf("           valor ilegível: %s\n", an)
 		}
 	}
 	if len(rep.Ignoradas) > 0 {
-		fmt.Printf("\nAbas ignoradas (não são mensais): %s\n", strings.Join(rep.Ignoradas, ", "))
+		fmt.Printf("\nAbas não lidas: %s\n", strings.Join(rep.Ignoradas, ", "))
 	}
 	fmt.Printf("Cálculos de descarga: %d\n", rep.Calculos)
 }

@@ -3,46 +3,56 @@
 <div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1300px] mx-auto">
     {{template "admin_top" .}}
     <section class="card-plain p-5">
-        <h2 class="text-[15px] font-semibold mb-1">Importar a planilha do sistema antigo</h2>
-        <p class="text-[12px] text-ink-faint mb-4">
-            Lê as abas JANEIRO..DEZEMBRO (colunas mapeadas pelo cabeçalho, inclusive nomes antigos como "Motivo" e "Semana")
-            e a aba "Cálculos Descarga". As três fórmulas são recalculadas com os parâmetros vigentes; o relatório
-            mostra onde o valor da planilha diferia. Rode primeiro como simulação.
-        </p>
+        <h2 class="text-[15px] font-semibold mb-1">Importar planilha</h2>
+        <div class="text-[12px] text-ink-faint mb-4 flex flex-col gap-1">
+            <p>Aceita a planilha do sistema antigo e outras parecidas. Não precisa ter todas as colunas nem estar na mesma ordem.
+               Cada coluna é reconhecida pelo nome do cabeçalho, sem diferenciar acentos, maiúsculas ou pontuação, e o cabeçalho
+               pode estar em qualquer uma das 15 primeiras linhas. A aba precisa ter pelo menos Documento ou Aut. de embarque.</p>
+            <p>Aba com nome de mês (JANEIRO..DEZEMBRO) vai inteira para esse mês. Em qualquer outra aba, cada linha vai para o mês
+               da sua Previsão de Início, como no CSV. As semanas são calculadas quando a planilha não as traz, e as três fórmulas
+               são recalculadas. Rode primeiro como simulação.</p>
+        </div>
         {{if $v.Erro}}<div class="alert-err mb-4" role="alert">{{$v.Erro}}</div>{{end}}
-        <form method="post" action="/admin/migracao?csrf={{.CSRF}}" enctype="multipart/form-data" class="grid grid-cols-1 min-[900px]:grid-cols-[1.5fr_120px_220px_auto_auto] gap-3 items-end">
-            <label class="flex flex-col gap-1.5"><span class="filter-label">Pasta de trabalho (.xlsx)</span>
+        <form method="post" action="/admin/migracao?csrf={{.CSRF}}" enctype="multipart/form-data" class="grid grid-cols-1 min-[900px]:grid-cols-[1.5fr_150px_220px_auto_auto] gap-3 items-end">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Planilha (.xlsx)</span>
                 <input type="file" name="arquivo" accept=".xlsx" required class="edit-input !py-2"></label>
-            <label class="flex flex-col gap-1.5"><span class="filter-label">Ano das abas</span>
-                <input name="ano" type="number" min="2000" max="2100" class="edit-input font-mono" value="{{$v.Ano}}" required></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Ano das abas mensais</span>
+                <input name="ano" type="number" min="2000" max="2100" class="edit-input font-mono" value="{{if $v.Ano}}{{$v.Ano}}{{end}}" placeholder="automático"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Competência com dados</span>
                 <select name="modo" class="edit-input">
-                    <option value="recusar">Não mexer (padrão)</option>
-                    <option value="substituir">Substituir pelos da planilha</option>
-                    <option value="acrescentar">Acrescentar no fim</option>
+                    <option value="recusar"{{if eq $v.Modo "recusar"}} selected{{end}}>Não mexer (padrão)</option>
+                    <option value="substituir"{{if eq $v.Modo "substituir"}} selected{{end}}>Substituir pelos da planilha</option>
+                    <option value="acrescentar"{{if eq $v.Modo "acrescentar"}} selected{{end}}>Acrescentar no fim</option>
                 </select></label>
-            <label class="check pb-3"><input type="checkbox" name="simular" value="1" checked><span>Só simular</span></label>
-            <button type="submit" class="btn btn-accent">Enviar</button>
+            <label class="check pb-3"><input type="checkbox" name="simular" value="1"{{if $v.Simular}} checked{{end}}><span>Só simular</span></label>
+            <button type="submit" class="btn btn-accent">{{icon "upload"}}Importar</button>
         </form>
     </section>
 
     {{with $v.Report}}
     <section class="card-plain p-5 overflow-x-auto">
         <h2 class="text-[15px] font-semibold mb-1">{{if .Simulacao}}Simulação — nada foi gravado{{else}}Importação concluída{{end}}</h2>
-        <p class="text-[12px] text-ink-faint mb-3">{{.Arquivo}} · ano {{.Ano}} · {{.Calculos}} cálculo(s) de descarga{{if .Ignoradas}} · abas ignoradas: {{range $i, $a := .Ignoradas}}{{if $i}}, {{end}}{{$a}}{{end}}{{end}}</p>
+        <p class="text-[12px] text-ink-faint mb-3">{{.Arquivo}} · ano {{if .Ano}}{{.Ano}}{{else}}automático{{end}} · {{.Calculos}} cálculo(s) de descarga{{if .Ignoradas}} · abas não lidas: {{range $i, $a := .Ignoradas}}{{if $i}}, {{end}}{{$a}}{{end}}{{end}}</p>
+        {{if not .Abas}}<div class="alert-err">Nenhuma aba com cabeçalho de viagens foi encontrada. A planilha precisa ter uma linha de cabeçalho com pelo menos Documento ou Aut. de embarque e mais duas colunas do sistema.</div>{{end}}
+        {{if .Abas}}
         <table class="data-table">
             <thead><tr><th>Aba</th><th>Linhas</th><th>Importadas</th><th>Vazias</th><th>AEs</th><th>Cards (agora)</th><th>Observações</th></tr></thead>
             <tbody>
             {{range .Abas}}
             <tr>
-                <td class="font-semibold">{{.Aba}}<div class="text-[11px] text-ink-faint">{{.Comp.Label}}</div></td>
+                <td class="font-semibold">{{.Aba}}<div class="text-[11px] text-ink-faint">{{if .Comp.Mes}}{{if .PorData}}pela data → {{end}}{{.Comp.Label}}{{else}}—{{end}}</div></td>
                 <td class="font-mono">{{.Linhas}}</td><td class="font-mono">{{.Importadas}}</td><td class="font-mono">{{.Vazias}}</td><td class="font-mono">{{.AEs}}</td>
                 <td class="text-[11.5px] leading-5">entregue {{.Totais.Entregue}} · em viagem {{.Totais.EmViagem}} · aguardando {{.Totais.AguardandoDescarga}}<br>
                     possível atraso {{.Totais.PossivelAtraso}} · em atraso {{.Totais.EmAtraso}} · devoluções {{.Totais.Devolucoes}} · alertas {{.Totais.Alerts}}</td>
                 <td class="text-[11.5px]">
                     {{if .Recusada}}<div class="text-alert">Não gravada: {{.Recusada}}.</div>{{end}}
+                    {{if .Aviso}}<div class="text-alert">Ao gravar: {{.Aviso}}.</div>{{end}}
+                    {{if .SemData}}<div class="text-alert">{{.SemData}} linha(s) sem data para definir o mês ficaram de fora.</div>{{end}}
+                    {{if gt .LinhaCab 1}}<div>Cabeçalho na linha {{.LinhaCab}}.</div>{{end}}
                     {{if .FormulaDifs}}<div>{{.FormulaDifs}} linha(s) com Valor Autorizado diferente do recalculado.</div>{{end}}
-                    {{if .SemColunas}}<div class="text-ink-faint">Colunas ausentes: {{range $i, $c := .SemColunas}}{{if $i}}, {{end}}{{$c}}{{end}}</div>{{end}}
+                    {{if .SemanasCalc}}<div>Semanas calculadas pela menor data da AE.</div>{{end}}
+                    {{if .SemColunas}}<div class="text-ink-faint">Colunas ausentes ({{len .SemColunas}}): {{range $i, $c := .SemColunas}}{{if $i}}, {{end}}{{$c}}{{end}}</div>{{end}}
+                    {{if .Ignoradas}}<div class="text-ink-faint">Colunas sem correspondência, ignoradas: {{range $i, $c := .Ignoradas}}{{if $i}}, {{end}}{{$c}}{{end}}</div>{{end}}
                     {{if .Anomalias}}<details><summary class="cursor-pointer">{{len .Anomalias}} valor(es) ilegível(is)</summary>
                         <ul class="mt-1 list-disc pl-4 text-ink-faint">{{range .Anomalias}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
                 </td>
@@ -50,6 +60,7 @@
             {{end}}
             </tbody>
         </table>
+        {{end}}
     </section>
     {{end}}
 </div>

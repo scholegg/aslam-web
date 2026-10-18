@@ -11,13 +11,14 @@
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <label class="flex flex-col gap-1.5"><span class="filter-label">Login</span><input name="login" class="edit-input" required autocomplete="off"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Nome</span><input name="nome" class="edit-input" required autocomplete="off"></label>
-            <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial</span><input name="senha" type="password" class="edit-input" minlength="8" required autocomplete="new-password"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial (opcional)</span><input name="senha" type="password" class="edit-input" minlength="8" placeholder="vazio: cadastra no 1º acesso" autocomplete="new-password"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Perfil</span>
                 <select name="perfil" class="edit-input"><option value="operador">Operador</option><option value="admin">Administrador</option></select></label>
             <label class="check pb-3"><input type="checkbox" name="trocar" value="1" checked><span>Trocar no 1º acesso</span></label>
             <button type="submit" class="btn btn-accent">Criar</button>
         </form>
-        <p class="text-[11px] text-ink-faint mt-3">Operador consulta, edita, importa e exporta. Administrador também gerencia usuários, parâmetros, auditoria, migração e backup.</p>
+        <p class="text-[11px] text-ink-faint mt-3">Operador consulta, edita, importa e exporta. Administrador também gerencia usuários, parâmetros, auditoria, importação de planilha e backup.</p>
+        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o usuário cria a própria senha no primeiro acesso: digita o login na tela de entrada e cadastra a senha duas vezes. Até lá, quem souber o login pode fazer esse cadastro, então avise a pessoa para entrar logo.</p>
     </section>
 
     <section class="card-plain p-5 overflow-x-auto">
@@ -40,7 +41,7 @@
                         <button type="submit" class="btn btn-sm">Salvar</button>
                     </form>
                 </td>
-                <td class="text-[12px] text-ink-faint pt-3">{{if .UltimoLogin}}{{dateHM .UltimoLogin}}{{else}}nunca{{end}}{{if .TrocarSenha}}<br><span class="text-alert">troca de senha pendente</span>{{end}}</td>
+                <td class="text-[12px] text-ink-faint pt-3">{{if .UltimoLogin}}{{dateHM .UltimoLogin}}{{else}}nunca{{end}}{{if .SemSenha}}<br><span class="text-alert">sem senha: cadastra no 1º acesso</span>{{else if .TrocarSenha}}<br><span class="text-alert">troca de senha pendente</span>{{end}}</td>
                 <td>
                     <form method="post" action="/admin/usuarios/{{.ID}}/senha" class="flex gap-2 items-center">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">

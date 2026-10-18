@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"aslam/internal/store"
 )
@@ -241,6 +243,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.st.Authenticate(r.Context(), login, senha)
+	if errors.Is(err, store.ErrSemSenha) {
+		// Cadastrado sem senha: a próxima tela pede a senha nova duas vezes.
+		s.page(w, r, "primeiro_acesso", "Cadastrar senha", primeiroAcessoPage{Login: u.Login, Nome: u.Nome, Volta: volta})
+		return
+	}
 	if err != nil {
 		s.limiter.fail(key)
 		s.limiter.fail(s.clientIP(r) + "|*")
@@ -250,6 +257,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.limiter.reset(key)
+	s.startSession(w, r, u, volta)
+}
+
+// startSession abre a sessão, grava o cookie e segue para a página pedida
+// (ou para a troca de senha obrigatória).
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.User, volta string) {
 	tok, err := s.st.CreateSession(r.Context(), u, s.cfg.SessionTTL, s.clientIP(r), r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -263,6 +276,71 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		volta = "/senha"
 	}
 	http.Redirect(w, r, volta, http.StatusSeeOther)
+}
+
+// ── Primeiro acesso: usuário cadastrado sem senha cria a própria ──
+
+type primeiroAcessoPage struct {
+	Login, Nome, Volta, Erro string
+}
+
+// O cadastro sempre começa pelo login (que identifica o usuário).
+func (s *Server) handlePrimeiroAcessoPage(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/entrar", http.StatusSeeOther)
+}
+
+func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	login := strings.TrimSpace(r.FormValue("login"))
+	senha, conf := r.FormValue("senha"), r.FormValue("confirmacao")
+	volta := safeReturn(r.FormValue("volta"))
+	ipKey := s.clientIP(r) + "|*"
+	voltaLogin := func(status int, msg string) {
+		w.WriteHeader(status)
+		s.page(w, r, "login", "Entrar", loginPage{Login: login, Volta: volta, Erro: msg})
+	}
+	if s.limiter.blocked(ipKey, loginMaxFailsIP) {
+		voltaLogin(http.StatusTooManyRequests, "Muitas tentativas. Aguarde 15 minutos e tente de novo.")
+		return
+	}
+	u, err := s.st.UserByLogin(r.Context(), login)
+	if err != nil || !u.Ativo || !u.SemSenha {
+		s.limiter.fail(ipKey)
+		voltaLogin(http.StatusConflict, "Não há cadastro de senha pendente para este usuário. Entre com login e senha.")
+		return
+	}
+	p := primeiroAcessoPage{Login: u.Login, Nome: u.Nome, Volta: volta}
+	switch {
+	case senha != conf:
+		p.Erro = "As senhas não conferem."
+	case store.ValidatePassword(senha) != nil:
+		p.Erro = frase(store.ValidatePassword(senha).Error()) + "."
+	}
+	if p.Erro == "" {
+		err = s.st.SetFirstPassword(r.Context(), u.ID, senha)
+		if errors.Is(err, store.ErrSenhaJaCadastrada) {
+			voltaLogin(http.StatusConflict, "A senha deste usuário já foi cadastrada. Entre com ela.")
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err, http.StatusInternalServerError)
+			return
+		}
+		u.SemSenha, u.TrocarSenha = false, false
+		s.startSession(w, r, u, volta)
+		return
+	}
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	s.page(w, r, "primeiro_acesso", "Cadastrar senha", p)
+}
+
+// frase: primeira letra maiúscula (as mensagens do store vêm minúsculas).
+func frase(s string) string {
+	if s == "" {
+		return s
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

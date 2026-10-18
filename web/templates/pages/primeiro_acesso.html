@@ -1,0 +1,25 @@
+{{define "content"}}{{$p := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative min-h-full flex items-center justify-center p-6">
+    <form method="post" action="/primeiro-acesso" class="glass w-full max-w-[400px] p-7 flex flex-col gap-4">
+        <input type="hidden" name="login" value="{{$p.Login}}">
+        <input type="hidden" name="volta" value="{{$p.Volta}}">
+        <div>
+            <h1 class="text-[19px] font-semibold tracking-[-0.02em]">Cadastre sua senha</h1>
+            <div class="text-xs text-ink-faint mt-0.5">{{$p.Nome}} · {{$p.Login}}</div>
+        </div>
+        <div class="meta-box">Este é o seu primeiro acesso. Escolha a senha que você vai usar para entrar no sistema.</div>
+        {{if $p.Erro}}<div class="alert-err" role="alert">{{$p.Erro}}</div>{{end}}
+        <label class="flex flex-col gap-1.5"><span class="filter-label">Senha (mínimo 8 caracteres)</span>
+            <input name="senha" type="password" class="edit-input" autocomplete="new-password" minlength="8" required autofocus></label>
+        <label class="flex flex-col gap-1.5"><span class="filter-label">Confirmar senha</span>
+            <input name="confirmacao" type="password" class="edit-input" autocomplete="new-password" minlength="8" required></label>
+        <div class="flex gap-2 justify-end mt-1">
+            <a href="/entrar" class="btn">Cancelar</a>
+            <button type="submit" class="btn btn-accent">Cadastrar e entrar</button>
+        </div>
+    </form>
+</div>
+</div>
+</div>
+{{end}}
