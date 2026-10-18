@@ -130,8 +130,36 @@ func TestImportCSVAndUpdate(t *testing.T) {
 	}
 
 	// Calculadora: sem peso não grava.
-	if _, err := SaveDischargeCalc(ctx, s, actor, b.ID, "250,00"); err == nil {
+	if _, err := SaveDischargeCalc(ctx, s, actor, b.ID, "250,00", "x"); err == nil {
 		t.Error("sem peso deveria recusar")
+	}
+	// Com peso e Valor Descarga: grava a diferença e a Obs. Valor Descarga.
+	peso, valor := 25000.0, 1000.0
+	if err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		antes, err := tx.TripForUpdate(b.ID)
+		if err != nil {
+			return err
+		}
+		depois := antes.Clone()
+		depois.Peso, depois.GastosDescargas = &peso, &valor
+		_, err = tx.UpdateTrip(antes, depois, "teste")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SaveDischargeCalc(ctx, s, actor, b.ID, "1.100,00", "  cliente aceitou a diferença  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gravada, _ := s.Trip(ctx, b.ID)
+	if res.ValorDifDescarga == nil || *res.ValorDifDescarga != 100 || gravada.ObsValorDescarga != "cliente aceitou a diferença" {
+		t.Errorf("cálculo: dif=%v obs=%q", res.ValorDifDescarga, gravada.ObsValorDescarga)
+	}
+	if _, err := SaveDischargeCalc(ctx, s, actor, b.ID, "1.100,00", strings.Repeat("a", MaxObsValorDescarga+1)); err == nil {
+		t.Error("observação longa demais deveria recusar")
+	}
+	if gravada, _ = s.Trip(ctx, b.ID); gravada.ObsValorDescarga != "cliente aceitou a diferença" {
+		t.Errorf("recusa não pode alterar a observação: %q", gravada.ObsValorDescarga)
 	}
 
 	entries, total, _ := s.AuditLog(ctx, store.AuditFilter{Limit: 500})

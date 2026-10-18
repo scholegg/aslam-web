@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"aslam/internal/domain"
 	"aslam/internal/store"
@@ -16,17 +17,25 @@ type CalcResult struct {
 	ValorDifDescarga *float64 // nil: sem Valor Descarga na linha, nada gravado
 }
 
+// MaxObsValorDescarga limita a observação pedida ao salvar o cálculo.
+const MaxObsValorDescarga = 500
+
 // SaveDischargeCalc replica SAVE_DISCHARGE_CALC: grava o cálculo no
 // histórico e, havendo Valor Descarga, a diferença (Solicitado − Planilha)
 // na coluna Valor Dif Descarga da viagem. O R$/t é RECALCULADO aqui com os
-// valores do banco, nunca copiado da tela.
-func SaveDischargeCalc(ctx context.Context, s *store.Store, actor store.Actor, tripID int64, solicitadoRaw string) (*CalcResult, error) {
+// valores do banco, nunca copiado da tela. A observação informada na
+// confirmação vai para a coluna Obs. Valor Descarga, na mesma transação.
+func SaveDischargeCalc(ctx context.Context, s *store.Store, actor store.Actor, tripID int64, solicitadoRaw, obsRaw string) (*CalcResult, error) {
 	solicitado, st := domain.NormalizeCurrencyInput(solicitadoRaw)
 	switch st {
 	case domain.CurrencyInvalid:
 		return nil, Userf("Valor solicitado inválido.")
 	case domain.CurrencyEmpty:
 		return nil, Userf("Informe o valor solicitado pelo cliente.")
+	}
+	obs := strings.TrimSpace(obsRaw)
+	if utf8.RuneCountInString(obs) > MaxObsValorDescarga {
+		return nil, Userf("A Obs. Valor Descarga passa de %d caracteres.", MaxObsValorDescarga)
 	}
 
 	var res CalcResult
@@ -61,14 +70,15 @@ func SaveDischargeCalc(ctx context.Context, s *store.Store, actor store.Actor, t
 		}
 
 		comp := store.Comp{Ano: before.Ano, Mes: before.Mes}
+		after := before.Clone()
 		if valorDescarga != nil {
 			dif := domain.Round2(solicitado - *valorDescarga)
 			res.ValorDifDescarga = &dif
-			after := before.Clone()
 			after.ValorDifDescarga = &dif
-			if _, err := tx.UpdateTrip(before, after, "calculo_descarga"); err != nil {
-				return err
-			}
+		}
+		after.ObsValorDescarga = obs
+		if _, err := tx.UpdateTrip(before, after, "calculo_descarga"); err != nil {
+			return err
 		}
 		tx.Touch(comp)
 		return tx.InsertCalc(&store.Calc{

@@ -135,8 +135,10 @@
 {{/* ── Calculadora R$/Tonelada: Valor Descarga / (Peso / 1000) ── */}}
 {{define "modal_calc"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="calcOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="R$/Tonelada">
-    <form class="panel" hx-post="/viagens/{{$t.ID}}/calculadora" hx-swap="none" hx-sync="this:drop"
-          data-calc data-peso="{{$m.PesoNum}}" data-valor="{{$m.ValorNum}}">
+    {{/* "Salvar cálculo" abre a caixa da Obs. Valor Descarga; o envio só sai na confirmação dela. */}}
+    <form class="panel" hx-post="/viagens/{{$t.ID}}/calculadora" hx-trigger="calc-confirmado" hx-swap="none" hx-sync="this:drop"
+          data-calc data-calc-obs data-peso="{{$m.PesoNum}}" data-valor="{{$m.ValorNum}}">
+        <input type="hidden" name="obs" value="{{$t.ObsValorDescarga}}">
         {{template "modal_head" (dict "title" (print "R$/Tonelada • " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp))}}
         <div class="panel-body">
             <div class="field"><div class="field-label">Peso</div><div class="field-value">{{$m.Peso}}</div></div>
@@ -157,6 +159,23 @@
             <button type="submit" class="btn btn-accent">Salvar cálculo</button>
         </div>
     </form>
+    <template data-obs-dialog>
+    <div class="overlay" data-modal="calcObsOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Obs. Valor Descarga">
+        <form class="panel mid" data-obs-form>
+            {{template "modal_head" (dict "title" "Obs. Valor Descarga" "sub" (print "Gravada junto com o cálculo · Documento " (dash $t.Documento)))}}
+            <div class="panel-body">
+                <label class="field">
+                    <span class="field-label">Informação</span>
+                    <input name="obs" class="edit-input mt-1" type="text" maxlength="500" autocomplete="off" autofocus placeholder="Ex.: cliente aceitou a diferença">
+                </label>
+            </div>
+            <div class="panel-actions">
+                <button type="button" class="btn" data-close>Cancelar</button>
+                <button type="submit" class="btn btn-accent">Salvar</button>
+            </div>
+        </form>
+    </div>
+    </template>
 </div>
 {{end}}
 

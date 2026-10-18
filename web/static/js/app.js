@@ -203,6 +203,47 @@
         if (f && !window.confirm(f.dataset.confirm)) e.preventDefault();
     }, true);
 
+    // Calculadora: "Salvar cálculo" (ou Enter) abre por cima a caixa da
+    // Obs. Valor Descarga; o cálculo só é enviado (evento calc-confirmado)
+    // quando ela é salva. Cancelar volta para a calculadora sem gravar.
+    document.addEventListener('submit', e => {
+        const form = e.target;
+        if (!form.matches) return;
+        if (form.matches('form[data-calc-obs]')) {
+            e.preventDefault();
+            openCalcObs(form);
+        } else if (form.matches('form[data-obs-form]')) {
+            e.preventDefault();
+            confirmCalcObs(form);
+        }
+    }, true);
+
+    function openCalcObs(calcForm) {
+        const tpl = $('template[data-obs-dialog]', calcForm.closest('.overlay'));
+        const modais = $('#modais');
+        if (!tpl || !modais) return;
+        const ov = tpl.content.firstElementChild.cloneNode(true);
+        $('input[name=obs]', ov).value = calcForm.elements.obs.value;
+        focusStack.push(document.activeElement);
+        modais.appendChild(ov);
+        initOverlay(ov);
+    }
+
+    function confirmCalcObs(obsForm) {
+        const calcOv = overlayByName('calcOverlay');
+        const calcForm = calcOv && $('form[data-calc-obs]', calcOv);
+        closeOverlay(obsForm.closest('.overlay'), { silent: true });
+        if (calcForm) window.htmx.trigger(calcForm, 'calc-confirmado');
+    }
+
+    // O texto digitado na caixa acompanha o cálculo (sobrevive a um Cancelar).
+    document.addEventListener('input', e => {
+        if (!e.target.matches || !e.target.matches('form[data-obs-form] input[name=obs]')) return;
+        const calcOv = overlayByName('calcOverlay');
+        const calcForm = calcOv && $('form[data-calc-obs]', calcOv);
+        if (calcForm) calcForm.elements.obs.value = e.target.value;
+    });
+
     // Aviso de "alterado por outra pessoa" num painel aberto (não sobrescreve).
     function markStale(ids, by, at) {
         openOverlays().forEach(ov => {
