@@ -238,8 +238,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	key := s.clientIP(r) + "|" + strings.ToLower(login)
 	if s.limiter.blocked(key, loginMaxFails) || s.limiter.blocked(s.clientIP(r)+"|*", loginMaxFailsIP) {
 		p.Erro = "Muitas tentativas. Aguarde 15 minutos e tente de novo."
-		w.WriteHeader(http.StatusTooManyRequests)
-		s.page(w, r, "login", "Entrar", p)
+		s.pageStatus(w, r, http.StatusTooManyRequests, "login", "Entrar", p)
 		return
 	}
 	u, err := s.st.Authenticate(r.Context(), login, senha)
@@ -252,8 +251,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.limiter.fail(key)
 		s.limiter.fail(s.clientIP(r) + "|*")
 		p.Erro = store.ErrCredenciais.Error()
-		w.WriteHeader(http.StatusUnauthorized)
-		s.page(w, r, "login", "Entrar", p)
+		s.pageStatus(w, r, http.StatusUnauthorized, "login", "Entrar", p)
 		return
 	}
 	s.limiter.reset(key)
@@ -296,8 +294,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 	volta := safeReturn(r.FormValue("volta"))
 	ipKey := s.clientIP(r) + "|*"
 	voltaLogin := func(status int, msg string) {
-		w.WriteHeader(status)
-		s.page(w, r, "login", "Entrar", loginPage{Login: login, Volta: volta, Erro: msg})
+		s.pageStatus(w, r, status, "login", "Entrar", loginPage{Login: login, Volta: volta, Erro: msg})
 	}
 	if s.limiter.blocked(ipKey, loginMaxFailsIP) {
 		voltaLogin(http.StatusTooManyRequests, "Muitas tentativas. Aguarde 15 minutos e tente de novo.")
@@ -330,8 +327,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 		s.startSession(w, r, u, volta)
 		return
 	}
-	w.WriteHeader(http.StatusUnprocessableEntity)
-	s.page(w, r, "primeiro_acesso", "Cadastrar senha", p)
+	s.pageStatus(w, r, http.StatusUnprocessableEntity, "primeiro_acesso", "Cadastrar senha", p)
 }
 
 // frase: primeira letra maiúscula (as mensagens do store vêm minúsculas).
@@ -383,8 +379,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.WriteHeader(http.StatusUnprocessableEntity)
-	s.page(w, r, "senha", "Trocar senha", p)
+	s.pageStatus(w, r, http.StatusUnprocessableEntity, "senha", "Trocar senha", p)
 }
 
 // userMsg: erro com mensagem já escrita para o operador.
