@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,7 +45,11 @@ func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
 		s.renderUsuarios(w, r, err.Error(), "")
 		return
 	}
-	http.Redirect(w, r, "/admin/usuarios?ok=Usuário+criado.", http.StatusSeeOther)
+	ok := "Usuário criado."
+	if r.FormValue("senha") == "" {
+		ok = "Usuário criado sem senha: ele cadastra a senha no primeiro acesso."
+	}
+	http.Redirect(w, r, "/admin/usuarios?ok="+url.QueryEscape(ok), http.StatusSeeOther)
 }
 
 func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
@@ -182,41 +187,46 @@ func (s *Server) handleAuditoria(w http.ResponseWriter, r *http.Request) {
 		Page: page, Pages: pages, Labels: labels})
 }
 
-// ── Migração da planilha antiga ───────────────────────────
+// ── Importar planilha (antiga ou parecida) ───────────────
 
 type migracaoView struct {
-	Ano    int
-	Erro   string
-	Report *planilha.Report
+	Ano     int // 0: automático
+	Modo    string
+	Simular bool
+	Erro    string
+	Report  *planilha.Report
 }
 
+const tituloImportar = "Importar planilha"
+
 func (s *Server) handleMigracao(w http.ResponseWriter, r *http.Request) {
-	s.page(w, r, "admin_migracao", "Migração da planilha", migracaoView{Ano: domain.Now().Year()})
+	s.page(w, r, "admin_migracao", tituloImportar, migracaoView{Modo: string(planilha.ModoRecusar), Simular: true})
 }
 
 func (s *Server) handleMigracaoEnviar(w http.ResponseWriter, r *http.Request) {
-	v := migracaoView{Ano: domain.Now().Year()}
+	v := migracaoView{Modo: string(planilha.ModoRecusar), Simular: true}
 	if err := s.readUpload(w, r, 200); err != nil {
 		v.Erro = err.Error()
-		s.page(w, r, "admin_migracao", "Migração da planilha", v)
+		s.page(w, r, "admin_migracao", tituloImportar, v)
 		return
 	}
-	ano, _ := strconv.Atoi(r.FormValue("ano"))
-	v.Ano = ano
+	// Ano vazio: automático, pelas datas da planilha.
+	ano, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("ano")))
+	v.Ano, v.Modo, v.Simular = ano, r.FormValue("modo"), r.FormValue("simular") != ""
 	file, hdr, err := r.FormFile("arquivo")
 	if err != nil {
 		v.Erro = "Selecione a planilha (.xlsx)."
-		s.page(w, r, "admin_migracao", "Migração da planilha", v)
+		s.page(w, r, "admin_migracao", tituloImportar, v)
 		return
 	}
 	defer file.Close()
 	rep, err := planilha.Importar(r.Context(), s.st, actorOf(r), file, filepath.Base(hdr.Filename), ano,
-		planilha.Modo(r.FormValue("modo")), r.FormValue("simular") != "")
+		planilha.Modo(v.Modo), v.Simular)
 	if err != nil {
 		v.Erro = err.Error()
 	}
 	v.Report = rep
-	s.page(w, r, "admin_migracao", "Migração da planilha", v)
+	s.page(w, r, "admin_migracao", tituloImportar, v)
 }
 
 // ── Backup ────────────────────────────────────────────────

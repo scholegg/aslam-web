@@ -189,3 +189,59 @@ func TestPagesRender(t *testing.T) {
 		t.Errorf("POST sem CSRF: %d", rr.Code)
 	}
 }
+
+// Primeiro acesso: o usuário cadastrado sem senha digita o login e cria a senha.
+func TestPrimeiroAcesso(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, "joao", "João <b>X</b>", "", store.PerfilOperador, false); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+	post := func(path, form string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader(form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := post("/entrar", "login=joao&senha=")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Cadastre sua senha") || !strings.Contains(rec.Body.String(), `name="confirmacao"`) {
+		t.Fatalf("login sem senha deveria abrir o cadastro: %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "<b>X</b>") {
+		t.Error("nome do usuário não foi escapado")
+	}
+	if rec := post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-124"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "As senhas não conferem") {
+		t.Errorf("senhas diferentes: %d", rec.Code)
+	}
+	if rec := post("/primeiro-acesso", "login=joao&senha=curta&confirmacao=curta"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pelo menos 8") {
+		t.Errorf("senha curta: %d", rec.Code)
+	}
+	rec = post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-123&volta=/relatorios")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/relatorios" || !strings.Contains(rec.Header().Get("Set-Cookie"), sessionCookie+"=") {
+		t.Fatalf("cadastro: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	// Depois do cadastro, ninguém refaz a senha pelo primeiro acesso, e ela vale no login.
+	if rec := post("/primeiro-acesso", "login=joao&senha=outra-senha-1&confirmacao=outra-senha-1"); rec.Code != http.StatusConflict {
+		t.Errorf("segundo cadastro: %d", rec.Code)
+	}
+	if rec := post("/entrar", "login=joao&senha=senha-boa-123"); rec.Code != http.StatusSeeOther {
+		t.Errorf("login com a senha nova: %d", rec.Code)
+	}
+	if rec := post("/entrar", "login=joao&senha="); rec.Code != http.StatusUnauthorized {
+		t.Errorf("com senha cadastrada, senha vazia é recusada: %d", rec.Code)
+	}
+	if rec := post("/primeiro-acesso", "login=ninguem&senha=senha-boa-123&confirmacao=senha-boa-123"); rec.Code != http.StatusConflict {
+		t.Errorf("login inexistente: %d", rec.Code)
+	}
+}

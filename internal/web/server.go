@@ -92,6 +92,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /entrar", s.handleLoginPage)
 	mux.HandleFunc("POST /entrar", s.handleLogin)
+	mux.HandleFunc("GET /primeiro-acesso", s.handlePrimeiroAcessoPage)
+	mux.HandleFunc("POST /primeiro-acesso", s.handlePrimeiroAcesso)
 	mux.HandleFunc("POST /sair", s.auth(s.handleLogout))
 	mux.HandleFunc("GET /senha", s.authAllowPwd(s.handlePasswordPage))
 	mux.HandleFunc("POST /senha", s.authAllowPwd(s.handlePassword))

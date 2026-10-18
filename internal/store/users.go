@@ -31,6 +31,7 @@ type User struct {
 	Perfil      string
 	Ativo       bool
 	TrocarSenha bool
+	SemSenha    bool // cadastrado sem senha: cria a própria no primeiro acesso
 	UltimoLogin *time.Time
 	CriadoEm    time.Time
 }
@@ -55,6 +56,13 @@ type Session struct {
 
 // ErrCredenciais: login ou senha incorretos (mensagem única, sem dizer qual).
 var ErrCredenciais = errors.New("usuário ou senha incorretos")
+
+// ErrSemSenha: o usuário existe e está ativo, mas ainda não cadastrou senha.
+var ErrSemSenha = errors.New("usuário sem senha cadastrada")
+
+// ErrSenhaJaCadastrada: o cadastro de primeiro acesso chegou depois de a
+// senha já ter sido criada (outra aba ou outra pessoa).
+var ErrSenhaJaCadastrada = errors.New("a senha deste usuário já foi cadastrada")
 
 // MinSenha é o tamanho mínimo da senha.
 const MinSenha = 8
@@ -91,13 +99,14 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-const userCols = "id, login, nome, perfil, ativo, trocar_senha, ultimo_login, criado_em"
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em"
 
-func scanUser(sc rowScanner) (*User, error) {
+func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	u := &User{}
 	var ultimo sql.NullString
 	var criado string
-	if err := sc.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado); err != nil {
+	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado}, extra...)
+	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
 	if ultimo.Valid {
@@ -143,7 +152,8 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	return u, err
 }
 
-// CreateUser cadastra um usuário.
+// CreateUser cadastra um usuário. Com a senha vazia, ele fica sem senha e
+// cria a própria no primeiro acesso.
 func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha, perfil string, trocarSenha bool) (*User, error) {
 	login = strings.TrimSpace(login)
 	nome = strings.TrimSpace(nome)
@@ -153,19 +163,25 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	if perfil != PerfilAdmin && perfil != PerfilOperador {
 		return nil, errors.New("perfil inválido")
 	}
-	if err := ValidatePassword(senha); err != nil {
-		return nil, err
-	}
-	h, err := hashPassword(senha)
-	if err != nil {
-		return nil, err
+	var hash sql.NullString
+	if senha != "" {
+		if err := ValidatePassword(senha); err != nil {
+			return nil, err
+		}
+		h, err := hashPassword(senha)
+		if err != nil {
+			return nil, err
+		}
+		hash = sql.NullString{String: h, Valid: true}
+	} else {
+		trocarSenha = false // a senha que ele criar já é dele
 	}
 	var id int64
-	err = s.Write(ctx, actor, func(tx *Tx) error {
+	err := s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("usuarios")
 		now := fmtTime(tx.now)
 		res, err := tx.ExecContext(ctx, `INSERT INTO usuarios (login, nome, senha_hash, perfil, ativo, trocar_senha, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, login, nome, h, perfil, trocarSenha, now, now)
+			VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, login, nome, hash, perfil, trocarSenha, now, now)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
 				return errors.New("já existe um usuário com esse login")
@@ -173,7 +189,11 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 			return err
 		}
 		id, _ = res.LastInsertId()
-		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "criar", Depois: login + " (" + perfil + ")"})
+		depois := login + " (" + perfil + ")"
+		if !hash.Valid {
+			depois += " sem senha: cadastra no primeiro acesso"
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "criar", Depois: depois})
 	})
 	if err != nil {
 		return nil, err
@@ -252,23 +272,55 @@ func (s *Store) SetPassword(ctx context.Context, actor Actor, id int64, senha st
 	})
 }
 
-// Authenticate confere login e senha.
+// Authenticate confere login e senha. Um usuário ativo que ainda não tem
+// senha volta com ErrSemSenha (e o próprio usuário), para a tela de cadastro.
 func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, error) {
-	var hash string
-	var u *User
-	row := s.r.QueryRowContext(ctx, "SELECT "+userCols+", senha_hash FROM usuarios WHERE login = ?", strings.TrimSpace(login))
-	u = &User{}
-	var ultimo sql.NullString
-	var criado string
-	err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &hash)
+	var hash sql.NullString
+	u, err := scanUser(s.r.QueryRowContext(ctx, "SELECT "+userCols+", senha_hash FROM usuarios WHERE login = ?", strings.TrimSpace(login)), &hash)
 	if err != nil {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
 		return nil, ErrCredenciais
 	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(senha)) != nil || !u.Ativo {
+	if !hash.Valid {
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
+		if !u.Ativo {
+			return nil, ErrCredenciais
+		}
+		return u, ErrSemSenha
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash.String), []byte(senha)) != nil || !u.Ativo {
 		return nil, ErrCredenciais
 	}
 	return u, nil
+}
+
+// SetFirstPassword grava a senha que o próprio usuário escolheu no primeiro
+// acesso. Só vale enquanto ele está ativo e sem senha: se a senha já foi
+// criada nesse meio-tempo, devolve ErrSenhaJaCadastrada e não altera nada.
+func (s *Store) SetFirstPassword(ctx context.Context, id int64, senha string) error {
+	if err := ValidatePassword(senha); err != nil {
+		return err
+	}
+	h, err := hashPassword(senha)
+	if err != nil {
+		return err
+	}
+	u, err := s.UserByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.Write(ctx, u.Actor(), func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL",
+			h, fmtTime(tx.now), id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrSenhaJaCadastrada
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "senha", Detalhe: "senha cadastrada pelo próprio usuário no primeiro acesso"})
+	})
 }
 
 // CreateSession abre uma sessão e devolve o token (só o hash fica no banco).

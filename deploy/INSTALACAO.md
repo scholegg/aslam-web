@@ -53,7 +53,7 @@ a 8080 fica restrita ao loopback.
 
 ## 5. Migrar a planilha antiga
 
-Pela tela **Administração → Migração da planilha** (rode primeiro como
+Pela tela **Administração → Importar planilha** (rode primeiro como
 simulação e confira os cards de cada mês com o painel antigo), ou pelo
 terminal:
 

@@ -7,12 +7,15 @@
         <div class="text-[11px] text-ink-faint">{{.Title}}</div>
     </div>
     <nav class="ml-4 flex gap-1.5 flex-wrap" aria-label="Seções">
-        {{range (strs "usuarios:Usuários" "parametros:Parâmetros" "auditoria:Auditoria" "migracao:Migração da planilha")}}
+        {{range (strs "usuarios:Usuários" "parametros:Parâmetros" "auditoria:Auditoria")}}
         {{$parts := split . ":"}}
         <a href="/admin/{{index $parts 0}}" class="btn btn-sm{{if eq $.Page (print "admin_" (index $parts 0))}} btn-accent{{end}}">{{index $parts 1}}</a>
         {{end}}
         <a href="/admin/backup" class="btn btn-sm" title="Baixar uma cópia consistente do banco">{{icon "download"}}Backup</a>
     </nav>
-    <div class="ml-auto">{{template "usermenu" .}}</div>
+    <div class="ml-auto flex items-center gap-2">
+        <a href="/admin/migracao" class="btn btn-sm{{if eq $.Page "admin_migracao"}} btn-accent{{end}}" title="Importar viagens de uma planilha .xlsx">{{icon "upload"}}Importar planilha</a>
+        {{template "usermenu" .}}
+    </div>
 </div>
 {{end}}

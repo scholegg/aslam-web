@@ -45,7 +45,7 @@ fly ssh console --pty -C "aslam usuario criar -login admin -nome Administrador -
 
 O site fica em https://aslam.fly.dev. Os demais usuários são criados em
 **Administração → Usuários**, e a planilha antiga é migrada em
-**Administração → Migração da planilha** (rode primeiro como simulação).
+**Administração → Importar planilha** (rode primeiro como simulação).
 
 ## Atualizar
 

@@ -26,7 +26,7 @@ Para publicar:
 |---|---|
 | `aslam serve` | sobe o site (configuração em `deploy/aslam.env.example`) |
 | `aslam usuario criar` / `senha` | cria usuário ou redefine senha |
-| `aslam importar-planilha -arquivo X.xlsx -ano 2026 [-simular]` | migra a pasta de trabalho antiga |
+| `aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-simular]` | importa a pasta de trabalho antiga ou uma planilha parecida (sem `-ano`, o ano vem das datas) |
 | `aslam backup -destino arquivo.db` | cópia consistente do banco |
 
 ## O que foi preservado
@@ -47,6 +47,8 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 |---|---|
 | Abas JANEIRO..DEZEMBRO, sem ano | Competência mês + ano, com histórico de vários anos |
 | Sem login | Login com perfis (operador/administrador) e auditoria de cada alteração |
+| — | Usuário pode ser cadastrado sem senha: no primeiro acesso, digita o login e cadastra a própria senha (duas vezes) |
+| — | Administração → Importar planilha aceita planilhas parecidas: menos colunas, outra ordem, cabeçalho fora da 1ª linha, abas sem nome de mês |
 | 800/24 e +2 dias fixos nas fórmulas | Diária, franquia e alerta editáveis com vigência; a viagem usa o valor da data de chegada |
 | Sem Chegada, Data/Hora Início mostrava 01/01/1900 | Fica vazia, e a viagem conta como "Sem diárias" |
 | Importação gravava linha a linha | Transação única: ou entra tudo, ou nada muda |
@@ -64,7 +66,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `internal/store` | SQLite, migrações, usuários, sessões, auditoria, parâmetros, backup |
 | `internal/ops` | Edição, calculadora, importação de CSV e de DANFE |
 | `internal/danfe` | Texto do PDF (PDFium/WASM) e parser da DANFE |
-| `internal/planilha` | Migração da planilha antiga e exportação .xlsx |
+| `internal/planilha` | Importação de planilhas (antiga ou parecida) e exportação .xlsx |
 | `internal/web` | HTTP, sessão, CSRF, SSE, painel e dashboard |
 | `web/` | Templates, `app.js`, htmx, fontes e o CSS gerado |
 | `assets/app.css` | Entrada do Tailwind (`make css` gera `web/static/css/app.css`) |
