@@ -30,7 +30,7 @@ func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
-	s.page(w, r, "admin_usuarios", "Usuários", usuariosView{Users: users, Erro: erro, Ok: ok})
+	s.pageStatus(w, r, statusDoErro(erro), "admin_usuarios", "Usuários", usuariosView{Users: users, Erro: erro, Ok: ok})
 }
 
 func (s *Server) handleUsuarios(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +41,6 @@ func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
 	_, err := s.st.CreateUser(r.Context(), actorOf(r), r.FormValue("login"), r.FormValue("nome"),
 		r.FormValue("senha"), r.FormValue("perfil"), r.FormValue("trocar") != "")
 	if err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderUsuarios(w, r, err.Error(), "")
 		return
 	}
@@ -59,7 +58,6 @@ func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpdateUser(r.Context(), actorOf(r), id, r.FormValue("nome"), r.FormValue("perfil"), r.FormValue("ativo") != ""); err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderUsuarios(w, r, err.Error(), "")
 		return
 	}
@@ -73,7 +71,6 @@ func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.SetPassword(r.Context(), actorOf(r), id, r.FormValue("senha"), true, ""); err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderUsuarios(w, r, err.Error(), "")
 		return
 	}
@@ -111,7 +108,7 @@ func (s *Server) renderParametros(w http.ResponseWriter, r *http.Request, erro, 
 		}
 		v.Groups = append(v.Groups, g)
 	}
-	s.page(w, r, "admin_parametros", "Parâmetros", v)
+	s.pageStatus(w, r, statusDoErro(erro), "admin_parametros", "Parâmetros", v)
 }
 
 func (s *Server) handleParametros(w http.ResponseWriter, r *http.Request) {
@@ -121,18 +118,15 @@ func (s *Server) handleParametros(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleParametroCriar(w http.ResponseWriter, r *http.Request) {
 	valor, ok := domain.ParseDecimalInput(r.FormValue("valor"))
 	if !ok || valor < 0 {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderParametros(w, r, "Informe um valor numérico válido.", "")
 		return
 	}
 	desde, err := time.ParseInLocation("2006-01-02", r.FormValue("desde"), domain.Loc)
 	if err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderParametros(w, r, "Informe a data de início da vigência.", "")
 		return
 	}
 	if err := s.st.AddParam(r.Context(), actorOf(r), r.FormValue("chave"), valor, desde, strings.TrimSpace(r.FormValue("obs"))); err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderParametros(w, r, err.Error(), "")
 		return
 	}
@@ -146,7 +140,6 @@ func (s *Server) handleParametroRemover(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := s.st.DeleteParam(r.Context(), actorOf(r), id); err != nil {
-		w.WriteHeader(http.StatusUnprocessableEntity)
 		s.renderParametros(w, r, err.Error(), "")
 		return
 	}
@@ -252,4 +245,12 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aslam-%s.db"`, domain.Now().Format("20060102-1504")))
 	io.Copy(w, f)
+}
+
+// statusDoErro: 422 quando a página volta com erro de formulário.
+func statusDoErro(erro string) int {
+	if erro != "" {
+		return http.StatusUnprocessableEntity
+	}
+	return http.StatusOK
 }

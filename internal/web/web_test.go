@@ -221,8 +221,14 @@ func TestPrimeiroAcesso(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "<b>X</b>") {
 		t.Error("nome do usuário não foi escapado")
 	}
-	if rec := post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-124"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "As senhas não conferem") {
+	rec = post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-124")
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "As senhas não conferem") {
 		t.Errorf("senhas diferentes: %d", rec.Code)
+	}
+	// Página de erro precisa sair como HTML (cabeçalho como foi enviado):
+	// sem Content-Type, com nosniff, o navegador mostraria o código-fonte.
+	if ct := rec.Result().Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Errorf("erro do primeiro acesso sem Content-Type HTML: %q", ct)
 	}
 	if rec := post("/primeiro-acesso", "login=joao&senha=curta&confirmacao=curta"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pelo menos 8") {
 		t.Errorf("senha curta: %d", rec.Code)
@@ -240,6 +246,9 @@ func TestPrimeiroAcesso(t *testing.T) {
 	}
 	if rec := post("/entrar", "login=joao&senha="); rec.Code != http.StatusUnauthorized {
 		t.Errorf("com senha cadastrada, senha vazia é recusada: %d", rec.Code)
+	}
+	if rec := post("/entrar", "login=joao&senha=errada"); rec.Code != http.StatusUnauthorized || !strings.HasPrefix(rec.Result().Header.Get("Content-Type"), "text/html") {
+		t.Errorf("login recusado: %d %q", rec.Code, rec.Result().Header.Get("Content-Type"))
 	}
 	if rec := post("/primeiro-acesso", "login=ninguem&senha=senha-boa-123&confirmacao=senha-boa-123"); rec.Code != http.StatusConflict {
 		t.Errorf("login inexistente: %d", rec.Code)

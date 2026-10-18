@@ -122,6 +122,14 @@ func (s *Server) pageData(r *http.Request, page, title string, data any) pageDat
 
 // page renderiza uma página completa (layout + conteúdo).
 func (s *Server) page(w http.ResponseWriter, r *http.Request, page, title string, data any) {
+	s.pageStatus(w, r, http.StatusOK, page, title, data)
+}
+
+// pageStatus é page com outro código HTTP (login recusado, erro de
+// formulário). O código vai depois dos cabeçalhos: escrito antes, a
+// resposta sai sem Content-Type e, com nosniff, o navegador mostra o HTML
+// como texto.
+func (s *Server) pageStatus(w http.ResponseWriter, r *http.Request, status int, page, title string, data any) {
 	t, err := s.views.get(page)
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -134,6 +142,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, page, title string
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
 	w.Write(buf.Bytes())
 }
 
