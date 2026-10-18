@@ -354,9 +354,8 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"isoMinute": func(v any) string { return domain.ToLocalIsoMinute(derefT(v)) },
-	"dash":      domain.OrDash,
-	"orDash":    func(v string) string { return domain.OrDash(v) },
+	"dash":   domain.OrDash,
+	"orDash": func(v string) string { return domain.OrDash(v) },
 	"pad2": func(n int) string {
 		if n < 10 {
 			return fmt.Sprintf("0%d", n)

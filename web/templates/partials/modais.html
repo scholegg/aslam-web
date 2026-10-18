@@ -160,34 +160,6 @@
 </div>
 {{end}}
 
-{{/* ── Viagens em atraso (Ctrl+Alt+A). Previsões editadas ficam só na tela. ── */}}
-{{define "modal_atrasos"}}{{$v := .Data}}
-<div class="overlay" data-modal="lateOverlay" data-kind="late" data-label="{{$v.CompLabel}}" data-refresh="/painel/atrasos?c={{$v.Comp}}&corpo=1" role="dialog" aria-modal="true" aria-label="Viagens em atraso">
-    <div class="panel wide">
-        {{template "modal_head" (dict "title" "Viagens em atraso" "sub" "")}}
-        <div class="panel-body" data-body>{{template "atrasos_corpo" .}}</div>
-    </div>
-</div>
-{{end}}
-
-{{define "atrasos_corpo"}}{{$v := .Data}}
-{{if $v.Trips}}
-<table class="late-table">
-    <thead><tr><th>Cidade origem</th><th>Situação tempo de entrega</th><th>Documento</th><th>Destinatário</th><th>Previsão de entrega</th><th class="w-[34px]"></th></tr></thead>
-    <tbody>
-    {{range $v.Trips}}
-    <tr data-key="{{.ID}}">
-        <td>{{dash .CidadeOrigem}}</td><td>{{dash .SituacaoTempoEntregaTratativa}}</td><td>{{dash .Documento}}</td><td>{{dash .Destinatario}}</td>
-        <td class="late-fc" data-default="{{isoMinute .PrevisaoEntrega}}" data-default-text="{{dash (dateFull .PrevisaoEntrega)}}"></td>
-        <td class="text-center"><button type="button" class="late-remove-btn" data-dismiss title="Remover desta lista">×</button></td>
-    </tr>
-    {{end}}
-    </tbody>
-</table>
-{{end}}
-<div class="late-empty" data-empty{{if $v.Trips}} hidden{{end}}>Nenhuma viagem com status ATRASADA ou POSSÍVEL ATRASO nesta competência.</div>
-{{end}}
-
 {{/* ── Alertas de permanência (card) ── */}}
 {{define "modal_alertas"}}{{$v := .Data}}
 <div class="overlay" data-modal="alertOverlay" data-kind="alert" data-label="{{$v.CompLabel}}" data-refresh="/painel/alertas?c={{$v.Comp}}&corpo=1" role="dialog" aria-modal="true" aria-label="Alertas">

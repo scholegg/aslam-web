@@ -160,7 +160,7 @@ func TestPagesRender(t *testing.T) {
 	}
 
 	paths := []string{
-		"/?c=2026-06", "/painel/conteudo?c=2026-06&f=alerta", "/painel/atrasos?c=2026-06", "/painel/alertas?c=2026-06",
+		"/?c=2026-06", "/painel/conteudo?c=2026-06&f=alerta", "/painel/alertas?c=2026-06",
 		"/competencias?c=2026-06", "/viagens/1/datas", "/viagens/1/info", "/viagens/1/devolucao", "/viagens/1/descarga",
 		"/viagens/1/calculadora", "/relatorios", "/relatorios?m=2026-06&nav=liberacao", "/relatorios?nav=custos&m=2026-06",
 		"/relatorios?gran=e&nav=entregue", "/admin/usuarios", "/admin/parametros", "/admin/auditoria", "/admin/migracao", "/senha",
@@ -174,6 +174,10 @@ func TestPagesRender(t *testing.T) {
 		if strings.Contains(b, "<b>X</b>") {
 			t.Errorf("GET %s: HTML do dado não foi escapado", p)
 		}
+	}
+	// O painel de atrasos (Ctrl+Alt+A) foi removido.
+	if rec := do("GET", "/painel/atrasos?c=2026-06", nil, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("GET /painel/atrasos: %d, quer 404", rec.Code)
 	}
 	// Sem o token CSRF, a gravação é recusada.
 	req := httptest.NewRequest("POST", "/viagens/1/info", strings.NewReader("observacoes=x"))

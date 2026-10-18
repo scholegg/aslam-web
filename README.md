@@ -37,7 +37,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 - **Importação de CSV.** Escolha do mês pela Previsão de Início, casamento por Documento, preservação de linha com Saída preenchida e Revisada = 0 nas linhas novas. Depois da importação, preenche Motivo, Local e Área e recalcula as semanas ISO pela menor data da AE.
 - **Importação de DANFE.** Chave de acesso, protocolo, peso bruto/líquido e pedido; pares de venda e remessa; desempate pelo mês do protocolo e pela placa; soma do peso por linha.
 - **Painéis de edição.** Datas (correção de previsão só com Revisada = 0), observações, devolução, descarga e calculadora R$/t, que grava no histórico e na Valor Dif Descarga.
-- **Painéis de lista.** Atrasos (Ctrl+Alt+A, com previsões editáveis só na tela via Ctrl+E) e alertas.
+- **Painel de alertas.** Aberto pelo card Alertas 48h; o painel de atrasos do Ctrl+Alt+A foi removido.
 - **Busca e filtros.** As palavras-chave `REVISADA`, `S31` e `S32`, além dos tooltips de datas e observações.
 - **Dashboard completo.** KPIs com variação contra o mês anterior, evolução, mapa, transportadoras, operação no cliente, semana de entrega, movimentações, Liberação de veículos e Descargas e diárias (mês × mês).
 
