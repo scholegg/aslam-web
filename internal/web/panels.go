@@ -267,16 +267,20 @@ func (s *Server) handleCalcSalvar(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, http.StatusNotFound)
 		return
 	}
-	res, err := ops.SaveDischargeCalc(r.Context(), s.st, actorOf(r), id, r.FormValue("solicitado"))
+	res, err := ops.SaveDischargeCalc(r.Context(), s.st, actorOf(r), id, r.FormValue("solicitado"), r.FormValue("obs"))
 	if err != nil {
 		s.fail(w, r, err, http.StatusUnprocessableEntity)
 		return
 	}
 	t := triggers{"modal-fechar": "calcOverlay", "viagens-changed": id}
+	obs := ""
+	if strings.TrimSpace(r.FormValue("obs")) != "" {
+		obs = " Obs. Valor Descarga gravada."
+	}
 	if res.ValorDifDescarga != nil {
-		t["toast"] = toastOK("Cálculo gravado. Valor Dif Descarga: " + domain.FmtCurrency(*res.ValorDifDescarga) + ".")
+		t["toast"] = toastOK("Cálculo gravado. Valor Dif Descarga: " + domain.FmtCurrency(*res.ValorDifDescarga) + "." + obs)
 	} else {
-		t["toast"] = toastWarn("Cálculo gravado. Sem Valor Descarga na planilha, a diferença não foi gravada.")
+		t["toast"] = toastWarn("Cálculo gravado. Sem Valor Descarga na planilha, a diferença não foi gravada." + obs)
 	}
 	s.done(w, t)
 }
