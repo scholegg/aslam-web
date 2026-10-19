@@ -94,7 +94,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /entrar", s.handleLogin)
 	mux.HandleFunc("GET /primeiro-acesso", s.handlePrimeiroAcessoPage)
 	mux.HandleFunc("POST /primeiro-acesso", s.handlePrimeiroAcesso)
-	mux.HandleFunc("POST /sair", s.auth(s.handleLogout))
+	mux.HandleFunc("POST /sair", s.logado(s.handleLogout))
 	mux.HandleFunc("GET /senha", s.authAllowPwd(s.handlePasswordPage))
 	mux.HandleFunc("POST /senha", s.authAllowPwd(s.handlePassword))
 
@@ -103,7 +103,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /painel/conteudo", s.auth(s.handlePainelConteudo))
 	mux.HandleFunc("GET /painel/alertas", s.auth(s.handleAlertas))
 	mux.HandleFunc("GET /competencias", s.auth(s.handleMeses))
-	mux.HandleFunc("GET /eventos", s.auth(s.handleEventos))
+	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))
 
 	// Painéis de edição
 	mux.HandleFunc("GET /viagens/{id}/datas", s.auth(s.handleDatas))
@@ -126,6 +126,9 @@ func (s *Server) Handler() http.Handler {
 
 	// Relatórios
 	mux.HandleFunc("GET /relatorios", s.auth(s.handleRelatorios))
+
+	// Mapa de viagens (administrador e visualização)
+	mux.HandleFunc("GET /mapa", s.mapa(s.handleMapa))
 
 	// Administração
 	mux.HandleFunc("GET /admin/usuarios", s.admin(s.handleUsuarios))

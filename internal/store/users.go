@@ -19,9 +19,15 @@ import (
 
 // Perfis.
 const (
-	PerfilAdmin    = "admin"
-	PerfilOperador = "operador"
+	PerfilAdmin        = "admin"
+	PerfilOperador     = "operador"
+	PerfilVisualizacao = "visualizacao" // só o mapa de viagens
 )
+
+// PerfilValido: um dos três perfis.
+func PerfilValido(p string) bool {
+	return p == PerfilAdmin || p == PerfilOperador || p == PerfilVisualizacao
+}
 
 // User é um usuário do sistema.
 type User struct {
@@ -38,6 +44,20 @@ type User struct {
 
 // IsAdmin: perfil administrador.
 func (u *User) IsAdmin() bool { return u != nil && u.Perfil == PerfilAdmin }
+
+// IsVisualizacao: perfil que só abre o mapa de viagens.
+func (u *User) IsVisualizacao() bool { return u != nil && u.Perfil == PerfilVisualizacao }
+
+// PerfilNome é o nome do perfil nas telas.
+func (u *User) PerfilNome() string {
+	switch {
+	case u.IsAdmin():
+		return "administrador"
+	case u.IsVisualizacao():
+		return "visualização"
+	}
+	return "operador"
+}
 
 // Actor converte o usuário em autor de alteração.
 func (u *User) Actor() Actor {
@@ -160,7 +180,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	if login == "" || nome == "" {
 		return nil, errors.New("informe login e nome")
 	}
-	if perfil != PerfilAdmin && perfil != PerfilOperador {
+	if !PerfilValido(perfil) {
 		return nil, errors.New("perfil inválido")
 	}
 	var hash sql.NullString
@@ -204,7 +224,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 // UpdateUser altera nome, perfil e situação. Impede que o último admin
 // ativo perca o acesso.
 func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool) error {
-	if perfil != PerfilAdmin && perfil != PerfilOperador {
+	if !PerfilValido(perfil) {
 		return errors.New("perfil inválido")
 	}
 	nome = strings.TrimSpace(nome)

@@ -1,0 +1,507 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"math"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"aslam/internal/domain"
+	"aslam/internal/store"
+)
+
+// ─────────────────────────────────────────────────────────────
+//  MAPA DE VIAGENS
+//
+//  Viagens (AEs) por estado de destino, com o status da AE (a mesma regra
+//  dos cards do painel). Uma AE com notas para mais de um estado conta em
+//  cada um deles; os totais contam a AE uma vez. Cada viagem aberta ganha um
+//  caminhão no estado da próxima entrega pendente; a que tem nota parada no
+//  cliente além do alerta ganha o balão das diárias correndo (uma vez por
+//  veículo, pela nota que chegou primeiro).
+// ─────────────────────────────────────────────────────────────
+
+type mapaStatus struct {
+	ID, Label, Tone, Title string
+}
+
+func mapaStatuses(alertaH string) []mapaStatus {
+	return []mapaStatus{
+		{"em-viagem", "Em viagem", "info", "Todas as notas em EM VIAGEM, sem atraso"},
+		{"aguardando-descarga", "No cliente", "blue", "Aguardando descarga: no cliente há menos de " + alertaH + "h, ou com parte das notas já entregue"},
+		{"alerta", "+" + alertaH + "h no cliente", "crit", "Nota em CHEGADA AO CLIENTE, sem saída, há " + alertaH + "h ou mais"},
+		{"possivel-atraso", "Possível atraso", "purple", "Em viagem com POSSÍVEL ATRASO"},
+		{"em-atraso", "Em atraso", "warn", "Em viagem com ATRASADA"},
+		{"entregue", "Entregues", "pos", "Todas as notas entregues"},
+	}
+}
+
+// Ordem dos caminhões num estado: os que pedem atenção primeiro.
+var mapaGravidade = map[string]int{"alerta": 0, "em-atraso": 1, "possivel-atraso": 2, "aguardando-descarga": 3, "em-viagem": 4}
+
+type mapaMes struct {
+	Comp, Nome string
+	Docs       int
+	On         bool
+}
+
+type mapaAno struct {
+	Ano   int
+	Meses []mapaMes
+}
+
+type mapaSemana struct {
+	N       int
+	Viagens int
+	On      bool
+}
+
+type mapaKpi struct {
+	mapaStatus
+	N     int
+	Pct   string // "12%", para ler
+	Barra string // largura da barra (CSS)
+}
+
+type mapaBalao struct {
+	Ini     int64  // início da diária, em ms (o navegador conta a partir daqui)
+	PorHora string // R$ por hora, com ponto decimal
+	Valor   string
+	Sem     bool // nota ATRASADA: não gera diária
+	Parado  string
+	horas   float64
+	valor   float64
+}
+
+type mapaDoc struct {
+	Documento, Cliente, Local, Situacao, Tone string
+}
+
+type mapaViagem struct {
+	I                                int
+	AE                               string
+	St                               mapaStatus
+	Motorista, Placa, Transp, Origem string
+	UFs                              string // estados da viagem, separados por espaço
+	Docs                             []mapaDoc
+	Balao                            *mapaBalao
+	Cliente, Local, Quando           string // linha das listas
+	CamUF                            string // estado onde fica o caminhão
+	prev                             *time.Time
+}
+
+type mapaTruck struct {
+	V         *mapaViagem
+	Left, Top string
+	Delay     string
+}
+
+type mapaUF struct {
+	UF, Nome, Path string
+	Left, Top      string // âncora do rótulo, em %
+	BBox           string // estado + caminhões, em unidades do mapa
+	Total          int
+	N              map[string]int
+	Linhas         []mapaKpi         // status do estado (dica e painel lateral)
+	Niveis         template.HTMLAttr // data-nv*: nível de cor de cada métrica
+	Qtds           template.HTMLAttr // data-q*: número do rótulo em cada métrica
+	x, y           float64
+	minX, minY     float64
+	maxX, maxY     float64
+}
+
+type mapaLista struct {
+	mapaStatus
+	Col     string
+	Viagens []*mapaViagem
+}
+
+type mapaView struct {
+	Comp        store.Comp
+	Anos        []mapaAno
+	Semanas     []mapaSemana
+	Semana      int
+	AlertaH     string
+	Total       int
+	Kpis        []mapaKpi
+	Diarias     string // soma das diárias correndo agora
+	DiariasN    int
+	UFs         []*mapaUF
+	Trucks      []mapaTruck
+	Viagens     []*mapaViagem
+	Listas      []mapaLista
+	SemUF       int
+	Atualizado  string
+	Escopo      string
+	MapW, MapH  float64
+	Vazio       bool
+	MesSemDados bool
+}
+
+func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
+	v, err := s.buildMapa(r.Context(), r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	if isHX(r) && r.Header.Get("HX-Target") == "mapa" {
+		s.fragment(w, r, "mapa_corpo", v)
+		return
+	}
+	s.page(w, r, "mapa", "Mapa de viagens", v)
+}
+
+func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error) {
+	comp := s.resolveComp(ctx, q.Get("c"))
+	trips, err := s.st.Trips(ctx, comp)
+	if err != nil {
+		return nil, err
+	}
+	comps, err := s.st.Competencias(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rc := domain.NewCtx(s.st.Params)
+	alertaH := domain.FormatNumberBR(rc.AlertHours, 0)
+	sts := mapaStatuses(alertaH)
+	stByID := map[string]mapaStatus{}
+	for _, st := range sts {
+		stByID[st.ID] = st
+	}
+	v := &mapaView{Comp: comp, AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH}
+
+	// Seletor de meses: as competências existentes, por ano.
+	for _, c := range comps {
+		if len(v.Anos) == 0 || v.Anos[len(v.Anos)-1].Ano != c.Ano {
+			v.Anos = append(v.Anos, mapaAno{Ano: c.Ano})
+		}
+		a := &v.Anos[len(v.Anos)-1]
+		a.Meses = append(a.Meses, mapaMes{Comp: c.String(), Nome: domain.MonthName(c.Mes), Docs: c.Docs, On: c.Comp == comp})
+	}
+
+	// Semana de embarque (como em Relatórios): a da 1ª nota vale para a AE.
+	idx := domain.BuildAeIndex(trips, rc)
+	semanaDe := func(g *domain.AeGroup) int {
+		if w := domain.RecordWeek(g.Trips[0]); w != nil {
+			return *w
+		}
+		return 0
+	}
+	porSemana := map[int]int{}
+	for _, k := range idx.Order {
+		porSemana[semanaDe(idx.Groups[k])]++
+	}
+	sem, _ := strconv.Atoi(q.Get("sem"))
+	if sem == 0 || porSemana[sem] == 0 {
+		sem = 0
+	}
+	v.Semana = sem
+	for n, qtd := range porSemana {
+		if n > 0 {
+			v.Semanas = append(v.Semanas, mapaSemana{N: n, Viagens: qtd, On: n == sem})
+		}
+	}
+	sort.Slice(v.Semanas, func(i, j int) bool { return v.Semanas[i].N < v.Semanas[j].N })
+	v.Escopo = comp.Label()
+	if sem > 0 {
+		v.Escopo += " · semana " + strconv.Itoa(sem)
+	}
+
+	geo := mapaGeo()
+	ufs := map[string]*mapaUF{}
+	for _, uf := range geo.ordem {
+		g := geo.ufs[uf]
+		ufs[uf] = &mapaUF{UF: uf, Nome: ufNome[uf], Path: brMapPaths[uf], N: map[string]int{},
+			x: g.x, y: g.y, minX: g.minX, minY: g.minY, maxX: g.maxX, maxY: g.maxY}
+	}
+
+	contagem := map[string]int{}
+	diarias := 0.0
+	porUF := map[string][]*mapaViagem{}
+	for _, k := range idx.Order {
+		g := idx.Groups[k]
+		if sem > 0 && semanaDe(g) != sem {
+			continue
+		}
+		st := stByID[string(g.Status)]
+		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
+		v.Viagens = append(v.Viagens, mv)
+		contagem[st.ID]++
+		if mv.UFs == "" {
+			v.SemUF++
+		}
+		for _, uf := range strings.Fields(mv.UFs) {
+			u := ufs[uf]
+			u.Total++
+			u.N[st.ID]++
+		}
+		if mv.Balao != nil && !mv.Balao.Sem {
+			diarias += mv.Balao.valor
+			v.DiariasN++
+		}
+		if mv.CamUF != "" {
+			porUF[mv.CamUF] = append(porUF[mv.CamUF], mv)
+		}
+	}
+	v.Total = len(v.Viagens)
+	v.Vazio = v.Total == 0
+	v.MesSemDados = len(trips) == 0
+	v.Diarias = domain.FmtCurrency(diarias)
+
+	for _, st := range sts {
+		k := mapaKpi{mapaStatus: st, N: contagem[st.ID]}
+		if v.Total > 0 {
+			k.Pct, k.Barra = fmtPct0(k.N, v.Total), pctDe(float64(k.N), float64(v.Total))
+		}
+		v.Kpis = append(v.Kpis, k)
+	}
+
+	// Caminhões: espiral de Vogel em volta da âncora do estado, os mais
+	// graves no centro.
+	n := 0
+	for _, uf := range geo.ordem {
+		vs := porUF[uf]
+		sort.SliceStable(vs, func(i, j int) bool { return mapaGravidade[vs[i].St.ID] < mapaGravidade[vs[j].St.ID] })
+		u := ufs[uf]
+		for i, mv := range vs {
+			r := mapaPasso * math.Sqrt(float64(i)+mapaFolga)
+			a := float64(i) * 2.399963229728653 // ângulo de ouro
+			x, y := u.x+r*math.Cos(a), u.y+r*math.Sin(a)
+			u.minX, u.maxX = math.Min(u.minX, x-1.5), math.Max(u.maxX, x+1.5)
+			u.minY, u.maxY = math.Min(u.minY, y-2.5), math.Max(u.maxY, y+1.5)
+			v.Trucks = append(v.Trucks, mapaTruck{V: mv, Left: pctDe(x, brMapW), Top: pctDe(y, brMapH), Delay: strconv.Itoa(min(n, 40)*25) + "ms"})
+			n++
+		}
+	}
+
+	// Estados: total e status, com o nível de cor (1–5) de cada métrica para
+	// o navegador recolorir sem refazer a conta.
+	tops := map[string]int{}
+	for _, u := range ufs {
+		tops[""] = max(tops[""], u.Total)
+		for id, q := range u.N {
+			tops[id] = max(tops[id], q)
+		}
+	}
+	nivel := func(q, top int) int { return faixaUf(q, top) + 1 }
+	for _, uf := range geo.ordem {
+		u := ufs[uf]
+		var nv, qt strings.Builder
+		fmt.Fprintf(&nv, `data-nv="%d"`, nivel(u.Total, tops[""]))
+		fmt.Fprintf(&qt, `data-q="%d"`, u.Total)
+		for _, st := range sts {
+			fmt.Fprintf(&nv, ` data-nv-%s="%d"`, st.ID, nivel(u.N[st.ID], tops[st.ID]))
+			fmt.Fprintf(&qt, ` data-q-%s="%d"`, st.ID, u.N[st.ID])
+			k := mapaKpi{mapaStatus: st, N: u.N[st.ID]}
+			if u.Total > 0 {
+				k.Pct, k.Barra = fmtPct0(k.N, u.Total), pctDe(float64(k.N), float64(u.Total))
+			}
+			u.Linhas = append(u.Linhas, k)
+		}
+		u.Niveis, u.Qtds = template.HTMLAttr(nv.String()), template.HTMLAttr(qt.String())
+		u.Left, u.Top = pctDe(u.x, brMapW), pctDe(u.y, brMapH)
+		u.BBox = fmt.Sprintf("%.1f %.1f %.1f %.1f", u.minX, u.minY, u.maxX, u.maxY)
+		v.UFs = append(v.UFs, u)
+	}
+
+	// Listas: quem precisa de atenção.
+	for _, id := range []string{"alerta", "em-atraso", "possivel-atraso"} {
+		l := mapaLista{mapaStatus: stByID[id], Col: "Previsão de entrega"}
+		for _, mv := range v.Viagens {
+			if mv.St.ID == id {
+				l.Viagens = append(l.Viagens, mv)
+			}
+		}
+		if id == "alerta" {
+			l.Col = "Parado há"
+			sort.SliceStable(l.Viagens, func(i, j int) bool { return balaoHoras(l.Viagens[i]) > balaoHoras(l.Viagens[j]) })
+		} else {
+			sort.SliceStable(l.Viagens, func(i, j int) bool {
+				a, b := l.Viagens[i].prev, l.Viagens[j].prev
+				if a == nil || b == nil {
+					return a != nil && b == nil
+				}
+				return a.Before(*b)
+			})
+		}
+		v.Listas = append(v.Listas, l)
+	}
+	return v, nil
+}
+
+// Espiral dos caminhões, em unidades do mapa (100 de largura).
+const (
+	mapaPasso = 1.7
+	mapaFolga = 5 // deixa o centro para o rótulo do estado
+)
+
+func pctDe(v, total float64) string { return strconv.FormatFloat(v/total*100, 'f', 2, 64) + "%" }
+
+func balaoHoras(mv *mapaViagem) float64 {
+	if mv.Balao == nil {
+		return -1
+	}
+	return mv.Balao.horas
+}
+
+func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i int) *mapaViagem {
+	p := g.Trips[0]
+	mv := &mapaViagem{I: i, AE: strings.TrimSpace(p.AutEmbarque), St: st, Motorista: p.Motorista, Placa: p.PlacaVeiculo,
+		Transp: p.Transportadora, Origem: p.CidadeOrigem, prev: p.PrevisaoEntrega}
+	var ufs []string
+	visto := map[string]bool{}
+	var alerta *domain.Trip
+	ufNoCliente, ufPendente := "", ""
+	for _, t := range g.Trips {
+		uf := normalizeUf(t.EstadoDestinatario)
+		if uf != "" && !visto[uf] {
+			visto[uf] = true
+			ufs = append(ufs, uf)
+		}
+		d := mapaDoc{Documento: t.Documento, Cliente: t.Destinatario, Local: localDe(t, uf), Situacao: t.Situacao}
+		switch {
+		case domain.IsAlert(t, rc):
+			d.Tone = "crit"
+			if alerta == nil || t.ChegadaCliente.Before(*alerta.ChegadaCliente) {
+				alerta = t
+			}
+		case domain.IsDelivered(t):
+			d.Tone = "pos"
+		case domain.IsUnloading(t):
+			d.Tone = "blue"
+		case domain.IsInTrip(t):
+			d.Tone = "info"
+		}
+		mv.Docs = append(mv.Docs, d)
+		if uf != "" && ufNoCliente == "" && domain.IsUnloading(t) {
+			ufNoCliente = uf
+		}
+		if uf != "" && ufPendente == "" && !domain.IsDelivered(t) {
+			ufPendente = uf
+		}
+	}
+	mv.UFs = strings.Join(ufs, " ")
+	// Caminhão: onde está parado (a nota do balão, ou a 1ª no cliente); senão,
+	// no estado da 1ª nota ainda não entregue.
+	if st.ID != "entregue" {
+		mv.CamUF = ufPendente
+		if ufNoCliente != "" {
+			mv.CamUF = ufNoCliente
+		}
+		if alerta != nil && normalizeUf(alerta.EstadoDestinatario) != "" {
+			mv.CamUF = normalizeUf(alerta.EstadoDestinatario)
+		}
+		if mv.CamUF == "" && len(ufs) > 0 {
+			mv.CamUF = ufs[0]
+		}
+	}
+
+	ref := p
+	if alerta != nil {
+		ref = alerta
+		b := &mapaBalao{}
+		if h := domain.HoursAtClient(alerta, rc.Now); h != nil {
+			b.horas = *h
+			b.Parado = domain.FmtElapsed(h)
+		}
+		if ini, porHora, ok := domain.DiariaCorrendo(alerta, s.st.Params); ok {
+			b.Ini = ini.UnixMilli()
+			b.PorHora = strconv.FormatFloat(porHora, 'f', 6, 64)
+			b.valor = domain.ValorDiaria(ini, porHora, rc.Now)
+			b.Valor = domain.FmtCurrency(b.valor)
+		} else {
+			b.Sem = true
+			b.Valor = domain.SemDiariasText
+		}
+		mv.Balao = b
+		mv.Quando = b.Parado
+	} else {
+		mv.Quando = domain.FmtDate(p.PrevisaoEntrega)
+	}
+	mv.Cliente = ref.Destinatario
+	mv.Local = localDe(ref, normalizeUf(ref.EstadoDestinatario))
+	return mv
+}
+
+func localDe(t *domain.Trip, uf string) string {
+	cidade := strings.TrimSpace(t.CidadeDestinatario)
+	switch {
+	case cidade != "" && uf != "":
+		return cidade + "/" + uf
+	case cidade != "":
+		return cidade
+	}
+	return uf
+}
+
+var ufNome = map[string]string{
+	"AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas", "BA": "Bahia", "CE": "Ceará",
+	"DF": "Distrito Federal", "ES": "Espírito Santo", "GO": "Goiás", "MA": "Maranhão", "MT": "Mato Grosso",
+	"MS": "Mato Grosso do Sul", "MG": "Minas Gerais", "PA": "Pará", "PB": "Paraíba", "PR": "Paraná",
+	"PE": "Pernambuco", "PI": "Piauí", "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte",
+	"RS": "Rio Grande do Sul", "RO": "Rondônia", "RR": "Roraima", "SC": "Santa Catarina",
+	"SP": "São Paulo", "SE": "Sergipe", "TO": "Tocantins",
+}
+
+// ── Geometria dos estados (âncora e contorno) ────────────────
+
+type ufGeo struct {
+	x, y                   float64
+	minX, minY, maxX, maxY float64
+}
+
+type geoMapa struct {
+	ufs   map[string]ufGeo
+	ordem []string
+}
+
+var mapaGeo = sync.OnceValue(func() geoMapa {
+	g := geoMapa{ufs: map[string]ufGeo{}}
+	for uf, d := range brMapPaths {
+		g.ordem = append(g.ordem, uf)
+		pts := pontosDoContorno(d)
+		u := ufGeo{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
+		var a, cx, cy float64
+		for i, p := range pts {
+			q := pts[(i+1)%len(pts)]
+			c := p[0]*q[1] - q[0]*p[1]
+			a += c
+			cx += (p[0] + q[0]) * c
+			cy += (p[1] + q[1]) * c
+			u.minX, u.maxX = math.Min(u.minX, p[0]), math.Max(u.maxX, p[0])
+			u.minY, u.maxY = math.Min(u.minY, p[1]), math.Max(u.maxY, p[1])
+		}
+		u.x, u.y = cx/(3*a), cy/(3*a)
+		g.ufs[uf] = u
+	}
+	sort.Strings(g.ordem)
+	return g
+})
+
+// pontosDoContorno lê "M x,y x,y … Z".
+func pontosDoContorno(d string) [][2]float64 {
+	var pts [][2]float64
+	for _, par := range strings.Fields(strings.NewReplacer("M", " ", "Z", " ").Replace(d)) {
+		xy := strings.Split(par, ",")
+		if len(xy) != 2 {
+			continue
+		}
+		x, err1 := strconv.ParseFloat(xy[0], 64)
+		y, err2 := strconv.ParseFloat(xy[1], 64)
+		if err1 == nil && err2 == nil {
+			pts = append(pts, [2]float64{x, y})
+		}
+	}
+	return pts
+}
+
+func fmtPct0(n, total int) string {
+	return domain.FormatNumberBR(float64(n)/float64(total)*100, 0) + "%"
+}

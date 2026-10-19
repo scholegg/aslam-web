@@ -1,0 +1,187 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"aslam/internal/store"
+	webassets "aslam/web"
+)
+
+// Mapa de viagens: contagem por AE e por estado, caminhões das abertas,
+// balão das diárias e o acesso (administrador e visualização).
+func TestMapa(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := New(Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+	type conta struct {
+		tok  string
+		csrf string
+	}
+	entrar := func(login, perfil string) conta {
+		u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, login, login, "senha-de-teste-1", perfil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, err := st.CreateSession(ctx, u, time.Hour, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, _ := st.SessionByToken(ctx, tok)
+		return conta{tok, sess.CSRF}
+	}
+	do := func(c conta, method, path string, body io.Reader, ct string, hx bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, body)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.tok})
+		req.Header.Set("X-CSRF-Token", c.csrf)
+		if hx {
+			req.Header.Set("HX-Request", "true")
+		}
+		if ct != "" {
+			req.Header.Set("Content-Type", ct)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	adm, oper, vis := entrar("adm", store.PerfilAdmin), entrar("oper", store.PerfilOperador), entrar("vis", store.PerfilVisualizacao)
+
+	// AE1 parada no cliente desde junho (alerta, diária correndo), AE2 em
+	// viagem atrasada com notas para SP e PR, AE3 entregue em SP.
+	csv := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Estado destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n" +
+		"SINOP;AE1;CHEGADA AO CLIENTE;NO PRAZO;101;CLIENTE <b>X</b>;CUIABÁ;MT;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 11:00;\r\n" +
+		"SINOP;AE2;EM VIAGEM;ATRASADA;201;CLIENTE SP;CAJAMAR;SP;ANA;DEF4G56;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;13/06/2026 10:00;;\r\n" +
+		"SINOP;AE2;EM VIAGEM;NO PRAZO;202;CLIENTE PR;CURITIBA;Paraná;ANA;DEF4G56;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;14/06/2026 10:00;;\r\n" +
+		"MATUPA;AE3;ENTREGUE/COLETADO;NO PRAZO;301;CLIENTE SP2;JUNDIAÍ;SP;RUI;GHI7J89;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 09:00;12/06/2026 15:00\r\n"
+	var mb bytes.Buffer
+	mw := multipart.NewWriter(&mb)
+	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
+	fw.Write([]byte(csv))
+	mw.Close()
+	rec := do(adm, "POST", "/importar/csv", &mb, mw.FormDataContentType(), true)
+	body := rec.Body.String()
+	i := strings.Index(body, `"token":"`)
+	if rec.Code != 200 || i < 0 {
+		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
+	rec = do(adm, "POST", "/importar/csv/confirmar", strings.NewReader("token="+token+"&comp=2026-06"), "application/x-www-form-urlencoded", true)
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
+		t.Fatalf("confirmar: %s", rec.Header().Get("HX-Trigger"))
+	}
+
+	v, err := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Total != 3 || v.SemUF != 0 {
+		t.Fatalf("viagens: total %d, sem UF %d", v.Total, v.SemUF)
+	}
+	kpi := map[string]int{}
+	for _, k := range v.Kpis {
+		kpi[k.ID] = k.N
+	}
+	if kpi["alerta"] != 1 || kpi["em-atraso"] != 1 || kpi["entregue"] != 1 || kpi["em-viagem"] != 0 {
+		t.Errorf("status por AE: %v", kpi)
+	}
+	porUF := map[string]int{}
+	for _, u := range v.UFs {
+		if u.Total > 0 {
+			porUF[u.UF] = u.Total
+		}
+	}
+	if len(porUF) != 3 || porUF["MT"] != 1 || porUF["SP"] != 2 || porUF["PR"] != 1 {
+		t.Errorf("AE conta em cada estado com nota: %v", porUF)
+	}
+	cams := map[string]string{}
+	for _, c := range v.Trucks {
+		cams[c.V.AE] = c.V.CamUF
+	}
+	if len(cams) != 2 || cams["AE1"] != "MT" || cams["AE2"] != "SP" {
+		t.Errorf("caminhões (só abertas, no estado da próxima entrega): %v", cams)
+	}
+	var ae1 *mapaViagem
+	for _, mv := range v.Viagens {
+		if mv.AE == "AE1" {
+			ae1 = mv
+		}
+	}
+	if ae1 == nil || ae1.Balao == nil || ae1.Balao.Sem || ae1.Balao.Ini == 0 || !strings.HasPrefix(ae1.Balao.Valor, "R$") {
+		t.Fatalf("balão das diárias da AE1: %+v", ae1)
+	}
+	if len(v.Listas) != 3 || len(v.Listas[0].Viagens) != 1 || len(v.Listas[1].Viagens) != 1 || len(v.Listas[2].Viagens) != 0 {
+		t.Errorf("listas +48h / em atraso / possível atraso: %d %d %d", len(v.Listas[0].Viagens), len(v.Listas[1].Viagens), len(v.Listas[2].Viagens))
+	}
+	if v2, _ := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}, "sem": {"52"}}); v2.Semana != 0 || v2.Total != 3 {
+		t.Errorf("semana inexistente volta para todas: %d %d", v2.Semana, v2.Total)
+	}
+
+	// Página e fragmento renderizam e escapam o dado.
+	for _, p := range []struct {
+		c  conta
+		hx bool
+	}{{adm, false}, {vis, false}, {vis, true}} {
+		req := httptest.NewRequest("GET", "/mapa?c=2026-06", nil)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: p.c.tok})
+		if p.hx {
+			req.Header.Set("HX-Request", "true")
+			req.Header.Set("HX-Target", "mapa")
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		b := rr.Body.String()
+		if rr.Code != 200 || !strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `data-cam="MT"`) || !strings.Contains(b, `data-ini=`) {
+			t.Errorf("GET /mapa (hx=%v): %d", p.hx, rr.Code)
+		}
+		if strings.Contains(b, "<b>X</b>") {
+			t.Error("HTML do dado não foi escapado no mapa")
+		}
+		if p.hx && strings.Contains(b, "<html") {
+			t.Error("o fragmento trouxe a página inteira")
+		}
+		// Menu: visualização não vê painel nem relatórios.
+		if !p.hx && strings.Contains(b, `href="/relatorios"`) != (p.c == adm) {
+			t.Errorf("link de relatórios no menu (admin=%v)", p.c == adm)
+		}
+	}
+
+	// Acesso: operador não abre o mapa; visualização só abre o mapa.
+	if rec := do(oper, "GET", "/mapa", nil, "", false); rec.Code != http.StatusForbidden {
+		t.Errorf("operador no mapa: %d", rec.Code)
+	}
+	for _, p := range []string{"/", "/relatorios", "/admin/usuarios"} {
+		if rec := do(vis, "GET", p, nil, "", false); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/mapa" {
+			t.Errorf("visualização em %s: %d %q", p, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := do(vis, "GET", "/painel/conteudo?c=2026-06", nil, "", true); rec.Code != http.StatusForbidden {
+		t.Errorf("visualização no htmx do painel: %d", rec.Code)
+	}
+	if rec := do(vis, "POST", "/viagens/1/info", strings.NewReader("observacoes=x"), "application/x-www-form-urlencoded", true); rec.Code != http.StatusForbidden {
+		t.Errorf("visualização alterando viagem: %d", rec.Code)
+	}
+	if rec := do(vis, "GET", "/senha", nil, "", false); rec.Code != 200 {
+		t.Errorf("visualização troca a própria senha: %d", rec.Code)
+	}
+	if rec := do(vis, "POST", "/sair", nil, "", false); rec.Code != http.StatusSeeOther {
+		t.Errorf("visualização sai: %d", rec.Code)
+	}
+}
