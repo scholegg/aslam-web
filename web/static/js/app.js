@@ -3,7 +3,7 @@
 //
 //  O servidor renderiza tudo (htmx). Aqui fica só o que é da tela:
 //  pilha de modais, atalhos, tooltip, paginação adaptativa, estado
-//  dos painéis de atraso/alerta (que nunca vai ao banco), calculadora
+//  do painel de alertas (que nunca vai ao banco), calculadora
 //  ao vivo, tempo real (SSE) e os controles do dashboard.
 //  Sem eval e sem script inline: a CSP é script-src 'self'.
 // ─────────────────────────────────────────────────────────────
@@ -104,13 +104,6 @@
 
     const fmtRsTon = v => (v == null ? '—' : BRL.format(v) + '/t');
 
-    // "2026-06-22T14:30" -> "22/06/2026 14:30:00"
-    function fmtIsoFull(iso) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso || '');
-        if (!m) return iso || '';
-        return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6] || '00'}`;
-    }
-
     // Marcas combinantes U+0300–U+036F (acentos após a decomposição NFD).
     const COMBINING = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
 
@@ -130,7 +123,6 @@
     function closeOverlay(ov, opts) {
         if (!ov || !ov.isConnected) return;
         const o = opts || {};
-        if (ov.dataset.kind === 'late') lateCommit(ov);
         if (!o.silent && ov.dataset.cancelToken) {
             ajax('POST', '/importar/csv/cancelar', { values: { token: ov.dataset.cancelToken }, swap: 'none' });
         }
@@ -154,7 +146,6 @@
             }, 0);
         }
         if (ov.matches('[data-calc]') || $('[data-calc]', ov)) calcRefresh($('[data-calc]', ov) || ov);
-        if (ov.dataset.kind === 'late') lateOpen(ov);
         if (ov.dataset.kind === 'alert') alertOpen(ov);
     }
 
@@ -282,68 +273,9 @@
     });
 
     // ─────────────────────────────────────────────────────────
-    //  PAINEL DE ATRASOS (Ctrl+Alt+A) — previsões só na tela
+    //  PAINEL DE ALERTAS (card) — itens dispensados só na tela;
+    //  o subtítulo conta AEs pelo índice oficial
     // ─────────────────────────────────────────────────────────
-    const late = { forecasts: new Map(), dismissed: new Set(), edit: false };
-
-    function lateCommit(ov) {
-        $$('.late-fc input', ov).forEach(inp => {
-            const key = inp.closest('tr').dataset.key;
-            if (key) late.forecasts.set(key, inp.value || '');
-        });
-    }
-
-    function lateRender(ov) {
-        const rows = $$('tbody tr[data-key]', ov);
-        let n = 0;
-        rows.forEach(tr => {
-            const key = tr.dataset.key;
-            const hide = late.dismissed.has(key);
-            tr.hidden = hide;
-            if (hide) return;
-            n++;
-            const td = $('.late-fc', tr);
-            const stored = late.forecasts.has(key) ? late.forecasts.get(key) : td.dataset.default;
-            td.textContent = '';
-            if (late.edit) {
-                const inp = document.createElement('input');
-                inp.type = 'datetime-local';
-                inp.className = 'edit-input late-forecast-input';
-                inp.value = stored || '';
-                td.appendChild(inp);
-            } else {
-                const span = document.createElement('span');
-                span.className = 'late-forecast-view';
-                span.textContent = late.forecasts.has(key) ? (stored ? fmtIsoFull(stored) : '—') : (td.dataset.defaultText || '—');
-                td.appendChild(span);
-            }
-        });
-        const table = $('table', ov);
-        if (table) table.hidden = n === 0;
-        const empty = $('[data-empty]', ov);
-        if (empty) empty.hidden = n > 0;
-        const sub = $('.panel-sub', ov);
-        if (sub) {
-            sub.textContent = `${n} viagem(ns) ATRASADA / POSSÍVEL ATRASO · Competência ${ov.dataset.label}` +
-                (late.edit ? ' · EDITANDO (Ctrl+E conclui)' : ' · Ctrl+E edita previsões');
-        }
-    }
-
-    function lateOpen(ov) {
-        late.edit = false;
-        late.dismissed.clear();
-        lateRender(ov);
-    }
-
-    function lateToggleEdit() {
-        const ov = overlayByName('lateOverlay');
-        if (!ov) return;
-        if (late.edit) lateCommit(ov); // 2º Ctrl+E guarda e volta à leitura
-        late.edit = !late.edit;
-        lateRender(ov);
-    }
-
-    // ── Alertas: lista de documentos; o subtítulo conta AEs pelo índice oficial ──
     const alertState = { dismissed: new Set() };
 
     function alertRender(ov) {
@@ -370,32 +302,22 @@
         const btn = e.target.closest('[data-dismiss]');
         if (!btn) return;
         const ov = btn.closest('.overlay');
-        const key = btn.closest('tr').dataset.key;
-        if (ov.dataset.kind === 'late') {
-            if (late.edit) lateCommit(ov); // preserva o que já foi digitado nas outras linhas
-            late.dismissed.add(key);
-            lateRender(ov);
-        } else {
-            alertState.dismissed.add(key);
-            alertRender(ov);
-        }
+        alertState.dismissed.add(btn.closest('tr').dataset.key);
+        alertRender(ov);
     });
 
-    // Recarga das listas abertas após uma alteração (mantém o que foi dispensado).
+    // Recarga da lista aberta após uma alteração (mantém o que foi dispensado).
     function refreshListPanels() {
-        ['lateOverlay', 'alertOverlay'].forEach(name => {
-            const ov = overlayByName(name);
-            if (!ov || !ov.dataset.refresh) return;
-            if (name === 'lateOverlay' && late.edit) lateCommit(ov);
-            fetch(ov.dataset.refresh, { headers: { 'HX-Request': 'true', 'X-Client-Id': CLIENT_ID }, credentials: 'same-origin' })
-                .then(r => (r.ok ? r.text() : null))
-                .then(html => {
-                    if (html == null || !ov.isConnected) return;
-                    $('[data-body]', ov).innerHTML = html;
-                    if (name === 'lateOverlay') lateRender(ov); else alertRender(ov);
-                })
-                .catch(() => { });
-        });
+        const ov = overlayByName('alertOverlay');
+        if (!ov || !ov.dataset.refresh) return;
+        fetch(ov.dataset.refresh, { headers: { 'HX-Request': 'true', 'X-Client-Id': CLIENT_ID }, credentials: 'same-origin' })
+            .then(r => (r.ok ? r.text() : null))
+            .then(html => {
+                if (html == null || !ov.isConnected) return;
+                $('[data-body]', ov).innerHTML = html;
+                alertRender(ov);
+            })
+            .catch(() => { });
     }
 
     // ─────────────────────────────────────────────────────────
@@ -724,18 +646,6 @@
                 if (closeMenus()) { e.preventDefault(); return; }
                 const top = topOverlay();
                 if (top) { e.preventDefault(); closeOverlay(top); }
-                return;
-            }
-            // Ctrl+E antes da trava de digitação: em edição, o foco está nos campos.
-            if (e.ctrlKey && !e.altKey && !e.shiftKey && key === 'e' && overlayByName('lateOverlay')) {
-                e.preventDefault();
-                lateToggleEdit();
-                return;
-            }
-            // Ctrl+Alt+A: e.code independe do layout/AltGr.
-            if (e.ctrlKey && e.altKey && (e.code === 'KeyA' || key === 'a')) {
-                e.preventDefault();
-                ajax('GET', '/painel/atrasos?c=' + encodeURIComponent(api.comp()), { target: '#modais', swap: 'beforeend' });
                 return;
             }
             if (isTypingTarget(e.target)) return;

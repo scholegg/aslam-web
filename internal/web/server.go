@@ -101,7 +101,6 @@ func (s *Server) Handler() http.Handler {
 	// Painel
 	mux.HandleFunc("GET /{$}", s.auth(s.handlePainel))
 	mux.HandleFunc("GET /painel/conteudo", s.auth(s.handlePainelConteudo))
-	mux.HandleFunc("GET /painel/atrasos", s.auth(s.handleAtrasos))
 	mux.HandleFunc("GET /painel/alertas", s.auth(s.handleAlertas))
 	mux.HandleFunc("GET /competencias", s.auth(s.handleMeses))
 	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))

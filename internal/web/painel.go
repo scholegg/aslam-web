@@ -16,9 +16,6 @@ import (
 // PageSize: linhas por página da tabela (PAGE_SIZE do script.js).
 const PageSize = 15
 
-// Terminais omitidos do painel de atrasos.
-var lateExcludedTerminals = map[string]bool{"DOCAS_SP": true}
-
 // painelState é o estado da tela, que mora na URL: ?c=2026-06&f=em-atraso&d=&q=&p=2.
 type painelState struct {
 	Comp   store.Comp
@@ -280,12 +277,12 @@ func (s *Server) buildPainel(ctx context.Context, st painelState) (*painelView, 
 	}
 
 	v.Cards = []statCard{
-		{ID: "statEntregue", Label: "Entregue", Icon: "check", Tone: "green", Filter: "entregue", Value: tot.Entregue},
-		{ID: "statEmViagem", Label: "Em viagem", Icon: "truck", Tone: "blue", Filter: "em-viagem", Value: tot.EmViagem},
-		{ID: "statAguardandoDescarga", Label: "Aguardando descarga", Icon: "check", Tone: "green", Filter: "aguardando-descarga", Value: tot.AguardandoDescarga},
-		{ID: "statPossivelAtraso", Label: "Possível atraso", Icon: "warnCircle", Tone: "warn", Filter: "possivel-atraso", Value: tot.PossivelAtraso},
+		{ID: "statEntregue", Label: "Entregue", Icon: "check", Tone: "pos", Filter: "entregue", Value: tot.Entregue},
+		{ID: "statEmViagem", Label: "Em viagem", Icon: "truck", Tone: "info", Filter: "em-viagem", Value: tot.EmViagem},
+		{ID: "statAguardandoDescarga", Label: "Aguardando descarga", Icon: "check", Tone: "blue", Filter: "aguardando-descarga", Value: tot.AguardandoDescarga},
+		{ID: "statPossivelAtraso", Label: "Possível atraso", Icon: "warnCircle", Tone: "purple", Filter: "possivel-atraso", Value: tot.PossivelAtraso},
 		{ID: "statEmAtraso", Label: "Em atraso", Icon: "clock", Tone: "warn", Filter: "em-atraso", Value: tot.EmAtraso},
-		{ID: "statDev", Label: "Devoluções", Icon: "return", Tone: "dev", Filter: "devolucao", Value: tot.Devolucoes},
+		{ID: "statDev", Label: "Devoluções", Icon: "return", Tone: "accent", Filter: "devolucao", Value: tot.Devolucoes},
 	}
 	for i := range v.Cards {
 		v.Cards[i].On = v.Cards[i].Filter == st.Filter
@@ -343,7 +340,7 @@ func (s *Server) handlePainelConteudo(w http.ResponseWriter, r *http.Request) {
 }
 
 // ─────────────────────────────────────────────────────────────
-//  PAINEL DE ATRASOS (Ctrl+Alt+A) E DE ALERTAS (card)
+//  PAINEL DE ALERTAS (card)
 // ─────────────────────────────────────────────────────────────
 
 type listaView struct {
@@ -354,30 +351,6 @@ type listaView struct {
 	AlertHours string
 	Hours      map[int64]string
 	Now        time.Time
-}
-
-func (s *Server) handleAtrasos(w http.ResponseWriter, r *http.Request) {
-	c := s.resolveComp(r.Context(), r.URL.Query().Get("c"))
-	trips, err := s.st.Trips(r.Context(), c)
-	if err != nil {
-		s.fail(w, r, err, http.StatusInternalServerError)
-		return
-	}
-	v := listaView{Comp: c, CompLabel: c.Label()}
-	for _, t := range trips {
-		if !(domain.IsLateInTripStatus(t) || domain.IsPossibleLateTripStatus(t)) {
-			continue
-		}
-		if term := domain.FindExternalTerminal(t); term != nil && lateExcludedTerminals[term.ID] {
-			continue
-		}
-		v.Trips = append(v.Trips, t)
-	}
-	name := "modal_atrasos"
-	if r.URL.Query().Get("corpo") == "1" {
-		name = "atrasos_corpo"
-	}
-	s.fragment(w, r, name, v)
 }
 
 func (s *Server) handleAlertas(w http.ResponseWriter, r *http.Request) {

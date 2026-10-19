@@ -89,10 +89,7 @@ func IsPossibleLate(t *Trip) bool {
 
 func HasTimeStatus(t *Trip) bool { return t != nil && !IsBlank(t.SituacaoTempoEntregaTratativa) }
 
-// Painel de atrasos (lista de documentos).
-func IsLateInTripStatus(t *Trip) bool       { return t != nil && !IsDelivered(t) && IsLate(t) }
-func IsPossibleLateTripStatus(t *Trip) bool { return t != nil && !IsDelivered(t) && IsPossibleLate(t) }
-func IsOnTimeDelivered(t *Trip) bool        { return IsDelivered(t) && HasTimeStatus(t) && !IsLate(t) }
+func IsOnTimeDelivered(t *Trip) bool { return IsDelivered(t) && HasTimeStatus(t) && !IsLate(t) }
 
 // CasoDevolucao: 1 informada, 2 revendida, 3 entregue; 0 sem devolução.
 func CasoDevolucao(t *Trip) int {
