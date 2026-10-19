@@ -29,9 +29,11 @@
         </div>
         {{if not .User.IsVisualizacao}}
         <a href="/">{{icon "home"}}Painel</a>
+        {{end}}
+        {{if .User.VeRelatorios}}
         <a href="/relatorios">{{icon "reports"}}Relatórios</a>
         {{end}}
-        {{if or .User.IsAdmin .User.IsVisualizacao}}
+        {{if .User.VeMapa}}
         <a href="/mapa">{{icon "mapa"}}Mapa de viagens</a>
         {{end}}
         {{if .User.IsAdmin}}

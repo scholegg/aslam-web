@@ -19,14 +19,19 @@ import (
 
 // Perfis.
 const (
-	PerfilAdmin        = "admin"
-	PerfilOperador     = "operador"
-	PerfilVisualizacao = "visualizacao" // só o mapa de viagens
+	PerfilAdmin                  = "admin"
+	PerfilOperador               = "operador"
+	PerfilVisualizacao           = "visualizacao"            // só o mapa de viagens
+	PerfilVisualizacaoRelatorios = "visualizacao_relatorios" // mapa e relatórios
 )
 
-// PerfilValido: um dos três perfis.
+// PerfilValido: um dos quatro perfis.
 func PerfilValido(p string) bool {
-	return p == PerfilAdmin || p == PerfilOperador || p == PerfilVisualizacao
+	switch p {
+	case PerfilAdmin, PerfilOperador, PerfilVisualizacao, PerfilVisualizacaoRelatorios:
+		return true
+	}
+	return false
 }
 
 // User é um usuário do sistema.
@@ -45,14 +50,27 @@ type User struct {
 // IsAdmin: perfil administrador.
 func (u *User) IsAdmin() bool { return u != nil && u.Perfil == PerfilAdmin }
 
-// IsVisualizacao: perfil que só abre o mapa de viagens.
-func (u *User) IsVisualizacao() bool { return u != nil && u.Perfil == PerfilVisualizacao }
+// IsVisualizacao: perfis só de consulta (Visualização e Visualização +
+// Relatórios): sem painel, edição, importação, exportação e administração.
+func (u *User) IsVisualizacao() bool {
+	return u != nil && (u.Perfil == PerfilVisualizacao || u.Perfil == PerfilVisualizacaoRelatorios)
+}
+
+// VeMapa: administrador e os perfis de visualização.
+func (u *User) VeMapa() bool { return u.IsAdmin() || u.IsVisualizacao() }
+
+// VeRelatorios: a equipe (administrador e operador) e Visualização + Relatórios.
+func (u *User) VeRelatorios() bool {
+	return u != nil && (!u.IsVisualizacao() || u.Perfil == PerfilVisualizacaoRelatorios)
+}
 
 // PerfilNome é o nome do perfil nas telas.
 func (u *User) PerfilNome() string {
 	switch {
 	case u.IsAdmin():
 		return "administrador"
+	case u.Perfil == PerfilVisualizacaoRelatorios:
+		return "visualização + relatórios"
 	case u.IsVisualizacao():
 		return "visualização"
 	}
