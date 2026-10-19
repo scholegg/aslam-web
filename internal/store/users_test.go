@@ -46,11 +46,22 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if _, err := s.Authenticate(ctx, "ana", "senha-antiga-1"); err != nil {
-		t.Errorf("senha antiga perdida na migração: %v", err)
+	if ana, err := s.Authenticate(ctx, "ana", "senha-antiga-1"); err != nil || !ana.IsAdmin() {
+		t.Errorf("senha ou perfil perdidos na migração: %v %+v", err, ana)
 	}
 	if _, err := s.SessionByToken(ctx, "tok-ana"); err != nil {
 		t.Errorf("sessão perdida na migração: %v", err)
+	}
+
+	// 003: perfil visualização aceito; perfil desconhecido continua barrado pelo banco.
+	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vera", "Vera", "senha-da-vera-1", PerfilVisualizacao, false); err != nil || !v.IsVisualizacao() || v.PerfilNome() != "visualização" {
+		t.Errorf("perfil visualização: %v %+v", err, v)
+	}
+	if _, err := s.w.ExecContext(ctx, `UPDATE usuarios SET perfil = 'chefe' WHERE login = 'vera'`); err == nil {
+		t.Error("perfil fora da lista deveria ser recusado pelo banco")
+	}
+	if _, err := s.CreateUser(ctx, Actor{Nome: "t"}, "zeca", "Zeca", "", "chefe", false); err == nil {
+		t.Error("CreateUser aceitou perfil inválido")
 	}
 
 	// Usuário sem senha: o login o identifica, e a senha é dele no primeiro acesso.

@@ -1176,14 +1176,245 @@
         atualizar();
     }
 
+    // ═════════════════════════════════════════════════════════
+    //  MAPA DE VIAGENS
+    //  O servidor desenha tudo; aqui ficam a métrica escolhida nos
+    //  indicadores, o estado selecionado (com zoom), as dicas, o
+    //  contador das diárias e a recarga ao vivo.
+    // ═════════════════════════════════════════════════════════
+    function initMapa() {
+        const raiz = $('.mpa');
+        const tip = $('#mpaTip');
+        if (!raiz || !tip) return;
+        const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+        const temUF = (lista, uf) => (' ' + (lista || '') + ' ').indexOf(' ' + uf + ' ') >= 0;
+        let metrica = '';
+        let uf = '';
+        let atual = null;   // elemento sob o mouse
+        let fixo = null;    // dica presa por clique/toque
+        let escopoBrasil = '';
+
+        // ── Diárias correndo: o valor cresce a cada segundo ──
+        function contarDiarias() {
+            const agora = Date.now();
+            const valor = el => Math.max(0, (agora - Number(el.dataset.ini)) / 3600000) * Number(el.dataset.ph);
+            $$('[data-ini][data-ph]', raiz).forEach(el => { el.textContent = brl.format(valor(el)); });
+            const total = $('[data-mpa-diarias]', raiz);
+            if (total) {
+                let soma = 0;
+                $$('template[id^="mpa-v-"]', raiz).forEach(t => {
+                    const el = t.content.querySelector('[data-ini][data-ph]');
+                    if (el) soma += valor(el);
+                });
+                total.textContent = brl.format(soma);
+            }
+        }
+
+        // ── Dica ──
+        function conteudo(el) {
+            const id = el.dataset.v != null ? 'mpa-v-' + el.dataset.v : 'mpa-uf-' + el.dataset.uf;
+            const t = document.getElementById(id);
+            return t ? t.content.cloneNode(true) : null;
+        }
+        function posicionar(x, y) {
+            const r = tip.getBoundingClientRect();
+            const m = 12;
+            let left = x + 16, top = y + 16;
+            if (left + r.width > innerWidth - m) left = Math.max(m, x - r.width - 16);
+            if (top + r.height > innerHeight - m) top = Math.max(m, innerHeight - r.height - m);
+            tip.style.left = left + 'px';
+            tip.style.top = top + 'px';
+        }
+        function mostrar(el, x, y) {
+            const c = conteudo(el);
+            if (!c) return;
+            tip.replaceChildren(c);
+            tip.hidden = false;
+            contarDiarias();
+            if (x == null) {
+                const r = el.getBoundingClientRect();
+                x = r.left + r.width / 2;
+                y = r.top + r.height / 2;
+            }
+            posicionar(x, y);
+        }
+        function esconder() { tip.hidden = true; tip.replaceChildren(); }
+        function focar(v, on) {
+            $$('.mpa-truck[data-v="' + v + '"], .mpa-lista tr[data-v="' + v + '"]', raiz).forEach(el => el.classList.toggle('foco', on));
+        }
+        const alvo = t => (t && t.closest) ? t.closest('.mpa-truck, .mpa-svg path.tem, .mpa-lista tr[data-v]') : null;
+        function sair() {
+            if (atual && atual.dataset.v != null) focar(atual.dataset.v, false);
+            atual = null;
+            if (!fixo) esconder();
+        }
+        function entrar(a, x, y) {
+            if (a === atual) return;
+            sair();
+            if (!a || fixo) return;
+            atual = a;
+            mostrar(a, x, y);
+            if (a.dataset.v != null) focar(a.dataset.v, true);
+        }
+        function soltar() {
+            if (!fixo) return;
+            fixo.classList.remove('foco');
+            fixo = null;
+            esconder();
+        }
+
+        // ── Métrica (indicadores) e estado selecionado ──
+        function setMetrica(m) {
+            metrica = m || '';
+            const palco = $('.mpa-palco', raiz);
+            if (palco) palco.dataset.metrica = metrica;
+            $$('.mpa-kpi', raiz).forEach(b => {
+                const on = b.dataset.metrica === metrica;
+                b.classList.toggle('on', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('apagado', !!metrica && t.dataset.st !== metrica));
+            $$('.mpa-uf', raiz).forEach(l => {
+                const q = l.getAttribute(metrica ? 'data-q-' + metrica : 'data-q') || '0';
+                $('b', l).textContent = q;
+                l.style.opacity = q === '0' ? '0' : '';
+            });
+        }
+        function setUF(u) {
+            const palco = $('.mpa-palco', raiz);
+            if (!palco) return;
+            uf = u && document.getElementById('mpa-uf-' + u) ? u : '';
+            palco.classList.toggle('com-uf', !!uf);
+            $$('.mpa-svg path', raiz).forEach(p => p.classList.toggle('sel', p.dataset.uf === uf));
+            $$('.mpa-uf', raiz).forEach(l => l.classList.toggle('sel', l.dataset.uf === uf));
+            $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('fora', !!uf && !temUF(t.dataset.ufs, uf)));
+            $$('.mpa-lista', raiz).forEach(l => {
+                let n = 0;
+                $$('tr[data-v]', l).forEach(tr => {
+                    const dentro = !uf || temUF(tr.dataset.ufs, uf);
+                    tr.classList.toggle('fora', !dentro);
+                    if (dentro) n++;
+                });
+                const c = $('[data-mpa-conta]', l);
+                if (c) c.textContent = n;
+                const tb = $('table', l);
+                if (tb) tb.hidden = n === 0;
+                const vz = $('.mpa-lista-vazia', l);
+                if (vz) vz.hidden = n > 0;
+            });
+            const esc = $('[data-mpa-escopo]', raiz);
+            if (esc) {
+                if (uf) esc.replaceChildren(document.getElementById('mpa-uf-' + uf).content.cloneNode(true));
+                else esc.innerHTML = escopoBrasil;
+            }
+            const bt = $('[data-mpa-brasil]', raiz);
+            if (bt) bt.hidden = !uf;
+            zoom();
+        }
+        // Aproxima o estado (e os caminhões dele): o mapa escala, os
+        // caminhões e rótulos se compensam (--z) e se espalham.
+        function zoom() {
+            const palco = $('.mpa-palco', raiz);
+            const z = $('.mpa-zoom', raiz);
+            const svg = $('.mpa-svg', raiz);
+            if (!palco || !z || !svg) return;
+            const path = uf ? $('.mpa-svg path[data-uf="' + uf + '"]', raiz) : null;
+            if (!path) { z.style.transform = ''; z.style.setProperty('--z', '1'); return; }
+            const vb = svg.viewBox.baseVal;
+            const [x0, y0, x1, y1] = path.dataset.bb.split(' ').map(Number);
+            const W = z.offsetWidth, H = z.offsetHeight, PW = palco.clientWidth, PH = palco.clientHeight;
+            const bw = Math.max(1, (x1 - x0) / vb.width * W), bh = Math.max(1, (y1 - y0) / vb.height * H);
+            const k = Math.max(1, Math.min(5, 0.82 * Math.min(PW / bw, PH / bh)));
+            const cx = (x0 + x1) / 2 / vb.width * W, cy = (y0 + y1) / 2 / vb.height * H;
+            z.style.setProperty('--z', String(k));
+            z.style.transform = 'translate(' + (PW / 2 - z.offsetLeft - k * cx) + 'px,' + (PH / 2 - z.offsetTop - k * cy) + 'px) scale(' + k + ')';
+        }
+
+        // ── Recarga (troca de mês/semana, ao vivo e a cada 2 minutos) ──
+        function preparar() {
+            atual = null;
+            fixo = null;
+            esconder();
+            const esc = $('[data-mpa-escopo]', raiz);
+            escopoBrasil = esc ? esc.innerHTML : '';
+            setMetrica(metrica);
+            setUF(uf);
+            contarDiarias();
+        }
+        function recarregar() {
+            const c = $('#mapa');
+            if (!c || document.hidden) return;
+            let url = '/mapa?c=' + encodeURIComponent(c.dataset.comp);
+            if (c.dataset.sem && c.dataset.sem !== '0') url += '&sem=' + encodeURIComponent(c.dataset.sem);
+            raiz.classList.add('carregando');
+            const fim = () => raiz.classList.remove('carregando');
+            window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(fim, fim);
+        }
+        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) preparar(); });
+        onLive(data => {
+            const c = $('#mapa');
+            if (!c || (data && data.comps && data.comps.length && data.comps.indexOf(c.dataset.comp) < 0)) return;
+            recarregarLogo();
+        });
+        const recarregarLogo = debounce(recarregar, 700);
+        setInterval(recarregar, 120000);
+        setInterval(contarDiarias, 1000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar(); });
+        window.addEventListener('resize', debounce(zoom, 150));
+
+        // ── Eventos ──
+        raiz.addEventListener('mouseover', e => entrar(alvo(e.target), e.clientX, e.clientY));
+        raiz.addEventListener('mousemove', e => { if (atual && !fixo && !tip.hidden) posicionar(e.clientX, e.clientY); });
+        raiz.addEventListener('mouseleave', sair);
+        raiz.addEventListener('focusin', e => { const a = alvo(e.target); if (a) entrar(a); });
+        raiz.addEventListener('focusout', () => sair());
+        raiz.addEventListener('scroll', () => { if (!fixo) sair(); }, true);
+        raiz.addEventListener('click', e => {
+            const t = e.target;
+            const kpi = t.closest('.mpa-kpi');
+            if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
+            if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
+            if (t.closest('[data-mpa-brasil]')) { soltar(); setUF(''); return; }
+            const cam = t.closest('.mpa-truck');
+            if (cam) {
+                // Clique/toque prende a dica (no celular não há "passar o mouse").
+                const era = fixo === cam;
+                soltar();
+                if (!era) { fixo = cam; cam.classList.add('foco'); mostrar(cam); }
+                return;
+            }
+            const tr = t.closest('.mpa-lista tr[data-v]');
+            if (tr) {
+                const c = $('.mpa-truck[data-v="' + tr.dataset.v + '"]', raiz);
+                if (c && c.dataset.cam) setUF(c.dataset.cam);
+                return;
+            }
+            const p = t.closest('.mpa-svg path.tem');
+            if (p) { soltar(); setUF(p.dataset.uf === uf ? '' : p.dataset.uf); return; }
+            if (fixo && !t.closest('.mpa-tip')) soltar();
+        });
+        raiz.addEventListener('keydown', e => {
+            const tr = e.target.closest && e.target.closest('.mpa-lista tr[data-v]');
+            if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tr.click(); }
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape' || closeMenus()) return;
+            if (fixo) soltar();
+            else if (uf) setUF('');
+        });
+
+        preparar();
+    }
+
     // ─────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'painel') initPainel();
         if (page === 'relatorios') initDashboard();
         if (page === 'admin_dados') initDados();
+        if (page === 'mapa') initMapa();
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
         }
-        if (page === 'painel' || page === 'relatorios' || page === 'admin_dados') startLive();
+        if (page === 'painel' || page === 'relatorios' || page === 'admin_dados' || page === 'mapa') startLive();
     });
 })();

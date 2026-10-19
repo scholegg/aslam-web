@@ -125,10 +125,39 @@ func ComputeFormulas(t *Trip, p *Params) {
 	}
 	t.HorasNaDiaria = FloatPtr(horas)
 
-	if strings.EqualFold(strings.TrimSpace(t.SituacaoTempoEntregaTratativa), "ATRASADA") || horas <= 0 {
+	if atrasadaSemDiaria(t) || horas <= 0 {
 		t.SemDiarias = true
 		return
 	}
 	diaria := p.At(ParamDiariaValor, ref)
 	t.ValorAutorizado = FloatPtr(horas * (diaria / 24))
+}
+
+// atrasadaSemDiaria: viagem ATRASADA não gera diária.
+func atrasadaSemDiaria(t *Trip) bool {
+	return strings.EqualFold(strings.TrimSpace(t.SituacaoTempoEntregaTratativa), "ATRASADA")
+}
+
+// DiariaCorrendo é o Valor Autorizado de um documento ainda no cliente,
+// contado até o relógio em vez da Saída: mesma franquia, mesmo valor e mesma
+// vigência (a da Chegada) de ComputeFormulas. inicio é quando a diária começa
+// a correr e porHora o valor de cada hora; o valor até now é
+// max(0, now − inicio) × porHora. ok=false quando o documento não gera diária:
+// sem Chegada, já saiu ou ATRASADA.
+func DiariaCorrendo(t *Trip, p *Params) (inicio time.Time, porHora float64, ok bool) {
+	if t == nil || t.ChegadaCliente == nil || t.SaidaCliente != nil || atrasadaSemDiaria(t) {
+		return time.Time{}, 0, false
+	}
+	ref := *t.ChegadaCliente
+	inicio = ref.Add(time.Duration(p.At(ParamFranquiaHoras, ref) * float64(time.Hour)))
+	return inicio, p.At(ParamDiariaValor, ref) / 24, true
+}
+
+// ValorDiaria: o valor de DiariaCorrendo no instante now.
+func ValorDiaria(inicio time.Time, porHora float64, now time.Time) float64 {
+	h := now.Sub(inicio).Hours()
+	if h <= 0 {
+		return 0
+	}
+	return h * porHora
 }

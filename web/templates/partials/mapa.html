@@ -1,0 +1,117 @@
+{{define "mpa_caminhao"}}<svg class="mpa-cam" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="15" height="10.4" rx="1.4"/><path d="M16.6 4.2h4.5l3.7 3.8v3.4h-8.2z"/><path class="mpa-cam-vidro" d="M18 5.4h2.6l2.3 2.5H18z"/><circle cx="6" cy="12.7" r="2.3"/><circle cx="20.3" cy="12.7" r="2.3"/></svg>{{end}}
+
+{{define "mapa_corpo"}}{{$v := .Data}}
+<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}">
+
+    <!-- SELETORES -->
+    <section class="mpa-sel" aria-label="Período">
+        <div class="mpa-sel-g">
+            <span class="mpa-lbl">Mês</span>
+            <div class="mpa-chips">
+                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}" hx-get="/mapa?c={{.Comp}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
+                {{if not $v.Anos}}<span class="mpa-nota">Nenhuma competência cadastrada.</span>{{end}}
+            </div>
+        </div>
+        <div class="mpa-sel-g">
+            <span class="mpa-lbl">Semana de embarque</span>
+            <div class="mpa-chips">
+                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}" hx-get="/mapa?c={{$v.Comp}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
+                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
+            </div>
+        </div>
+        <div class="mpa-upd">
+            <span>Atualizado às <b>{{$v.Atualizado}}</b></span>
+            <button type="button" class="mpa-btn" data-mpa-recarregar title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
+        </div>
+    </section>
+
+    <!-- INDICADORES (clicar recolore o mapa por aquele status) -->
+    <section class="mpa-kpis" aria-label="Status das viagens">
+        <button type="button" class="mpa-kpi tone-total on" data-metrica="" aria-pressed="true" title="Todas as viagens (AEs) do período">
+            <span class="mpa-kpi-l"><i></i>Viagens</span><b>{{$v.Total}}</b><small>{{$v.Escopo}}</small>
+        </button>
+        {{range $v.Kpis}}
+        <button type="button" class="mpa-kpi tone-{{.Tone}}" data-metrica="{{.ID}}" aria-pressed="false" title="{{.Title}}">
+            <span class="mpa-kpi-l"><i></i>{{.Label}}</span><b>{{.N}}</b>
+            {{if eq .ID "alerta"}}<small>Diárias agora <strong data-mpa-diarias>{{$v.Diarias}}</strong></small>{{else}}<small>{{if .Pct}}{{.Pct}} das viagens{{else}}&nbsp;{{end}}</small>{{end}}
+        </button>
+        {{end}}
+    </section>
+
+    <div class="mpa-main">
+        <!-- MAPA -->
+        <section class="mpa-card mpa-mapa">
+            <div class="mpa-card-h">
+                <h2>Viagens por estado de destino</h2>
+                <div class="mpa-leg" aria-hidden="true">
+                    {{range $v.Kpis}}{{if ne .ID "entregue"}}<span class="tone-{{.Tone}}"><i></i>{{.Label}}</span>{{end}}{{end}}
+                </div>
+            </div>
+            <div class="mpa-palco" data-metrica="">
+                <div class="mpa-zoom">
+                    <svg class="mpa-svg" viewBox="0 0 {{$v.MapW}} {{$v.MapH}}" role="img" aria-label="Mapa do Brasil com as viagens por estado de destino">
+                        {{range $v.UFs}}<path d="{{.Path}}" data-uf="{{.UF}}" {{.Niveis}} data-bb="{{.BBox}}"{{if .Total}} class="tem"{{end}}></path>{{end}}
+                    </svg>
+                    {{range $v.UFs}}{{if .Total}}<span class="mpa-uf" style="left:{{.Left}};top:{{.Top}}" data-uf="{{.UF}}" {{.Qtds}}>{{.UF}}<b>{{.Total}}</b></span>{{end}}{{end}}
+                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-ufs="{{.V.UFs}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
+                </div>
+                <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
+                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>{{if $v.MesSemDados}}Nenhuma viagem em {{$v.Comp.Label}}{{else}}Nenhuma viagem nesta semana{{end}}</b>Escolha outro mês ou semana.</div>{{end}}
+            </div>
+            <p class="mpa-nota">Caminhões: viagens ainda não entregues, no estado da próxima entrega. Passe o mouse para ver as notas e os clientes; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora do mapa.{{end}}</p>
+        </section>
+
+        <!-- PAINEL LATERAL -->
+        <aside class="mpa-card mpa-lado">
+            <div class="mpa-escopo" data-mpa-escopo>
+                <div class="mpa-escopo-h"><h2>Brasil</h2><span class="mpa-pill">{{$v.Total}} viagem(ns)</span></div>
+                {{template "mpa_barras" $v.Kpis}}
+            </div>
+            {{range $v.Listas}}
+            <div class="mpa-lista tone-{{.Tone}}" data-st="{{.ID}}">
+                <div class="mpa-lista-h"><i></i>{{.Label}}<em data-mpa-conta>{{len .Viagens}}</em></div>
+                {{if .Viagens}}
+                <table>
+                    <thead><tr><th>AE</th><th>Cliente</th><th class="n">{{.Col}}</th>{{if eq .ID "alerta"}}<th class="n">Diárias</th>{{end}}</tr></thead>
+                    <tbody>
+                    {{range .Viagens}}
+                    <tr data-v="{{.I}}" data-ufs="{{.UFs}}" tabindex="0">
+                        <td class="mono">{{orDash .AE}}</td>
+                        <td title="{{.Cliente}}"><span class="mpa-cli">{{orDash .Cliente}}</span><small>{{orDash .Local}}</small></td>
+                        <td class="n">{{.Quando}}</td>
+                        {{with .Balao}}<td class="n mpa-rs"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</td>{{end}}
+                    </tr>
+                    {{end}}
+                    </tbody>
+                </table>
+                {{end}}
+                <div class="mpa-lista-vazia"{{if .Viagens}} hidden{{end}}>Nenhuma viagem.</div>
+            </div>
+            {{end}}
+        </aside>
+    </div>
+
+    <!-- Dicas: viagens abertas e estados -->
+    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">
+        <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
+        <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}</div>
+        {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
+        <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
+        {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
+        <table class="mpa-t-docs">
+            <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th></tr></thead>
+            <tbody>{{range .Docs}}<tr><td class="mono"><i class="tone-{{if .Tone}}{{.Tone}}{{else}}muted{{end}}"></i>{{orDash .Documento}}</td><td>{{orDash .Cliente}}<small>{{orDash .Situacao}}</small></td><td>{{orDash .Local}}</td></tr>{{end}}</tbody>
+        </table>
+    </template>{{end}}{{end}}
+    {{range $v.UFs}}{{if .Total}}<template id="mpa-uf-{{.UF}}">
+        <div class="mpa-escopo-h"><h2>{{.Nome}}</h2><span class="mpa-pill">{{.Total}} viagem(ns)</span></div>
+        {{template "mpa_barras" .Linhas}}
+    </template>{{end}}{{end}}
+</div>
+{{end}}
+
+{{define "mpa_barras"}}
+<ul class="mpa-barras">
+    {{range .}}<li class="tone-{{.Tone}}" data-metrica="{{.ID}}"><span><i></i>{{.Label}}</span><b>{{.N}}</b><span class="mpa-barra"><span style="width:{{if .Barra}}{{.Barra}}{{else}}0%{{end}}"></span></span></li>{{end}}
+</ul>
+{{end}}

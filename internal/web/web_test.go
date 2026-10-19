@@ -164,7 +164,7 @@ func TestPagesRender(t *testing.T) {
 		"/competencias?c=2026-06", "/viagens/1/datas", "/viagens/1/info", "/viagens/1/devolucao", "/viagens/1/descarga",
 		"/viagens/1/calculadora", "/relatorios", "/relatorios?m=2026-06&nav=liberacao", "/relatorios?nav=custos&m=2026-06",
 		"/relatorios?gran=e&nav=entregue", "/admin/usuarios", "/admin/parametros", "/admin/auditoria", "/admin/migracao", "/senha",
-		"/admin/dados", "/admin/dados?c=2026-06&editar=1",
+		"/admin/dados", "/admin/dados?c=2026-06&editar=1", "/mapa", "/mapa?c=2026-06&sem=24",
 	}
 	for _, p := range paths {
 		rec := do("GET", p, nil, "")

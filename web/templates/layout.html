@@ -25,10 +25,15 @@
     <div class="menu" data-menu-panel hidden>
         <div class="px-2.5 pt-1.5 pb-2 border-b border-white/10 mb-1">
             <div class="text-[13px] font-semibold">{{.User.Nome}}</div>
-            <div class="text-[11px] text-ink-faint">{{.User.Login}} · {{if .User.IsAdmin}}administrador{{else}}operador{{end}}</div>
+            <div class="text-[11px] text-ink-faint">{{.User.Login}} · {{.User.PerfilNome}}</div>
         </div>
+        {{if not .User.IsVisualizacao}}
         <a href="/">{{icon "home"}}Painel</a>
         <a href="/relatorios">{{icon "reports"}}Relatórios</a>
+        {{end}}
+        {{if or .User.IsAdmin .User.IsVisualizacao}}
+        <a href="/mapa">{{icon "mapa"}}Mapa de viagens</a>
+        {{end}}
         {{if .User.IsAdmin}}
         <a href="/admin/usuarios">{{icon "settings"}}Administração</a>
         {{end}}

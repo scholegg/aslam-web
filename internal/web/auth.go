@@ -98,7 +98,39 @@ func (s *Server) checkCSRF(r *http.Request, sess *store.Session) bool {
 	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(sess.CSRF)) == 1
 }
 
-func (s *Server) authWith(next http.HandlerFunc, needAdmin, allowPwdChange bool) http.HandlerFunc {
+// acesso diz quais perfis passam numa rota.
+type acesso int
+
+const (
+	acessoEquipe acesso = iota // administrador e operador
+	acessoAdmin                // só administrador
+	acessoMapa                 // administrador e visualização
+	acessoLogado               // qualquer perfil (sair, senha, eventos)
+)
+
+func (a acesso) permite(u *store.User) bool {
+	switch a {
+	case acessoAdmin:
+		return u.IsAdmin()
+	case acessoMapa:
+		return u.IsAdmin() || u.IsVisualizacao()
+	case acessoLogado:
+		return true
+	}
+	return !u.IsVisualizacao()
+}
+
+func (a acesso) recusa() string {
+	switch a {
+	case acessoAdmin:
+		return "Acesso restrito ao administrador."
+	case acessoMapa:
+		return "O mapa de viagens é restrito ao administrador e ao perfil visualização."
+	}
+	return "Seu perfil dá acesso só ao mapa de viagens."
+}
+
+func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, tok := s.loadSession(r)
 		if sess == nil {
@@ -117,8 +149,14 @@ func (s *Server) authWith(next http.HandlerFunc, needAdmin, allowPwdChange bool)
 			http.Redirect(w, r, "/senha", http.StatusSeeOther)
 			return
 		}
-		if needAdmin && !sess.User.IsAdmin() {
-			s.fail(w, r, &userMsg{"Acesso restrito ao administrador."}, http.StatusForbidden)
+		if !a.permite(sess.User) {
+			// Visualização abrindo uma página da equipe (o "/" depois do
+			// login, por exemplo) segue para o mapa.
+			if sess.User.IsVisualizacao() && r.Method == http.MethodGet && !isHX(r) {
+				http.Redirect(w, r, "/mapa", http.StatusSeeOther)
+				return
+			}
+			s.fail(w, r, &userMsg{a.recusa()}, http.StatusForbidden)
 			return
 		}
 		ctx := context.WithValue(r.Context(), keySession, sess)
@@ -127,10 +165,20 @@ func (s *Server) authWith(next http.HandlerFunc, needAdmin, allowPwdChange bool)
 	}
 }
 
-func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc  { return s.authWith(next, false, false) }
-func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.authWith(next, true, false) }
+func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, acessoEquipe, false)
+}
+func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, acessoAdmin, false)
+}
+func (s *Server) mapa(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, acessoMapa, false)
+}
+func (s *Server) logado(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, acessoLogado, false)
+}
 func (s *Server) authAllowPwd(next http.HandlerFunc) http.HandlerFunc {
-	return s.authWith(next, false, true)
+	return s.authWith(next, acessoLogado, true)
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -191,6 +191,26 @@ func TestFormulas(t *testing.T) {
 	if *jun.ValorAutorizado != 400 || *jul.ValorAutorizado != 480 {
 		t.Errorf("vigência: %v %v", *jun.ValorAutorizado, *jul.ValorAutorizado)
 	}
+
+	// Diária correndo: a mesma conta, com o relógio no lugar da Saída.
+	parado := &Trip{ChegadaCliente: d("2026-07-01T08:00:00")}
+	ini, porHora, ok := DiariaCorrendo(parado, p2)
+	if !ok || ini.Format(DBTimeLayout) != "2026-07-03T08:00:00" || porHora != 40 {
+		t.Fatalf("diária correndo: %v %v %v", ini, porHora, ok)
+	}
+	if v := ValorDiaria(ini, porHora, *d("2026-07-03T20:00:00")); v != 480 {
+		t.Errorf("12h além da franquia: %v", v)
+	}
+	if v := ValorDiaria(ini, porHora, *d("2026-07-02T08:00:00")); v != 0 {
+		t.Errorf("dentro da franquia: %v", v)
+	}
+	parado.SituacaoTempoEntregaTratativa = " atrasada "
+	if _, _, ok := DiariaCorrendo(parado, p2); ok {
+		t.Error("ATRASADA não gera diária correndo")
+	}
+	if _, _, ok := DiariaCorrendo(jul, p2); ok {
+		t.Error("com Saída, a diária já não corre")
+	}
 }
 
 func TestAeStatus(t *testing.T) {

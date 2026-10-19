@@ -1,0 +1,21 @@
+{{define "content"}}
+<div class="mpa">
+    <header class="mpa-head">
+        <div class="mpa-head-ic">{{icon "mapa"}}</div>
+        <div class="min-w-0">
+            <h1>Mapa de viagens</h1>
+            <p>Status das viagens por estado de destino</p>
+        </div>
+        <div class="mpa-head-r">
+            <span class="mpa-live" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
+            {{if .User.IsAdmin}}
+            <a class="icon-btn" href="/" title="Painel" aria-label="Painel">{{icon "home"}}</a>
+            <a class="icon-btn" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
+            {{end}}
+            {{template "usermenu" .}}
+        </div>
+    </header>
+    {{template "mapa_corpo" .}}
+    <div id="mpaTip" class="mpa-tip" role="tooltip" hidden></div>
+</div>
+{{end}}

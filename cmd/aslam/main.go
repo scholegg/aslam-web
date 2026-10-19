@@ -68,7 +68,7 @@ func usage() {
 
 Uso:
   aslam serve [flags]                       sobe o servidor web
-  aslam usuario criar -login L -nome N -perfil admin|operador [-sem-senha]
+  aslam usuario criar -login L -nome N -perfil admin|operador|visualizacao [-sem-senha]
   aslam usuario senha -login L              redefine a senha
   aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-modo recusar|substituir|acrescentar] [-simular]
   aslam backup -destino arquivo.db          cópia consistente do banco
@@ -208,7 +208,7 @@ func cmdUsuario(args []string) error {
 	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
 	login := fs.String("login", "", "login")
 	nome := fs.String("nome", "", "nome completo")
-	perfil := fs.String("perfil", store.PerfilOperador, "admin ou operador")
+	perfil := fs.String("perfil", store.PerfilOperador, "admin, operador ou visualizacao")
 	semSenha := fs.Bool("sem-senha", false, "criar sem senha: o usuário cadastra a dele no primeiro acesso")
 	fs.Parse(args[1:])
 	if *login == "" {
