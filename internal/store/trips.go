@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -283,6 +285,54 @@ func (tx *Tx) NextOrdem(c Comp) (int64, error) {
 		return 1, err
 	}
 	return n.Int64 + 1, err
+}
+
+// OrdemDe: posição atual do documento na competência.
+func (tx *Tx) OrdemDe(id int64) (int64, error) {
+	var o int64
+	err := tx.QueryRowContext(tx.ctx, "SELECT ordem FROM viagens WHERE id = ?", id).Scan(&o)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return o, err
+}
+
+// AbrirOrdem empurra n posições para baixo tudo o que está depois de
+// depoisDe, para encaixar linhas novas no meio da competência.
+func (tx *Tx) AbrirOrdem(c Comp, depoisDe int64, n int) error {
+	if n <= 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(tx.ctx, "UPDATE viagens SET ordem = ordem + ? WHERE ano = ? AND mes = ? AND ordem > ?", n, c.Ano, c.Mes, depoisDe)
+	tx.Touch(c)
+	return err
+}
+
+// DeleteTrip apaga o documento. A auditoria guarda todos os valores dele,
+// para que a exclusão possa ser conferida (e refeita à mão) depois.
+func (tx *Tx) DeleteTrip(t *domain.Trip, acao string) error {
+	vals := map[string]string{}
+	for _, f := range domain.StoredFields {
+		if r := t.Get(f.Key).Raw(); r != "" {
+			vals[f.Header] = r
+		}
+	}
+	dump, err := json.Marshal(vals)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(tx.ctx, "DELETE FROM viagens WHERE id = ?", t.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	c := Comp{t.Ano, t.Mes}
+	tx.Touch(c)
+	tx.tripIDs = append(tx.tripIDs, t.ID)
+	return tx.Audit(AuditEntry{Acao: acao, ViagemID: t.ID, Comp: c, Documento: t.Documento,
+		Detalhe: "linha excluída; valores: " + string(dump)})
 }
 
 // InsertTrip grava um documento novo (ID e versão preenchidos no retorno).

@@ -586,3 +586,49 @@
     @media (max-height: 760px) { .dsh .chart-wrap { height: 98px; } .dsh .row2 > .card { min-height: 224px; } }
     @media (prefers-reduced-motion: reduce) { .dsh *, .panel { transition: none !important; animation: none !important; } }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   DADOS COMPLETOS (Administração): tabela A:AR com edição.
+   Usa os tokens do tema quando existem e cores neutras senão.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+    .dados-mes { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+        color: var(--color-ink-soft); border: 1px solid var(--color-line, rgba(255,255,255,.18)); background: var(--color-panel, rgba(255,255,255,.06)); transition: border-color .12s, color .12s; }
+    .dados-mes em { font-style: normal; font-weight: 500; font-size: 10px; color: var(--color-ink-faint); }
+    .dados-mes:hover { border-color: var(--color-accent); }
+    .dados-mes.on { color: var(--color-accent); border-color: var(--color-accent); background: rgba(211,17,26,.12); }
+    .dados-mes.on em { color: var(--color-accent); }
+
+    #dados:not(.editando) .dados-so-edicao { display: none !important; }
+    .dados-scroll { position: relative; overflow: auto; border-radius: 10px; border: 1px solid var(--color-line, rgba(255,255,255,.14));
+        scrollbar-width: thin; scrollbar-color: var(--color-line-strong, rgba(255,255,255,.3)) transparent; }
+    .dados-tabela { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .dados-tabela th, .dados-tabela td { padding: 5px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; vertical-align: top;
+        border-right: 1px solid var(--color-line, rgba(255,255,255,.08)); border-bottom: 1px solid var(--color-line, rgba(255,255,255,.08)); color: var(--color-ink-soft); }
+    .dados-tabela thead th { position: sticky; top: 0; z-index: 2; background: var(--color-card, #161616); font-size: 9.5px; font-weight: 600; letter-spacing: .05em;
+        text-transform: uppercase; color: var(--color-ink-faint); white-space: normal; line-height: 1.25; }
+    .dados-tabela thead th .letra { display: block; font-size: 9px; font-weight: 500; letter-spacing: 0; color: var(--color-muted, rgba(255,255,255,.4)); margin-bottom: 2px; }
+    .dados-tabela .rn { position: sticky; left: 0; z-index: 1; background: var(--color-card, #161616); color: var(--color-ink-faint); text-align: right; }
+    .dados-tabela thead .rn { z-index: 3; }
+    .dados-tabela .rn .acoes { display: none; gap: 3px; margin-left: 4px; vertical-align: middle; }
+    #dados.editando .dados-tabela .rn .acoes { display: inline-flex; }
+    #dados.editando .dados-tabela .rn .n { display: none; }
+    .dados-tabela .acoes button { width: 21px; height: 21px; border-radius: 5px; display: inline-grid; place-items: center; color: var(--color-ink-faint);
+        border: 1px solid var(--color-line, rgba(255,255,255,.18)); }
+    .dados-tabela .acoes button:hover { color: #fff; border-color: var(--color-accent); }
+    .dados-tabela .acoes svg { width: 11px; height: 11px; stroke-width: 2; }
+    .dados-tabela td.calc, .dados-tabela thead th.calc { font-style: italic; color: var(--color-muted, rgba(255,255,255,.45)); }
+    #dados.editando .dados-tabela tbody td:not(.calc):not(.rn) { cursor: text; }
+    #dados.editando .dados-tabela tbody td:not(.calc):not(.rn):hover { box-shadow: inset 0 0 0 1px var(--color-accent); }
+    .dados-tabela tbody tr:hover td { background-color: rgba(255,255,255,.025); }
+    .dados-tabela td.mudou { background: rgba(245,158,11,.18) !important; color: #fff; }
+    .dados-tabela tr.nova td:not(.rn) { background: rgba(0,230,118,.08); }
+    .dados-tabela tr.nova .rn { box-shadow: inset 3px 0 0 #00E676; }
+    .dados-tabela tr.excluida td:not(.rn) { text-decoration: line-through; opacity: .45; background: rgba(239,68,68,.08); }
+    .dados-tabela tr.excluida .rn { box-shadow: inset 3px 0 0 #EF4444; }
+    .dados-tabela tr.excluida [data-del] { color: #EF4444; border-color: rgba(239,68,68,.6); }
+    .dados-tabela td.erro, .dados-tabela tr.erro .rn { box-shadow: inset 0 0 0 2px #EF4444 !important; background: rgba(239,68,68,.16); }
+    .dados-editor { position: absolute; z-index: 5; margin: 0; padding: 4px 7px; font: inherit; font-size: 12px; line-height: 1.4; color: #fff; resize: none; overflow: hidden;
+        background: var(--color-panel, #0d0d0d); border: 2px solid var(--color-accent); border-radius: 4px; outline: none; box-shadow: 0 10px 28px rgba(0,0,0,.55); }
+    .dados-editor::placeholder { color: var(--color-muted, rgba(255,255,255,.4)); }
+}

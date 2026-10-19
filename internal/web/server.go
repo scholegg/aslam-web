@@ -137,6 +137,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/parametros", s.admin(s.handleParametroCriar))
 	mux.HandleFunc("POST /admin/parametros/{id}/remover", s.admin(s.handleParametroRemover))
 	mux.HandleFunc("GET /admin/auditoria", s.admin(s.handleAuditoria))
+	mux.HandleFunc("GET /admin/dados", s.admin(s.handleDados))
+	mux.HandleFunc("POST /admin/dados/gravar", s.admin(s.handleDadosGravar))
 	mux.HandleFunc("GET /admin/migracao", s.admin(s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.admin(s.handleMigracaoEnviar))
 	mux.HandleFunc("GET /admin/backup", s.admin(s.handleBackup))

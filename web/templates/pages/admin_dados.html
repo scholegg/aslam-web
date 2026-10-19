@@ -1,0 +1,57 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full">
+<div class="absolute inset-0 flex flex-col gap-4 px-[26px] py-5 max-[1100px]:px-4 max-[1100px]:py-3.5">
+    {{template "admin_top" .}}
+    {{if $v.Ok}}<div class="alert-ok flex-none" role="status">{{$v.Ok}}</div>{{end}}
+
+    <section class="card-plain p-4 flex-none">
+        <div class="flex items-baseline gap-3 mb-2.5">
+            <h2 class="text-[15px] font-semibold">Dados completos</h2>
+            <span class="text-[12px] text-ink-faint">Escolha o mês para ver as 44 colunas (A:AR) de todas as linhas.</span>
+        </div>
+        {{if not $v.Anos}}<div class="text-[12px] text-ink-faint">Nenhuma competência cadastrada ainda.</div>{{end}}
+        <div class="flex flex-col gap-2">
+            {{range $v.Anos}}
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="filter-label w-10">{{.Ano}}</span>
+                {{range .Meses}}<a class="dados-mes{{if .Atual}} on{{end}}" href="/admin/dados?c={{.Comp}}" data-mes>{{.Nome}}<em>{{.Docs}}</em></a>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </section>
+
+    {{if $v.Comp.Valid}}
+    <section id="dados" class="card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}"{{if $v.Editar}} data-editar{{end}}>
+        <div class="flex items-center gap-2 flex-wrap flex-none">
+            <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· {{len $v.Linhas}} linha(s)</span></div>
+            <button type="button" class="btn btn-sm" data-acao="editar" aria-pressed="false">{{icon "editar"}}<span>Habilitar edição</span></button>
+            <span class="dados-so-edicao contents">
+                <button type="button" class="btn btn-sm" data-acao="nova">{{icon "mais"}}Nova linha</button>
+                <button type="button" class="btn btn-sm" data-acao="descartar">{{icon "x"}}Descartar</button>
+                <button type="button" class="btn btn-sm btn-accent" data-acao="gravar" disabled>{{icon "gravar"}}<span>Gravar alterações</span></button>
+                <span class="text-[11px] text-ink-faint" data-pendentes></span>
+            </span>
+        </div>
+        <div class="dados-so-edicao text-[11px] text-ink-faint flex-none">
+            Clique numa célula para editar. Enter confirma e desce, Tab vai para a próxima coluna, Shift+Enter quebra a linha, Esc cancela.
+            Nada vai para o banco até você clicar em Gravar alterações. As colunas em itálico são calculadas e não podem ser editadas.
+        </div>
+        <div class="alert-err flex-none" data-erros hidden role="alert"></div>
+        <div class="meta-box flex-none" data-desatualizado hidden></div>
+
+        <div class="dados-scroll flex-1 min-h-0">
+            <table class="dados-tabela" style="width: {{$v.Largura}}px">
+                <colgroup><col style="width: 56px">{{range $v.Colunas}}<col style="width: {{.Largura}}px">{{end}}</colgroup>
+                <thead><tr><th class="rn">#</th>{{range $v.Colunas}}<th data-key="{{.Key}}"{{if .Calc}} class="calc" data-calc title="Coluna calculada: não pode ser editada"{{end}}{{if .Dica}} data-dica="{{.Dica}}"{{end}}><span class="letra">{{.Letra}}</span>{{.Header}}</th>{{end}}</tr></thead>
+                <tbody>
+                {{range $v.Linhas}}<tr data-id="{{.ID}}" data-versao="{{.Versao}}"><td class="rn"><span class="n">{{.N}}</span><span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">{{icon "copiar"}}</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">{{icon "lixeira"}}</button></span></td>{{range $i, $c := .Celulas}}<td{{if (index $v.Colunas $i).Calc}} class="calc"{{end}}>{{$c}}</td>{{end}}</tr>
+                {{else}}<tr><td class="rn"></td><td colspan="{{len $v.Colunas}}" class="text-ink-faint">Nenhuma linha neste mês. Habilite a edição e use Nova linha para incluir.</td></tr>{{end}}
+                </tbody>
+            </table>
+        </div>
+        <template id="dados-acoes"><span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">{{icon "copiar"}}</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">{{icon "lixeira"}}</button></span></template>
+    </section>
+    {{end}}
+</div>
+</div>
+{{end}}

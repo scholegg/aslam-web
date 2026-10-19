@@ -73,7 +73,8 @@ func parseFieldValue(f *domain.Field, raw string) (domain.Value, error) {
 		if !ok {
 			return v, Userf("Número inválido para o campo %s: \"%s\".", f.Header, raw)
 		}
-		if n < 0 {
+		// Valor Dif Descarga é Solicitado − Planilha: pode ser negativo.
+		if n < 0 && f.Key != "valorDifDescarga" {
 			return v, Userf("Valor negativo não é permitido no campo %s.", f.Header)
 		}
 		if f.Key == "revisada" && n != 0 && n != 1 {

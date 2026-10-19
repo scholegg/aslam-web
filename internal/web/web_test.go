@@ -164,6 +164,7 @@ func TestPagesRender(t *testing.T) {
 		"/competencias?c=2026-06", "/viagens/1/datas", "/viagens/1/info", "/viagens/1/devolucao", "/viagens/1/descarga",
 		"/viagens/1/calculadora", "/relatorios", "/relatorios?m=2026-06&nav=liberacao", "/relatorios?nav=custos&m=2026-06",
 		"/relatorios?gran=e&nav=entregue", "/admin/usuarios", "/admin/parametros", "/admin/auditoria", "/admin/migracao", "/senha",
+		"/admin/dados", "/admin/dados?c=2026-06&editar=1",
 	}
 	for _, p := range paths {
 		rec := do("GET", p, nil, "")
@@ -175,7 +176,22 @@ func TestPagesRender(t *testing.T) {
 			t.Errorf("GET %s: HTML do dado não foi escapado", p)
 		}
 	}
-	// Sem o token CSRF, a gravação é recusada.
+	// Dados completos: a tabela traz as 44 colunas; a gravação (JSON) aplica
+	// só o que mudou e recusa célula que outra pessoa alterou depois.
+	if b := do("GET", "/admin/dados?c=2026-06", nil, "").Body.String(); strings.Count(b, `<th data-key=`) != len(domain.Fields) || !strings.Contains(b, `data-comp="2026-06"`) {
+		t.Errorf("tabela de dados completos sem as %d colunas", len(domain.Fields))
+	}
+	gravar := func(orig string) *httptest.ResponseRecorder {
+		body := `{"comp":"2026-06","edicoes":[{"id":1,"campo":"observacoes","valor":"conferido na tabela","orig":"` + orig + `"}]}`
+		return do("POST", "/admin/dados/gravar", strings.NewReader(body), "application/json")
+	}
+	trip1, _ := st.Trip(ctx, 1)
+	if rec := gravar(trip1.Observacoes); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Errorf("gravar tabela: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := gravar(trip1.Observacoes); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"campo":"observacoes"`) {
+		t.Errorf("conflito na tabela: %d %s", rec.Code, rec.Body.String())
+	}
 	req := httptest.NewRequest("POST", "/viagens/1/info", strings.NewReader("observacoes=x"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
