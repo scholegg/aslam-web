@@ -785,12 +785,315 @@
     }
 
     // ─────────────────────────────────────────────────────────
+    //  ADMINISTRAÇÃO → DADOS COMPLETOS: edição da tabela A:AR.
+    //  Tudo fica pendente na tela até "Gravar alterações"; só vai ao
+    //  servidor o que mudou: células, linhas novas/duplicadas e exclusões.
+    // ─────────────────────────────────────────────────────────
+    function initDados() {
+        const box = $('#dados');
+        if (!box) return;
+        const comp = box.dataset.comp;
+        const scroll = $('.dados-scroll', box);
+        const tabela = $('table.dados-tabela', box);
+        const tbody = tabela.tBodies[0];
+        const cols = $$('thead th[data-key]', tabela).map(th => ({
+            key: th.dataset.key,
+            calc: th.hasAttribute('data-calc'),
+            dica: th.dataset.dica || '',
+            nome: th.lastChild ? th.lastChild.textContent : th.dataset.key,
+        }));
+        const btnEditar = $('[data-acao="editar"]', box);
+        const btnGravar = $('[data-acao="gravar"]', box);
+        const pendEl = $('[data-pendentes]', box);
+        const errosEl = $('[data-erros]', box);
+        const velhoEl = $('[data-desatualizado]', box);
+        const acoesTpl = $('#dados-acoes');
+        const editor = document.createElement('textarea');
+        editor.className = 'dados-editor';
+        editor.rows = 1;
+        editor.hidden = true;
+        editor.setAttribute('aria-label', 'Editar célula');
+        scroll.appendChild(editor);
+
+        let editando = false, celula = null, tmpSeq = 0, saindo = false, gravando = false;
+
+        const celulas = tr => Array.prototype.slice.call(tr.cells, 1);
+        const linhas = () => $$('tr', tbody).filter(tr => tr.dataset.id || tr.dataset.tmp);
+        const valor = td => (td.dataset.v !== undefined ? td.dataset.v : td.textContent);
+        const urlMes = extra => '/admin/dados?c=' + encodeURIComponent(comp) + (editando ? '&editar=1' : '') + (extra || '');
+        const sel = v => (window.CSS && CSS.escape ? CSS.escape(v) : v);
+
+        function pendentes() {
+            let n = 0;
+            linhas().forEach(tr => {
+                if (tr.dataset.tmp || tr.classList.contains('excluida')) n++;
+                else n += $$('td.mudou', tr).length;
+            });
+            return n;
+        }
+        function atualizar() {
+            const n = pendentes();
+            btnGravar.disabled = n === 0 || gravando;
+            pendEl.textContent = n ? n + ' alteração(ões) pendente(s)' : 'Nenhuma alteração pendente';
+        }
+
+        // O original é guardado na primeira edição: é ele que o servidor
+        // compara com o banco para saber se outra pessoa mexeu na célula.
+        function setValor(td, v) {
+            const tr = td.parentElement;
+            if (!tr.dataset.tmp && td.dataset.o === undefined) td.dataset.o = td.textContent;
+            td.dataset.v = v;
+            td.textContent = v;
+            if (!tr.dataset.tmp) td.classList.toggle('mudou', v !== td.dataset.o);
+            td.classList.remove('erro');
+            atualizar();
+        }
+
+        function ajustarAltura() {
+            editor.style.height = 'auto';
+            editor.style.height = Math.max(celula ? celula.offsetHeight : 26, editor.scrollHeight + 4) + 'px';
+        }
+        function abrir(td) {
+            if (!editando || !td || td.classList.contains('calc') || td.classList.contains('rn')) return;
+            const tr = td.parentElement;
+            if (!(tr.dataset.id || tr.dataset.tmp) || tr.classList.contains('excluida')) return;
+            fechar(true);
+            celula = td;
+            const col = cols[td.cellIndex - 1];
+            editor.value = valor(td);
+            editor.placeholder = col ? col.dica : '';
+            editor.style.left = (tabela.offsetLeft + td.offsetLeft) + 'px';
+            editor.style.top = (tabela.offsetTop + td.offsetTop) + 'px';
+            editor.style.width = Math.max(td.offsetWidth, 200) + 'px';
+            editor.hidden = false;
+            ajustarAltura();
+            editor.focus();
+            editor.select();
+        }
+        function fechar(confirmar) {
+            if (!celula) return;
+            const td = celula;
+            celula = null;
+            editor.hidden = true;
+            if (confirmar) {
+                const v = editor.value.replace(/\r\n?/g, '\n');
+                if (v !== valor(td)) setValor(td, v);
+            }
+        }
+        function mover(td, dLinha, dCol) {
+            const tr = td.parentElement;
+            let alvo = null;
+            if (dCol) {
+                let i = td.cellIndex + dCol;
+                while (i > 0 && i < tr.cells.length && tr.cells[i].classList.contains('calc')) i += dCol;
+                if (i > 0 && i < tr.cells.length) alvo = tr.cells[i];
+            } else {
+                const prox = r => (dLinha > 0 ? r.nextElementSibling : r.previousElementSibling);
+                let r = prox(tr);
+                while (r && (r.classList.contains('excluida') || !(r.dataset.id || r.dataset.tmp))) r = prox(r);
+                if (r) alvo = r.cells[td.cellIndex];
+            }
+            if (alvo) {
+                alvo.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                abrir(alvo);
+            }
+        }
+        editor.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(false); return; }
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const td = celula; fechar(true); mover(td, 1, 0); return; }
+            if (e.key === 'Tab') { e.preventDefault(); const td = celula; fechar(true); mover(td, 0, e.shiftKey ? -1 : 1); }
+        });
+        editor.addEventListener('input', ajustarAltura);
+        editor.addEventListener('blur', () => fechar(true));
+
+        function novaLinha(valores, depoisDe, origem) {
+            const tr = document.createElement('tr');
+            tr.dataset.tmp = 't' + (++tmpSeq);
+            if (origem) tr.dataset.origem = origem;
+            tr.className = 'nova';
+            const rn = document.createElement('td');
+            rn.className = 'rn';
+            if (acoesTpl) rn.appendChild(acoesTpl.content.cloneNode(true));
+            tr.appendChild(rn);
+            cols.forEach((c, i) => {
+                const td = document.createElement('td');
+                if (c.calc) td.className = 'calc';
+                else if (valores && valores[i]) { td.textContent = valores[i]; td.dataset.v = valores[i]; }
+                tr.appendChild(td);
+            });
+            const vazio = $('tr:not([data-id]):not([data-tmp])', tbody);
+            if (vazio) vazio.remove();
+            if (depoisDe) depoisDe.after(tr); else tbody.appendChild(tr);
+            atualizar();
+            return tr;
+        }
+        function duplicar(tr) {
+            fechar(true);
+            const vals = celulas(tr).map((td, i) => (cols[i].calc ? '' : valor(td)));
+            novaLinha(vals, tr, tr.dataset.id || tr.dataset.origem || '').scrollIntoView({ block: 'nearest' });
+        }
+        function excluir(tr) {
+            fechar(true);
+            if (tr.dataset.tmp) { tr.remove(); atualizar(); return; }
+            const marcar = !tr.classList.contains('excluida');
+            tr.classList.toggle('excluida', marcar);
+            const b = $('[data-del]', tr);
+            if (b) b.title = marcar ? 'Desfazer exclusão' : 'Excluir linha';
+            atualizar();
+        }
+
+        function setEditando(on) {
+            if (!on && pendentes() > 0) {
+                if (!window.confirm('Há alterações não gravadas. Sair da edição e descartá-las?')) return;
+                saindo = true;
+                location.replace('/admin/dados?c=' + encodeURIComponent(comp));
+                return;
+            }
+            fechar(false);
+            editando = on;
+            box.classList.toggle('editando', on);
+            btnEditar.setAttribute('aria-pressed', on ? 'true' : 'false');
+            $('span', btnEditar).textContent = on ? 'Sair da edição' : 'Habilitar edição';
+            atualizar();
+        }
+
+        async function gravar() {
+            fechar(true);
+            const edicoes = [], novas = [], exclusoes = [];
+            linhas().forEach(tr => {
+                if (tr.dataset.tmp) {
+                    const valores = {};
+                    celulas(tr).forEach((td, i) => {
+                        const v = valor(td);
+                        if (!cols[i].calc && v.trim() !== '') valores[cols[i].key] = v;
+                    });
+                    let p = tr.previousElementSibling;
+                    while (p && !p.dataset.id) p = p.previousElementSibling;
+                    novas.push({ tmp: tr.dataset.tmp, apos: p ? Number(p.dataset.id) : 0, origem: Number(tr.dataset.origem || 0), valores });
+                } else if (tr.classList.contains('excluida')) {
+                    exclusoes.push({ id: Number(tr.dataset.id), versao: Number(tr.dataset.versao) });
+                } else {
+                    celulas(tr).forEach((td, i) => {
+                        if (td.classList.contains('mudou')) edicoes.push({ id: Number(tr.dataset.id), campo: cols[i].key, valor: td.dataset.v, orig: td.dataset.o });
+                    });
+                }
+            });
+            if (!edicoes.length && !novas.length && !exclusoes.length) { showToast('Nenhuma alteração pendente.'); return; }
+            if (exclusoes.length && !window.confirm(exclusoes.length + ' linha(s) serão excluídas definitivamente (os valores ficam guardados na auditoria). Gravar?')) return;
+            gravando = true;
+            atualizar();
+            $('span', btnGravar).textContent = 'Gravando…';
+            let resp = null;
+            try {
+                const r = await fetch('/admin/dados/gravar', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF, 'X-Client-Id': CLIENT_ID },
+                    body: JSON.stringify({ comp, edicoes, novas, exclusoes }),
+                });
+                resp = await r.json().catch(() => null);
+            } catch (err) { resp = null; }
+            gravando = false;
+            $('span', btnGravar).textContent = 'Gravar alterações';
+            if (resp && resp.ok) {
+                saindo = true;
+                location.replace(urlMes('&ok=' + encodeURIComponent(resp.msg)));
+                return;
+            }
+            mostrarErros(resp);
+            atualizar();
+        }
+
+        function mostrarErros(resp) {
+            $$('.erro', tabela).forEach(el => el.classList.remove('erro'));
+            const itens = [];
+            let primeiro = null;
+            ((resp && resp.erros) || []).forEach(er => {
+                const tr = er.id ? $('tr[data-id="' + er.id + '"]', tbody) : $('tr[data-tmp="' + sel(er.tmp || '') + '"]', tbody);
+                if (!tr) return;
+                let alvo = tr, nomeCol = '';
+                const i = er.campo ? cols.findIndex(c => c.key === er.campo) : -1;
+                if (i >= 0) {
+                    alvo = tr.cells[i + 1];
+                    alvo.classList.add('erro');
+                    alvo.title = er.msg;
+                    nomeCol = cols[i].nome;
+                } else {
+                    tr.classList.add('erro');
+                    tr.cells[0].title = er.msg;
+                }
+                primeiro = primeiro || alvo;
+                const n = $('.n', tr);
+                itens.push((tr.dataset.tmp ? 'Linha nova' : 'Linha ' + (n ? n.textContent : '')) + (nomeCol ? ' · ' + nomeCol : '') + ': ' + er.msg);
+            });
+            errosEl.textContent = '';
+            const titulo = document.createElement('div');
+            titulo.className = 'font-semibold';
+            titulo.textContent = (resp && resp.msg) || 'Não foi possível gravar. Verifique a conexão e tente de novo; nada foi gravado.';
+            errosEl.appendChild(titulo);
+            if (itens.length) {
+                const ul = document.createElement('ul');
+                ul.className = 'mt-1 list-disc pl-4';
+                itens.slice(0, 12).forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+                if (itens.length > 12) { const li = document.createElement('li'); li.textContent = '… e mais ' + (itens.length - 12) + '.'; ul.appendChild(li); }
+                errosEl.appendChild(ul);
+            }
+            errosEl.hidden = false;
+            if (primeiro) primeiro.scrollIntoView({ block: 'center', inline: 'nearest' });
+        }
+
+        tabela.addEventListener('click', e => {
+            const dup = e.target.closest('[data-dup]');
+            const del = e.target.closest('[data-del]');
+            if (dup) { duplicar(dup.closest('tr')); return; }
+            if (del) { excluir(del.closest('tr')); return; }
+            const td = e.target.closest('td');
+            if (td && editando) abrir(td);
+        });
+        box.addEventListener('click', e => {
+            const b = e.target.closest('[data-acao]');
+            if (!b) return;
+            const acao = b.dataset.acao;
+            if (acao === 'editar') setEditando(!editando);
+            else if (acao === 'nova') {
+                fechar(true);
+                const tr = novaLinha(null, null, '');
+                tr.scrollIntoView({ block: 'nearest' });
+                abrir($('td:not(.rn):not(.calc)', tr));
+            } else if (acao === 'descartar') {
+                if (!pendentes() || window.confirm('Descartar todas as alterações pendentes?')) { saindo = true; location.replace(urlMes()); }
+            } else if (acao === 'gravar') gravar();
+            else if (acao === 'recarregar') { saindo = true; location.replace(urlMes()); }
+        });
+        window.addEventListener('beforeunload', e => {
+            if (!saindo && pendentes() > 0) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        // Alteração de outra pessoa neste mês: avisa, sem mexer no que está pendente.
+        onLive(data => {
+            if (!data || (data.comps || []).indexOf(comp) === -1) return;
+            velhoEl.textContent = 'Este mês foi alterado por ' + (data.by || 'outra pessoa') + (data.at ? ' às ' + data.at : '') +
+                '. O que você tem pendente continua aqui; ao gravar, as células em conflito serão apontadas.';
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm ml-2';
+            b.dataset.acao = 'recarregar';
+            b.textContent = pendentes() ? 'Descartar e recarregar' : 'Recarregar';
+            velhoEl.appendChild(b);
+            velhoEl.hidden = false;
+        });
+
+        if (box.hasAttribute('data-editar')) setEditando(true);
+        atualizar();
+    }
+
+    // ─────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'painel') initPainel();
         if (page === 'relatorios') initDashboard();
+        if (page === 'admin_dados') initDados();
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
         }
-        if (page === 'painel' || page === 'relatorios') startLive();
+        if (page === 'painel' || page === 'relatorios' || page === 'admin_dados') startLive();
     });
 })();
