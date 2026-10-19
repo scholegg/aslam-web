@@ -8,10 +8,8 @@
         </div>
         <div class="mpa-head-r">
             <span class="mpa-live" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
-            {{if .User.IsAdmin}}
-            <a class="icon-btn" href="/" title="Painel" aria-label="Painel">{{icon "home"}}</a>
-            <a class="icon-btn" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
-            {{end}}
+            {{if .User.IsAdmin}}<a class="icon-btn" href="/" title="Painel" aria-label="Painel">{{icon "home"}}</a>{{end}}
+            {{if .User.VeRelatorios}}<a class="icon-btn" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>{{end}}
             {{template "usermenu" .}}
         </div>
     </header>

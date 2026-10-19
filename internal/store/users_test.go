@@ -53,9 +53,17 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 		t.Errorf("sessão perdida na migração: %v", err)
 	}
 
-	// 003: perfil visualização aceito; perfil desconhecido continua barrado pelo banco.
-	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vera", "Vera", "senha-da-vera-1", PerfilVisualizacao, false); err != nil || !v.IsVisualizacao() || v.PerfilNome() != "visualização" {
+	// 003 e 004: perfis de visualização aceitos; perfil desconhecido continua barrado pelo banco.
+	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vera", "Vera", "senha-da-vera-1", PerfilVisualizacao, false); err != nil || !v.IsVisualizacao() || v.PerfilNome() != "visualização" ||
+		!v.VeMapa() || v.VeRelatorios() {
 		t.Errorf("perfil visualização: %v %+v", err, v)
+	}
+	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "rita", "Rita", "senha-da-rita-1", PerfilVisualizacaoRelatorios, false); err != nil || !v.IsVisualizacao() ||
+		v.PerfilNome() != "visualização + relatórios" || !v.VeMapa() || !v.VeRelatorios() {
+		t.Errorf("perfil visualização + relatórios: %v %+v", err, v)
+	}
+	if op := (&User{Perfil: PerfilOperador}); op.VeMapa() || !op.VeRelatorios() || op.IsVisualizacao() {
+		t.Error("operador: relatórios sim, mapa não")
 	}
 	if _, err := s.w.ExecContext(ctx, `UPDATE usuarios SET perfil = 'chefe' WHERE login = 'vera'`); err == nil {
 		t.Error("perfil fora da lista deveria ser recusado pelo banco")

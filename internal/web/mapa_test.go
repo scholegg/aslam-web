@@ -63,6 +63,7 @@ func TestMapa(t *testing.T) {
 		return rec
 	}
 	adm, oper, vis := entrar("adm", store.PerfilAdmin), entrar("oper", store.PerfilOperador), entrar("vis", store.PerfilVisualizacao)
+	vr := entrar("vr", store.PerfilVisualizacaoRelatorios)
 
 	// AE1 parada no cliente desde junho (alerta, diária correndo), AE2 em
 	// viagem atrasada com notas para SP e PR, AE3 entregue em SP.
@@ -138,7 +139,7 @@ func TestMapa(t *testing.T) {
 	for _, p := range []struct {
 		c  conta
 		hx bool
-	}{{adm, false}, {vis, false}, {vis, true}} {
+	}{{adm, false}, {vis, false}, {vis, true}, {vr, false}} {
 		req := httptest.NewRequest("GET", "/mapa?c=2026-06", nil)
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: p.c.tok})
 		if p.hx {
@@ -157,9 +158,9 @@ func TestMapa(t *testing.T) {
 		if p.hx && strings.Contains(b, "<html") {
 			t.Error("o fragmento trouxe a página inteira")
 		}
-		// Menu: visualização não vê painel nem relatórios.
-		if !p.hx && strings.Contains(b, `href="/relatorios"`) != (p.c == adm) {
-			t.Errorf("link de relatórios no menu (admin=%v)", p.c == adm)
+		// Menu: Visualização não vê relatórios; Visualização + Relatórios vê.
+		if !p.hx && strings.Contains(b, `href="/relatorios"`) != (p.c == adm || p.c == vr) {
+			t.Errorf("link de relatórios no menu do mapa (admin=%v, vr=%v)", p.c == adm, p.c == vr)
 		}
 	}
 
@@ -183,5 +184,34 @@ func TestMapa(t *testing.T) {
 	}
 	if rec := do(vis, "POST", "/sair", nil, "", false); rec.Code != http.StatusSeeOther {
 		t.Errorf("visualização sai: %d", rec.Code)
+	}
+
+	// Visualização + Relatórios: mapa e relatórios; o resto continua fechado.
+	rec = do(vr, "GET", "/relatorios?m=2026-06", nil, "", false)
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `href="/mapa"`) || strings.Contains(b, "Voltar ao painel") || strings.Contains(b, "data-see-all") {
+		t.Errorf("relatórios do perfil visualização + relatórios: %d", rec.Code)
+	}
+	req := httptest.NewRequest("GET", "/relatorios?m=2026-06&nav=custos", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: vr.tok})
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("HX-Target", "dsh")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != 200 || strings.Contains(rr.Body.String(), "<html") {
+		t.Errorf("filtro dos relatórios (htmx): %d", rr.Code)
+	}
+	if b := do(adm, "GET", "/relatorios", nil, "", false).Body.String(); !strings.Contains(b, "Voltar ao painel") {
+		t.Error("a equipe continua voltando ao painel pelos relatórios")
+	}
+	for _, p := range []string{"/", "/admin/usuarios", "/exportar?c=2026-06"} {
+		if rec := do(vr, "GET", p, nil, "", false); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/mapa" {
+			t.Errorf("visualização + relatórios em %s: %d %q", p, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := do(vr, "GET", "/painel/conteudo?c=2026-06", nil, "", true); rec.Code != http.StatusForbidden {
+		t.Errorf("visualização + relatórios no htmx do painel: %d", rec.Code)
+	}
+	if rec := do(vr, "POST", "/viagens/1/info", strings.NewReader("observacoes=x"), "application/x-www-form-urlencoded", true); rec.Code != http.StatusForbidden {
+		t.Errorf("visualização + relatórios alterando viagem: %d", rec.Code)
 	}
 }

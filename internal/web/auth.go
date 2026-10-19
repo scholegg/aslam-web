@@ -102,10 +102,11 @@ func (s *Server) checkCSRF(r *http.Request, sess *store.Session) bool {
 type acesso int
 
 const (
-	acessoEquipe acesso = iota // administrador e operador
-	acessoAdmin                // só administrador
-	acessoMapa                 // administrador e visualização
-	acessoLogado               // qualquer perfil (sair, senha, eventos)
+	acessoEquipe     acesso = iota // administrador e operador
+	acessoAdmin                    // só administrador
+	acessoMapa                     // administrador e os perfis de visualização
+	acessoRelatorios               // equipe e Visualização + Relatórios
+	acessoLogado                   // qualquer perfil (sair, senha, eventos)
 )
 
 func (a acesso) permite(u *store.User) bool {
@@ -113,7 +114,9 @@ func (a acesso) permite(u *store.User) bool {
 	case acessoAdmin:
 		return u.IsAdmin()
 	case acessoMapa:
-		return u.IsAdmin() || u.IsVisualizacao()
+		return u.VeMapa()
+	case acessoRelatorios:
+		return u.VeRelatorios()
 	case acessoLogado:
 		return true
 	}
@@ -125,9 +128,11 @@ func (a acesso) recusa() string {
 	case acessoAdmin:
 		return "Acesso restrito ao administrador."
 	case acessoMapa:
-		return "O mapa de viagens é restrito ao administrador e ao perfil visualização."
+		return "O mapa de viagens é restrito ao administrador e aos perfis de visualização."
+	case acessoRelatorios:
+		return "Os relatórios não estão liberados para o seu perfil."
 	}
-	return "Seu perfil dá acesso só ao mapa de viagens."
+	return "Seu perfil é só de consulta: esta tela não está liberada."
 }
 
 func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) http.HandlerFunc {
@@ -173,6 +178,9 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 }
 func (s *Server) mapa(next http.HandlerFunc) http.HandlerFunc {
 	return s.authWith(next, acessoMapa, false)
+}
+func (s *Server) relatorios(next http.HandlerFunc) http.HandlerFunc {
+	return s.authWith(next, acessoRelatorios, false)
 }
 func (s *Server) logado(next http.HandlerFunc) http.HandlerFunc {
 	return s.authWith(next, acessoLogado, false)
