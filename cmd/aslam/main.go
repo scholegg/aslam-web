@@ -134,7 +134,9 @@ func main() {
 // openStore abre o banco com o banco fiscal (ASLAM_FISCAL_DB; vazio =
 // fiscal.db na pasta do banco). ASLAM_FISCAL_RECOPIAR=1 só quando o
 // fiscal.db se perdeu sem backup (recopia os valores antigos das viagens).
-func openStore(path string) (*store.Store, error) { return openStoreFiscal(path, env("ASLAM_FISCAL_DB", "")) }
+func openStore(path string) (*store.Store, error) {
+	return openStoreFiscal(path, env("ASLAM_FISCAL_DB", ""))
+}
 
 func openStoreFiscal(path, fiscal string) (*store.Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
