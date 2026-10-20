@@ -176,8 +176,8 @@ func (s *Server) handleAuditoria(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	labels := map[string]string{}
-	for _, f := range domain.Fields {
-		labels[f.Key] = f.Header
+	for _, e := range entries {
+		labels[e.Campo] = domain.RotuloCampo(e.Campo)
 	}
 	pages := (total + per - 1) / per
 	s.page(w, r, "admin_auditoria", "Auditoria", auditoriaView{Entries: entries, Total: total, Texto: q.Get("q"), ViagemID: vid,

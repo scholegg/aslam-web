@@ -154,3 +154,72 @@ func NotasDaLinha(documento string) []string {
 	}
 	return []string{k}
 }
+
+// NormalizarUnidade: a unidade emitente como foi digitada ("matupa",
+// "SINOP") no nome oficial; ok=false quando não é nenhuma das unidades.
+func NormalizarUnidade(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", true
+	}
+	k := chaveUnidade(raw)
+	for _, u := range UnidadesEmitentes {
+		if chaveUnidade(u) == k {
+			return u, true
+		}
+	}
+	return "", false
+}
+
+func chaveUnidade(s string) string {
+	s = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "Á", "a", "À", "a", "Â", "a", "Ã", "a",
+		"é", "e", "ê", "e", "É", "e", "Ê", "e", "í", "i", "Í", "i", "ó", "o", "ô", "o", "õ", "o", "Ó", "o", "Ô", "o", "Õ", "o",
+		"ú", "u", "Ú", "u", "ç", "c", "Ç", "c").Replace(s)
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+}
+
+// maxCTe: um número de CT-e tem até 9 dígitos; folga para série e
+// separadores ("1-123456").
+const maxCTe = 30
+
+// NormalizarCTe: o número do CT-e como digitado, sem espaços nas pontas.
+// Aceita dígitos, letras e os separadores . - / (e espaço no meio).
+func NormalizarCTe(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if len(raw) > maxCTe {
+		return "", false
+	}
+	for _, r := range raw {
+		switch {
+		case r >= '0' && r <= '9', r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r == '.', r == '-', r == '/', r == ' ':
+		default:
+			return "", false
+		}
+	}
+	return raw, true
+}
+
+// NormalizarChave: a chave de acesso só com os dígitos; ok=false quando não
+// tem 44 dígitos (vazio vale: chave apagada).
+func NormalizarChave(raw string) (string, bool) {
+	var b strings.Builder
+	for _, r := range raw {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '.' || r == '-' || r == '/':
+		default:
+			return "", false
+		}
+	}
+	k := b.String()
+	return k, k == "" || len(k) == 44
+}
+
+// NotaDaChave: o nº da NF dentro da chave de acesso (posições 26 a 34).
+func NotaDaChave(chave string) string {
+	if len(chave) != 44 {
+		return ""
+	}
+	return NormalizeNf(chave[25:34])
+}

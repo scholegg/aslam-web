@@ -98,7 +98,7 @@
             {{end}}
             <div class="field"><div class="field-label">Chegada no Cliente</div>{{template "dval" (dateFull $t.ChegadaCliente)}}</div>
             <div class="field"><div class="field-label">Saída do Cliente</div>{{template "dval" (dateFull $t.SaidaCliente)}}</div>
-            <div class="field"><div class="field-label">Peso</div>{{template "dval" $m.Peso}}</div>
+            <div class="field"><div class="field-label">Peso</div>{{template "dval" $m.Peso}}{{with $m.PesoAviso}}<div class="peso-aviso">{{.}}</div>{{end}}</div>
             <div class="field"><div class="field-label">Valor Descarga</div>{{template "dval" $m.Valor}}</div>
             <div class="field flex items-center justify-between gap-3">
                 <div class="min-w-0">
@@ -141,7 +141,7 @@
         <input type="hidden" name="obs" value="{{$t.ObsValorDescarga}}">
         {{template "modal_head" (dict "title" (print "R$/Tonelada • " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Registro sem destinatário") " · " $m.Comp))}}
         <div class="panel-body">
-            <div class="field"><div class="field-label">Peso</div><div class="field-value">{{$m.Peso}}</div></div>
+            <div class="field"><div class="field-label">Peso</div><div class="field-value">{{$m.Peso}}</div>{{with $m.PesoAviso}}<div class="peso-aviso">{{.}}</div>{{end}}</div>
             <div class="field"><div class="field-label">Peso em toneladas</div><div class="field-value">{{$m.PesoTon}}</div></div>
             <div class="field"><div class="field-label">Valor Descarga (planilha)</div><div class="field-value">{{$m.Valor}}</div></div>
             <div class="field"><div class="field-label">R$/Tonelada atual</div><div class="field-value">{{$m.RsTon}}</div></div>

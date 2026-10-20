@@ -804,9 +804,14 @@
         const scroll = $('.dados-scroll', box);
         const tabela = $('table.dados-tabela', box);
         const tbody = tabela.tBodies[0];
+        // A mesma tabela serve a Dados completos e a Dados Fiscais: endereço,
+        // gravação e chave dos filtros vêm da própria seção.
+        const base = box.dataset.url || '/admin/dados';
+        const extra = box.dataset.extra || '';
+        const endpoint = box.dataset.gravar || '/admin/dados/gravar';
         const cols = $$('thead th[data-key]', tabela).map(th => ({
             key: th.dataset.key,
-            calc: th.hasAttribute('data-calc'),
+            calc: th.hasAttribute('data-calc') || th.hasAttribute('data-ro'),
             dica: th.dataset.dica || '',
             nome: th.lastChild ? th.lastChild.textContent : th.dataset.key,
         }));
@@ -828,7 +833,9 @@
         const celulas = tr => Array.prototype.slice.call(tr.cells, 1);
         const linhas = () => $$('tr', tbody).filter(tr => tr.dataset.id || tr.dataset.tmp);
         const valor = td => (td.dataset.v !== undefined ? td.dataset.v : td.textContent);
-        const urlMes = extra => '/admin/dados?c=' + encodeURIComponent(comp) + (editando ? '&editar=1' : '') + (extra || '');
+        const urlMes = mais => base + '?c=' + encodeURIComponent(comp) + extra + (editando ? '&editar=1' : '') + (mais || '');
+        // Célula que não se edita: calculada, só leitura (informativa) ou travada na linha.
+        const fixa = td => td.classList.contains('calc') || td.classList.contains('ro') || td.classList.contains('bloq') || td.classList.contains('rn');
         const sel = v => (window.CSS && CSS.escape ? CSS.escape(v) : v);
 
         function pendentes() {
@@ -862,7 +869,7 @@
             editor.style.height = Math.max(celula ? celula.offsetHeight : 26, editor.scrollHeight + 4) + 'px';
         }
         function abrir(td) {
-            if (!editando || !td || td.classList.contains('calc') || td.classList.contains('rn')) return;
+            if (!editando || !td || fixa(td)) return;
             const tr = td.parentElement;
             if (!(tr.dataset.id || tr.dataset.tmp) || tr.classList.contains('excluida')) return;
             fechar(true);
@@ -893,7 +900,7 @@
             let alvo = null;
             if (dCol) {
                 let i = td.cellIndex + dCol;
-                while (i > 0 && i < tr.cells.length && tr.cells[i].classList.contains('calc')) i += dCol;
+                while (i > 0 && i < tr.cells.length && fixa(tr.cells[i])) i += dCol;
                 if (i > 0 && i < tr.cells.length) alvo = tr.cells[i];
             } else {
                 const prox = r => (dLinha > 0 ? r.nextElementSibling : r.previousElementSibling);
@@ -954,7 +961,7 @@
             if (!on && pendentes() > 0) {
                 if (!window.confirm('Há alterações não gravadas. Sair da edição e descartá-las?')) return;
                 saindo = true;
-                location.replace('/admin/dados?c=' + encodeURIComponent(comp));
+                location.replace(base + '?c=' + encodeURIComponent(comp) + extra);
                 return;
             }
             fechar(false);
@@ -993,10 +1000,10 @@
             $('span', btnGravar).textContent = 'Gravando…';
             let resp = null;
             try {
-                const r = await fetch('/admin/dados/gravar', {
+                const r = await fetch(endpoint, {
                     method: 'POST', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF, 'X-Client-Id': CLIENT_ID },
-                    body: JSON.stringify({ comp, edicoes, novas, exclusoes }),
+                    body: JSON.stringify({ comp, visao: box.dataset.visao || '', edicoes, novas, exclusoes }),
                 });
                 resp = await r.json().catch(() => null);
             } catch (err) { resp = null; }
@@ -1069,7 +1076,7 @@
                 fechar(true);
                 const tr = novaLinha(null, null, '');
                 tr.scrollIntoView({ block: 'nearest' });
-                abrir($('td:not(.rn):not(.calc)', tr));
+                abrir($$('td', tr).find(td => !fixa(td)));
             } else if (acao === 'descartar') {
                 if (!pendentes() || window.confirm('Descartar todas as alterações pendentes?')) { saindo = true; location.replace(urlMes()); }
             } else if (acao === 'gravar') gravar();
@@ -1103,7 +1110,7 @@
         const contagemEl = $('[data-contagem]', box);
         const btnLimparFiltros = $('[data-acao="limpar-filtros"]', box);
         const filtros = new Map(); // índice da coluna → Set dos valores aceitos
-        const chaveSessao = 'aslam-dados-filtros:' + comp;
+        const chaveSessao = (box.dataset.filtros || 'aslam-dados-filtros:') + comp;
         const MAX_ITENS = 1500;    // itens desenhados na lista; a busca refina
         const coll = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
         const semAcento = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1498,7 +1505,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'painel') initPainel();
         if (page === 'relatorios') initDashboard();
-        if (page === 'admin_dados') initDados();
+        if (page === 'admin_dados' || page === 'admin_fiscais') initDados();
         if (page === 'mapa') initMapa();
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });

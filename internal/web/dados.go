@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -38,6 +39,7 @@ type dadosLinha struct {
 	ID, Versao int64
 	N          int
 	Celulas    []string
+	Bloq       []string // por célula: motivo de não editar aqui (vazio = editável)
 }
 
 type dadosView struct {
@@ -132,10 +134,29 @@ func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
 			for j, f := range domain.Fields {
 				cel[j] = ops.TextoCelula(f, t)
 			}
-			v.Linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel}
+			v.Linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel, Bloq: bloqueiosDaLinha(t)}
 		}
 	}
 	s.page(w, r, "admin_dados", "Dados completos", v)
+}
+
+// bloqueiosDaLinha: peso e autorização ficam na nota; numa linha com várias
+// notas (ou sem Documento) eles se editam em Dados Fiscais.
+func bloqueiosDaLinha(t *domain.Trip) []string {
+	if t.NotasTotal == 1 {
+		return nil
+	}
+	motivo := fmt.Sprintf("Esta linha tem %d notas: edite nota a nota em Administração → Dados Fiscais.", t.NotasTotal)
+	if t.NotasTotal == 0 {
+		motivo = "A linha não tem Documento (número da nota): informe o Documento primeiro."
+	}
+	out := make([]string, len(domain.Fields))
+	for j, f := range domain.Fields {
+		if domain.CamposDaNota[f.Key] {
+			out[j] = motivo
+		}
+	}
+	return out
 }
 
 // Corpo do POST /admin/dados/gravar (JSON enviado pela tela).

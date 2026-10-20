@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type modalView struct {
 	// datas
 	SemanaEmb, SemanaEnt string
 	Peso, Valor, RsTon   string
+	PesoAviso            string // soma parcial: nem todas as notas da linha têm peso
 	RsTonEmpty           bool
 	PrevIso              string
 
@@ -214,6 +216,7 @@ func (s *Server) handleDatas(w http.ResponseWriter, r *http.Request) {
 	}
 	v.SemanaEmb, v.SemanaEnt = dash(domain.RecordWeek(t)), dash(domain.RecordDeliveryWeek(t))
 	v.Peso = domain.FmtPesoKg(t.Peso)
+	v.PesoAviso = avisoPeso(t)
 	v.Valor = domain.FmtCurrencyPtr(t.GastosDescargas)
 	rs := domain.CalcRsPorTonelada(t.GastosDescargas, t.Peso)
 	v.RsTonEmpty = rs == nil
@@ -263,9 +266,19 @@ func (s *Server) handleCalc(w http.ResponseWriter, r *http.Request) {
 		v.ValorNum = strconv.FormatFloat(*t.GastosDescargas, 'f', -1, 64)
 	}
 	v.Peso = domain.OrDash(domain.FmtPesoKg(t.Peso))
+	v.PesoAviso = avisoPeso(t)
 	v.Valor = domain.OrDash(domain.FmtCurrencyPtr(t.GastosDescargas))
 	v.RsTon = domain.FmtRsTon(domain.CalcRsPorTonelada(t.GastosDescargas, t.Peso))
 	s.fragment(w, r, "modal_calc", v)
+}
+
+// avisoPeso: a linha tem várias notas e só parte delas tem peso (a soma é
+// parcial até as DANFEs que faltam serem importadas).
+func avisoPeso(t *domain.Trip) string {
+	if !t.PesoParcial() {
+		return ""
+	}
+	return fmt.Sprintf("%d de %d notas com peso: soma parcial", t.NotasComPeso, t.NotasTotal)
 }
 
 func (s *Server) handleCalcSalvar(w http.ResponseWriter, r *http.Request) {

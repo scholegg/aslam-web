@@ -37,6 +37,7 @@
         <div class="dados-so-edicao text-[11px] text-ink-faint flex-none">
             Clique numa célula para editar. Enter confirma e desce, Tab vai para a próxima coluna, Shift+Enter quebra a linha, Esc cancela.
             Nada vai para o banco até você clicar em Gravar alterações. As colunas em itálico são calculadas e não podem ser editadas.
+            Peso e Data/Horário NFe de linha com mais de uma nota (células listradas) são editados nota a nota em Dados Fiscais.
         </div>
         <div class="alert-err flex-none" data-erros hidden role="alert"></div>
         <div class="meta-box flex-none" data-desatualizado hidden></div>
@@ -46,7 +47,7 @@
                 <colgroup><col style="width: 56px">{{range $v.Colunas}}<col style="width: {{.Largura}}px">{{end}}</colgroup>
                 <thead><tr><th class="rn">#</th>{{range $v.Colunas}}<th data-key="{{.Key}}" data-tipo="{{.Tipo}}"{{if .Calc}} class="calc" data-calc title="Coluna calculada: não pode ser editada"{{end}}{{if .Dica}} data-dica="{{.Dica}}"{{end}}><button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar {{.Header}}" aria-label="Filtrar {{.Header}}">{{icon "filtro"}}</button><span class="letra">{{.Letra}}</span>{{.Header}}</th>{{end}}</tr></thead>
                 <tbody>
-                {{range $v.Linhas}}<tr data-id="{{.ID}}" data-versao="{{.Versao}}"><td class="rn"><span class="n">{{.N}}</span><span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">{{icon "copiar"}}</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">{{icon "lixeira"}}</button></span></td>{{range $i, $c := .Celulas}}<td{{if (index $v.Colunas $i).Calc}} class="calc"{{end}}>{{$c}}</td>{{end}}</tr>
+                {{range $v.Linhas}}{{$l := .}}<tr data-id="{{.ID}}" data-versao="{{.Versao}}"><td class="rn"><span class="n">{{.N}}</span><span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">{{icon "copiar"}}</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">{{icon "lixeira"}}</button></span></td>{{range $i, $c := .Celulas}}<td{{if (index $v.Colunas $i).Calc}} class="calc"{{else if $l.Bloq}}{{with index $l.Bloq $i}} class="bloq" title="{{.}}"{{end}}{{end}}>{{$c}}</td>{{end}}</tr>
                 {{else}}<tr><td class="rn"></td><td colspan="{{len $v.Colunas}}" class="text-ink-faint">Nenhuma linha neste mês. Habilite a edição e use Nova linha para incluir.</td></tr>{{end}}
                 </tbody>
             </table>

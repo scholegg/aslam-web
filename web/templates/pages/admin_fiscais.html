@@ -1,0 +1,68 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full">
+<div class="absolute inset-0 flex flex-col gap-4 px-[26px] py-5 max-[1100px]:px-4 max-[1100px]:py-3.5">
+    {{template "admin_top" .}}
+    {{if $v.Ok}}<div class="alert-ok flex-none" role="status">{{$v.Ok}}</div>{{end}}
+
+    <section class="card-plain p-4 flex-none">
+        <div class="flex items-baseline gap-3 mb-2.5 flex-wrap">
+            <h2 class="text-[15px] font-semibold">Dados Fiscais</h2>
+            <span class="text-[12px] text-ink-faint">Banco fiscal: cada nota do Documento com unidade, chave, peso, autorização e CTe do frete; cada entrega com descarga e CTe. Escolha o mês.</span>
+        </div>
+        {{if not $v.Anos}}<div class="text-[12px] text-ink-faint">Nenhuma competência cadastrada ainda.</div>{{end}}
+        <div class="flex flex-col gap-2">
+            {{range $v.Anos}}
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="filter-label w-10">{{.Ano}}</span>
+                {{range .Meses}}<a class="dados-mes{{if .Atual}} on{{end}}" href="/admin/fiscais?c={{.Comp}}&amp;v={{$v.Visao}}" data-mes>{{.Nome}}<em>{{.Docs}}</em></a>{{end}}
+            </div>
+            {{end}}
+        </div>
+    </section>
+
+    {{if $v.Comp.Valid}}
+    <section id="dados" class="card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}" data-url="/admin/fiscais" data-extra="&amp;v={{$v.Visao}}"
+             data-gravar="/admin/fiscais/gravar" data-visao="{{$v.Visao}}" data-filtros="aslam-fiscais-filtros:{{$v.Visao}}:"{{if $v.Editar}} data-editar{{end}}>
+        <div class="flex items-center gap-2 flex-wrap flex-none">
+            <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· <span data-contagem>{{len $v.Linhas}} linha(s)</span></span></div>
+            <div class="seg" role="tablist" aria-label="Visão">
+                <a role="tab" class="seg-btn{{if eq $v.Visao "notas"}} on{{end}}" aria-selected="{{if eq $v.Visao "notas"}}true{{else}}false{{end}}" href="/admin/fiscais?c={{$v.Comp}}&amp;v=notas">Notas</a>
+                <a role="tab" class="seg-btn{{if eq $v.Visao "entregas"}} on{{end}}" aria-selected="{{if eq $v.Visao "entregas"}}true{{else}}false{{end}}" href="/admin/fiscais?c={{$v.Comp}}&amp;v=entregas">Entregas</a>
+            </div>
+            <button type="button" class="btn btn-sm" data-acao="limpar-filtros" hidden>{{icon "filtro"}}Limpar filtros</button>
+            <button type="button" class="btn btn-sm" data-acao="editar" aria-pressed="false">{{icon "editar"}}<span>Habilitar edição</span></button>
+            <span class="dados-so-edicao contents">
+                <button type="button" class="btn btn-sm" data-acao="descartar">{{icon "x"}}Descartar</button>
+                <button type="button" class="btn btn-sm btn-accent" data-acao="gravar" disabled>{{icon "gravar"}}<span>Gravar alterações</span></button>
+                <span class="text-[11px] text-ink-faint" data-pendentes></span>
+            </span>
+        </div>
+        <div class="fiscal-resumo flex-none">
+            <span><b>{{$v.Notas}}</b> nota(s)</span>
+            <span><b>{{$v.NotasComPeso}}</b> com peso</span>
+            <span><b>{{$v.NotasComCTe}}</b> com CTe do frete</span>
+            {{if $v.NotasSemUnidade}}<span class="warn"><b>{{$v.NotasSemUnidade}}</b> sem unidade emitente</span>{{end}}
+            {{if $v.LinhasParciais}}<span class="warn"><b>{{$v.LinhasParciais}}</b> linha(s) com peso parcial</span>{{end}}
+        </div>
+        <div class="dados-so-edicao text-[11px] text-ink-faint flex-none">
+            Clique numa célula para editar. Enter confirma e desce, Tab vai para a próxima coluna, Esc cancela. Nada vai para o banco até você clicar em Gravar alterações.
+            {{if eq $v.Visao "notas"}}As colunas em cinza vêm do painel (o Documento define as notas). Unidade emitente: {{$v.Unidades}}.{{else}}As colunas em cinza vêm do painel e das notas.{{end}}
+        </div>
+        <div class="alert-err flex-none" data-erros hidden role="alert"></div>
+        <div class="meta-box flex-none" data-desatualizado hidden></div>
+
+        <div class="dados-scroll flex-1 min-h-0">
+            <table class="dados-tabela" style="width: {{$v.Largura}}px">
+                <colgroup><col style="width: 56px">{{range $v.Colunas}}<col style="width: {{.Largura}}px">{{end}}</colgroup>
+                <thead><tr><th class="rn">#</th>{{range $v.Colunas}}<th data-key="{{.Key}}" data-tipo="{{.Tipo}}"{{if .Calc}} class="ro" data-ro title="Vem do painel: não se edita aqui"{{end}}{{if .Dica}} data-dica="{{.Dica}}"{{end}}><button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar {{.Header}}" aria-label="Filtrar {{.Header}}">{{icon "filtro"}}</button>{{.Header}}</th>{{end}}</tr></thead>
+                <tbody>
+                {{range $v.Linhas}}<tr data-id="{{.ID}}"><td class="rn"><span class="n">{{.N}}</span></td>{{range $i, $c := .Celulas}}<td{{if (index $v.Colunas $i).Calc}} class="ro"{{end}}>{{$c}}</td>{{end}}</tr>
+                {{else}}<tr><td class="rn"></td><td colspan="{{len $v.Colunas}}" class="text-ink-faint">Nenhuma {{if eq $v.Visao "notas"}}nota{{else}}linha{{end}} neste mês.</td></tr>{{end}}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+</div>
+</div>
+{{end}}

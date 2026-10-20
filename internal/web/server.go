@@ -152,6 +152,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/auditoria", s.admin(s.handleAuditoria))
 	mux.HandleFunc("GET /admin/dados", s.admin(s.handleDados))
 	mux.HandleFunc("POST /admin/dados/gravar", s.admin(s.handleDadosGravar))
+	mux.HandleFunc("GET /admin/fiscais", s.admin(s.handleFiscais))
+	mux.HandleFunc("POST /admin/fiscais/gravar", s.admin(s.handleFiscaisGravar))
 	mux.HandleFunc("GET /admin/migracao", s.admin(s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.admin(s.handleMigracaoEnviar))
 	mux.HandleFunc("POST /admin/backup", s.admin(s.handleBackup)) // POST: com CSRF, nenhum site de fora dispara a cópia

@@ -30,6 +30,7 @@ var nomesTela = map[string]string{
 	"admin_dados":      "Administração · Dados completos",
 	"admin_migracao":   "Administração · Importar planilha",
 	"admin_acessos":    "Administração · Acessos",
+	"admin_fiscais":    "Administração · Dados Fiscais",
 	"wms":              "WMS",
 }
 
@@ -88,6 +89,14 @@ func telaDaAuditoria(acao string) string {
 		return "Administração · Parâmetros"
 	case "backup":
 		return "Administração · Backup"
+	case "editar_fiscal":
+		return "Administração · Dados Fiscais"
+	case "wms_cte":
+		return "WMS · CTe do frete"
+	case "migrar_fiscal":
+		return "Banco fiscal"
+	case "duplicar_tabela":
+		return "Administração · Dados completos"
 	}
 	return acao
 }
@@ -100,12 +109,11 @@ func descricaoAuditoria(e store.AuditEntry) string {
 	case "excluir_tabela":
 		partes = append(partes, "linha excluída")
 	}
-	if e.Campo != "" {
-		if f := domain.FieldByKey(e.Campo); f != nil {
-			partes = append(partes, f.Header)
-		} else if e.Acao != "usuario" && e.Acao != "parametro" {
-			partes = append(partes, e.Campo)
-		}
+	if e.Campo != "" && e.Acao != "usuario" && e.Acao != "parametro" {
+		partes = append(partes, domain.RotuloCampo(e.Campo))
+	}
+	if strings.HasPrefix(e.Detalhe, "nota ") && !strings.Contains(e.Detalhe, ";") {
+		partes = append(partes, e.Detalhe) // alteração numa nota do banco fiscal
 	}
 	if e.Documento != "" {
 		partes = append(partes, "documento "+e.Documento)
