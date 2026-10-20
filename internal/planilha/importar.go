@@ -149,6 +149,43 @@ func dateValue(raw string) (*domain.Value, bool) {
 	return nil, false
 }
 
+// Limites de uma planilha importada. Uma célula solta na coluna XFD fazia
+// cada linha virar 16 mil células (GBs de memória com um arquivo de 17 KB).
+const (
+	maxDescompactado = 200 << 20 // bytes de XML depois de descompactar
+	maxColunas       = 256
+	maxLinhasAba     = 100_000
+)
+
+// lerAba lê as linhas de uma aba com os valores crus, cortando as colunas
+// além de maxColunas e recusando abas com linhas demais.
+func lerAba(f *excelize.File, aba string) ([][]string, error) {
+	it, err := f.Rows(aba)
+	if err != nil {
+		return nil, &store.MsgErro{Msg: "aba " + aba + ": não foi possível ler"}
+	}
+	defer it.Close()
+	var rows [][]string
+	for it.Next() {
+		if len(rows) == maxLinhasAba {
+			return nil, &store.MsgErro{Msg: fmt.Sprintf("aba %s com mais de %d linhas: divida a planilha", aba, maxLinhasAba)}
+		}
+		cols, err := it.Columns(excelize.Options{RawCellValue: true})
+		if err != nil {
+			return nil, &store.MsgErro{Msg: "aba " + aba + ": não foi possível ler"}
+		}
+		if len(cols) > maxColunas {
+			cols = append([]string(nil), cols[:maxColunas]...)
+		}
+		rows = append(rows, cols)
+	}
+	// GetRows não devolve as linhas vazias do fim; o iterador devolve.
+	for len(rows) > 0 && len(rows[len(rows)-1]) == 0 {
+		rows = rows[:len(rows)-1]
+	}
+	return rows, it.Error()
+}
+
 // Importar lê a pasta de trabalho e grava as viagens. Não precisa ter todas
 // as colunas do sistema, nem na mesma ordem: cada coluna é reconhecida pelo
 // cabeçalho, que pode estar em qualquer uma das primeiras linhas.
@@ -162,11 +199,12 @@ func dateValue(raw string) (*domain.Value, bool) {
 // Com simular = true, nada é gravado: só o relatório.
 func Importar(ctx context.Context, s *store.Store, actor store.Actor, r io.Reader, nomeArquivo string, ano int, modo Modo, simular bool) (*Report, error) {
 	if ano != 0 && (ano < 2000 || ano > 2100) {
-		return nil, fmt.Errorf("ano inválido: %d", ano)
+		return nil, &store.MsgErro{Msg: fmt.Sprintf("ano inválido: %d", ano)}
 	}
-	f, err := excelize.OpenReader(r)
+	// Teto do conteúdo descompactado: um .xlsx pequeno pode virar GBs de XML.
+	f, err := excelize.OpenReader(r, excelize.Options{UnzipSizeLimit: maxDescompactado})
 	if err != nil {
-		return nil, fmt.Errorf("não foi possível abrir a planilha: %w", err)
+		return nil, &store.MsgErro{Msg: "não foi possível abrir a planilha: envie um arquivo .xlsx válido (até " + strconv.Itoa(maxDescompactado>>20) + " MB de conteúdo)"}
 	}
 	defer f.Close()
 
@@ -179,9 +217,9 @@ func Importar(ctx context.Context, s *store.Store, actor store.Actor, r io.Reade
 	var calcRows [][]string
 
 	for _, name := range f.GetSheetList() {
-		rows, err := f.GetRows(name, excelize.Options{RawCellValue: true})
+		rows, err := lerAba(f, name)
 		if err != nil {
-			return nil, fmt.Errorf("aba %s: %w", name, err)
+			return nil, err
 		}
 		if domain.NormalizeHeader(name) == domain.NormalizeHeader(CalcSheetName) {
 			calcRows = rows

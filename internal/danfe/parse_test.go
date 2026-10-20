@@ -2,7 +2,9 @@ package danfe
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 const paginaVenda = "DANFE\r\nDOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA\r\n" +
@@ -78,5 +80,21 @@ func TestParseDocumentoCell(t *testing.T) {
 	}
 	if got := ParseDocumentoCell("1 A 9999"); len(got) != 0 {
 		t.Errorf("intervalo grande não expande: %v", got)
+	}
+}
+
+// Célula Documento forjada (milhares de intervalos) não trava a DANFE.
+func TestParseDocumentoCellLimites(t *testing.T) {
+	cel := strings.Repeat("100000 A 100199 ", 2000)
+	ini := time.Now()
+	nfs := ParseDocumentoCell(cel)
+	if d := time.Since(ini); d > time.Second {
+		t.Errorf("célula forjada levou %s", d)
+	}
+	if len(nfs) > maxDocNotas {
+		t.Errorf("NFs: %d", len(nfs))
+	}
+	if got := ParseDocumentoCell("88607 A 88609 / 88607"); strings.Join(got, ",") != "88607,88608,88609" {
+		t.Errorf("célula normal: %v", got)
 	}
 }

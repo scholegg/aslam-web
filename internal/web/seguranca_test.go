@@ -534,3 +534,27 @@ func TestEventosSemIDDeAba(t *testing.T) {
 		t.Errorf("propria: %s | %s", m, o)
 	}
 }
+
+// Upload grande vai para arquivo temporário; ele é apagado ao fim da
+// requisição (antes ficava no disco até reiniciar o servidor).
+func TestUploadNaoDeixaTemporario(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	a := novoAmbiente(t, Config{MaxUploadMB: 50})
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	var mb bytes.Buffer
+	mw := multipart.NewWriter(&mb)
+	fw, _ := mw.CreateFormFile("arquivo", "grande.csv")
+	fw.Write(bytes.Repeat([]byte("x;y\r\n"), (40<<20)/5))
+	mw.Close()
+	req := httptest.NewRequest("POST", "/importar/csv", &mb)
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: op.tok})
+	req.Header.Set("X-CSRF-Token", op.csrf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	sobras, _ := filepath.Glob(filepath.Join(tmp, "multipart-*"))
+	if len(sobras) > 0 {
+		t.Errorf("upload de 40 MB (%d) deixou %d arquivo(s) temporário(s)", rec.Code, len(sobras))
+	}
+}

@@ -209,7 +209,14 @@ func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) 
 		}
 		ctx := context.WithValue(r.Context(), keySession, sess)
 		ctx = context.WithValue(ctx, keyToken, tok)
-		next(w, r.WithContext(ctx))
+		r2 := r.WithContext(ctx)
+		next(w, r2)
+		// Upload acima de 32 MB vai para arquivos temporários. O servidor só
+		// apaga os da requisição original, e o handler leu numa cópia: sem
+		// isto, cada envio grande ficava no disco até reiniciar.
+		if r2.MultipartForm != nil {
+			r2.MultipartForm.RemoveAll()
+		}
 	}
 }
 

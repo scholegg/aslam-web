@@ -13,10 +13,12 @@ import (
 	"aslam/internal/store"
 )
 
-// DanfeFile é um PDF enviado.
+// DanfeFile é um PDF enviado. Abrir, quando informado, lê o arquivo só na
+// hora de processá-lo (o lote não fica inteiro na memória).
 type DanfeFile struct {
-	Name string
-	Data []byte
+	Name  string
+	Data  []byte
+	Abrir func() ([]byte, error)
 }
 
 // CampoNaoLido: nota com campo ilegível ou número divergente.
@@ -75,6 +77,41 @@ type DanfeResult struct {
 	ArquivosComErro    []string          `json:"arquivosComErro"`
 }
 
+// Resumo: cópia com no máximo n itens em cada lista (e textos curtos), para
+// mandar ao navegador num cabeçalho HTTP sem estourar o limite do proxy.
+func (r *DanfeResult) Resumo(n int) *DanfeResult {
+	c := *r
+	corta := func(xs []string) []string {
+		if len(xs) > n {
+			xs = append(xs[:n:n], fmt.Sprintf("… e mais %d", len(xs)-n))
+		}
+		out := make([]string, len(xs))
+		for i, x := range xs {
+			if rs := []rune(x); len(rs) > 200 {
+				x = string(rs[:200]) + "…"
+			}
+			out[i] = x
+		}
+		return out
+	}
+	c.DocumentosSemLinha = corta(c.DocumentosSemLinha)
+	c.PaginasIgnoradas = corta(c.PaginasIgnoradas)
+	c.ArquivosComErro = corta(c.ArquivosComErro)
+	if len(c.CamposNaoLidos) > n {
+		c.CamposNaoLidos = c.CamposNaoLidos[:n:n]
+	}
+	if len(c.LinhasIncompletas) > n {
+		c.LinhasIncompletas = c.LinhasIncompletas[:n:n]
+	}
+	if len(c.ParesColapsados) > n {
+		c.ParesColapsados = c.ParesColapsados[:n:n]
+	}
+	if len(c.NotasAmbiguas) > n {
+		c.NotasAmbiguas = c.NotasAmbiguas[:n:n]
+	}
+	return &c
+}
+
 // danfeLinha é um documento da base que cita a nota.
 type danfeLinha struct {
 	trip  *domain.Trip
@@ -109,7 +146,15 @@ func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *dan
 	// ETAPA 1 — leitura pura dos PDFs. Um PDF ilegível não derruba o lote.
 	var notas []*danfe.Record
 	for _, f := range files {
-		pages, err := ex.Pages(f.Data)
+		data := f.Data
+		if f.Abrir != nil {
+			var err error
+			if data, err = f.Abrir(); err != nil {
+				res.ArquivosComErro = append(res.ArquivosComErro, f.Name+": "+err.Error())
+				continue
+			}
+		}
+		pages, err := ex.Pages(ctx, data)
 		if err != nil {
 			res.ArquivosComErro = append(res.ArquivosComErro, f.Name+": "+err.Error())
 			continue

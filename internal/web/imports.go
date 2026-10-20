@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"aslam/internal/ops"
@@ -64,7 +65,11 @@ func (s *Server) handleCSVUpload(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &userMsg{"Nenhum mês válido foi encontrado no CSV pela coluna Previsão início (BRA)."}, http.StatusUnprocessableEntity)
 		return
 	}
-	tok := s.uploads.put(userOf(r).ID, filepath.Base(hdr.Filename), data)
+	tok, err := s.uploads.put(userOf(r).ID, filepath.Base(hdr.Filename), data)
+	if err != nil {
+		s.fail(w, r, err, http.StatusServiceUnavailable)
+		return
+	}
 	s.fragment(w, r, "modal_import_meses", csvPreviewView{Token: tok, FileName: filepath.Base(hdr.Filename), Months: p.Months, InvalidRows: p.InvalidRows})
 }
 
@@ -105,7 +110,22 @@ func (s *Server) handleCSVCancel(w http.ResponseWriter, r *http.Request) {
 
 // ── DANFE ─────────────────────────────────────────────────
 
+// Limites do lote de DANFEs. Cada PDF é lido só na hora de processar (o
+// lote não fica todo na memória), e um lote por vez no servidor: o leitor de
+// PDF é pesado e a gravação segura o banco.
+const (
+	maxDanfeArquivoMB = 10
+	maxDanfeArquivos  = 1000
+)
+
 func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
+	if !s.danfeMu.TryLock() {
+		s.fail(w, r, &userMsg{"Já há uma importação de DANFE em andamento. Aguarde terminar e envie de novo."}, http.StatusConflict)
+		return
+	}
+	defer s.danfeMu.Unlock()
+	// O PDFium devolve a memória ao fim do lote, não só no próximo GC.
+	defer debug.FreeOSMemory()
 	if err := s.readUpload(w, r, s.cfg.MaxUploadMB*4); err != nil {
 		s.fail(w, r, err, http.StatusBadRequest)
 		return
@@ -115,15 +135,22 @@ func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(filepath.Ext(fh.Filename), ".pdf") {
 			continue
 		}
-		f, err := fh.Open()
-		if err != nil {
-			continue
+		if len(files) == maxDanfeArquivos {
+			s.fail(w, r, &userMsg{fmt.Sprintf("Envie no máximo %d PDFs por vez.", maxDanfeArquivos)}, http.StatusBadRequest)
+			return
 		}
-		data, err := io.ReadAll(f)
-		f.Close()
-		if err == nil {
-			files = append(files, ops.DanfeFile{Name: filepath.Base(fh.Filename), Data: data})
-		}
+		fh := fh
+		files = append(files, ops.DanfeFile{Name: filepath.Base(fh.Filename), Abrir: func() ([]byte, error) {
+			if fh.Size > maxDanfeArquivoMB<<20 {
+				return nil, fmt.Errorf("arquivo com mais de %d MB", maxDanfeArquivoMB)
+			}
+			f, err := fh.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			return io.ReadAll(io.LimitReader(f, maxDanfeArquivoMB<<20))
+		}})
 	}
 	if len(files) == 0 {
 		s.fail(w, r, &userMsg{"Importação de DANFE cancelada."}, http.StatusBadRequest)
@@ -141,7 +168,8 @@ func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 	}
 	// O detalhe (o que não foi gravado e por quê) vai ao console do navegador,
 	// como no painel antigo.
-	s.done(w, triggers{"toast": t, "viagens-changed": 0, "danfe-detalhes": res})
+	// Resumido: o detalhe vai num cabeçalho HTTP, que tem limite de tamanho.
+	s.done(w, triggers{"toast": t, "viagens-changed": 0, "danfe-detalhes": res.Resumo(20)})
 }
 
 // ── Exportação .xlsx ──────────────────────────────────────

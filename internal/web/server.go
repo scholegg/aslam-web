@@ -51,6 +51,7 @@ type Server struct {
 	modulos []Modulo
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
+	danfeMu      sync.Mutex      // um lote de DANFEs por vez
 	rotasArquivo map[string]bool // rotas que recebem arquivo (multipart)
 	sse          contSSE         // conexões de tempo real abertas (Aslam e módulos)
 }
@@ -319,25 +320,39 @@ func newUploadCache(ttl time.Duration) *uploadCache {
 	return &uploadCache{ttl: ttl, m: map[string]*upload{}}
 }
 
-func (c *uploadCache) put(userID int64, name string, data []byte) string {
+// maxUploadsPendentes: soma dos CSVs guardados entre a prévia e a
+// confirmação (todos os usuários). Acima disso, a prévia nova é recusada.
+const maxUploadsPendentes = 150 << 20
+
+func (c *uploadCache) put(userID int64, name string, data []byte) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
+	total := 0
 	for k, u := range c.m {
 		if now.After(u.expires) || u.userID == userID {
 			delete(c.m, k) // uma importação pendente por usuário, como no C#
+			continue
 		}
+		total += len(u.data)
+	}
+	if total+len(data) > maxUploadsPendentes {
+		return "", &userMsg{"Há importações demais aguardando confirmação no servidor. Tente de novo em alguns minutos."}
 	}
 	tok := randomID(18)
 	c.m[tok] = &upload{userID: userID, name: name, data: data, expires: now.Add(c.ttl)}
-	return tok
+	return tok, nil
 }
 
 func (c *uploadCache) take(userID int64, tok string) (*upload, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	u, ok := c.m[tok]
-	if !ok || u.userID != userID || time.Now().After(u.expires) {
+	if ok && time.Now().After(u.expires) {
+		delete(c.m, tok) // vencido: sai já, não espera a próxima prévia
+		return nil, false
+	}
+	if !ok || u.userID != userID {
 		return nil, false
 	}
 	delete(c.m, tok)

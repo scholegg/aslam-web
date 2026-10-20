@@ -49,7 +49,36 @@ const (
 	maxDescompactado = 200 << 20 // bytes de XML depois de descompactar o .xlsx
 	maxLinhas        = 20000     // linhas de carga por arquivo
 	maxErros         = 200       // erros listados no relatório
+	maxColunas       = 100       // a planilha do WMS tem 29 (A:AC)
 )
+
+// lerAba lê as linhas de uma aba cortando as colunas além de maxColunas: uma
+// célula solta na coluna XFD faria cada linha virar 16 mil células.
+func lerAba(f *excelize.File, aba string) ([][]string, error) {
+	it, err := f.Rows(aba)
+	if err != nil {
+		return nil, err
+	}
+	defer it.Close()
+	var rows [][]string
+	for it.Next() {
+		if len(rows) > maxLinhas+50 {
+			return nil, wms.Errof("A aba %s tem mais de %d linhas; divida o arquivo.", aba, maxLinhas)
+		}
+		cols, err := it.Columns()
+		if err != nil {
+			return nil, err
+		}
+		if len(cols) > maxColunas {
+			cols = append([]string(nil), cols[:maxColunas]...)
+		}
+		rows = append(rows, cols)
+	}
+	for len(rows) > 0 && len(rows[len(rows)-1]) == 0 {
+		rows = rows[:len(rows)-1]
+	}
+	return rows, it.Error()
+}
 
 // listasPlanilha: cabeçalhos da aba _LISTAS que alimentam o cadastro.
 var listasPlanilha = map[string]string{
@@ -77,7 +106,7 @@ func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reade
 		if domain.NormalizeHeader(aba) != "_LISTAS" {
 			continue
 		}
-		rows, err := f.GetRows(aba)
+		rows, err := lerAba(f, aba)
 		if err != nil || len(rows) == 0 {
 			break
 		}
@@ -102,7 +131,7 @@ func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reade
 			if preferida != (domain.NormalizeHeader(aba) == Aba) {
 				continue
 			}
-			rs, err := f.GetRows(aba)
+			rs, err := lerAba(f, aba)
 			if err != nil {
 				continue
 			}

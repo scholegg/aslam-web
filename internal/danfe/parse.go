@@ -346,23 +346,36 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 	return notas, paginasSemNf
 }
 
+// Teto do que uma célula Documento pode citar (uma AE real cita poucas NFs).
+const (
+	maxDocTexto = 1000
+	maxDocNotas = 500
+)
+
 // ParseDocumentoCell: NFs citadas na célula Documento, na ordem. Aceita
 // "88607", "88607-88608", "88607/88608", "88607 E 88608" e "88607 A 88611".
+//
+// Roda para toda viagem dentro da gravação da DANFE: com a busca linear e
+// sem teto, uma célula forjada de poucos KB (muitos intervalos "A") levava
+// dezenas de segundos segurando o banco. Agora há teto de texto e de NFs.
 func ParseDocumentoCell(texto string) []string {
 	var chaves []string
 	if strings.TrimSpace(texto) == "" {
 		return chaves
 	}
+	if len(texto) > maxDocTexto {
+		texto = texto[:maxDocTexto]
+	}
+	vistas := map[string]bool{}
 	add := func(bruto string) {
-		c := NormalizeNf(bruto)
-		if c == "" {
+		if len(chaves) >= maxDocNotas {
 			return
 		}
-		for _, x := range chaves {
-			if x == c {
-				return
-			}
+		c := NormalizeNf(bruto)
+		if c == "" || vistas[c] {
+			return
 		}
+		vistas[c] = true
 		chaves = append(chaves, c)
 	}
 	flat := Flatten(texto, " ")
@@ -372,7 +385,7 @@ func ParseDocumentoCell(texto string) []string {
 		if err1 != nil || err2 != nil || fim < ini || fim-ini > maxDocIntervalo {
 			continue
 		}
-		for n := ini; n <= fim; n++ {
+		for n := ini; n <= fim && len(chaves) < maxDocNotas; n++ {
 			add(strconv.FormatInt(n, 10))
 		}
 	}

@@ -169,3 +169,22 @@ func TestImportCSVAndUpdate(t *testing.T) {
 	_ = time.Now
 	_ = domain.Now
 }
+
+// CSV hostil: muitas colunas, campo enorme ou células demais são recusados
+// cedo, sem montar milhões de strings.
+func TestCSVLimites(t *testing.T) {
+	casos := map[string]string{
+		"colunas": strings.Repeat(";", maxCSVColunas+5) + "\r\n",
+		"campo":   "a;" + strings.Repeat("x", maxCSVCampo+1) + "\r\n",
+		"celulas": strings.Repeat(strings.Repeat(";", 250)+"\r\n", maxCSVCelulas/250+2),
+	}
+	for nome, txt := range casos {
+		if _, err := parseCSVRows(txt); err == nil || !IsUserError(err) {
+			t.Errorf("%s: %v", nome, err)
+		}
+	}
+	rows, err := parseCSVRows("a;\"b;\"\"c\"\"\";ç\r\nd;e;f")
+	if err != nil || len(rows) != 2 || rows[0][1] != `b;"c"` || rows[0][2] != "ç" || rows[1][2] != "f" {
+		t.Errorf("CSV normal: %q %v", rows, err)
+	}
+}

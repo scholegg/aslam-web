@@ -51,15 +51,27 @@ func decodeCSV(b []byte) string {
 	return string(out)
 }
 
+// Limites do CSV: a exportação real tem algumas dezenas de colunas e
+// campos curtos. Sem teto, 20 MB de ";" viravam 20 milhões de strings
+// (mais de 1 GB de memória) antes mesmo de conferir o cabeçalho.
+const (
+	maxCSVColunas = 300
+	maxCSVCampo   = 8 << 10 // bytes por campo
+	maxCSVLinhas  = 200_000
+	maxCSVCelulas = 3_000_000 // no arquivo todo
+)
+
 // parseCSVRows replica o parser do C#: separador ";", aspas com escape "",
-// CR/LF/CRLF, linha "sep=" ignorada.
-func parseCSVRows(text string) [][]string {
+// CR/LF/CRLF, linha "sep=" ignorada. Percorre os bytes (os separadores são
+// ASCII e nunca aparecem dentro de um caractere UTF-8 de vários bytes).
+func parseCSVRows(text string) ([][]string, error) {
 	var rows [][]string
 	var values []string
 	var cur strings.Builder
 	inQuotes := false
 	hasAny := false
-	rs := []rune(text)
+	celulas := 0
+	var errLimite error
 
 	flush := func() {
 		if hasAny || cur.Len() > 0 || len(values) > 0 {
@@ -69,6 +81,9 @@ func parseCSVRows(text string) [][]string {
 			}
 			if !(len(values) == 1 && strings.HasPrefix(strings.ToLower(strings.TrimSpace(values[0])), "sep=")) {
 				rows = append(rows, values)
+				if len(rows) > maxCSVLinhas {
+					errLimite = Userf("CSV com mais de %d linhas: divida o arquivo.", maxCSVLinhas)
+				}
 			}
 		}
 		values = nil
@@ -76,12 +91,12 @@ func parseCSVRows(text string) [][]string {
 		hasAny = false
 	}
 
-	for i := 0; i < len(rs); i++ {
-		c := rs[i]
+	for i := 0; i < len(text) && errLimite == nil; i++ {
+		c := text[i]
 		if c == '"' {
 			hasAny = true
-			if inQuotes && i+1 < len(rs) && rs[i+1] == '"' {
-				cur.WriteRune('"')
+			if inQuotes && i+1 < len(text) && text[i+1] == '"' {
+				cur.WriteByte('"')
 				i++
 			} else {
 				inQuotes = !inQuotes
@@ -92,25 +107,43 @@ func parseCSVRows(text string) [][]string {
 			values = append(values, cur.String())
 			cur.Reset()
 			hasAny = true
+			if celulas++; celulas > maxCSVCelulas {
+				errLimite = Userf("CSV grande demais (mais de %d células): divida o arquivo.", maxCSVCelulas)
+			}
+			if len(values) > maxCSVColunas {
+				errLimite = Userf("CSV inválido: linha %d com mais de %d colunas.", len(rows)+1, maxCSVColunas)
+			}
 			continue
 		}
 		if (c == '\r' || c == '\n') && !inQuotes {
-			if c == '\r' && i+1 < len(rs) && rs[i+1] == '\n' {
+			if c == '\r' && i+1 < len(text) && text[i+1] == '\n' {
 				i++
 			}
 			flush()
 			continue
 		}
-		cur.WriteRune(c)
+		cur.WriteByte(c)
 		hasAny = true
+		if cur.Len() > maxCSVCampo {
+			errLimite = Userf("CSV inválido: linha %d tem um campo com mais de %d KB.", len(rows)+1, maxCSVCampo>>10)
+		}
+	}
+	if errLimite != nil {
+		return nil, errLimite
 	}
 	flush()
-	return rows
+	if errLimite != nil {
+		return nil, errLimite
+	}
+	return rows, nil
 }
 
 // LoadCSV lê o arquivo e valida as colunas obrigatórias.
 func LoadCSV(b []byte) (*CSVFile, error) {
-	rows := parseCSVRows(decodeCSV(b))
+	rows, err := parseCSVRows(decodeCSV(b))
+	if err != nil {
+		return nil, err
+	}
 	if len(rows) == 0 {
 		return nil, Userf("CSV vazio.")
 	}

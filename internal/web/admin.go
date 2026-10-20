@@ -220,7 +220,7 @@ func (s *Server) handleMigracaoEnviar(w http.ResponseWriter, r *http.Request) {
 	rep, err := planilha.Importar(r.Context(), s.st, actorOf(r), file, filepath.Base(hdr.Filename), ano,
 		planilha.Modo(v.Modo), v.Simular)
 	if err != nil {
-		v.Erro = err.Error()
+		v.Erro = s.textoErro(r, err)
 	}
 	v.Report = rep
 	s.page(w, r, "admin_migracao", tituloImportar, v)

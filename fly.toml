@@ -24,6 +24,9 @@ swap_size_mb = 512
   ASLAM_IP_HEADER = "Fly-Client-IP"
   ASLAM_SESSION_HOURS = "12"
   ASLAM_UPLOAD_MB = "50"
+  # Teto flexível do Go: perto dele o coletor de lixo trabalha mais, em vez
+  # de deixar a memória passar dos 512 MB da máquina (PDF ou planilha pesados).
+  GOMEMLIMIT = "400MiB"
 
 [http_service]
   internal_port = 8080
