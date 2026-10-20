@@ -74,8 +74,8 @@
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
         {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
         <table class="mpa-t-docs">
-            <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th></tr></thead>
-            <tbody>{{range .Docs}}<tr><td class="mono"><i class="tone-{{if .Tone}}{{.Tone}}{{else}}muted{{end}}"></i>{{orDash .Documento}}</td><td>{{orDash .Cliente}}<small>{{orDash .Situacao}}</small></td><td>{{orDash .Local}}</td></tr>{{end}}</tbody>
+            <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th><th>Prev. Entrega</th></tr></thead>
+            <tbody>{{range .Docs}}<tr><td class="mono"><i class="tone-{{if .Tone}}{{.Tone}}{{else}}muted{{end}}"></i>{{orDash .Documento}}</td><td>{{orDash .Cliente}}<small>{{orDash .Situacao}}</small></td><td>{{orDash .Local}}</td><td class="mpa-t-data">{{orDash .Entrega}}</td></tr>{{end}}</tbody>
         </table>
     </template>{{end}}{{end}}
     {{range $v.UFs}}{{if .Total}}<template id="mpa-uf-{{.UF}}">

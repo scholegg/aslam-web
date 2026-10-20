@@ -89,6 +89,7 @@ type mapaBalao struct {
 
 type mapaDoc struct {
 	Documento, Cliente, Local, Situacao, Tone string
+	Entrega                                   string // Previsão de Entrega ("dd/mm hh:mm")
 }
 
 type mapaViagem struct {
@@ -355,7 +356,8 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 			visto[uf] = true
 			ufs = append(ufs, uf)
 		}
-		d := mapaDoc{Documento: t.Documento, Cliente: t.Destinatario, Local: localDe(t, uf), Situacao: t.Situacao}
+		d := mapaDoc{Documento: t.Documento, Cliente: t.Destinatario, Local: localDe(t, uf), Situacao: t.Situacao,
+			Entrega: domain.FmtDate(t.PrevisaoEntrega)}
 		switch {
 		case domain.IsAlert(t, rc):
 			d.Tone = "crit"

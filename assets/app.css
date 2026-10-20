@@ -862,6 +862,8 @@
     .mpa-t-docs th { text-align: left; font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 8px 3px 0; }
     .mpa-t-docs td { padding: 4px 8px 4px 0; border-top: 1px solid rgba(255,255,255,.05); vertical-align: top; }
     .mpa-t-docs td small { display: block; font-size: 9.5px; color: var(--muted); }
+    .mpa-t-docs th:last-child, .mpa-t-docs td.mpa-t-data { white-space: nowrap; padding-right: 0; }
+    .mpa-t-docs td.mpa-t-data { font-variant-numeric: tabular-nums; }
     .mpa-t-docs i { width: 6px; height: 6px; margin-right: 5px; vertical-align: 1px; }
 
     @keyframes mpa-pop { from { transform: scale(0); opacity: 0; } }

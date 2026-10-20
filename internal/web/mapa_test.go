@@ -120,11 +120,18 @@ func TestMapa(t *testing.T) {
 	if len(cams) != 2 || cams["AE1"] != "MT" || cams["AE2"] != "SP" {
 		t.Errorf("caminhões (só abertas, no estado da próxima entrega): %v", cams)
 	}
-	var ae1 *mapaViagem
+	var ae1, ae2 *mapaViagem
 	for _, mv := range v.Viagens {
-		if mv.AE == "AE1" {
+		switch mv.AE {
+		case "AE1":
 			ae1 = mv
+		case "AE2":
+			ae2 = mv
 		}
+	}
+	// Dica do caminhão: a Previsão de Entrega de cada nota.
+	if ae2 == nil || len(ae2.Docs) != 2 || ae2.Docs[0].Entrega != "13/06 10:00" || ae2.Docs[1].Entrega != "14/06 10:00" {
+		t.Errorf("previsão de entrega por nota na AE2: %+v", ae2)
 	}
 	if ae1 == nil || ae1.Balao == nil || ae1.Balao.Sem || ae1.Balao.Ini == 0 || !strings.HasPrefix(ae1.Balao.Valor, "R$") {
 		t.Fatalf("balão das diárias da AE1: %+v", ae1)
@@ -147,7 +154,8 @@ func TestMapa(t *testing.T) {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, req)
 		b := rr.Body.String()
-		if rr.Code != 200 || !strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `data-cam="MT"`) || !strings.Contains(b, `data-ini=`) {
+		if rr.Code != 200 || !strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `data-cam="MT"`) || !strings.Contains(b, `data-ini=`) ||
+			!strings.Contains(b, `<td class="mpa-t-data">12/06 10:00</td>`) {
 			t.Errorf("GET /mapa (hx=%v): %d", p.hx, rr.Code)
 		}
 		if strings.Contains(b, "<b>X</b>") {
