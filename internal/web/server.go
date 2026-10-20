@@ -132,7 +132,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /importar/csv/confirmar", s.auth(s.handleCSVConfirm))
 	mux.HandleFunc("POST /importar/csv/cancelar", s.auth(s.handleCSVCancel))
 	mux.HandleFunc("POST /importar/danfe", s.auth(s.handleDanfe))
-	mux.HandleFunc("GET /exportar", s.auth(s.handleExport))
+	mux.HandleFunc("GET /exportar", s.admin(s.handleExport)) // botão em Administração → Dados completos
 
 	// Relatórios
 	mux.HandleFunc("GET /relatorios", s.relatorios(s.handleRelatorios))

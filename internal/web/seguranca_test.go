@@ -573,3 +573,17 @@ func TestUploadNaoDeixaTemporario(t *testing.T) {
 		t.Errorf("upload de 40 MB (%d) deixou %d arquivo(s) temporário(s)", rec.Code, len(sobras))
 	}
 }
+
+// A exportação fica em Administração → Dados completos: só o administrador.
+func TestExportarSoAdministrador(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	a.importarCSV(&adm)
+	if rec := a.req(&op, "GET", "/exportar?c=2026-06", "", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("operador exportando: %d", rec.Code)
+	}
+	if rec := a.req(&adm, "GET", "/exportar?c=2026-06", "", nil); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "spreadsheetml") {
+		t.Errorf("administrador exportando: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}

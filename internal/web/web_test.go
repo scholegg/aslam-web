@@ -187,6 +187,12 @@ func TestPagesRender(t *testing.T) {
 		t.Errorf("tabela de dados completos sem as %d colunas", len(domain.Fields))
 	} else if strings.Count(b, `data-filtro`) != len(domain.Fields) || !strings.Contains(b, `data-tipo="data"`) || !strings.Contains(b, `data-tipo="num"`) {
 		t.Errorf("tabela de dados completos sem o filtro em cada coluna")
+	} else if !strings.Contains(b, `href="/exportar?c=2026-06"`) || !strings.Contains(b, "Exporte dados para a solicitação de diárias") {
+		t.Errorf("dados completos sem o botão de exportação do mês")
+	}
+	// A exportação saiu do painel.
+	if b := do("GET", "/?c=2026-06", nil, "").Body.String(); strings.Contains(b, "/exportar") {
+		t.Errorf("painel ainda com o botão de exportação")
 	}
 	gravar := func(orig string) *httptest.ResponseRecorder {
 		body := `{"comp":"2026-06","edicoes":[{"id":1,"campo":"observacoes","valor":"conferido na tabela","orig":"` + orig + `"}]}`

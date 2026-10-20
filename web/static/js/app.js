@@ -422,8 +422,6 @@
             if (t) {
                 field('p').value = t.dataset.page; // o servidor ajusta página fora do intervalo
                 renderPager(Number(t.dataset.pages), Number(t.dataset.page));
-                const exp = $('#btnExport');
-                if (exp) exp.href = '/exportar?c=' + encodeURIComponent(t.dataset.comp);
             }
             reapplySelection();
             const comp = api.comp();
