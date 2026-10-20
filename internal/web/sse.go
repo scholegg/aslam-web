@@ -94,33 +94,63 @@ const (
 	maxSSETotal      = 1000
 )
 
+// contSSE conta as conexões abertas e, por usuário, as telas de onde elas
+// vêm: é a presença ("online agora") da tela de acessos da administração.
 type contSSE struct {
 	mu    sync.Mutex
 	total int
 	por   map[int64]int
+	telas map[int64]map[string]int // usuário → tela → abas abertas
 }
 
-// reservarSSE ocupa uma vaga para o usuário; liberar devolve a vaga.
-func (s *Server) reservarSSE(uid int64) (liberar func(), ok bool) {
+// reservarSSE ocupa uma vaga para o usuário, aberta na tela informada;
+// liberar devolve a vaga.
+func (s *Server) reservarSSE(uid int64, tela string) (liberar func(), ok bool) {
 	c := &s.sse
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.por == nil {
-		c.por = map[int64]int{}
+		c.por, c.telas = map[int64]int{}, map[int64]map[string]int{}
 	}
 	if c.total >= maxSSETotal || c.por[uid] >= maxSSEPorUsuario {
 		return nil, false
 	}
 	c.total++
 	c.por[uid]++
+	if c.telas[uid] == nil {
+		c.telas[uid] = map[string]int{}
+	}
+	c.telas[uid][tela]++
 	return func() {
 		c.mu.Lock()
 		c.total--
 		if c.por[uid]--; c.por[uid] <= 0 {
 			delete(c.por, uid)
 		}
+		if c.telas[uid][tela]--; c.telas[uid][tela] <= 0 {
+			delete(c.telas[uid], tela)
+		}
+		if len(c.telas[uid]) == 0 {
+			delete(c.telas, uid)
+		}
 		c.mu.Unlock()
 	}, true
+}
+
+// online: cópia das telas abertas agora, por usuário.
+func (s *Server) online() map[int64]map[string]int {
+	c := &s.sse
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[int64]map[string]int, len(c.telas))
+	for uid, ts := range c.telas {
+		cp := make(map[string]int, len(ts))
+		for t, n := range ts {
+			cp[t] = n
+		}
+		out[uid] = cp
+	}
+	return out
 }
 
 // intervaloPing: comentário de keep-alive do SSE; a cada um, a sessão é
@@ -144,7 +174,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming indisponível", http.StatusInternalServerError)
 		return
 	}
-	liberar, ok := s.reservarSSE(userOf(r).ID)
+	liberar, ok := s.reservarSSE(userOf(r).ID, telaValida(r.URL.Query().Get("tela")))
 	if !ok {
 		http.Error(w, "Conexões de tempo real demais abertas.", http.StatusTooManyRequests)
 		return

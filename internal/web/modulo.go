@@ -50,14 +50,15 @@ func (h *Host) Usuario(r *http.Request) *store.User { return userOf(r) }
 // real): nil quando ela foi encerrada, venceu ou o usuário foi desativado.
 func (h *Host) UsuarioAtual(r *http.Request) *store.User { return h.s.usuarioAtual(r) }
 
-// ReservarTempoReal ocupa uma vaga de conexão de tempo real (o teto é o
-// mesmo do Aslam, somando as duas telas); ok=false quando não há vaga.
-func (h *Host) ReservarTempoReal(r *http.Request) (liberar func(), ok bool) {
+// ReservarTempoReal ocupa uma vaga de conexão de tempo real, aberta na tela
+// informada (o teto é o mesmo do Aslam, somando as duas telas); ok=false
+// quando não há vaga. A tela entra na presença da tela de acessos.
+func (h *Host) ReservarTempoReal(r *http.Request, tela string) (liberar func(), ok bool) {
 	u := userOf(r)
 	if u == nil {
 		return nil, false
 	}
-	return h.s.reservarSSE(u.ID)
+	return h.s.reservarSSE(u.ID, telaValida(tela))
 }
 
 // ClientID: aba do navegador que fez a requisição.

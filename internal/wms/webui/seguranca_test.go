@@ -47,7 +47,8 @@ func TestWMSAbusos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.AdicionarModulo(Novo(ops.Novo(wb), st, wmsassets.FS, dir))
+	mod := Novo(ops.Novo(wb), st, wmsassets.FS, dir)
+	srv.AdicionarModulo(mod)
 	h := srv.Handler()
 	entrar := func(login, perfil string) *cliente {
 		u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, login, "Nome "+login, "senha-de-teste-1", perfil, false)
@@ -102,6 +103,19 @@ func TestWMSAbusos(t *testing.T) {
 		if c.V["romaneio"] != "" {
 			t.Errorf("romaneio invisível gravado: %q", c.V["romaneio"])
 		}
+	}
+
+	// Tela de acessos do Aslam: a última ação de cada usuário no WMS. Só
+	// tentativas negadas (a Portaria) não contam como atualização.
+	at, err := mod.UltimasAtividades(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, ok := at["admin"]; !ok || a.Tela != "WMS" || !strings.Contains(a.Descricao, "carga 1") {
+		t.Errorf("última ação do admin no WMS: %+v", at["admin"])
+	}
+	if a, ok := at["joao"]; ok {
+		t.Errorf("negados contaram como atualização: %+v", a)
 	}
 
 	// Aviso das páginas de administração não vem da URL.

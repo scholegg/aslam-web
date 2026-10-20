@@ -554,6 +554,29 @@ func (b *Banco) cabeNegado(login string) bool {
 	return b.negados[login] <= maxNegadosPorMinuto
 }
 
+// UltimasAcoes: a linha mais recente do log de cada usuário, sem as
+// tentativas negadas (login em minúsculas → linha). Alimenta a tela de
+// acessos da administração do Aslam.
+func (b *Banco) UltimasAcoes(ctx context.Context) (map[string]LinhaLog, error) {
+	rows, err := b.r.QueryContext(ctx, `SELECT l.id, l.em, l.usuario, l.grupo, COALESCE(l.carga_id, 0), l.coluna, l.campo, l.anterior, l.novo, l.resultado, l.detalhe
+		FROM log l JOIN (SELECT MAX(id) AS id FROM log WHERE resultado <> ? GROUP BY usuario COLLATE NOCASE) u ON u.id = l.id`, ResNegado)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]LinhaLog{}
+	for rows.Next() {
+		var l LinhaLog
+		var em string
+		if err := rows.Scan(&l.ID, &em, &l.Usuario, &l.Grupo, &l.CargaID, &l.Coluna, &l.Campo, &l.Anterior, &l.Novo, &l.Resultado, &l.Detalhe); err != nil {
+			return nil, err
+		}
+		l.Em = lerHora(em)
+		out[strings.ToLower(l.Usuario)] = l
+	}
+	return out, rows.Err()
+}
+
 // FiltroLog da consulta de auditoria.
 type FiltroLog struct {
 	CargaID   int64

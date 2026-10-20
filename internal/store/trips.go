@@ -504,6 +504,29 @@ func (tx *Tx) Audit(e AuditEntry) error {
 	return err
 }
 
+// UltimasAlteracoes: a linha mais recente da auditoria de cada usuário
+// (usuario_id → linha), para a tela de acessos da administração.
+func (s *Store) UltimasAlteracoes(ctx context.Context) (map[int64]AuditEntry, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT a.usuario_id, a.id, a.em, a.acao, COALESCE(a.viagem_id, 0), a.documento, a.campo, a.detalhe
+		FROM auditoria a JOIN (SELECT MAX(id) AS id FROM auditoria WHERE usuario_id IS NOT NULL GROUP BY usuario_id) u ON u.id = a.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]AuditEntry{}
+	for rows.Next() {
+		var uid int64
+		var e AuditEntry
+		var em string
+		if err := rows.Scan(&uid, &e.ID, &em, &e.Acao, &e.ViagemID, &e.Documento, &e.Campo, &e.Detalhe); err != nil {
+			return nil, err
+		}
+		e.Em, _ = domain.ParseDBTime(em)
+		out[uid] = e
+	}
+	return out, rows.Err()
+}
+
 // AuditFilter filtra a consulta do histórico.
 type AuditFilter struct {
 	Texto    string // documento, usuário ou campo

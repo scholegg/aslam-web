@@ -82,7 +82,7 @@ func (m *Modulo) eventos(q *req) {
 		http.Error(q.w, "streaming indisponível", http.StatusInternalServerError)
 		return
 	}
-	liberar, ok := m.host.ReservarTempoReal(q.r)
+	liberar, ok := m.host.ReservarTempoReal(q.r, "wms")
 	if !ok {
 		http.Error(q.w, "Conexões de tempo real demais abertas.", http.StatusTooManyRequests)
 		return

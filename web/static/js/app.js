@@ -360,7 +360,8 @@
     function startLive() {
         if (!window.EventSource || !CSRF) return;
         const status = $('#liveStatus');
-        const es = new EventSource('/eventos?aba=' + encodeURIComponent(CLIENT_ID));
+        // A tela vai junto: a administração vê quem está online e onde (Acessos).
+        const es = new EventSource('/eventos?aba=' + encodeURIComponent(CLIENT_ID) + '&tela=' + encodeURIComponent(page));
         es.addEventListener('open', () => { if (status) { status.textContent = '● ao vivo'; status.style.color = ''; } });
         es.addEventListener('error', () => { if (status) { status.textContent = '○ reconectando…'; status.style.color = '#F59E0B'; } });
         es.addEventListener('mudanca', ev => {
@@ -1502,6 +1503,8 @@
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
         }
-        if (page === 'painel' || page === 'relatorios' || page === 'admin_dados' || page === 'mapa') startLive();
+        // Toda tela logada abre o tempo real (é também a presença em Acessos);
+        // o WMS abre o dele (/wms/eventos), que já conta a presença.
+        if (page && page !== 'wms') startLive();
     });
 })();

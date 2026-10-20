@@ -424,16 +424,16 @@ func TestEventosTetoPorUsuario(t *testing.T) {
 	a := novoAmbiente(t, Config{})
 	var liberar []func()
 	for i := 0; i < maxSSEPorUsuario; i++ {
-		l, ok := a.srv.reservarSSE(7)
+		l, ok := a.srv.reservarSSE(7, "painel")
 		if !ok {
 			t.Fatalf("vaga %d recusada", i+1)
 		}
 		liberar = append(liberar, l)
 	}
-	if _, ok := a.srv.reservarSSE(7); ok {
+	if _, ok := a.srv.reservarSSE(7, "painel"); ok {
 		t.Error("passou do teto por usuário")
 	}
-	if l, ok := a.srv.reservarSSE(8); !ok {
+	if l, ok := a.srv.reservarSSE(8, "painel"); !ok {
 		t.Error("outro usuário ficou sem vaga")
 	} else {
 		l()
@@ -441,7 +441,7 @@ func TestEventosTetoPorUsuario(t *testing.T) {
 	for _, l := range liberar {
 		l()
 	}
-	if _, ok := a.srv.reservarSSE(7); !ok || a.srv.sse.total != 1 {
+	if _, ok := a.srv.reservarSSE(7, "painel"); !ok || a.srv.sse.total != 1 {
 		t.Errorf("vagas não voltaram: total %d", a.srv.sse.total)
 	}
 }

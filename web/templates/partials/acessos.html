@@ -1,0 +1,30 @@
+{{/* Administração → Acessos: corpo recarregado a cada 30 s (htmx). */}}
+{{define "acessos_corpo"}}{{$v := .Data}}
+<section id="acessos" class="card-plain p-5 overflow-x-auto" hx-get="/admin/acessos" hx-trigger="every 30s" hx-swap="outerHTML">
+    <div class="flex items-baseline gap-3 flex-wrap mb-3">
+        <h2 class="text-[15px] font-semibold">Acessos</h2>
+        <span class="text-[12px] text-ink-faint">Atualizado às {{$v.Agora}}; a lista se atualiza sozinha a cada 30 s. Online = com alguma tela do sistema aberta agora.</span>
+    </div>
+    <div class="grid grid-cols-3 gap-3 mb-4 max-w-[680px]">
+        <div class="meta-box">Online agora <b class="text-ink text-[15px] ml-1">{{$v.Online}}</b></div>
+        <div class="meta-box">Entraram hoje <b class="text-ink text-[15px] ml-1">{{$v.Hoje}}</b></div>
+        <div class="meta-box">Usuários ativos <b class="text-ink text-[15px] ml-1">{{$v.Total}}</b></div>
+    </div>
+    <table class="data-table">
+        <thead><tr><th>Usuário</th><th>Situação</th><th>Tela aberta agora</th><th>Último login</th><th>Última atualização feita</th></tr></thead>
+        <tbody>
+        {{range $v.Linhas}}
+        <tr>
+            <td><div class="font-semibold text-ink">{{.U.Nome}}</div><div class="text-[11px] text-ink-faint"><span class="font-mono">{{.U.Login}}</span> · {{.U.PerfilNome}}</div></td>
+            <td class="whitespace-nowrap">{{if .Online}}<span class="pill tone-pos">● Online</span>{{else if .Hoje}}<span class="pill tone-info">Entrou hoje</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
+            <td>{{if .Telas}}{{range $i, $t := .Telas}}{{if $i}}<br>{{end}}{{$t.Nome}}{{if gt $t.Abas 1}} <span class="text-ink-faint">({{$t.Abas}} abas)</span>{{end}}{{end}}{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
+            <td class="whitespace-nowrap">{{if .UltLogin}}{{dateHM .UltLogin}}{{else}}<span class="text-ink-faint">nunca</span>{{end}}</td>
+            <td>{{if .UltEm}}<div class="whitespace-nowrap">{{dateHM .UltEm}} · <b class="text-ink">{{.UltTela}}</b></div>{{if .UltDesc}}<div class="text-[11px] text-ink-faint">{{.UltDesc}}</div>{{end}}{{else}}<span class="text-ink-faint">nenhuma</span>{{end}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="5" class="text-ink-faint">Nenhum usuário ativo.</td></tr>
+        {{end}}
+        </tbody>
+    </table>
+</section>
+{{end}}
