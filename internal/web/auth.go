@@ -61,8 +61,24 @@ func userOf(r *http.Request) *store.User {
 // actorOf: autor das alterações, com o ID da aba do navegador.
 func actorOf(r *http.Request) store.Actor {
 	a := userOf(r).Actor()
-	a.ClientID = r.Header.Get("X-Client-Id")
+	a.ClientID = clientID(r)
 	return a
+}
+
+// clientID: o ID da aba (gerado pelo app.js) só passa se tiver a forma
+// esperada. Ele volta a todas as abas no tempo real: sem o filtro, um valor
+// de megabytes seria copiado para cada conexão aberta.
+func clientID(r *http.Request) string {
+	v := r.Header.Get("X-Client-Id")
+	if len(v) == 0 || len(v) > 64 {
+		return ""
+	}
+	for _, c := range v {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return ""
+		}
+	}
+	return v
 }
 
 func isHX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
@@ -109,6 +125,9 @@ func (s *Server) checkCSRF(r *http.Request, sess *store.Session) bool {
 	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(sess.CSRF)) == 1
 }
 
+// maxFormulario: corpo de um POST de formulário (sem arquivo).
+const maxFormulario = 1 << 20
+
 // acesso diz quais perfis passam numa rota.
 type acesso int
 
@@ -151,6 +170,16 @@ func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) 
 		sess, tok := s.loadSession(r)
 		if sess == nil {
 			s.redirectLogin(w, r)
+			return
+		}
+		// Formulário comum tem poucos KB: o teto vale antes de ler o corpo
+		// (a conferência do CSRF já o lê). Arquivo (multipart) só nas rotas
+		// de upload, que têm limite próprio; nas outras, um campo de texto
+		// enviado como multipart passaria de 40 MB.
+		if ct := r.Header.Get("Content-Type"); strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
+			r.Body = http.MaxBytesReader(w, r.Body, maxFormulario)
+		} else if strings.HasPrefix(ct, "multipart/") && !s.rotasArquivo[r.URL.Path] {
+			s.fail(w, r, &userMsg{"Envio de arquivo não aceito aqui."}, http.StatusUnsupportedMediaType)
 			return
 		}
 		if !s.checkCSRF(r, sess) {
@@ -293,11 +322,20 @@ type loginPage struct {
 	SemUso bool
 }
 
+// safeReturn aceita só um caminho deste site para voltar depois do login.
+// O navegador apaga TAB e quebra de linha da URL: "/\t/evil.example" viraria
+// "//evil.example" (outro site); por isso qualquer caractere de controle,
+// barra invertida ou URL com esquema/host é recusada.
 func safeReturn(v string) string {
-	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.Contains(v, "\\") {
+	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.ContainsAny(v, "\\") ||
+		strings.ContainsFunc(v, unicode.IsControl) {
 		return "/"
 	}
-	return v
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+		return "/"
+	}
+	return u.RequestURI()
 }
 
 func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
@@ -328,6 +366,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	u, err := s.st.Authenticate(r.Context(), login, senha)
 	if errors.Is(err, store.ErrSemSenha) {
 		// Cadastrado sem senha: a próxima tela pede a senha nova duas vezes.
+		// Conta no limite do IP, para ninguém varrer logins pendentes.
+		s.limiter.fail(s.clientIP(r) + "|*")
 		s.page(w, r, "primeiro_acesso", "Cadastrar senha", primeiroAcessoPage{Login: u.Login, Nome: u.Nome, Volta: volta})
 		return
 	}
@@ -480,7 +520,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	} else {
 		tok, _ := r.Context().Value(keyToken).(string)
 		if err := s.st.SetPassword(r.Context(), actorOf(r), u.ID, nova, false, tok); err != nil {
-			p.Erro = err.Error()
+			p.Erro = s.textoErro(r, err)
 		} else {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return

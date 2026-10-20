@@ -151,7 +151,8 @@ func TestPagesRender(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	body := rec.Body.String()
+	// O hx-vals sai como JSON escapado para o atributo: "token":"…"
+	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`)
 	i := strings.Index(body, `"token":"`)
 	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
 	rec = do("POST", "/importar/csv/confirmar", strings.NewReader("token="+token+"&comp=2026-06"), "application/x-www-form-urlencoded")

@@ -75,6 +75,43 @@ func (h *Hub) CloseAll() {
 	h.mu.Unlock()
 }
 
+// Teto de conexões de tempo real: cada aba aberta segura uma requisição, e
+// o Fly recusa novas acima de 250 (fly.toml). Sem teto, uma sessão sozinha
+// abriria todas e travaria o site para os demais.
+const (
+	maxSSEPorUsuario = 20
+	maxSSETotal      = 200
+)
+
+type contSSE struct {
+	mu    sync.Mutex
+	total int
+	por   map[int64]int
+}
+
+// reservarSSE ocupa uma vaga para o usuário; liberar devolve a vaga.
+func (s *Server) reservarSSE(uid int64) (liberar func(), ok bool) {
+	c := &s.sse
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.por == nil {
+		c.por = map[int64]int{}
+	}
+	if c.total >= maxSSETotal || c.por[uid] >= maxSSEPorUsuario {
+		return nil, false
+	}
+	c.total++
+	c.por[uid]++
+	return func() {
+		c.mu.Lock()
+		c.total--
+		if c.por[uid]--; c.por[uid] <= 0 {
+			delete(c.por, uid)
+		}
+		c.mu.Unlock()
+	}, true
+}
+
 // intervaloPing: comentário de keep-alive do SSE; a cada um, a sessão é
 // conferida de novo.
 var intervaloPing = 25 * time.Second
@@ -96,6 +133,12 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming indisponível", http.StatusInternalServerError)
 		return
 	}
+	liberar, ok := s.reservarSSE(userOf(r).ID)
+	if !ok {
+		http.Error(w, "Conexões de tempo real demais abertas.", http.StatusTooManyRequests)
+		return
+	}
+	defer liberar()
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")

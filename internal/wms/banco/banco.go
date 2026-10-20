@@ -55,6 +55,10 @@ type Banco struct {
 
 	subMu sync.RWMutex
 	subs  []func(Evento)
+
+	negMu    sync.Mutex
+	negados  map[string]int // tentativas negadas gravadas por usuário na janela atual
+	negJanel time.Time      // início da janela
 }
 
 func dsn(path string, escrita bool) string {

@@ -9,6 +9,7 @@ import (
 	"math"
 	"sort"
 	"time"
+	"unicode/utf8"
 
 	"aslam/internal/domain"
 	"aslam/internal/store"
@@ -44,6 +45,14 @@ func IsUserError(err error) bool {
 const (
 	minValidYear = 2000
 	maxValidYear = 2100
+
+	// MaxTextoCampo: texto livre digitado numa célula (observações, motivo).
+	// Sem teto, um texto de megabytes ia para o cache, a auditoria e cada
+	// painel que mostra a linha.
+	MaxTextoCampo = 2000
+	// maxNumeroCampo: peso, valores e semanas reais ficam muito abaixo; o
+	// teto evita +Inf no banco e estouro na conversão para inteiro.
+	maxNumeroCampo = 1e12
 )
 
 // UpdateRequest é a edição de um documento pelo painel.
@@ -67,11 +76,17 @@ func parseFieldValue(f *domain.Field, raw string) (domain.Value, error) {
 	}
 	switch f.Kind {
 	case domain.KText:
+		if utf8.RuneCountInString(raw) > MaxTextoCampo {
+			return v, Userf("O campo %s passa de %d caracteres.", f.Header, MaxTextoCampo)
+		}
 		v.S = raw
 	case domain.KNumber, domain.KInt:
 		n, ok := domain.ParseNumberCS(raw)
-		if !ok {
+		if !ok || math.IsInf(n, 0) || math.IsNaN(n) {
 			return v, Userf("Número inválido para o campo %s: \"%s\".", f.Header, raw)
+		}
+		if math.Abs(n) > maxNumeroCampo {
+			return v, Userf("Número fora do intervalo permitido no campo %s.", f.Header)
 		}
 		// Valor Dif Descarga é Solicitado − Planilha: pode ser negativo.
 		if n < 0 && f.Key != "valorDifDescarga" {
@@ -158,6 +173,11 @@ func UpdateTrip(ctx context.Context, s *store.Store, actor store.Actor, req Upda
 			if before.Get(k).Raw() != exp {
 				return &ConflictError{By: before.AtualizadoPor, At: before.AtualizadoEm}
 			}
+		}
+		// A regra vale na gravação, não só na tela: um POST direto não corrige
+		// a previsão de linha já revisada.
+		if _, ok := vals["previsaoEntrega"]; ok && !domain.IsUnreviewed(before) {
+			return Userf("Só registros com Revisada = 0 podem ter a Previsão de Entrega alterada.")
 		}
 
 		after := before.Clone()

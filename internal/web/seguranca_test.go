@@ -2,11 +2,14 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -237,5 +240,282 @@ func TestTruncar(t *testing.T) {
 	}
 	if got := truncar("abc", 10); got != "abc" {
 		t.Errorf("truncar curto: %q", got)
+	}
+}
+
+// importarCSV grava um CSV mínimo (uma viagem em junho/2026) pela tela.
+func (a *ambiente) importarCSV(s *sessaoTeste) {
+	a.t.Helper()
+	csv := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n" +
+		"SINOP;AE1;EM VIAGEM;NO PRAZO;123;CLIENTE;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;;\r\n"
+	var mb bytes.Buffer
+	mw := multipart.NewWriter(&mb)
+	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
+	fw.Write([]byte(csv))
+	mw.Close()
+	req := httptest.NewRequest("POST", "/importar/csv", &mb)
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: s.tok})
+	req.Header.Set("X-CSRF-Token", s.csrf)
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`)
+	i := strings.Index(body, `"token":"`)
+	if i < 0 {
+		a.t.Fatalf("upload do CSV: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
+	if rec := a.req(s, "POST", "/importar/csv/confirmar", "token="+token+"&comp=2026-06", map[string]string{"HX-Request": "true"}); !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
+		a.t.Fatalf("confirmar CSV: %s", rec.Header().Get("HX-Trigger"))
+	}
+}
+
+// Depois do login, ?volta= só leva a um caminho deste site.
+func TestSafeReturn(t *testing.T) {
+	casos := map[string]string{
+		"":                       "/",
+		"/relatorios?m=2026-06":  "/relatorios?m=2026-06",
+		"/mapa?c=2026-06&sem=24": "/mapa?c=2026-06&sem=24",
+		"//evil.example":         "/",
+		"/\t/evil.example/x":     "/",
+		"/\n/evil.example":       "/",
+		"/\r\n/evil.example":     "/",
+		"/\\evil.example":        "/",
+		"\\\\evil.example":       "/",
+		"https://evil.example":   "/",
+		"evil.example":           "/",
+		"/%09/evil.example":      "/%09/evil.example", // continua um caminho local (codificado)
+		"/\x00x":                 "/",
+		"/ok/../admin":           "/ok/../admin",
+	}
+	for in, quer := range casos {
+		if got := safeReturn(in); got != quer {
+			t.Errorf("safeReturn(%q) = %q, quer %q", in, got, quer)
+		}
+	}
+}
+
+// Avisos verdes e vermelhos não vêm mais da URL (um link forjado exibiria
+// "sessão expirada, entre em ..." como mensagem do sistema): vêm do cookie
+// gravado pelo próprio servidor depois de uma ação.
+func TestAvisoNaoVemDaURL(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	falso := "Sessão expirada. Entre em https://evil.example"
+	for _, p := range []string{"/admin/usuarios?ok=", "/admin/parametros?ok=", "/admin/dados?ok="} {
+		rec := a.req(&adm, "GET", p+url.QueryEscape(falso), "", nil)
+		if strings.Contains(rec.Body.String(), "evil.example") {
+			t.Errorf("GET %s exibiu o texto da URL", p)
+		}
+	}
+	rec := a.req(&adm, "POST", "/admin/usuarios", "login=novo&nome=Novo&perfil=operador&senha=senha-de-teste-2", nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/usuarios" {
+		t.Fatalf("criar usuário: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	req := httptest.NewRequest("GET", "/admin/usuarios", nil)
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: adm.tok})
+	for _, c := range rec.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	rr := httptest.NewRecorder()
+	a.h.ServeHTTP(rr, req)
+	if !strings.Contains(rr.Body.String(), "Usuário criado.") {
+		t.Error("o aviso gravado pelo servidor não apareceu")
+	}
+}
+
+// Painéis de edição: a regra de "Revisada = 0" vale na gravação, o valor
+// original é obrigatório, e texto/número absurdos são recusados.
+func TestPaineisRegrasNaGravacao(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	a.importarCSV(&op)
+	trip, err := a.st.Trip(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hx := map[string]string{"HX-Request": "true"}
+	// Corrige a previsão e marca como revisada (permitido: estava pendente)...
+	orig := "orig_previsaoEntrega=" + url.QueryEscape(trip.Get("previsaoEntrega").Raw()) + "&orig_revisada=" + url.QueryEscape(trip.Get("revisada").Raw())
+	if rec := a.req(&op, "POST", "/viagens/1/datas", "previsaoEntrega=29/06/2026+10:00&revisada=1&"+orig, hx); rec.Code != http.StatusOK {
+		t.Fatalf("corrigir previsão pendente: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	// ...e depois de revisada, um POST direto não muda mais a previsão.
+	trip, _ = a.st.Trip(context.Background(), 1)
+	orig = "orig_previsaoEntrega=" + url.QueryEscape(trip.Get("previsaoEntrega").Raw())
+	if rec := a.req(&op, "POST", "/viagens/1/datas", "previsaoEntrega=30/06/2026+10:00&"+orig, hx); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Header().Get("HX-Trigger"), "Revisada = 0") {
+		t.Errorf("previsão de linha não pendente: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if rec := a.req(&op, "POST", "/viagens/1/info", "observacoes=sem+orig", hx); rec.Code != http.StatusConflict {
+		t.Errorf("gravação sem orig_: %d", rec.Code)
+	}
+	longo := strings.Repeat("x", 2001)
+	if rec := a.req(&op, "POST", "/viagens/1/info", "observacoes="+longo+"&orig_observacoes=", hx); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("observação de 2001 caracteres: %d", rec.Code)
+	}
+	if rec := a.req(&op, "POST", "/viagens/1/info", "observacoes=conferido&orig_observacoes=", hx); rec.Code != http.StatusOK {
+		t.Errorf("observação normal: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if rec := a.req(&op, "POST", "/viagens/1/descarga", "valor=2"+strings.Repeat("0", 306)+"&motivo=x&orig_gastosDescargas=&orig_motivoDescarga=", hx); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("valor de descarga gigante: %d", rec.Code)
+	}
+}
+
+// Corpo de formulário acima do teto e multipart fora das rotas de upload
+// são recusados antes de qualquer leitura grande.
+func TestCorposLimitados(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	grande := "observacoes=" + strings.Repeat("x", maxFormulario+10)
+	req := httptest.NewRequest("POST", "/viagens/1/info", strings.NewReader(grande))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: op.tok})
+	req.Body = io.NopCloser(io.MultiReader(strings.NewReader("csrf="+op.csrf+"&"), strings.NewReader(grande)))
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusOK {
+		t.Errorf("formulário de 1 MB passou: %d", rec.Code)
+	}
+
+	var mb bytes.Buffer
+	mw := multipart.NewWriter(&mb)
+	mw.WriteField("observacoes", "x")
+	mw.Close()
+	req = httptest.NewRequest("POST", "/viagens/1/info", &mb)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-CSRF-Token", op.csrf)
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: op.tok})
+	rec = httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("multipart fora de upload: %d", rec.Code)
+	}
+}
+
+// Backup: só por POST (com CSRF), sem cache e registrado na auditoria.
+func TestBackupPorPost(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	if rec := a.req(&adm, "GET", "/admin/backup", "", nil); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET /admin/backup: %d", rec.Code)
+	}
+	req := httptest.NewRequest("POST", "/admin/backup", strings.NewReader("x=1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: adm.tok})
+	rr := httptest.NewRecorder()
+	a.h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("POST sem CSRF: %d", rr.Code)
+	}
+	rec := a.req(&adm, "POST", "/admin/backup", "x=1", nil)
+	if rec.Code != 200 || rec.Body.Len() < 1000 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("backup: %d %d bytes, Cache-Control %q", rec.Code, rec.Body.Len(), rec.Header().Get("Cache-Control"))
+	}
+	es, _, err := a.st.AuditLog(context.Background(), store.AuditFilter{Texto: "backup"})
+	if err != nil || len(es) == 0 {
+		t.Errorf("download do backup sem auditoria: %v %d", err, len(es))
+	}
+}
+
+// Tempo real: teto de conexões por usuário.
+func TestEventosTetoPorUsuario(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	var liberar []func()
+	for i := 0; i < maxSSEPorUsuario; i++ {
+		l, ok := a.srv.reservarSSE(7)
+		if !ok {
+			t.Fatalf("vaga %d recusada", i+1)
+		}
+		liberar = append(liberar, l)
+	}
+	if _, ok := a.srv.reservarSSE(7); ok {
+		t.Error("passou do teto por usuário")
+	}
+	if l, ok := a.srv.reservarSSE(8); !ok {
+		t.Error("outro usuário ficou sem vaga")
+	} else {
+		l()
+	}
+	for _, l := range liberar {
+		l()
+	}
+	if _, ok := a.srv.reservarSSE(7); !ok || a.srv.sse.total != 1 {
+		t.Errorf("vagas não voltaram: total %d", a.srv.sse.total)
+	}
+}
+
+func TestClientIDValidado(t *testing.T) {
+	casos := map[string]string{
+		"0b5c6f9e-7d1a-4c55-9a3b-2f7e1d0c9b8a": "0b5c6f9e-7d1a-4c55-9a3b-2f7e1d0c9b8a",
+		"1697040000000.123":                    "1697040000000.123",
+		strings.Repeat("a", 65):                "",
+		"<script>":                             "",
+		"a b":                                  "",
+	}
+	for in, quer := range casos {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("X-Client-Id", in)
+		if got := clientID(r); got != quer {
+			t.Errorf("clientID(%q) = %q", in, got)
+		}
+	}
+}
+
+// Administrador que nunca cadastrou a senha não conta como "outro
+// administrador": o último administrador de verdade não pode sair.
+func TestUltimoAdminIgnoraPendente(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	ctx := context.Background()
+	if _, err := a.st.CreateUser(ctx, store.Actor{Nome: "t"}, "pendente", "Pendente", "", store.PerfilAdmin, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, adm.u.ID, "admin", store.PerfilOperador, true); err == nil {
+		t.Error("o único administrador com senha deixou de ser administrador")
+	}
+}
+
+// Funções de template que marcam texto como HTML/CSS/JS confiável não
+// existem: um {{html .Observacoes}} futuro não compila.
+func TestSemFuncoesInseguras(t *testing.T) {
+	for _, f := range []string{"html", "attr", "css", "json", "js"} {
+		if _, ok := funcs[f]; ok {
+			t.Errorf("função de template insegura registrada: %s", f)
+		}
+	}
+}
+
+func TestLibPeriodoAnoCurto(t *testing.T) {
+	x := &dshData{}
+	_, rot := x.libPeriodo(time.Date(5, 3, 1, 0, 0, 0, 0, time.UTC))
+	if rot != "MAR/05" {
+		t.Errorf("rótulo de ano com 1 dígito: %q", rot)
+	}
+}
+
+func TestMesesDoFiltroSemRepeticao(t *testing.T) {
+	s := &Server{}
+	q := url.Values{}
+	for i := 0; i < 5000; i++ {
+		q.Add("m", "2026-06")
+		q.Add("m", "1999-01")
+	}
+	for a := 2000; a < 2030; a++ {
+		for m := 1; m <= 12; m++ {
+			q.Add("m", store.Comp{Ano: a, Mes: m}.String())
+		}
+	}
+	f := s.readDshFilters(q)
+	if len(f.Meses) > maxMesesFiltro {
+		t.Errorf("meses do filtro: %d", len(f.Meses))
+	}
+	vistos := map[store.Comp]bool{}
+	for _, m := range f.Meses {
+		if vistos[m] {
+			t.Errorf("mês repetido: %s", m)
+		}
+		vistos[m] = true
 	}
 }

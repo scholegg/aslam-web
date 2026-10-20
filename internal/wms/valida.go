@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"time"
 
 	"aslam/internal/domain"
@@ -45,9 +46,19 @@ type Contexto struct {
 // Normalizar valida o valor digitado para o campo e devolve a forma
 // canônica. Vazio limpa o campo (quem pode limpar é decidido em ops).
 func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
+	// Nenhum campo do WMS chega perto disso: o teto vem antes de qualquer
+	// processamento (e da mensagem de erro, que repete o valor).
+	if len(bruto) > maxBruto {
+		return "", Errof("%s: valor longo demais.", c.Rotulo)
+	}
 	s := strings.Join(strings.Fields(bruto), " ")
 	if s == "" {
 		return "", nil
+	}
+	// Caracteres de controle e invisíveis (NUL, U+200B, U+202E...) deixariam
+	// um romaneio "vazio" ou com o texto exibido ao contrário.
+	if strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }) {
+		return "", Errof("%s: há caractere inválido (de controle ou invisível) no valor.", c.Rotulo)
 	}
 	switch c.Tipo {
 	case TipoTexto:
@@ -70,7 +81,7 @@ func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
 				return v, nil
 			}
 		}
-		return "", Errof("%s \"%s\" não está no cadastro. Escolha um item da lista (Administração do WMS → Listas).", c.Rotulo, s)
+		return "", Errof("%s \"%s\" não está no cadastro. Escolha um item da lista (Administração do WMS → Listas).", c.Rotulo, resumo(s))
 
 	case TipoPlaca:
 		p := strings.ToUpper(strings.NewReplacer("-", "", " ", "", ".", "").Replace(s))
@@ -179,4 +190,15 @@ func ParaEditar(c Campo, v string) string {
 		return v
 	}
 	return Exibir(c, v)
+}
+
+// maxBruto: tamanho máximo, em bytes, de um valor digitado.
+const maxBruto = 1000
+
+// resumo: começo do valor para repetir numa mensagem de erro.
+func resumo(s string) string {
+	if r := []rune(s); len(r) > 60 {
+		return string(r[:60]) + "…"
+	}
+	return s
 }

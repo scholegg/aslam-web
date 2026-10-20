@@ -44,6 +44,13 @@ var cabecalhos = func() map[string]string {
 	return m
 }()
 
+// Limites de uma importação.
+const (
+	maxDescompactado = 200 << 20 // bytes de XML depois de descompactar o .xlsx
+	maxLinhas        = 20000     // linhas de carga por arquivo
+	maxErros         = 200       // erros listados no relatório
+)
+
 // listasPlanilha: cabeçalhos da aba _LISTAS que alimentam o cadastro.
 var listasPlanilha = map[string]string{
 	"UNIDADES":        wms.ListaUnidades,
@@ -55,7 +62,9 @@ var listasPlanilha = map[string]string{
 // novas, numa transação: ou entra tudo, ou nada. Linhas com erro impedem a
 // gravação e são listadas no relatório.
 func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reader, nomeArquivo string, simular bool) (*Relatorio, error) {
-	f, err := excelize.OpenReader(r)
+	// Teto do conteúdo descompactado: um .xlsx de 1 MB pode virar GBs de
+	// XML (bomba de zip) e travar o servidor lendo a planilha.
+	f, err := excelize.OpenReader(r, excelize.Options{UnzipSizeLimit: maxDescompactado})
 	if err != nil {
 		return nil, wms.Errof("Não foi possível abrir o arquivo: envie um .xlsx ou .xlsm.")
 	}
@@ -141,6 +150,9 @@ func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reade
 	for l, vs := range novasListas {
 		ativos[l] = append(ativos[l], vs...)
 	}
+	if len(rows)-rel.LinhaCab > maxLinhas {
+		return nil, wms.Errof("A aba %s tem %d linhas; o limite por importação é %d. Divida o arquivo.", rel.Aba, len(rows)-rel.LinhaCab, maxLinhas)
+	}
 	agora := domain.Now()
 	var cargas []*wms.Carga
 	for i, row := range rows[rel.LinhaCab:] {
@@ -202,6 +214,13 @@ func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reade
 			}
 		}
 		virarDia(c)
+		// O dia seguinte pode cair no futuro: a mesma regra da digitação.
+		for _, cp := range wms.Horas() {
+			if t := c.Hora(cp.Chave); t != nil && t.After(agora.Add(5*time.Minute)) {
+				rel.Erros = append(rel.Erros, fmt.Sprintf("linha %d: %s no futuro (%s) ao passar da meia-noite: confira a data e a hora.", lin, cp.Rotulo, t.Format("02/01/2006 15:04")))
+				ok = false
+			}
+		}
 		if c.Vazio("unidade") {
 			rel.Erros = append(rel.Erros, fmt.Sprintf("linha %d: sem Unidade.", lin))
 			ok = false
@@ -211,6 +230,9 @@ func Importar(ctx context.Context, b *banco.Banco, autor banco.Autor, r io.Reade
 		}
 	}
 	rel.Importadas = len(cargas)
+	if n := len(rel.Erros); n > maxErros {
+		rel.Erros = append(rel.Erros[:maxErros], fmt.Sprintf("… e mais %d erro(s).", n-maxErros))
+	}
 	if len(rel.Erros) > 0 || simular {
 		if len(rel.Erros) > 0 {
 			rel.Importadas = 0

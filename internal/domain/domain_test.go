@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,6 +50,13 @@ func TestNormalizeCurrencyInput(t *testing.T) {
 	}
 	if v, st := NormalizeCurrencyInput("1.100,50"); st != CurrencyOK || v != 1100.5 {
 		t.Errorf("1.100,50 -> %v %v", v, st)
+	}
+	// Perto de 1e306 o arredondamento estourava para +Inf, que ia ao banco.
+	if v, st := NormalizeCurrencyInput("2" + strings.Repeat("0", 306)); st != CurrencyInvalid {
+		t.Errorf("valor gigante aceito: %v", v)
+	}
+	if _, st := NormalizeCurrencyInput("1.000.000.001"); st != CurrencyInvalid {
+		t.Error("acima de R$ 1 bilhão aceito")
 	}
 }
 

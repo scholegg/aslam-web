@@ -86,8 +86,15 @@ func (s *Server) saveFields(w http.ResponseWriter, r *http.Request, fields map[s
 	for k := range fields {
 		keys = append(keys, k)
 	}
+	// Todo painel manda o valor que mostrou (orig_*): sem ele não há como
+	// saber se outra pessoa alterou a linha depois.
+	exp := expected(r, keys...)
+	if len(exp) != len(keys) {
+		s.fail(w, r, &userMsg{"O painel está desatualizado. Feche e abra de novo."}, http.StatusConflict)
+		return false
+	}
 	_, err = ops.UpdateTrip(r.Context(), s.st, actorOf(r), ops.UpdateRequest{
-		ID: id, Fields: fields, Expected: expected(r, keys...), KeepSheet: keepSheet,
+		ID: id, Fields: fields, Expected: exp, KeepSheet: keepSheet,
 	})
 	if err != nil {
 		s.fail(w, r, err, http.StatusUnprocessableEntity)

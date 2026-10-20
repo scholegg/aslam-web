@@ -32,6 +32,7 @@ type Modulo struct {
 	host      *web.Host
 	hub       *hub
 	backupDir string
+	backupMu  sync.Mutex // uma cópia do banco por vez
 
 	mu    sync.RWMutex
 	pages map[string]*template.Template
@@ -92,7 +93,8 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	mux.HandleFunc("GET /wms/admin/log", adm(m.adminLog))
 	mux.HandleFunc("GET /wms/admin/importar", adm(m.adminImportar))
 	mux.HandleFunc("POST /wms/admin/importar", adm(m.adminImportarEnviar))
-	mux.HandleFunc("GET /wms/admin/backup", adm(m.adminBackup))
+	h.AceitarArquivo("/wms/admin/importar")
+	mux.HandleFunc("POST /wms/admin/backup", adm(m.adminBackup))
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -123,12 +125,13 @@ func (m *Modulo) perfil(ctx context.Context, u *store.User) (*wms.Perfil, error)
 }
 
 type req struct {
-	w http.ResponseWriter
-	r *http.Request
-	p *wms.Perfil
+	w   http.ResponseWriter
+	r   *http.Request
+	p   *wms.Perfil
+	cid string // ID da aba, já validado pelo host
 }
 
-func (q *req) quem() ops.Quem { return ops.Quem{Perfil: q.p, ClientID: q.r.Header.Get("X-Client-Id")} }
+func (q *req) quem() ops.Quem { return ops.Quem{Perfil: q.p, ClientID: q.cid} }
 
 type handler func(q *req)
 
@@ -147,7 +150,7 @@ func (m *Modulo) wms(fn handler, soAdmin bool) http.HandlerFunc {
 			m.host.Falha(w, r, web.MsgUsuario("Área restrita ao administrador do WMS."), http.StatusForbidden)
 			return
 		}
-		fn(&req{w: w, r: r, p: p})
+		fn(&req{w: w, r: r, p: p, cid: m.host.ClientID(r)})
 	}
 }
 

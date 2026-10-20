@@ -225,10 +225,26 @@ func userMessage(err error) (string, bool) {
 	if ops.IsUserError(err) {
 		return err.Error(), true
 	}
+	var me *store.MsgErro
+	if errors.As(err, &me) {
+		return me.Msg, true
+	}
 	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errNotFound) {
 		return "Registro não encontrado. Recarregue o painel.", true
 	}
 	return "", false
+}
+
+// textoErro: mensagem para mostrar num formulário. Erro que não é de
+// validação (SQLite, disco) não vai para a tela: vira código, e o detalhe
+// fica no log.
+func (s *Server) textoErro(r *http.Request, err error) string {
+	if msg, ok := userMessage(err); ok {
+		return msg
+	}
+	code := errorCode()
+	s.log.Printf("ERRO [%s] %s %s: %v", code, r.Method, r.URL.Path, err)
+	return "Não foi possível concluir a ação (código " + code + "). O detalhe técnico foi gravado no log."
 }
 
 // fail mostra o erro: mensagem de negócio inteira; qualquer outro vira
@@ -390,10 +406,8 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
-	"json": func(v any) template.JS {
-		b, _ := json.Marshal(v)
-		return template.JS(b)
-	},
+	// Sem funções que transformam texto em HTML/CSS/JS "confiável" (html,
+	// attr, css, json): bastaria um {{html .Observacoes}} para abrir XSS.
 	"jsonAttr": func(v any) string {
 		b, _ := json.Marshal(v)
 		return string(b)
@@ -410,9 +424,6 @@ var funcs = template.FuncMap{
 		}
 		return template.CSS(fmt.Sprintf("width:%.2f%%", math.Max(0, math.Min(100, a/b*100))))
 	},
-	"css":  func(s string) template.CSS { return template.CSS(s) },
-	"attr": func(s string) template.HTMLAttr { return template.HTMLAttr(s) },
-	"html": func(s string) template.HTML { return template.HTML(s) },
 	"nl2br": func(s string) template.HTML {
 		return template.HTML(strings.ReplaceAll(template.HTMLEscapeString(strings.TrimSpace(s)), "\n", "<br>"))
 	},

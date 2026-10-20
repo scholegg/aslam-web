@@ -108,10 +108,10 @@ const MinSenha = 8
 // ValidatePassword aplica a política de senha.
 func ValidatePassword(p string) error {
 	if utf8.RuneCountInString(p) < MinSenha {
-		return errors.New("a senha precisa ter pelo menos 8 caracteres")
+		return msgErro("a senha precisa ter pelo menos 8 caracteres")
 	}
 	if len(p) > 72 {
-		return errors.New("a senha pode ter no máximo 72 bytes")
+		return msgErro("a senha pode ter no máximo 72 bytes")
 	}
 	return nil
 }
@@ -196,10 +196,10 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	login = strings.TrimSpace(login)
 	nome = strings.TrimSpace(nome)
 	if login == "" || nome == "" {
-		return nil, errors.New("informe login e nome")
+		return nil, msgErro("informe login e nome")
 	}
 	if !PerfilValido(perfil) {
-		return nil, errors.New("perfil inválido")
+		return nil, msgErro("perfil inválido")
 	}
 	var hash sql.NullString
 	if senha != "" {
@@ -222,7 +222,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 			VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, login, nome, hash, perfil, trocarSenha, now, now)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
-				return errors.New("já existe um usuário com esse login")
+				return msgErro("já existe um usuário com esse login")
 			}
 			return err
 		}
@@ -243,24 +243,28 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 // ativo perca o acesso.
 func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool) error {
 	if !PerfilValido(perfil) {
-		return errors.New("perfil inválido")
+		return msgErro("perfil inválido")
 	}
 	nome = strings.TrimSpace(nome)
 	if nome == "" {
-		return errors.New("informe o nome")
+		return msgErro("informe o nome")
 	}
 	return s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("usuarios")
 		var antesPerfil string
-		var antesAtivo bool
-		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo FROM usuarios WHERE id = ?", id).Scan(&antesPerfil, &antesAtivo); err != nil {
+		var antesAtivo, antesSemSenha bool
+		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo, senha_hash IS NULL FROM usuarios WHERE id = ?", id).Scan(&antesPerfil, &antesAtivo, &antesSemSenha); err != nil {
 			return ErrNotFound
 		}
-		if antesPerfil == PerfilAdmin && antesAtivo && (perfil != PerfilAdmin || !ativo) {
+		// Administrador sem senha cadastrada não conta: ainda não entrou, e
+		// deixá-lo como o único faria o sistema depender de um primeiro acesso.
+		if antesPerfil == PerfilAdmin && antesAtivo && !antesSemSenha && (perfil != PerfilAdmin || !ativo) {
 			var admins int
-			_ = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND ativo = 1").Scan(&admins)
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND ativo = 1 AND senha_hash IS NOT NULL").Scan(&admins); err != nil {
+				return err
+			}
 			if admins <= 1 {
-				return errors.New("este é o único administrador ativo; cadastre outro antes")
+				return msgErro("este é o único administrador ativo; cadastre outro antes")
 			}
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET nome = ?, perfil = ?, ativo = ?, atualizado_em = ? WHERE id = ?",

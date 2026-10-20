@@ -94,7 +94,7 @@ func dadosColunas() ([]dadosColuna, int) {
 func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
-	v := dadosView{Editar: q.Get("editar") == "1", Ok: q.Get("ok")}
+	v := dadosView{Editar: q.Get("editar") == "1", Ok: s.lerAviso(w, r).Ok}
 	comps, err := s.st.Competencias(ctx)
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -197,6 +197,8 @@ func (s *Server) handleDadosGravar(w http.ResponseWriter, r *http.Request) {
 		s.logf("ERRO [%s] gravar tabela %s: %v", code, comp, err)
 		responder(http.StatusInternalServerError, dadosGravarResp{Msg: "Erro interno ao gravar (código " + code + "). Nada foi gravado."})
 	default:
-		responder(http.StatusOK, dadosGravarResp{Ok: true, Msg: strings.TrimSpace(res.Mensagem())})
+		msg := strings.TrimSpace(res.Mensagem())
+		s.avisar(w, msg, "") // a página recarregada mostra o aviso
+		responder(http.StatusOK, dadosGravarResp{Ok: true, Msg: msg})
 	}
 }

@@ -39,6 +39,10 @@ type Host struct{ s *Server }
 // Logado: exige sessão válida (qualquer perfil) e confere o CSRF.
 func (h *Host) Logado(next http.HandlerFunc) http.HandlerFunc { return h.s.logado(next) }
 
+// AceitarArquivo libera o envio de arquivo (multipart) para uma rota POST do
+// módulo. As demais rotas recusam multipart.
+func (h *Host) AceitarArquivo(path string) { h.s.rotasArquivo[path] = true }
+
 // Usuario da sessão.
 func (h *Host) Usuario(r *http.Request) *store.User { return userOf(r) }
 
@@ -46,8 +50,18 @@ func (h *Host) Usuario(r *http.Request) *store.User { return userOf(r) }
 // real): nil quando ela foi encerrada, venceu ou o usuário foi desativado.
 func (h *Host) UsuarioAtual(r *http.Request) *store.User { return h.s.usuarioAtual(r) }
 
+// ReservarTempoReal ocupa uma vaga de conexão de tempo real (o teto é o
+// mesmo do Aslam, somando as duas telas); ok=false quando não há vaga.
+func (h *Host) ReservarTempoReal(r *http.Request) (liberar func(), ok bool) {
+	u := userOf(r)
+	if u == nil {
+		return nil, false
+	}
+	return h.s.reservarSSE(u.ID)
+}
+
 // ClientID: aba do navegador que fez a requisição.
-func (h *Host) ClientID(r *http.Request) string { return r.Header.Get("X-Client-Id") }
+func (h *Host) ClientID(r *http.Request) string { return clientID(r) }
 
 // Funcs: as funções de template do Aslam (icon, dict, dateHM...).
 func (h *Host) Funcs() template.FuncMap { return funcs }
@@ -88,6 +102,16 @@ func (h *Host) Avisos(w http.ResponseWriter, t map[string]any) { trigger(w, t) }
 
 // Toast: mensagem curta no rodapé (tipo: "", success, warning, danger).
 func Toast(msg, tipo string) any { return toast{Msg: msg, Type: tipo} }
+
+// Avisar guarda uma mensagem (sucesso ou erro) para a próxima página, num
+// cookie de vida curta: nunca na URL, onde um link forjado a exibiria.
+func (h *Host) Avisar(w http.ResponseWriter, ok, erro string) { h.s.avisar(w, ok, erro) }
+
+// LerAviso devolve (uma vez) a mensagem guardada por Avisar.
+func (h *Host) LerAviso(w http.ResponseWriter, r *http.Request) (ok, erro string) {
+	a := h.s.lerAviso(w, r)
+	return a.Ok, a.Erro
+}
 
 // Logf grava no log do servidor.
 func (h *Host) Logf(format string, a ...any) { h.s.log.Printf(format, a...) }

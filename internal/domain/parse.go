@@ -99,11 +99,16 @@ func NormalizeCurrencyInput(value string) (float64, CurrencyInput) {
 		}
 		return 0, CurrencyInvalid
 	}
-	if n < 0 {
+	// Teto de negócio: acima disso é digitação errada (e, perto de 1e306,
+	// o arredondamento estoura para +Inf, que iria parar no banco).
+	if n < 0 || n > MaxMoeda {
 		return 0, CurrencyInvalid
 	}
 	return math.Round(n*100) / 100, CurrencyOK
 }
+
+// MaxMoeda: maior valor em reais aceito numa digitação (R$ 1 bilhão).
+const MaxMoeda = 1e9
 
 // ParseNumberCS replica TryParseDoubleToken/NormalizeNumberText do C#,
 // usado para números vindos do CSV e da planilha.

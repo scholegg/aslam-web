@@ -498,8 +498,21 @@ type LinhaLog struct {
 	Detalhe   string
 }
 
+// maxValorLog: o log guarda o começo do valor. Sem o corte, uma tentativa
+// negada com um valor de megabytes ia inteira para o banco, para as réplicas
+// e para a tela de quem abrisse o log.
+const maxValorLog = 200
+
+func cortarLog(s string) string {
+	if r := []rune(s); len(r) > maxValorLog {
+		return string(r[:maxValorLog]) + "…"
+	}
+	return s
+}
+
 // Registrar grava uma linha de log com o autor e o horário da transação.
 func (tx *Tx) Registrar(l LinhaLog) error {
+	l.Coluna, l.Campo, l.Anterior, l.Novo, l.Detalhe = cortarLog(l.Coluna), cortarLog(l.Campo), cortarLog(l.Anterior), cortarLog(l.Novo), cortarLog(l.Detalhe)
 	var carga any
 	if l.CargaID > 0 {
 		carga = l.CargaID
@@ -520,8 +533,25 @@ func (tx *Tx) Registrar(l LinhaLog) error {
 // RegistrarNegado grava uma tentativa recusada numa transação própria
 // (a da alteração foi desfeita).
 func (b *Banco) RegistrarNegado(ctx context.Context, autor Autor, l LinhaLog) error {
+	if !b.cabeNegado(autor.Login) {
+		return nil // rajada de tentativas: as primeiras da janela já estão no log
+	}
 	l.Resultado = ResNegado
 	return b.Escrever(ctx, autor, func(tx *Tx) error { return tx.Registrar(l) })
+}
+
+// maxNegadosPorMinuto: tentativas negadas gravadas por usuário a cada minuto.
+const maxNegadosPorMinuto = 30
+
+func (b *Banco) cabeNegado(login string) bool {
+	b.negMu.Lock()
+	defer b.negMu.Unlock()
+	agora := time.Now()
+	if b.negados == nil || agora.Sub(b.negJanel) >= time.Minute {
+		b.negados, b.negJanel = map[string]int{}, agora
+	}
+	b.negados[login]++
+	return b.negados[login] <= maxNegadosPorMinuto
 }
 
 // FiltroLog da consulta de auditoria.

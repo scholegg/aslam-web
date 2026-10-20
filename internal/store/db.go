@@ -88,6 +88,9 @@ type Store struct {
 	mu    sync.Mutex
 	cache map[Comp]*compEntry
 	gen   map[Comp]uint64
+	// genTudo muda a cada limpeza geral (parâmetros): vale também para as
+	// competências que estavam sendo lidas e ainda não tinham entrada.
+	genTudo uint64
 
 	subMu sync.RWMutex
 	subs  []func(ChangeEvent)
@@ -266,12 +269,7 @@ func (s *Store) Write(ctx context.Context, actor Actor, fn func(tx *Tx) error) e
 		comps = append(comps, c)
 	}
 	if tx.params {
-		s.mu.Lock()
-		for c := range s.cache {
-			s.gen[c]++
-		}
-		s.cache = map[Comp]*compEntry{}
-		s.mu.Unlock()
+		s.invalidarTudo()
 	} else {
 		s.invalidate(comps...)
 	}
@@ -293,6 +291,17 @@ func (tx *Tx) Touch(c Comp) { tx.touched[c] = true }
 // SetKind define o tipo do evento publicado.
 func (tx *Tx) SetKind(k string) { tx.kind = k }
 
+// invalidarTudo esvazia o cache de todas as competências.
+func (s *Store) invalidarTudo() {
+	s.mu.Lock()
+	for c := range s.cache {
+		s.gen[c]++
+	}
+	s.cache = map[Comp]*compEntry{}
+	s.genTudo++
+	s.mu.Unlock()
+}
+
 func (s *Store) invalidate(comps ...Comp) {
 	s.mu.Lock()
 	for _, c := range comps {
@@ -303,6 +312,14 @@ func (s *Store) invalidate(comps ...Comp) {
 }
 
 func fmtTime(t time.Time) string { return t.In(domain.Loc).Format(domain.DBTimeLayout) }
+
+// MsgErro: erro de validação com o texto pronto para a tela. Qualquer
+// outro erro do store (SQLite, disco) vira mensagem genérica com código.
+type MsgErro struct{ Msg string }
+
+func (e *MsgErro) Error() string { return e.Msg }
+
+func msgErro(format string, a ...any) error { return &MsgErro{Msg: fmt.Sprintf(format, a...)} }
 
 // ErrNotFound: registro inexistente.
 var ErrNotFound = errors.New("registro não encontrado")

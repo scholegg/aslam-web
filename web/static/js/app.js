@@ -24,6 +24,14 @@
         if (CSRF) e.detail.headers['X-CSRF-Token'] = CSRF;
     });
 
+    // Upload sem htmx manda o token na URL do POST (?csrf=): ele sai do
+    // endereço exibido e do histórico assim que a página de resultado abre.
+    if (/[?&]csrf=/.test(location.search) && window.URL && history.replaceState) {
+        const u = new URL(location.href);
+        u.searchParams.delete('csrf');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    }
+
     function ajax(method, url, opts) {
         return window.htmx.ajax(method, url, Object.assign({ source: document.body }, opts || {}));
     }
@@ -996,7 +1004,7 @@
             $('span', btnGravar).textContent = 'Gravar alterações';
             if (resp && resp.ok) {
                 saindo = true;
-                location.replace(urlMes('&ok=' + encodeURIComponent(resp.msg)));
+                location.replace(urlMes()); // o aviso vem num cookie, não na URL
                 return;
             }
             mostrarErros(resp);

@@ -401,7 +401,9 @@ func (x *dshData) libPeriodo(t time.Time) (int, string) {
 		y, w := t.ISOWeek()
 		return y*100 + w, "S" + strconv.Itoa(w)
 	}
-	return t.Year()*100 + int(t.Month()), domain.MonthsShortPtBR[t.Month()-1] + "/" + strconv.Itoa(t.Year())[2:]
+	// Ano com 2 dígitos sem fatiar a string: um ano de 1 dígito (data
+	// absurda vinda de importação) derrubava a tela.
+	return t.Year()*100 + int(t.Month()), domain.MonthsShortPtBR[t.Month()-1] + "/" + fmt.Sprintf("%02d", (t.Year()%100+100)%100)
 }
 
 func libPassoHoras(max float64) float64 {

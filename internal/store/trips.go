@@ -117,7 +117,7 @@ func (s *Store) Trips(ctx context.Context, c Comp) ([]*domain.Trip, error) {
 		s.mu.Unlock()
 		return e.trips, nil
 	}
-	gen := s.gen[c]
+	gen, genTudo := s.gen[c], s.genTudo
 	s.mu.Unlock()
 
 	trips, err := s.queryTrips(ctx, s.r, "WHERE ano = ? AND mes = ? ORDER BY ordem, id", c.Ano, c.Mes)
@@ -130,7 +130,7 @@ func (s *Store) Trips(ctx context.Context, c Comp) ([]*domain.Trip, error) {
 	}
 
 	s.mu.Lock()
-	if s.gen[c] == gen {
+	if s.gen[c] == gen && s.genTudo == genTudo {
 		s.cache[c] = &compEntry{trips: trips}
 	}
 	s.mu.Unlock()

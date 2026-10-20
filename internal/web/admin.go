@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,21 +33,22 @@ func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok
 }
 
 func (s *Server) handleUsuarios(w http.ResponseWriter, r *http.Request) {
-	s.renderUsuarios(w, r, "", r.URL.Query().Get("ok"))
+	s.renderUsuarios(w, r, "", s.lerAviso(w, r).Ok)
 }
 
 func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
 	_, err := s.st.CreateUser(r.Context(), actorOf(r), r.FormValue("login"), r.FormValue("nome"),
 		r.FormValue("senha"), r.FormValue("perfil"), r.FormValue("trocar") != "")
 	if err != nil {
-		s.renderUsuarios(w, r, err.Error(), "")
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
 	}
 	ok := "Usuário criado."
 	if r.FormValue("senha") == "" {
 		ok = "Usuário criado sem senha: ele cadastra a senha no primeiro acesso."
 	}
-	http.Redirect(w, r, "/admin/usuarios?ok="+url.QueryEscape(ok), http.StatusSeeOther)
+	s.avisar(w, ok, "")
+	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
 }
 
 func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
@@ -58,10 +58,11 @@ func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpdateUser(r.Context(), actorOf(r), id, r.FormValue("nome"), r.FormValue("perfil"), r.FormValue("ativo") != ""); err != nil {
-		s.renderUsuarios(w, r, err.Error(), "")
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
 	}
-	http.Redirect(w, r, "/admin/usuarios?ok=Usuário+alterado.", http.StatusSeeOther)
+	s.avisar(w, "Usuário alterado.", "")
+	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
 }
 
 func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
@@ -71,10 +72,11 @@ func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.SetPassword(r.Context(), actorOf(r), id, r.FormValue("senha"), true, ""); err != nil {
-		s.renderUsuarios(w, r, err.Error(), "")
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
 	}
-	http.Redirect(w, r, "/admin/usuarios?ok=Senha+redefinida.+O+usuário+vai+trocá-la+no+próximo+acesso.", http.StatusSeeOther)
+	s.avisar(w, "Senha redefinida. O usuário vai trocá-la no próximo acesso.", "")
+	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
 }
 
 // ── Parâmetros com vigência ───────────────────────────────
@@ -112,7 +114,7 @@ func (s *Server) renderParametros(w http.ResponseWriter, r *http.Request, erro, 
 }
 
 func (s *Server) handleParametros(w http.ResponseWriter, r *http.Request) {
-	s.renderParametros(w, r, "", r.URL.Query().Get("ok"))
+	s.renderParametros(w, r, "", s.lerAviso(w, r).Ok)
 }
 
 func (s *Server) handleParametroCriar(w http.ResponseWriter, r *http.Request) {
@@ -127,10 +129,11 @@ func (s *Server) handleParametroCriar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.AddParam(r.Context(), actorOf(r), r.FormValue("chave"), valor, desde, strings.TrimSpace(r.FormValue("obs"))); err != nil {
-		s.renderParametros(w, r, err.Error(), "")
+		s.renderParametros(w, r, s.textoErro(r, err), "")
 		return
 	}
-	http.Redirect(w, r, "/admin/parametros?ok=Vigência+gravada.+As+viagens+foram+recalculadas.", http.StatusSeeOther)
+	s.avisar(w, "Vigência gravada. As viagens foram recalculadas.", "")
+	http.Redirect(w, r, "/admin/parametros", http.StatusSeeOther)
 }
 
 func (s *Server) handleParametroRemover(w http.ResponseWriter, r *http.Request) {
@@ -140,10 +143,11 @@ func (s *Server) handleParametroRemover(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := s.st.DeleteParam(r.Context(), actorOf(r), id); err != nil {
-		s.renderParametros(w, r, err.Error(), "")
+		s.renderParametros(w, r, s.textoErro(r, err), "")
 		return
 	}
-	http.Redirect(w, r, "/admin/parametros?ok=Vigência+removida.", http.StatusSeeOther)
+	s.avisar(w, "Vigência removida.", "")
+	http.Redirect(w, r, "/admin/parametros", http.StatusSeeOther)
 }
 
 // ── Auditoria ─────────────────────────────────────────────
@@ -225,6 +229,12 @@ func (s *Server) handleMigracaoEnviar(w http.ResponseWriter, r *http.Request) {
 // ── Backup ────────────────────────────────────────────────
 
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
+	// Um de cada vez: a cópia ocupa a conexão de escrita.
+	if !s.backupMu.TryLock() {
+		s.fail(w, r, &userMsg{"Já há uma cópia do banco em andamento. Aguarde e tente de novo."}, http.StatusConflict)
+		return
+	}
+	defer s.backupMu.Unlock()
 	tmp, err := os.MkdirTemp("", "aslam-backup-")
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -252,6 +262,7 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aslam-%s.db"`, domain.Now().Format("20060102-1504")))
+	w.Header().Set("Cache-Control", "no-store") // a cópia tem todos os dados: nada de cache no navegador
 	io.Copy(w, f)
 }
 

@@ -139,7 +139,7 @@ func TestTelasEPermissoes(t *testing.T) {
 	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, "/wms/exportar") || strings.Contains(b, "data-periodo") || strings.Contains(b, "Saiu da unidade") {
 		t.Error("tela ainda com exportar, período ou card 12")
 	}
-	if rec := adm.do("GET", "/wms/admin/backup", nil, "", false); rec.Code != 200 || rec.Body.Len() < 1000 {
+	if rec := adm.do("POST", "/wms/admin/backup", nil, "", false); rec.Code != 200 || rec.Body.Len() < 1000 {
 		t.Errorf("backup: %d %d bytes", rec.Code, rec.Body.Len())
 	}
 

@@ -49,6 +49,10 @@ type Server struct {
 	assetV  string
 	log     *log.Logger
 	modulos []Modulo
+
+	backupMu     sync.Mutex      // uma cópia do banco por vez
+	rotasArquivo map[string]bool // rotas que recebem arquivo (multipart)
+	sse          contSSE         // conexões de tempo real abertas (Aslam e módulos)
 }
 
 // New monta o servidor. webFS contém templates/ e static/.
@@ -70,9 +74,12 @@ func New(cfg Config, st *store.Store, webFS fs.FS, logger *log.Logger) (*Server,
 		pdf:     danfe.NewExtractor(),
 		uploads: newUploadCache(30 * time.Minute),
 		limiter: newLoginLimiter(),
-		static:  staticFS,
-		assetV:  assetVersion(staticFS),
-		log:     logger,
+		rotasArquivo: map[string]bool{
+			"/importar/csv": true, "/importar/danfe": true, "/admin/migracao": true,
+		},
+		static: staticFS,
+		assetV: assetVersion(staticFS),
+		log:    logger,
 	}
 	s.views, err = newViews(webFS, cfg.Dev, cfg.WebDir)
 	if err != nil {
@@ -145,7 +152,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/dados/gravar", s.admin(s.handleDadosGravar))
 	mux.HandleFunc("GET /admin/migracao", s.admin(s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.admin(s.handleMigracaoEnviar))
-	mux.HandleFunc("GET /admin/backup", s.admin(s.handleBackup))
+	mux.HandleFunc("POST /admin/backup", s.admin(s.handleBackup)) // POST: com CSRF, nenhum site de fora dispara a cópia
 
 	// Módulos (WMS): rotas próprias, atrás dos mesmos middlewares.
 	for _, m := range s.modulos {

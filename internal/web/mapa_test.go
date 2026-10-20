@@ -79,7 +79,7 @@ func TestMapa(t *testing.T) {
 	fw.Write([]byte(csv))
 	mw.Close()
 	rec := do(adm, "POST", "/importar/csv", &mb, mw.FormDataContentType(), true)
-	body := rec.Body.String()
+	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`) // hx-vals escapado no atributo
 	i := strings.Index(body, `"token":"`)
 	if rec.Code != 200 || i < 0 {
 		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

@@ -11,7 +11,7 @@
         {{$parts := split . ":"}}
         <a href="/admin/{{index $parts 0}}" class="btn btn-sm{{if eq $.Page (print "admin_" (index $parts 0))}} btn-accent{{end}}">{{index $parts 1}}</a>
         {{end}}
-        <a href="/admin/backup" class="btn btn-sm" title="Baixar uma cópia consistente do banco">{{icon "download"}}Backup</a>
+        <form method="post" action="/admin/backup" class="contents"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="btn btn-sm" title="Baixar uma cópia consistente do banco">{{icon "download"}}Backup</button></form>
     </nav>
     <div class="ml-auto flex items-center gap-2">
         <a href="/admin/migracao" class="btn btn-sm{{if eq $.Page "admin_migracao"}} btn-accent{{end}}" title="Importar viagens de uma planilha .xlsx">{{icon "upload"}}Importar planilha</a>

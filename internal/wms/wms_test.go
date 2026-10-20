@@ -1,6 +1,7 @@
 package wms
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +197,25 @@ func TestMatrizPadrao(t *testing.T) {
 	}
 	if m.Letras(GrupoLogistica) != "B, C, D, E, F, J, U" || !m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) {
 		t.Errorf("logística: %s", m.Letras(GrupoLogistica))
+	}
+}
+
+// Valores com caractere de controle ou invisível, ou longos demais, são
+// recusados; a mensagem de erro não repete o valor inteiro.
+func TestNormalizarRecusaInvisiveisELongos(t *testing.T) {
+	c, ok := CampoPorChave("romaneio")
+	if !ok {
+		t.Fatal("campo romaneio")
+	}
+	for _, v := range []string{"​", "AB‮CD", "A\x00B", "X\x07"} {
+		if _, err := Normalizar(c, v, Contexto{}); err == nil {
+			t.Errorf("Normalizar(%q) aceitou", v)
+		}
+	}
+	if _, err := Normalizar(c, strings.Repeat("A", 5000), Contexto{}); err == nil || len(err.Error()) > 200 {
+		t.Errorf("valor longo: %v", err)
+	}
+	if v, err := Normalizar(c, "  rom  123 ", Contexto{}); err != nil || v != "ROM 123" {
+		t.Errorf("valor normal: %q %v", v, err)
 	}
 }

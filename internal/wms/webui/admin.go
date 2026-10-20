@@ -2,6 +2,7 @@ package webui
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/web"
 	"aslam/internal/wms"
 	"aslam/internal/wms/banco"
 	"aslam/internal/wms/planilha"
@@ -28,7 +30,8 @@ type Admin struct {
 }
 
 func (m *Modulo) admin(q *req, aba, titulo string, dados any) {
-	a := Admin{Aba: aba, Ok: q.r.URL.Query().Get("ok"), Erro: q.r.URL.Query().Get("erro"), Dados: dados}
+	a := Admin{Aba: aba, Dados: dados}
+	a.Ok, a.Erro = m.host.LerAviso(q.w, q.r)
 	a.Negados, _ = m.svc.B.ContarNegados(q.r.Context(), domain.Now().Add(-24*time.Hour))
 	if cfg, err := m.svc.B.Config(q.r.Context()); err == nil && cfg.Manutencao.Vigente(domain.Now()) && strings.EqualFold(cfg.Manutencao.Por, q.p.Login) {
 		a.Sinal = cfg.IntervaloVerificacao
@@ -38,25 +41,22 @@ func (m *Modulo) admin(q *req, aba, titulo string, dados any) {
 
 // voltar: PRG das páginas de administração, com a mensagem na URL.
 func (m *Modulo) voltar(q *req, destino string, ok string, err error) {
-	v := url.Values{}
+	erro := ""
 	if err != nil {
+		ok = ""
 		var e *wms.Erro
 		switch {
 		case errors.As(err, &e):
-			v.Set("erro", e.Msg)
+			erro = e.Msg
 		case errors.Is(err, banco.ErrNaoEncontrado):
-			v.Set("erro", "Registro não encontrado.")
+			erro = "Registro não encontrado."
 		default:
 			code := strings.ToUpper(strconv.FormatInt(domain.Now().UnixNano()%1e8, 36))
 			m.host.Logf("ERRO WMS [%s] %s %s: %v", code, q.r.Method, q.r.URL.Path, err)
-			v.Set("erro", "Não foi possível concluir (código "+code+"). O detalhe foi gravado no log.")
+			erro = "Não foi possível concluir (código " + code + "). O detalhe foi gravado no log."
 		}
-	} else if ok != "" {
-		v.Set("ok", ok)
 	}
-	if len(v) > 0 {
-		destino += "?" + v.Encode()
-	}
+	m.host.Avisar(q.w, ok, erro)
 	http.Redirect(q.w, q.r, destino, http.StatusSeeOther)
 }
 
@@ -372,6 +372,12 @@ func (m *Modulo) adminImportarEnviar(q *req) {
 // ── Backup ──
 
 func (m *Modulo) adminBackup(q *req) {
+	// Um de cada vez: a cópia ocupa a conexão de escrita.
+	if !m.backupMu.TryLock() {
+		m.host.Falha(q.w, q.r, web.MsgUsuario("Já há uma cópia do banco do WMS em andamento. Aguarde e tente de novo."), http.StatusConflict)
+		return
+	}
+	defer m.backupMu.Unlock()
 	dir, err := os.MkdirTemp(m.backupDir, "wms-download-")
 	if err != nil {
 		dir, err = os.MkdirTemp("", "wms-download-")
@@ -386,8 +392,17 @@ func (m *Modulo) adminBackup(q *req) {
 		m.falha(q, err)
 		return
 	}
+	f, err := os.Open(path)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	defer f.Close()
+	m.host.Logf("WMS: cópia do banco baixada por %s", q.p.Login)
 	nome := "wms-" + domain.Now().Format("20060102-150405") + ".db"
+	// A cópia tem todos os dados: nada de cache no navegador.
 	q.w.Header().Set("Content-Type", "application/octet-stream")
 	q.w.Header().Set("Content-Disposition", `attachment; filename="`+nome+`"`)
-	http.ServeFile(q.w, q.r, path)
+	q.w.Header().Set("Cache-Control", "no-store")
+	io.Copy(q.w, f)
 }

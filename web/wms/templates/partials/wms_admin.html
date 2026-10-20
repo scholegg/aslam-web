@@ -11,7 +11,7 @@
         {{$p := split . ":"}}
         <a href="/wms/admin/{{index $p 0}}" class="btn btn-sm{{if eq $a.Aba (index $p 0)}} btn-accent{{end}}">{{index $p 1}}{{if and (eq (index $p 0) "log") $a.Negados}} <span class="pill tone-crit" title="Tentativas negadas nas últimas 24 h">{{$a.Negados}}</span>{{end}}</a>
         {{end}}
-        <a href="/wms/admin/backup" class="btn btn-sm" title="Baixar uma cópia consistente do banco do WMS (wms.db)">{{icon "download"}}Backup</a>
+        <form method="post" action="/wms/admin/backup" class="contents"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="btn btn-sm" title="Baixar uma cópia consistente do banco do WMS (wms.db)">{{icon "download"}}Backup</button></form>
     </nav>
     <div class="ml-auto flex items-center gap-2">{{template "usermenu" .}}</div>
 </div>

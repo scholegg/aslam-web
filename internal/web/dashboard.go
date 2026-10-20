@@ -61,6 +61,9 @@ type dshView struct {
 	Cmp *cmpView
 }
 
+// maxMesesFiltro: meses marcáveis de uma vez nos relatórios (10 anos).
+const maxMesesFiltro = 120
+
 func (s *Server) readDshFilters(q url.Values) dshFilters {
 	f := dshFilters{
 		Ano: q.Get("ano"), Transp: q.Get("transp"), UF: q.Get("uf"), Origem: q.Get("origem"),
@@ -68,8 +71,12 @@ func (s *Server) readDshFilters(q url.Values) dshFilters {
 		LSel: map[string]map[string]bool{"filial": {}, "cliente": {}, "transportadora": {}},
 	}
 	f.Semana, _ = strconv.Atoi(q.Get("sem"))
+	// Sem repetição e com teto: m= repetido milhares de vezes multiplicava
+	// o trabalho por viagem.
+	vistos := map[store.Comp]bool{}
 	for _, m := range q["m"] {
-		if c, ok := store.ParseComp(m); ok {
+		if c, ok := store.ParseComp(m); ok && !vistos[c] && len(vistos) < maxMesesFiltro {
+			vistos[c] = true
 			f.Meses = append(f.Meses, c)
 		}
 	}

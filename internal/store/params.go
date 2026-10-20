@@ -69,7 +69,7 @@ func (s *Store) ReloadParams(ctx context.Context) error {
 // recalcula todas as fórmulas em cache.
 func (s *Store) AddParam(ctx context.Context, actor Actor, chave string, valor float64, desde time.Time, obs string) error {
 	if _, ok := domain.ParamDefaults[chave]; !ok {
-		return fmt.Errorf("parâmetro desconhecido: %s", chave)
+		return msgErro("parâmetro desconhecido: %s", chave)
 	}
 	err := s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("parametros")
@@ -90,7 +90,7 @@ func (s *Store) AddParam(ctx context.Context, actor Actor, chave string, valor f
 	if err != nil {
 		return err
 	}
-	return s.ReloadParams(ctx)
+	return s.recarregarParams(ctx)
 }
 
 // DeleteParam remove uma vigência (a mais antiga de cada chave é mantida).
@@ -106,7 +106,7 @@ func (s *Store) DeleteParam(ctx context.Context, actor Actor, id int64) error {
 		var n int
 		_ = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM parametros WHERE chave = ?", chave).Scan(&n)
 		if n <= 1 {
-			return fmt.Errorf("a única vigência de %s não pode ser removida", chave)
+			return msgErro("a única vigência de %s não pode ser removida", chave)
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM parametros WHERE id = ?", id); err != nil {
 			return err
@@ -116,5 +116,14 @@ func (s *Store) DeleteParam(ctx context.Context, actor Actor, id int64) error {
 	if err != nil {
 		return err
 	}
-	return s.ReloadParams(ctx)
+	return s.recarregarParams(ctx)
+}
+
+// recarregarParams lê as vigências novas e esvazia o cache de novo: uma
+// leitura entre o commit e a recarga teria guardado viagens calculadas com
+// os parâmetros antigos.
+func (s *Store) recarregarParams(ctx context.Context) error {
+	err := s.ReloadParams(ctx)
+	s.invalidarTudo()
+	return err
 }
