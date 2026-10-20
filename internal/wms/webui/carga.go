@@ -9,7 +9,6 @@ import (
 	"aslam/internal/wms"
 	"aslam/internal/wms/banco"
 	"aslam/internal/wms/ops"
-	"aslam/internal/wms/planilha"
 )
 
 // CampoTela: um campo no painel da carga.
@@ -191,6 +190,9 @@ func (m *Modulo) apontar(q *req) {
 	}
 	cp, _ := wms.CampoPorChave(chave)
 	msg := cp.Rotulo + " apontado às " + c.Hora(chave).Format("15:04") + " · carga " + strconv.FormatInt(id, 10) + " agora em " + c.Status().Descricao() + "."
+	if !c.EmAndamento() {
+		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " saiu da unidade e deixa o painel."
+	}
 	if q.r.FormValue("origem") == "detalhe" {
 		d, err := m.montarDetalhe(q, id)
 		if err != nil {
@@ -293,36 +295,6 @@ func (m *Modulo) excluir(q *req) {
 	q.w.Header().Set("HX-Reswap", "none")
 	m.aviso(q, "Carga "+strconv.FormatInt(id, 10)+" excluída.", "success", map[string]any{"wms-recarregar": true, "modal-fechar": "wmsCarga"})
 	q.w.WriteHeader(http.StatusOK)
-}
-
-// exportar: as cargas do filtro atual, no layout A:AC da aba CARGAS.
-func (m *Modulo) exportar(q *req) {
-	ctx := q.r.Context()
-	rg, err := m.svc.Regras(ctx, q.p)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	e := lerEstado(q.r, q.p)
-	unidade := e.Unidade
-	if unidade == "*" {
-		unidade = ""
-	}
-	de, ate, _ := e.intervalo(rg.Agora)
-	cargas, err := m.svc.B.Cargas(ctx, banco.Filtro{De: de, Ate: ate, Unidade: unidade})
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	b, err := planilha.Exportar(cargas, rg.Cfg.Metas)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	nome := "wms-cargas-" + rg.Agora.Format("20060102-1504") + ".xlsx"
-	q.w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	q.w.Header().Set("Content-Disposition", `attachment; filename="`+nome+`"`)
-	q.w.Write(b)
 }
 
 // sinal: a tela do administrador que abriu a manutenção avisa que segue aberta.

@@ -17,20 +17,9 @@
     </header>
 
     <form id="wmsEstado" class="wms-filtros" hx-get="/wms/tabela" hx-target="#wmsCorpo" hx-swap="innerHTML" hx-trigger="recarregar" hx-sync="this:replace" autocomplete="off">
-        <input type="hidden" name="per" value="{{$t.E.Periodo}}">
         <input type="hidden" name="st" value="{{if $t.E.Status}}{{$t.E.Status}}{{end}}">
         <input type="hidden" name="f" value="{{$t.E.Foco}}">
         <input type="hidden" name="p" value="{{$t.E.Pagina}}">
-        <div class="wms-chips" role="group" aria-label="Período (data do carregamento)">
-            {{range (strs "hoje:Hoje" "7d:7 dias" "30d:30 dias" "todos:Tudo" "periodo:Período")}}{{$p := split . ":"}}
-            <button type="button" class="wms-chip{{if eq $t.E.Periodo (index $p 0)}} on{{end}}" data-periodo="{{index $p 0}}">{{index $p 1}}</button>
-            {{end}}
-        </div>
-        <div class="wms-datas"{{if ne $t.E.Periodo "periodo"}} hidden{{end}}>
-            <input type="text" name="de" class="filter-input" maxlength="10" placeholder="de dd/mm/aaaa" value="{{$t.E.De}}" title="Data do carregamento: de">
-            <span class="text-ink-faint text-[11px]">a</span>
-            <input type="text" name="ate" class="filter-input" maxlength="10" placeholder="até dd/mm/aaaa" value="{{$t.E.Ate}}" title="Data do carregamento: até">
-        </div>
         <label class="flex items-center gap-[7px]">
             <span class="filter-label">Unidade</span>
             <select name="u" class="filter-input wms-sel">
@@ -45,7 +34,6 @@
             </span>
         </label>
         <div class="flex items-center gap-[7px] ml-auto">
-            <a class="btn btn-sm" id="wmsExportar" href="/wms/exportar?{{$t.Query}}" title="Baixar as cargas do período em .xlsx (layout A:AC da aba CARGAS)">{{icon "download"}}Exportar .xlsx</a>
             {{if $t.PodeCriar}}<button type="button" class="btn btn-accent btn-sm" hx-get="/wms/cargas/nova" hx-target="#modais" hx-swap="beforeend" title="Abrir uma carga nova (Ctrl+Alt+N)" id="wmsNovaBtn">{{icon "mais"}}Nova carga</button>{{end}}
         </div>
     </form>

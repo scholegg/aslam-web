@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"aslam/internal/domain"
 	"aslam/internal/wms"
@@ -15,10 +14,9 @@ import (
 
 const porPagina = 40
 
-// Estado: filtros da tela (vão na URL, para recarregar igual).
+// Estado: filtros da tela (vão na URL, para recarregar igual). Não há
+// período: a tela mostra todas as cargas em andamento (sem Saída).
 type Estado struct {
-	Periodo string // hoje, 7d, 30d, todos, periodo
-	De, Ate string // dd/mm/aaaa (período personalizado)
 	Unidade string // "*" = todas
 	Status  int    // 0 = todos
 	Foco    string // patio, meta, doc
@@ -29,11 +27,6 @@ type Estado struct {
 // Query: o estado como parâmetros de URL.
 func (e Estado) Query() string {
 	v := url.Values{}
-	v.Set("per", e.Periodo)
-	if e.Periodo == "periodo" {
-		v.Set("de", e.De)
-		v.Set("ate", e.Ate)
-	}
 	v.Set("u", e.Unidade)
 	if e.Status > 0 {
 		v.Set("st", strconv.Itoa(e.Status))
@@ -47,33 +40,11 @@ func (e Estado) Query() string {
 	return v.Encode()
 }
 
-func dataBR(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation("02/01/2006", strings.TrimSpace(s), domain.Loc)
-	return t, err == nil
-}
-
 func lerEstado(r *http.Request, p *wms.Perfil) Estado {
 	q := r.URL.Query()
-	e := Estado{Periodo: q.Get("per"), De: q.Get("de"), Ate: q.Get("ate"), Unidade: q.Get("u"), Foco: q.Get("f"),
-		Q: strings.TrimSpace(q.Get("q"))}
-	switch e.Periodo {
-	case "hoje", "7d", "30d", "todos", "periodo":
-	default:
-		e.Periodo = "hoje"
-	}
-	if e.Periodo == "periodo" {
-		if _, ok := dataBR(e.De); !ok {
-			e.De = domain.Now().Format("02/01/2006")
-		}
-		if _, ok := dataBR(e.Ate); !ok {
-			e.Ate = e.De
-		}
-	}
+	e := Estado{Unidade: q.Get("u"), Foco: q.Get("f"), Q: strings.TrimSpace(q.Get("q"))}
 	if !q.Has("u") {
 		e.Unidade = p.Unidade
-		if e.Unidade == "" {
-			e.Unidade = "*"
-		}
 	}
 	if e.Unidade == "" {
 		e.Unidade = "*"
@@ -92,30 +63,6 @@ func lerEstado(r *http.Request, p *wms.Perfil) Estado {
 		e.Pagina = 1
 	}
 	return e
-}
-
-// intervalo: datas de carregamento do período.
-func (e Estado) intervalo(agora time.Time) (de, ate time.Time, rotulo string) {
-	hoje := time.Date(agora.Year(), agora.Month(), agora.Day(), 0, 0, 0, 0, domain.Loc)
-	switch e.Periodo {
-	case "7d":
-		return hoje.AddDate(0, 0, -6), hoje, "Últimos 7 dias"
-	case "30d":
-		return hoje.AddDate(0, 0, -29), hoje, "Últimos 30 dias"
-	case "todos":
-		return time.Time{}, time.Time{}, "Todas as datas"
-	case "periodo":
-		d, _ := dataBR(e.De)
-		a, _ := dataBR(e.Ate)
-		if a.Before(d) {
-			d, a = a, d
-		}
-		if d.Equal(a) {
-			return d, a, d.Format("02/01/2006")
-		}
-		return d, a, d.Format("02/01/2006") + " a " + a.Format("02/01/2006")
-	}
-	return hoje, hoje, "Hoje, " + hoje.Format("02/01/2006")
 }
 
 // CelHora: um carimbo na trilha da carga.
@@ -155,7 +102,6 @@ var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta"
 type Tela struct {
 	E          Estado
 	Query      string
-	Rotulo     string
 	Ind        wms.Indicadores
 	Linhas     []Linha
 	Total      int // após filtros de status/busca
@@ -183,12 +129,8 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 	if unidade == "*" {
 		unidade = ""
 	}
-	de, ate, rotulo := e.intervalo(rg.Agora)
-	cargas, err := m.svc.B.Cargas(ctx, banco.Filtro{De: de, Ate: ate, Unidade: unidade})
-	if err != nil {
-		return nil, err
-	}
-	patio, err := m.svc.B.NoPatio(ctx, unidade)
+	// Só as cargas em andamento: com a Saída registrada, a carga sai da tela.
+	cargas, err := m.svc.B.EmAndamento(ctx, unidade)
 	if err != nil {
 		return nil, err
 	}
@@ -196,19 +138,15 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &Tela{E: e, Query: e.Query(), Rotulo: rotulo, Perfil: q.p, Metas: rg.Cfg.Metas, Unidades: ativos[wms.ListaUnidades],
+	t := &Tela{E: e, Query: e.Query(), Perfil: q.p, Metas: rg.Cfg.Metas, Unidades: ativos[wms.ListaUnidades],
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04")}
 	t.PodeCriar = rg.PodeCriar().Pode
 	t.Horas = wms.Horas()
-	t.Ind = wms.Calcular(cargas, patio, rg.Cfg.Metas, rg.Agora)
+	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
 
 	// Filtros que não mudam os indicadores: foco, status e busca.
 	lista := cargas
-	if e.Foco == "patio" {
-		lista = patio
-		rotulo = "No pátio agora"
-	}
 	busca := wms.NormalizarBusca(e.Q)
 	var filtradas []*wms.Carga
 	for _, c := range lista {
@@ -217,6 +155,10 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 			continue
 		}
 		switch e.Foco {
+		case "patio":
+			if !c.NoPatio() {
+				continue
+			}
 		case "meta":
 			ev := c.Avaliar(rg.Cfg.Metas, rg.Agora)
 			if !ev.Permanencia && !ev.PermanenciaParcial {
@@ -257,7 +199,7 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 		case e.Q != "" || e.Status > 0 || e.Foco != "":
 			t.Vazio = "Nenhuma carga com esses filtros."
 		default:
-			t.Vazio = "Nenhuma carga em " + strings.ToLower(rotulo) + "."
+			t.Vazio = "Nenhuma carga em andamento."
 		}
 	}
 	return t, nil
@@ -333,7 +275,13 @@ func pagQuery(p int) string {
 }
 
 // linha: uma linha avulsa da tabela, depois de uma gravação feita nela.
+// Com a Saída registrada a carga sai da tela: a resposta vazia remove a linha.
 func (m *Modulo) linha(q *req, c *wms.Carga) {
+	if !c.EmAndamento() {
+		q.w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		q.w.WriteHeader(http.StatusOK)
+		return
+	}
 	ctx := q.r.Context()
 	rg, err := m.svc.Regras(ctx, q.p)
 	if err != nil {

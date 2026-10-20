@@ -120,19 +120,20 @@ func TestIndicadores(t *testing.T) {
 		}
 		return c
 	}
-	periodo := []*Carga{nova("06:00", "10:00"), nova("07:00", "15:00"), nova("09:00", ""), nova("", "")}
-	ind := Calcular(periodo, periodo, Metas{Permanencia: 6}, agora)
-	if ind.Total != 4 || ind.ComPerm != 2 || ind.PermMedia != 6 || ind.PermMaior != 8 || ind.AcimaMeta != 1 {
+	// A que saiu não conta: o painel mostra só o que está em andamento.
+	cargas := []*Carga{nova("06:00", "10:00"), nova("09:00", ""), nova("15:00", ""), nova("", "")}
+	ind := Calcular(cargas, Metas{Permanencia: 6}, agora)
+	if ind.Total != 3 || ind.NoPatio != 2 || ind.PermMedia != 6 || ind.PermMaior != 9 || ind.AcimaMeta != 1 {
 		t.Errorf("indicadores: %+v", ind)
-	}
-	if ind.NoPatio != 1 || ind.PatioAcima != 1 {
-		t.Errorf("pátio: %+v", ind)
 	}
 	soma := 0
 	for _, s := range ind.PorStatus {
 		soma += s.Qtde
+		if s.Codigo > 10 {
+			t.Errorf("card %d não aparece mais", s.Codigo)
+		}
 	}
-	if soma != ind.Total || len(ind.PorStatus) != 11 {
+	if soma != ind.Total || len(ind.PorStatus) != 9 {
 		t.Errorf("quadro de status: %+v", ind.PorStatus)
 	}
 }

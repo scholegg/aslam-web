@@ -97,7 +97,7 @@ produção (pasta `amostras/`, fora do git).
 | `internal/wms` | Domínio: colunas A:AC, status (W), permanência (AA), metas, matriz de permissões, validações e indicadores do PAINEL |
 | `internal/wms/banco` | SQLite do WMS: cargas, listas, parâmetros, permissões, usuários e log |
 | `internal/wms/ops` | Regras de gravação: apontar, alterar, abrir e excluir carga, com log de cada tentativa |
-| `internal/wms/planilha` | Exportação .xlsx (layout A:AC) e importação da planilha |
+| `internal/wms/planilha` | Importação da planilha (e geração do .xlsx no layout A:AC, hoje fora da tela) |
 | `internal/wms/webui` | Rotas, telas e tempo real próprio (`/wms/eventos`) |
 | `web/wms/templates`, `web/static/wms/wms.js`, `assets/wms.css` | Templates, script e estilos |
 
@@ -115,7 +115,7 @@ O servidor do Aslam só ganhou um ponto de extensão genérico (`internal/web/mo
 | Modo manutenção | Os demais ficam em somente leitura e veem o motivo. O bloqueio se renova enquanto o WMS fica aberto com quem o iniciou e cai sozinho 15 min após o último sinal |
 | _LOG | Toda alteração, apontamento, tentativa negada, parâmetro e cadastro. Nunca é editado |
 | Validações | Unidade, Transportador e Motorista pela lista; datas a partir de 01/01/2024; NF e CTe inteiros ≥ 0; placas com 7 caracteres (antiga ou Mercosul) |
-| PAINEL | Quantidade por status, permanência média e maior, acima da meta, no pátio agora, documentação/SIF e total do período |
+| PAINEL | A tela mostra só as cargas em andamento (sem Saída), de qualquer data; registrada a Saída, a carga sai da tela. Indicadores sobre o que está na tela: quantidade por status (02 a 10), no pátio agora, permanência média e maior até agora, acima da meta e documentação/SIF. Sem seletor de período e sem botão de exportação na tela |
 
 **O que mudou de propósito:**
 

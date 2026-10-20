@@ -17,11 +17,6 @@
 
     /* Filtros */
     .wms-filtros { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; flex: none; }
-    .wms-chips { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--color-panel); border: 1px solid var(--color-line); }
-    .wms-chip { font: inherit; font-size: 11px; font-weight: 600; height: 24px; padding: 0 10px; border-radius: 6px; color: var(--color-label); transition: color .12s, background .12s; }
-    .wms-chip:hover { color: #fff; }
-    .wms-chip.on { color: #fff; background: var(--color-accent); }
-    .wms-datas { display: flex; align-items: center; gap: 6px; }
     .wms-sel { width: auto; min-width: 150px; padding-right: 4px; }
 
     .wms-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; }
@@ -32,7 +27,7 @@
     .wms-manut svg { width: 18px; height: 18px; flex: none; stroke-width: 1.9; color: var(--color-warn); }
 
     /* Fluxo por status (quadro "Status do veículo" do PAINEL) */
-    .wms-fluxo { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; flex: none; }
+    .wms-fluxo { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; flex: none; }
     .wms-etapa { --t: #8B97A8; --tb: rgba(139,151,168,.10); position: relative; font: inherit; text-align: left; display: grid; grid-template-columns: auto 1fr; align-items: baseline;
         gap: 0 7px; padding: 8px 10px 9px; border-radius: 10px; min-width: 0; background: var(--color-card); border: 1px solid var(--color-line);
         transition: border-color .12s, background .12s, transform .12s; }
@@ -53,7 +48,7 @@
     .t-pos { --t: #00E676; --tb: rgba(0,230,118,.14); }
 
     /* Indicadores de tempo */
-    .wms-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px; flex: none; }
+    .wms-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; flex: none; }
     .wms-kpi { font: inherit; text-align: left; position: relative; display: flex; flex-direction: column; gap: 4px; padding: 11px 14px 11px 16px; border-radius: 11px; min-width: 0;
         background: var(--color-card); border: 1px solid var(--color-line); box-shadow: var(--shadow); overflow: hidden; }
     .wms-kpi::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--tone); }
@@ -186,7 +181,7 @@
     .wms-lista li.off { opacity: .5; text-decoration: line-through; }
 
     @media (max-width: 1350px) {
-        .wms-fluxo { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        .wms-fluxo { grid-template-columns: repeat(5, minmax(0, 1fr)); }
         .wms-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 900px) {

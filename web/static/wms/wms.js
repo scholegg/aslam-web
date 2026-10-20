@@ -65,36 +65,13 @@
         function aplicar(mudancas, manterPagina) {
             Object.keys(mudancas).forEach(k => { if (campo(k)) campo(k).value = mudancas[k]; });
             if (!manterPagina) campo('p').value = '1';
-            atualizarExportar();
             recarregar();
         }
 
-        function atualizarExportar() {
-            const a = $('#wmsExportar');
-            if (!a) return;
-            const fd = new FormData(form);
-            fd.delete('p');
-            a.href = '/wms/exportar?' + new URLSearchParams(fd).toString();
-        }
-
-        // Período
-        form.addEventListener('click', e => {
-            const chip = e.target.closest('[data-periodo]');
-            if (!chip) return;
-            $$('[data-periodo]', form).forEach(c => c.classList.toggle('on', c === chip));
-            const per = chip.dataset.periodo;
-            $('.wms-datas', form).hidden = per !== 'periodo';
-            aplicar({ per: per });
-            if (per === 'periodo') campo('de').focus();
-        });
+        // Unidade
         form.addEventListener('change', e => {
             if (e.target.name === 'u') aplicar({});
         });
-        const datas = debounce(() => {
-            const ok = v => /^\d{2}\/\d{2}\/\d{4}$/.test(v);
-            if (ok(campo('de').value) && ok(campo('ate').value)) aplicar({});
-        }, 500);
-        ['de', 'ate'].forEach(n => campo(n).addEventListener('input', datas));
 
         // Busca
         const busca = $('#wmsBusca');

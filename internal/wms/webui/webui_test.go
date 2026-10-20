@@ -20,6 +20,7 @@ import (
 	"aslam/internal/wms"
 	"aslam/internal/wms/banco"
 	"aslam/internal/wms/ops"
+	"aslam/internal/wms/planilha"
 	webassets "aslam/web"
 	wmsassets "aslam/web/wms"
 )
@@ -134,8 +135,9 @@ func TestTelasEPermissoes(t *testing.T) {
 			t.Errorf("GET %s: HTML do dado não foi escapado", p)
 		}
 	}
-	if rec := adm.do("GET", "/wms/exportar?per=hoje&u=*", nil, "", false); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "spreadsheetml") {
-		t.Errorf("exportar: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	// Sem exportação nem seletor de período na tela.
+	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, "/wms/exportar") || strings.Contains(b, "data-periodo") || strings.Contains(b, "Saiu da unidade") {
+		t.Error("tela ainda com exportar, período ou card 12")
 	}
 	if rec := adm.do("GET", "/wms/admin/backup", nil, "", false); rec.Code != 200 || rec.Body.Len() < 1000 {
 		t.Errorf("backup: %d %d bytes", rec.Code, rec.Body.Len())
@@ -172,26 +174,26 @@ func TestTelasEPermissoes(t *testing.T) {
 		t.Errorf("campo: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 
-	// Na linha: o botão Registrar some e a hora fica à mostra; a resposta é a linha.
-	rec = port.post("/wms/cargas/1/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}})
-	b := rec.Body.String()
-	if rec.Code != 200 || !strings.HasPrefix(strings.TrimSpace(b), "<tr data-id=\"1\"") || strings.Contains(b, `data-apontar-form="H Saída"`) || !strings.Contains(b, "10:00") {
-		t.Errorf("registrar na linha: %d %s", rec.Code, b)
-	}
-	if strings.Contains(b, `data-apontar-form="H Chegada"`) {
-		t.Errorf("botão da chegada continua depois do registro: %s", b)
-	}
-	// Campo editado na linha volta como linha; Portaria não edita Romaneio (só texto).
+	// Na linha, a resposta é a linha atualizada (o botão some, a hora fica).
 	rec = port.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_carreta"}, "valor": {"abc1234"}, "orig": {""}, "origem": {"linha"}})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `value="ABC1234"`) || strings.Contains(rec.Body.String(), `aria-label="Romaneio"`) {
+	if rec.Code != 200 || !strings.HasPrefix(strings.TrimSpace(rec.Body.String()), `<tr data-id="1"`) || !strings.Contains(rec.Body.String(), `value="ABC1234"`) ||
+		strings.Contains(rec.Body.String(), `aria-label="Romaneio"`) || strings.Contains(rec.Body.String(), `data-apontar-form="H Chegada"`) {
 		t.Errorf("campo na linha: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	// O administrador corrige o horário registrado na própria célula.
-	if b := adm.do("GET", "/wms/tabela?per=hoje&u=*", nil, "", true).Body.String(); !strings.Contains(b, "data-corrigir") {
+	// O administrador corrige o horário registrado na própria célula; a Portaria não.
+	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); !strings.Contains(b, "data-corrigir") || !strings.Contains(b, `data-id="1"`) {
 		t.Error("administrador sem correção na célula")
 	}
-	if b := port.do("GET", "/wms/tabela?per=hoje&u=*", nil, "", true).Body.String(); strings.Contains(b, "data-corrigir") {
+	if b := port.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); strings.Contains(b, "data-corrigir") {
 		t.Error("portaria com correção de horário")
+	}
+	// Registrada a Saída, a linha some (resposta vazia) e a carga sai do painel.
+	rec = port.post("/wms/cargas/1/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), "deixa o painel") {
+		t.Errorf("saída na linha: %d %q %s", rec.Code, rec.Body.String(), rec.Header().Get("HX-Trigger"))
+	}
+	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); strings.Contains(b, `data-id="1"`) {
+		t.Error("carga com saída continua na tela")
 	}
 
 	// Sem o token CSRF, a gravação é recusada.
@@ -204,7 +206,9 @@ func TestTelasEPermissoes(t *testing.T) {
 	var mb bytes.Buffer
 	mw := multipart.NewWriter(&mb)
 	fw, _ := mw.CreateFormFile("arquivo", "x.xlsx")
-	fw.Write(adm.do("GET", "/wms/exportar?per=todos&u=*", nil, "", false).Body.Bytes())
+	todas, _ := wb.Todas(ctx)
+	xlsx, _ := planilha.Exportar(todas, wms.Metas{})
+	fw.Write(xlsx)
 	mw.WriteField("simular", "1")
 	mw.Close()
 	rec = adm.do("POST", "/wms/admin/importar?csrf="+url.QueryEscape(adm.csrf), &mb, mw.FormDataContentType(), false)

@@ -11,39 +11,46 @@ type ContagemStatus struct {
 	Qtde int
 }
 
-// Indicadores: a aba PAINEL.
+// StatusEmAndamento: os status que aparecem no painel. A carga sai da tela
+// quando a Saída é registrada; os cards 11 (Liberado para viagem) e 12
+// (Saiu da unidade) não são mostrados.
+var StatusEmAndamento = []int{2, 3, 4, 5, 6, 7, 8, 9, 10}
+
+// EmAndamento: a carga ainda não tem a Saída registrada.
+func (c *Carga) EmAndamento() bool { return c.Vazio("h_saida") }
+
+// Indicadores do painel, sempre sobre o que está na tela: as cargas em
+// andamento (sem Saída), de qualquer data.
 type Indicadores struct {
-	PorStatus []ContagemStatus
-	Total     int // TOTAL DE CARGAS NO PERÍODO
+	PorStatus []ContagemStatus // 02 a 10
+	Total     int              // cargas em andamento
 
-	PermMedia   float64 // permanência média (chegada → saída), 2 casas
-	PermMaior   float64 // maior permanência registrada
-	ComPerm     int     // cargas com permanência calculada
-	AcimaMeta   int     // permanência acima da meta (só cargas que já saíram)
-	NoPatio     int     // chegou e não saiu, de qualquer data
-	PatioAcima  int     // no pátio e já acima da meta de permanência
+	PermMedia   float64 // tempo médio no pátio até agora (chegada → agora), 2 casas
+	PermMaior   float64 // maior tempo no pátio até agora
+	NoPatio     int     // chegou e ainda não saiu
+	AcimaMeta   int     // no pátio há mais tempo que a meta de permanência
 	EmDocumento int     // status 08, 09 e 10 (documentação / aguardando liberação SIF)
-
-	EmbarqueAcima     int
-	DocumentacaoAcima int
 }
 
-// Calcular monta os indicadores. periodo são as cargas do filtro (data e
-// unidade); patio são as cargas ainda no pátio, de qualquer data (o
-// "agora" não depende do período escolhido).
-func Calcular(periodo, patio []*Carga, m Metas, agora time.Time) Indicadores {
-	ind := Indicadores{Total: len(periodo)}
+// Calcular monta os indicadores das cargas em andamento. Cargas com Saída
+// que vierem na lista são ignoradas.
+func Calcular(cargas []*Carga, m Metas, agora time.Time) Indicadores {
+	var ind Indicadores
 	cont := map[int]int{}
 	var soma float64
-	for _, c := range periodo {
+	for _, c := range cargas {
+		if !c.EmAndamento() {
+			continue
+		}
+		ind.Total++
 		st := c.Status()
 		cont[st.Codigo]++
 		if st.Codigo >= 8 && st.Codigo <= 10 {
 			ind.EmDocumento++
 		}
-		if h, ok := c.Permanencia(); ok {
+		if h, ok := c.PermanenciaAteAgora(agora); ok {
+			ind.NoPatio++
 			soma += h
-			ind.ComPerm++
 			if h > ind.PermMaior {
 				ind.PermMaior = h
 			}
@@ -51,28 +58,12 @@ func Calcular(periodo, patio []*Carga, m Metas, agora time.Time) Indicadores {
 				ind.AcimaMeta++
 			}
 		}
-		e := c.Avaliar(m, agora)
-		if e.Embarque {
-			ind.EmbarqueAcima++
-		}
-		if e.Documentacao {
-			ind.DocumentacaoAcima++
-		}
 	}
-	if ind.ComPerm > 0 {
-		ind.PermMedia = math.Round(soma/float64(ind.ComPerm)*100) / 100
+	if ind.NoPatio > 0 {
+		ind.PermMedia = math.Round(soma/float64(ind.NoPatio)*100) / 100
 	}
-	for _, s := range StatusLista {
-		ind.PorStatus = append(ind.PorStatus, ContagemStatus{StatusInfo: s, Qtde: cont[s.Codigo]})
-	}
-	for _, c := range patio {
-		if !c.NoPatio() {
-			continue
-		}
-		ind.NoPatio++
-		if c.Avaliar(m, agora).PermanenciaParcial {
-			ind.PatioAcima++
-		}
+	for _, cod := range StatusEmAndamento {
+		ind.PorStatus = append(ind.PorStatus, ContagemStatus{StatusInfo: InfoStatus(cod), Qtde: cont[cod]})
 	}
 	return ind
 }

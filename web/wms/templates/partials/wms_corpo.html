@@ -20,23 +20,23 @@
     {{end}}
 </section>
 
-<section class="wms-kpis" aria-label="Indicadores de tempo">
-    <button type="button" class="wms-kpi tone-info{{if eq $t.E.Foco "patio"}} on{{end}}" data-foco="patio" title="Chegaram e ainda não saíram, de qualquer data">
+<section class="wms-kpis" aria-label="Indicadores das cargas em andamento">
+    <button type="button" class="wms-kpi tone-info{{if eq $t.E.Foco "patio"}} on{{end}}" data-foco="patio" title="Chegaram e ainda não saíram">
         <span class="lbl">No pátio agora</span>
         <span class="wms-kpi-v">{{$ind.NoPatio}}</span>
-        <span class="wms-kpi-s">{{if $ind.PatioAcima}}<b class="text-crit">{{$ind.PatioAcima}} acima da meta</b>{{else}}nenhum acima da meta{{end}}</span>
+        <span class="wms-kpi-s">de {{$ind.Total}} carga(s) em andamento</span>
     </button>
-    <div class="wms-kpi tone-blue">
+    <div class="wms-kpi tone-blue" title="Média do tempo no pátio até agora (chegada → agora) das cargas na tela">
         <span class="lbl">Permanência média</span>
-        <span class="wms-kpi-v">{{if $ind.ComPerm}}{{horas $ind.PermMedia}}<small>h</small>{{else}}—{{end}}</span>
-        <span class="wms-kpi-s">chegada → saída · {{$ind.ComPerm}} carga(s)</span>
+        <span class="wms-kpi-v">{{if $ind.NoPatio}}{{horas $ind.PermMedia}}<small>h</small>{{else}}—{{end}}</span>
+        <span class="wms-kpi-s">no pátio até agora</span>
     </div>
-    <div class="wms-kpi tone-purple">
+    <div class="wms-kpi tone-purple" title="Maior tempo no pátio até agora entre as cargas na tela">
         <span class="lbl">Maior permanência</span>
-        <span class="wms-kpi-v">{{if $ind.ComPerm}}{{horas $ind.PermMaior}}<small>h</small>{{else}}—{{end}}</span>
-        <span class="wms-kpi-s">no período</span>
+        <span class="wms-kpi-v">{{if $ind.NoPatio}}{{horas $ind.PermMaior}}<small>h</small>{{else}}—{{end}}</span>
+        <span class="wms-kpi-s">no pátio até agora</span>
     </div>
-    <button type="button" class="wms-kpi tone-crit{{if eq $t.E.Foco "meta"}} on{{end}}" data-foco="meta" title="Permanência acima da meta (cargas que saíram e as que ainda estão no pátio)">
+    <button type="button" class="wms-kpi tone-crit{{if eq $t.E.Foco "meta"}} on{{end}}" data-foco="meta" title="No pátio há mais tempo que a meta de permanência">
         <span class="lbl">Acima da meta</span>
         <span class="wms-kpi-v">{{$ind.AcimaMeta}}</span>
         <span class="wms-kpi-s">meta {{horas $t.Metas.Permanencia}} h de permanência</span>
@@ -46,19 +46,14 @@
         <span class="wms-kpi-v">{{$ind.EmDocumento}}</span>
         <span class="wms-kpi-s">aguardando documentação ou liberação</span>
     </button>
-    <div class="wms-kpi tone-accent">
-        <span class="lbl">Cargas no período</span>
-        <span class="wms-kpi-v">{{$ind.Total}}</span>
-        <span class="wms-kpi-s">{{$t.Rotulo}}</span>
-    </div>
 </section>
 
 <section class="glass wms-tabela-card">
     <div class="wms-tabela-top">
-        <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Cargas <span class="pill tone-accent">{{$t.Total}}</span>
+        <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Cargas em andamento <span class="pill tone-accent">{{$t.Total}}</span>
             {{if or $t.E.Status $t.E.Foco}}<button type="button" class="btn-clear-filters show" data-limpar="1">{{icon "x"}}Limpar filtro</button>{{end}}
         </div>
-        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter.</span>
+        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter. Registrada a Saída, a carga sai da tela.</span>
         <div class="wms-legenda" aria-label="Legenda das cores (setor que aponta)">
             <span><i class="s-logistica"></i>Logística</span><span><i class="s-patio"></i>Portaria / Balança</span>
             <span><i class="s-embarque"></i>Expedição</span><span><i class="s-fiscal"></i>Faturamento</span><span><i class="s-sanitaria"></i>Qualidade / SIF</span>
@@ -76,7 +71,7 @@
             <tbody>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="26"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Mude o período, a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="26"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída registrada saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>

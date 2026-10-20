@@ -97,6 +97,20 @@ func (b *Banco) NoPatio(ctx context.Context, unidade string) ([]*wms.Carga, erro
 	return lerCargas(b.r.QueryContext(ctx, q+" ORDER BY h_chegada", args...))
 }
 
+// EmAndamento: cargas sem Saída registrada, de qualquer data — o que o
+// painel do WMS mostra. As que estão no pátio há mais tempo vêm primeiro;
+// as que ainda não chegaram, por data de carregamento.
+func (b *Banco) EmAndamento(ctx context.Context, unidade string) ([]*wms.Carga, error) {
+	q := selectCarga + " WHERE h_saida = ''"
+	var args []any
+	if unidade != "" {
+		q += " AND unidade = ?"
+		args = append(args, unidade)
+	}
+	q += " ORDER BY h_chegada = '', h_chegada, data_carregamento, id"
+	return lerCargas(b.r.QueryContext(ctx, q, args...))
+}
+
 // Todas: a tabela inteira (exportação).
 func (b *Banco) Todas(ctx context.Context) ([]*wms.Carga, error) {
 	return lerCargas(b.r.QueryContext(ctx, selectCarga+" ORDER BY id"))
