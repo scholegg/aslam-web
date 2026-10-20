@@ -172,6 +172,28 @@ func TestTelasEPermissoes(t *testing.T) {
 		t.Errorf("campo: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 
+	// Na linha: o botão Registrar some e a hora fica à mostra; a resposta é a linha.
+	rec = port.post("/wms/cargas/1/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}})
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.HasPrefix(strings.TrimSpace(b), "<tr data-id=\"1\"") || strings.Contains(b, `data-apontar-form="H Saída"`) || !strings.Contains(b, "10:00") {
+		t.Errorf("registrar na linha: %d %s", rec.Code, b)
+	}
+	if strings.Contains(b, `data-apontar-form="H Chegada"`) {
+		t.Errorf("botão da chegada continua depois do registro: %s", b)
+	}
+	// Campo editado na linha volta como linha; Portaria não edita Romaneio (só texto).
+	rec = port.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_carreta"}, "valor": {"abc1234"}, "orig": {""}, "origem": {"linha"}})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `value="ABC1234"`) || strings.Contains(rec.Body.String(), `aria-label="Romaneio"`) {
+		t.Errorf("campo na linha: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	// O administrador corrige o horário registrado na própria célula.
+	if b := adm.do("GET", "/wms/tabela?per=hoje&u=*", nil, "", true).Body.String(); !strings.Contains(b, "data-corrigir") {
+		t.Error("administrador sem correção na célula")
+	}
+	if b := port.do("GET", "/wms/tabela?per=hoje&u=*", nil, "", true).Body.String(); strings.Contains(b, "data-corrigir") {
+		t.Error("portaria com correção de horário")
+	}
+
 	// Sem o token CSRF, a gravação é recusada.
 	sem := &cliente{t: t, h: h, tok: port.tok}
 	if rec := sem.post("/wms/cargas/1/apontar", url.Values{"campo": {"h_saida"}}); rec.Code != http.StatusForbidden {

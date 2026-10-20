@@ -48,7 +48,18 @@
         if (!raiz || !form) return;
         const campo = n => form.elements[n];
 
-        function recarregar() { window.htmx.trigger(form, 'recarregar'); }
+        // Recarga não atropela quem está digitando numa célula: espera sair do campo.
+        let pendente = false;
+        function digitando() {
+            const a = document.activeElement;
+            return a && a.classList && a.classList.contains('wms-in') && $('#wmsCorpo').contains(a);
+        }
+        function recarregar() {
+            if (digitando()) { pendente = true; return; }
+            pendente = false;
+            window.htmx.trigger(form, 'recarregar');
+        }
+        document.addEventListener('focusout', () => setTimeout(() => { if (pendente && !digitando()) recarregar(); }, 50));
         const recarregarLogo = debounce(recarregar, 350);
 
         function aplicar(mudancas, manterPagina) {
@@ -111,17 +122,54 @@
             const pg = e.target.closest('[data-pag]');
             if (pg) { campo('p').value = pg.dataset.pag; recarregar(); return; }
 
-            const ap = e.target.closest('[data-apontar]');
-            const tr = e.target.closest('tr[data-id]');
-            if (ap && tr) {
-                e.stopPropagation();
-                const pergunta = 'Apontar ' + ap.dataset.rotulo + ' agora na carga ' + tr.dataset.id + '?\nA hora gravada é a do servidor e só o administrador corrige.';
-                if (!window.confirm(pergunta)) return;
-                window.htmx.ajax('POST', '/wms/cargas/' + tr.dataset.id + '/apontar',
-                    { source: ap, swap: 'none', values: { campo: ap.dataset.apontar, origem: 'tabela' } });
-                return;
+            const ab = e.target.closest('[data-abrir]');
+            if (ab) { abrir(ab.dataset.abrir); return; }
+
+            // Administrador: clicar no horário registrado abre a correção na célula.
+            const corr = e.target.closest('[data-corrigir]');
+            if (corr) {
+                const f = corr.nextElementSibling;
+                if (!f) return;
+                corr.hidden = true;
+                f.hidden = false;
+                const inp = f.querySelector('input[name=valor]');
+                inp.focus();
+                inp.select();
             }
-            if (tr) abrir(tr.dataset.id);
+        });
+
+        // Correção do horário: Escape ou sair sem mudar volta a mostrar a hora.
+        corpo.addEventListener('focusout', e => {
+            const f = e.target.closest && e.target.closest('form.wms-corr');
+            if (!f) return;
+            setTimeout(() => {
+                if (!f.isConnected || f.contains(document.activeElement)) return;
+                const inp = f.querySelector('input[name=valor]');
+                if (inp.value === inp.defaultValue) { f.hidden = true; if (f.previousElementSibling) f.previousElementSibling.hidden = false; }
+            }, 0);
+        });
+
+        // Enter num campo da linha grava (dispara o change) em vez de enviar a página.
+        corpo.addEventListener('submit', e => {
+            const f = e.target.closest('form.wms-cel');
+            if (!f) return;
+            e.preventDefault();
+            const inp = f.querySelector('[name=valor]');
+            if (inp) inp.blur();
+        });
+        corpo.addEventListener('keydown', e => {
+            if (e.key !== 'Escape') return;
+            const inp = e.target.closest && e.target.closest('.wms-in');
+            if (!inp) return;
+            e.stopPropagation();
+            inp.value = inp.defaultValue;
+            inp.blur();
+        });
+
+        // Gravação recusada (permissão, conflito, valor inválido): o campo volta ao valor gravado.
+        document.addEventListener('htmx:responseError', e => {
+            const f = e.detail.elt && e.detail.elt.closest && e.detail.elt.closest('form.wms-cel');
+            if (f) f.reset();
         });
 
         function abrir(id) {

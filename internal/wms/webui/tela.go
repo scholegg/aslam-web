@@ -126,6 +126,9 @@ type CelHora struct {
 	Completo                    string // dd/mm/aaaa hh:mm
 	Apontar                     bool   // vazio e o usuário pode carimbar
 	Bloqueio                    string // por que não pode (dica)
+	Correcao                    bool   // preenchido e o usuário é ADMIN: corrige na célula
+	Orig                        string // valor canônico (conflito)
+	Editar                      string // dd/mm/aaaa hh:mm no campo de correção
 }
 
 // Linha: uma carga na tabela.
@@ -140,7 +143,13 @@ type Linha struct {
 	DataCarr  string
 	Alterado  string
 	Retro     bool
+	Campos    map[string]CampoTela // campos editáveis na linha
 }
+
+// colunasLinha: campos que a tabela mostra e edita na própria linha
+// (além dos 12 horários).
+var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio",
+	"container", "transportador", "data_entrega", "nota_fiscal", "numero_cte", "numero_ae"}
 
 // Tela: o painel do WMS.
 type Tela struct {
@@ -160,6 +169,7 @@ type Tela struct {
 	Intervalo  int
 	Agora      string
 	Vazio      string
+	Horas      []wms.Campo // cabeçalho das 12 colunas de horário
 }
 
 func (m *Modulo) montarTela(q *req) (*Tela, error) {
@@ -190,6 +200,7 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04")}
 	t.PodeCriar = rg.PodeCriar().Pode
+	t.Horas = wms.Horas()
 	t.Ind = wms.Calcular(cargas, patio, rg.Cfg.Metas, rg.Agora)
 
 	// Filtros que não mudam os indicadores: foco, status e busca.
@@ -239,7 +250,7 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 		fim = len(filtradas)
 	}
 	for _, c := range filtradas[ini:fim] {
-		t.Linhas = append(t.Linhas, montarLinha(c, rg))
+		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos))
 	}
 	if t.Total == 0 {
 		switch {
@@ -252,8 +263,13 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 	return t, nil
 }
 
-func montarLinha(c *wms.Carga, rg *ops.Regras) Linha {
-	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c)}
+func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string) Linha {
+	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c),
+		Campos: map[string]CampoTela{}}
+	for _, k := range colunasLinha {
+		cp, _ := wms.CampoPorChave(k)
+		l.Campos[k] = campoTela(c, cp, rg, ativos)
+	}
 	if d := c.Data("data_carregamento"); d != nil {
 		l.DataCarr = d.Format("02/01")
 	}
@@ -273,6 +289,9 @@ func montarLinha(c *wms.Carga, rg *ops.Regras) Linha {
 		if t := c.Hora(cp.Chave); t != nil {
 			cel.Hora = t.Format("15:04")
 			cel.Completo = t.Format("02/01/2006 15:04")
+			cel.Orig, cel.Editar = c.V[cp.Chave], cel.Completo
+			d := rg.Campo(c, cp.Chave)
+			cel.Correcao = d.Pode && d.Correcao
 			if ch != nil && (t.YearDay() != ch.YearDay() || t.Year() != ch.Year()) {
 				cel.Dia = t.Format("02/01")
 			}
@@ -311,4 +330,20 @@ func pagQuery(p int) string {
 		return ""
 	}
 	return "&p=" + strconv.Itoa(p)
+}
+
+// linha: uma linha avulsa da tabela, depois de uma gravação feita nela.
+func (m *Modulo) linha(q *req, c *wms.Carga) {
+	ctx := q.r.Context()
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	ativos, err := m.svc.B.Ativos(ctx)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	m.fragmento(q, "wms_linha", montarLinha(c, rg, ativos))
 }

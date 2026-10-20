@@ -82,18 +82,48 @@
         font-size: 11px; font-weight: 600; color: var(--t); background: var(--tb); border: 1px solid color-mix(in srgb, var(--t) 35%, transparent); white-space: nowrap; }
     .wms-st b { font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--t) 22%, transparent); }
 
-    /* Trilha dos 12 apontamentos */
-    .wms-th-trilha { min-width: 600px !important; }
-    .wms-trilha { display: grid; grid-template-columns: repeat(12, minmax(44px, 1fr)); gap: 3px; }
-    .wms-h { font: inherit; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px;
-        padding: 2px 2px 3px; border-radius: 6px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-muted);
-        background: rgba(255,255,255,.02); border: 1px solid var(--color-line); border-top: 2px solid color-mix(in srgb, var(--sc) 35%, transparent); }
-    .wms-h em { font-style: normal; font-size: 8.5px; font-weight: 600; letter-spacing: .02em; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    .wms-h.ok { color: #fff; background: color-mix(in srgb, var(--sc) 12%, transparent); border-color: color-mix(in srgb, var(--sc) 30%, transparent); border-top-color: var(--sc); }
-    .wms-h sup { position: absolute; top: 1px; right: 3px; font-size: 7.5px; color: var(--sc); }
-    .wms-h.apontar { cursor: pointer; color: var(--sc); border-style: dashed; border-top-style: solid; background: transparent; }
-    .wms-h.apontar svg { width: 12px; height: 12px; stroke-width: 2.4; }
-    .wms-h.apontar:hover { background: color-mix(in srgb, var(--sc) 18%, transparent); border-color: var(--sc); color: #fff; }
+    /* Edição na linha */
+    .wms-table { min-width: 2350px; }
+    .wms-table thead th.wms-th-h { min-width: 0; text-align: center; padding-left: 4px; padding-right: 4px; box-shadow: inset 0 -2px 0 var(--sc); }
+    .wms-table tbody td { padding: 5px 6px; }
+    .wms-c-data { width: 128px; }
+    .wms-c-cli { min-width: 150px; }
+    .wms-c-vei { min-width: 190px; }
+    .wms-cel { margin: 0; }
+    .wms-in { font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; color: #fff; height: 26px; padding: 0 7px; width: 100%; min-width: 0;
+        border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid var(--color-line); transition: border-color .12s, background .12s; }
+    .wms-in:hover { border-color: var(--color-line-strong); }
+    .wms-in:focus { outline: none; border-color: var(--color-accent); background: var(--color-panel); }
+    .wms-in::placeholder { color: var(--color-muted); }
+    select.wms-in { padding-right: 2px; }
+    .wms-in-data { width: 120px; }
+    .wms-in-placa { width: 86px; font-family: var(--font-mono); text-transform: uppercase; }
+    .wms-in-mot { width: 182px; margin-top: 3px; }
+    .wms-in-m { width: 130px; }
+    .wms-in-g { width: 170px; }
+    .wms-in-p { width: 96px; }
+    .wms-in-hora { width: 130px; }
+    .wms-ro { display: inline-block; font-size: 11.5px; color: var(--color-ink-soft); padding: 0 2px; }
+    .wms-ro.wms-in-placa { width: auto; font-family: var(--font-mono); color: #fff; }
+    .wms-ro.wms-in-mot { display: block; width: auto; }
+    .wms-vei { display: flex; gap: 4px; align-items: center; }
+    .wms-cli { font: inherit; text-align: left; display: flex; flex-direction: column; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; max-width: 220px; }
+    .wms-cli:hover { background: rgba(255,255,255,.05); }
+    .wms-cli:hover .wms-l1 { text-decoration: underline; text-underline-offset: 2px; }
+
+    /* Horários: botão Registrar até o apontamento; depois, só a hora */
+    .wms-hc { text-align: center; min-width: 76px; }
+    .wms-hv { font: inherit; position: relative; display: inline-block; font-size: 12.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums;
+        padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, var(--sc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--sc) 35%, transparent); }
+    .wms-hv sup { position: absolute; top: -5px; right: -4px; font-size: 8px; font-weight: 600; color: var(--sc); background: var(--color-card); padding: 0 2px; border-radius: 3px; }
+    .wms-hv.pode { cursor: pointer; }
+    .wms-hv.pode:hover { border-color: var(--sc); }
+    .wms-reg { font: inherit; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+        color: var(--sc); background: transparent; border: 1px dashed color-mix(in srgb, var(--sc) 65%, transparent); white-space: nowrap; transition: background .12s, color .12s; }
+    .wms-reg svg { width: 12px; height: 12px; stroke-width: 2.2; }
+    .wms-reg:hover { color: #fff; background: color-mix(in srgb, var(--sc) 25%, transparent); border-style: solid; }
+    .wms-hvazio { color: var(--color-muted); }
+    tr.htmx-request { opacity: .6; }
 
     .wms-perm { font-weight: 700; color: #fff; }
     .wms-perm.agora { color: var(--color-info); }
