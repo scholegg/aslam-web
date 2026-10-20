@@ -57,7 +57,7 @@ var Parametros = []struct {
 	{"meta_embarque_h", "Meta embarque (horas)", "Do início ao fim do embarque", "numero"},
 	{"meta_documentacao_h", "Meta documentação (horas)", "Do faturamento à liberação", "numero"},
 	{"bloquear_fora_grupo", "Bloquear edição fora do grupo", "SIM = recusa a alteração não autorizada; NÃO = aceita e marca no log", "simnao"},
-	{"edicao_retroativa_dias", "Permitir edição retroativa (dias)", "Cargas mais antigas ficam somente leitura (exceto administrador)", "numero"},
+	{"edicao_retroativa_dias", "Permitir edição retroativa (dias)", "Cargas mais antigas ficam somente leitura (exceto administrador); a Saída continua liberada a quem registra esse campo", "numero"},
 	{"email_admin", "E-mail administrador", "Para o aviso de tentativa de edição indevida (o envio de e-mail ainda não existe; as tentativas ficam no Log)", "email"},
 	{"intervalo_verificacao_s", "Intervalo de verificação (seg)", "De quanto em quanto tempo a tela confere a manutenção", "numero"},
 }

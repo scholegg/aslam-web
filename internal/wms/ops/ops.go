@@ -105,7 +105,9 @@ func (r *Regras) Campo(c *wms.Carga, chave string) Decisao {
 		return Decisao{Motivo: "O grupo Consulta é somente leitura."}
 	case r.EmManutencao():
 		return Decisao{Motivo: "Modo manutenção ativo: somente leitura até o administrador liberar."}
-	case c != nil && !r.Perfil.EhAdmin() && r.Retroativa(c):
+	// A Saída fica fora da regra: uma carga com mais dias no pátio que o
+	// limite tem a Saída registrada por quem é habilitado nesse campo.
+	case c != nil && !r.Perfil.EhAdmin() && chave != "h_saida" && r.Retroativa(c):
 		return Decisao{Motivo: fmt.Sprintf("Carga com mais de %d dia(s): somente leitura (edição retroativa só pelo administrador).", r.Cfg.RetroativaDias)}
 	}
 	d := Decisao{Pode: true}

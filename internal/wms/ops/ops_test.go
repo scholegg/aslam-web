@@ -214,6 +214,17 @@ func TestEdicaoRetroativa(t *testing.T) {
 	if _, err := s.Alterar(ctx, adm, c.ID, "placa_cavalo", "ABC1234", ""); err != nil {
 		t.Errorf("administrador edita retroativo: %v", err)
 	}
+	// A Saída de quem ficou mais dias no pátio é registrada pela Portaria;
+	// a Balança (sem o campo na matriz) continua sem poder.
+	if _, err := s.Apontar(ctx, quem("maria", wms.GrupoBalanca), c.ID, "h_saida"); err == nil {
+		t.Error("balança registrou a saída")
+	}
+	if _, err := s.Apontar(ctx, port, c.ID, "h_peso_saida"); err == nil {
+		t.Error("retroativa liberou outro campo")
+	}
+	if _, err := s.Apontar(ctx, port, c.ID, "h_saida"); err != nil {
+		t.Errorf("saída de carga antiga pela portaria: %v", err)
+	}
 	d, err := s.Criar(ctx, logi, map[string]string{"data_carregamento": "18/10/2026"})
 	if err != nil {
 		t.Fatal(err)

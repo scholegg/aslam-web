@@ -111,7 +111,7 @@ O servidor do Aslam só ganhou um ponto de extensão genérico (`internal/web/mo
 | Permanência (AA) | Horas da chegada à saída, com 2 casas. Cada carimbo guarda a data, então a carga que vira a meia-noite ou passa de 24 h conta certo (a planilha usava `MOD`) |
 | Horários por apontamento | Botão Apontar: hora do servidor, usuário e log. Ninguém digita horário; só o ADMIN corrige um horário já carimbado |
 | Matriz por grupo (_PERMISSOES) | 8 grupos, colunas editáveis na administração. "Bloquear edição fora do grupo" = NÃO aceita a alteração e marca no log |
-| Edição retroativa | Carga com data de carregamento mais antiga que o limite fica somente leitura (exceto ADMIN) |
+| Edição retroativa | Carga com data de carregamento mais antiga que o limite fica somente leitura (exceto ADMIN), menos a Saída: quem é habilitado nesse campo a registra, para a carga não ficar presa no painel |
 | Modo manutenção | Os demais ficam em somente leitura e veem o motivo. O bloqueio se renova enquanto o WMS fica aberto com quem o iniciou e cai sozinho 15 min após o último sinal |
 | _LOG | Toda alteração, apontamento, tentativa negada, parâmetro e cadastro. Nunca é editado |
 | Validações | Unidade, Transportador e Motorista pela lista; datas a partir de 01/01/2024; NF e CTe inteiros ≥ 0; placas com 7 caracteres (antiga ou Mercosul) |
