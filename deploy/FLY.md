@@ -117,9 +117,11 @@ quando o DNS propagar.
 
 ## Custos
 
-- **Máquina:** `shared-cpu-1x` com 512 MB, cobrada só pelo tempo ligada.
+- **Máquina:** `shared-cpu-2x` com 1 GB, sempre ligada (`min_machines_running = 1`).
+  Parada, ela solta os recursos reservados no servidor do Fly, e religar
+  depende de haver capacidade livre ali.
 - **Volume:** 1 GB.
 - **Tigris:** os primeiros 5 GB são gratuitos.
 
-Com o site aberto só no horário comercial, o total fica em poucos dólares
-por mês.
+O total fica em poucos dólares por mês (a máquina ligada o mês inteiro é a
+maior parte).

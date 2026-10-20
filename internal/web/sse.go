@@ -86,11 +86,12 @@ func (h *Hub) CloseAll() {
 }
 
 // Teto de conexões de tempo real: cada aba aberta segura uma requisição, e
-// o Fly recusa novas acima de 250 (fly.toml). Sem teto, uma sessão sozinha
-// abriria todas e travaria o site para os demais.
+// o Fly recusa novas acima de 1.100 (fly.toml). O total cobre o WMS com
+// muitos usuários e várias abas; o teto por usuário impede que uma sessão
+// sozinha ocupe todas e trave o site para os demais.
 const (
 	maxSSEPorUsuario = 20
-	maxSSETotal      = 200
+	maxSSETotal      = 1000
 )
 
 type contSSE struct {

@@ -25,24 +25,28 @@ swap_size_mb = 512
   ASLAM_SESSION_HOURS = "12"
   ASLAM_UPLOAD_MB = "50"
   # Teto flexível do Go: perto dele o coletor de lixo trabalha mais, em vez
-  # de deixar a memória passar dos 512 MB da máquina (PDF ou planilha pesados).
-  GOMEMLIMIT = "400MiB"
+  # de deixar a memória passar de 1 GB da máquina (PDF ou planilha pesados).
+  GOMEMLIMIT = "800MiB"
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # Desliga quando não há ninguém com o site aberto (a conexão de tempo real
-  # de cada aba mantém a máquina ligada) e religa no primeiro acesso.
-  auto_stop_machines = "stop"
+  # Sempre ligada: parada, a máquina solta a CPU e a memória reservadas no
+  # servidor do Fly, e religar depende de haver capacidade livre ali (em
+  # 20/10/2026 não havia, e o site ficou fora do ar). Ligada, também não há
+  # a espera da primeira tela do dia.
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
-  # Cada aba aberta mantém uma requisição de tempo real (SSE) em andamento;
-  # o padrão do Fly (25 conexões) seria pouco.
+  # Cada aba aberta (Aslam e WMS) mantém uma requisição de tempo real (SSE)
+  # em andamento; o padrão do Fly (25 conexões) seria pouco. O servidor aceita
+  # até 1.000 conexões de tempo real (internal/web/sse.go); a folga acima
+  # disso fica para as requisições comuns.
   [http_service.concurrency]
     type = "requests"
-    soft_limit = 200
-    hard_limit = 250
+    soft_limit = 1000
+    hard_limit = 1100
 
   [[http_service.checks]]
     grace_period = "15s"
@@ -58,5 +62,5 @@ swap_size_mb = 512
   snapshot_retention = 14
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
+  size = "shared-cpu-2x"
+  memory = "1gb"
