@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -22,8 +23,6 @@ import (
 	"time"
 
 	"aslam/internal/domain"
-
-	_ "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -83,6 +82,7 @@ type ChangeEvent struct {
 type Store struct {
 	w      *sql.DB
 	r      *sql.DB
+	fiscal string // arquivo do banco fiscal, anexado às conexões
 	Params *domain.Params
 
 	mu    sync.Mutex
@@ -117,12 +117,22 @@ func dsn(path string, write bool) string {
 	return "file:" + path + "?" + q.Encode()
 }
 
-// Open abre (e cria, se preciso) o banco e aplica as migrações.
-func Open(path string) (*Store, error) {
-	w, err := sql.Open("sqlite", dsn(path, true))
-	if err != nil {
-		return nil, err
+// Open abre (e cria, se preciso) o banco e o banco fiscal (fiscal.db na
+// mesma pasta) e aplica as migrações.
+func Open(path string) (*Store, error) { return OpenCom(path, Opcoes{}) }
+
+// OpenCom: Open com o arquivo do banco fiscal e as opções informados.
+func OpenCom(path string, op Opcoes) (*Store, error) {
+	fiscal := op.Fiscal
+	if fiscal == "" {
+		fiscal = CaminhoFiscal(path)
 	}
+	if a, err1 := filepath.Abs(path); err1 == nil {
+		if b, err2 := filepath.Abs(fiscal); err2 == nil && a == b {
+			return nil, errors.New("o banco fiscal precisa ser outro arquivo, não o próprio banco")
+		}
+	}
+	w := abrirComFiscal(dsn(path, true), fiscal, true)
 	w.SetMaxOpenConns(1)
 	w.SetMaxIdleConns(1)
 	w.SetConnMaxLifetime(0)
@@ -131,12 +141,12 @@ func Open(path string) (*Store, error) {
 		w.Close()
 		return nil, fmt.Errorf("migração do banco: %w", err)
 	}
-
-	r, err := sql.Open("sqlite", dsn(path, false))
-	if err != nil {
+	if err := migrarFiscal(w, op.RecopiarFiscal); err != nil {
 		w.Close()
-		return nil, err
+		return nil, fmt.Errorf("banco fiscal (%s): %w", fiscal, err)
 	}
+
+	r := abrirComFiscal(dsn(path, false), fiscal, false)
 	n := runtime.NumCPU()
 	if n < 4 {
 		n = 4
@@ -144,7 +154,7 @@ func Open(path string) (*Store, error) {
 	r.SetMaxOpenConns(n)
 	r.SetMaxIdleConns(n)
 
-	s := &Store{w: w, r: r, cache: map[Comp]*compEntry{}, gen: map[Comp]uint64{}}
+	s := &Store{w: w, r: r, fiscal: fiscal, cache: map[Comp]*compEntry{}, gen: map[Comp]uint64{}}
 	s.Params = domain.NewParams(nil)
 	if err := s.ReloadParams(context.Background()); err != nil {
 		s.Close()
@@ -246,7 +256,14 @@ type Tx struct {
 	tripIDs []int64
 	kind    string
 	params  bool
+	// fiscalSemNota: linhas novas com várias notas que vieram com peso ou
+	// autorização (sem nota onde ficar).
+	fiscalSemNota int
 }
+
+// FiscalSemNota: linhas criadas nesta transação cujo peso ou autorização
+// não foram gravados por a linha ter várias notas (esperam a DANFE).
+func (tx *Tx) FiscalSemNota() int { return tx.fiscalSemNota }
 
 // Write executa fn numa transação. No commit, invalida o cache das
 // competências tocadas e publica o evento de tempo real.

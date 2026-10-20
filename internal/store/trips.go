@@ -12,12 +12,18 @@ import (
 	"aslam/internal/domain"
 )
 
+// tripColumns: os campos fiscais vêm do banco fiscal (exprFiscal); as
+// colunas antigas deles em viagens ficaram congeladas e não são lidas.
 var tripColumns = func() []string {
 	cols := []string{"id", "ano", "mes", "ordem"}
 	for _, f := range domain.StoredFields {
+		if e, ok := exprFiscal[f.Key]; ok {
+			cols = append(cols, e)
+			continue
+		}
 		cols = append(cols, f.DB)
 	}
-	return append(cols, "versao", "criado_em", "atualizado_em", "atualizado_por")
+	return append(cols, "versao", "criado_em", "atualizado_em", "atualizado_por", colunasContagemNotas)
 }()
 
 var selectTrips = "SELECT " + strings.Join(tripColumns, ", ") + " FROM viagens"
@@ -42,7 +48,7 @@ func scanTrip(sc rowScanner) (*domain.Trip, error) {
 	}
 	var criado, atualizado string
 	dest := append([]any{&t.ID, &t.Ano, &t.Mes, &t.Ordem}, vals...)
-	dest = append(dest, &t.Versao, &criado, &atualizado, &t.AtualizadoPor)
+	dest = append(dest, &t.Versao, &criado, &atualizado, &t.AtualizadoPor, &t.NotasTotal, &t.NotasComPeso)
 	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -317,6 +323,15 @@ func (tx *Tx) DeleteTrip(t *domain.Trip, acao string) error {
 			vals[f.Header] = r
 		}
 	}
+	notas, err := tx.NotasDaViagem(t.ID)
+	if err != nil {
+		return err
+	}
+	for _, n := range notas {
+		if n.TemDados() {
+			vals["Nota "+n.Numero] = n.resumo()
+		}
+	}
 	dump, err := json.Marshal(vals)
 	if err != nil {
 		return err
@@ -328,6 +343,9 @@ func (tx *Tx) DeleteTrip(t *domain.Trip, acao string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if err := tx.apagarFiscalDaLinha(t.ID); err != nil {
+		return err
+	}
 	c := Comp{t.Ano, t.Mes}
 	tx.Touch(c)
 	tx.tripIDs = append(tx.tripIDs, t.ID)
@@ -336,10 +354,16 @@ func (tx *Tx) DeleteTrip(t *domain.Trip, acao string) error {
 }
 
 // InsertTrip grava um documento novo (ID e versão preenchidos no retorno).
+// Os campos fiscais vão para o banco fiscal; peso e autorização de uma
+// linha com várias notas não têm nota onde ficar e são contados em
+// FiscalSemNota (esperam a DANFE).
 func (tx *Tx) InsertTrip(t *domain.Trip, acao string) error {
 	cols := []string{"ano", "mes", "ordem", "documento_chave"}
 	args := []any{t.Ano, t.Mes, t.Ordem, domain.NormalizeDocumentKey(t.Documento)}
 	for _, f := range domain.StoredFields {
+		if domain.CampoFiscal(f.Key) {
+			continue
+		}
 		cols = append(cols, f.DB)
 		args = append(args, dbValue(f, t.Get(f.Key)))
 	}
@@ -356,6 +380,13 @@ func (tx *Tx) InsertTrip(t *domain.Trip, acao string) error {
 	t.ID, _ = res.LastInsertId()
 	t.Versao = 1
 	t.CriadoEm, t.AtualizadoEm, t.AtualizadoPor = tx.now, tx.now, tx.actor.Nome
+	gravou, err := tx.fiscalDaNovaLinha(t, acao)
+	if err != nil {
+		return err
+	}
+	if !gravou {
+		tx.fiscalSemNota++
+	}
 	tx.Touch(Comp{t.Ano, t.Mes})
 	tx.tripIDs = append(tx.tripIDs, t.ID)
 	return tx.Audit(AuditEntry{Acao: acao, ViagemID: t.ID, Comp: Comp{t.Ano, t.Mes}, Documento: t.Documento, Detalhe: "documento criado"})
@@ -372,17 +403,28 @@ func (tx *Tx) UpdateTrip(before, after *domain.Trip, acao string) ([]Change, err
 	var sets []string
 	var args []any
 	var changes []Change
+	var daNota []string
+	docMudou, entregaMudou := false, false
 	for _, f := range domain.StoredFields {
 		va, vb := before.Get(f.Key), after.Get(f.Key)
 		if va.Raw() == vb.Raw() {
 			continue
 		}
+		changes = append(changes, Change{Key: f.Key, Antes: va.Raw(), Depois: vb.Raw()})
+		switch {
+		case domain.CamposDaNota[f.Key]:
+			daNota = append(daNota, f.Key)
+			continue
+		case domain.CamposDaEntrega[f.Key]:
+			entregaMudou = true
+			continue
+		}
 		sets = append(sets, f.DB+" = ?")
 		args = append(args, dbValue(f, vb))
-		changes = append(changes, Change{Key: f.Key, Antes: va.Raw(), Depois: vb.Raw()})
 		if f.Key == "documento" {
 			sets = append(sets, "documento_chave = ?")
 			args = append(args, domain.NormalizeDocumentKey(after.Documento))
+			docMudou = true
 		}
 	}
 	moved := before.Ano != after.Ano || before.Mes != after.Mes
@@ -390,8 +432,25 @@ func (tx *Tx) UpdateTrip(before, after *domain.Trip, acao string) ([]Change, err
 		sets = append(sets, "ano = ?", "mes = ?", "ordem = ?")
 		args = append(args, after.Ano, after.Mes, after.Ordem)
 	}
-	if len(sets) == 0 {
+	if len(changes) == 0 && !moved {
 		return nil, nil
+	}
+	// Banco fiscal: primeiro as notas seguem o Documento; depois o peso ou a
+	// autorização vão para a nota, e a descarga e os CTe para a entrega.
+	if docMudou {
+		if err := tx.sincronizarNotas(after, acao); err != nil {
+			return nil, err
+		}
+	}
+	for _, k := range daNota {
+		if err := tx.gravarCampoDaNota(after, k); err != nil {
+			return nil, err
+		}
+	}
+	if entregaMudou {
+		if err := tx.gravarEntrega(after); err != nil {
+			return nil, err
+		}
 	}
 	sets = append(sets, "versao = versao + 1", "atualizado_em = ?", "atualizado_por = ?")
 	args = append(args, fmtTime(tx.now), tx.actor.Nome, after.ID)

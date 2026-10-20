@@ -91,7 +91,7 @@ func TestParseDocumentoCellLimites(t *testing.T) {
 	if d := time.Since(ini); d > time.Second {
 		t.Errorf("célula forjada levou %s", d)
 	}
-	if len(nfs) > maxDocNotas {
+	if len(nfs) > 500 {
 		t.Errorf("NFs: %d", len(nfs))
 	}
 	if got := ParseDocumentoCell("88607 A 88609 / 88607"); strings.Join(got, ",") != "88607,88608,88609" {

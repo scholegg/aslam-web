@@ -62,6 +62,10 @@ type Trip struct {
 	ValorAutorizado *float64   `f:"valorAutorizado"`
 	SemDiarias      bool       // Valor Autorizado = "Sem diárias"
 
+	// Notas da linha no banco fiscal: quantas são e quantas já têm peso
+	// (o peso da linha é a soma das que têm: parcial quando faltam).
+	NotasTotal, NotasComPeso int
+
 	// SearchText: índice da busca do painel (preenchido na carga).
 	SearchText string
 

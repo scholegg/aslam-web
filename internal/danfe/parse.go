@@ -20,12 +20,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Intervalo explícito "88607 A 88611". O hífen NUNCA é intervalo.
-var rxDocIntervalo = regexp.MustCompile(`(\d{1,9})\s*(?:A|ATE)\s*(\d{1,9})`)
-
-// Trava contra erro de digitação: "88607 A 9999999" não expande.
-const maxDocIntervalo = 200
-
 var (
 	// Protocolo: 15 dígitos + " - " + data/hora.
 	rxProtocolo = regexp.MustCompile(`(?:^|\D)\d{15}\s*-\s*(\d{2}/\d{2}/\d{4}\s+\d{2}:\d{2}:\d{2})`)
@@ -162,15 +156,7 @@ func NfFromChave(chave string) string {
 }
 
 // NormalizeNf: "Nº 000.088.607" -> "88607"; zerado ou sem dígito -> "".
-func NormalizeNf(bruto string) string {
-	var b strings.Builder
-	for _, c := range bruto {
-		if c >= '0' && c <= '9' {
-			b.WriteRune(c)
-		}
-	}
-	return strings.TrimLeft(b.String(), "0")
-}
+func NormalizeNf(bruto string) string { return domain.NormalizeNf(bruto) }
 
 // ParseDecimal: "12.391,429" -> 12391.429; zero -> nil.
 func ParseDecimal(bruto string) *float64 {
@@ -346,57 +332,9 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 	return notas, paginasSemNf
 }
 
-// Teto do que uma célula Documento pode citar (uma AE real cita poucas NFs).
-const (
-	maxDocTexto = 1000
-	maxDocNotas = 500
-)
-
-// ParseDocumentoCell: NFs citadas na célula Documento, na ordem. Aceita
-// "88607", "88607-88608", "88607/88608", "88607 E 88608" e "88607 A 88611".
-//
-// Roda para toda viagem dentro da gravação da DANFE: com a busca linear e
-// sem teto, uma célula forjada de poucos KB (muitos intervalos "A") levava
-// dezenas de segundos segurando o banco. Agora há teto de texto e de NFs.
-func ParseDocumentoCell(texto string) []string {
-	var chaves []string
-	if strings.TrimSpace(texto) == "" {
-		return chaves
-	}
-	if len(texto) > maxDocTexto {
-		texto = texto[:maxDocTexto]
-	}
-	vistas := map[string]bool{}
-	add := func(bruto string) {
-		if len(chaves) >= maxDocNotas {
-			return
-		}
-		c := NormalizeNf(bruto)
-		if c == "" || vistas[c] {
-			return
-		}
-		vistas[c] = true
-		chaves = append(chaves, c)
-	}
-	flat := Flatten(texto, " ")
-	for _, m := range rxDocIntervalo.FindAllStringSubmatch(flat, -1) {
-		ini, err1 := strconv.ParseInt(m[1], 10, 64)
-		fim, err2 := strconv.ParseInt(m[2], 10, 64)
-		if err1 != nil || err2 != nil || fim < ini || fim-ini > maxDocIntervalo {
-			continue
-		}
-		for n := ini; n <= fim && len(chaves) < maxDocNotas; n++ {
-			add(strconv.FormatInt(n, 10))
-		}
-	}
-	resto := rxDocIntervalo.ReplaceAllString(flat, " ")
-	for _, tok := range strings.FieldsFunc(resto, func(r rune) bool {
-		return r == '-' || r == '/' || r == ',' || r == ';' || r == '+' || r == ' ' || r == '\t'
-	}) {
-		add(tok)
-	}
-	return chaves
-}
+// ParseDocumentoCell: NFs citadas na célula Documento, na ordem (a regra
+// fica em domain.NotasDoDocumento, que também liga as notas ao banco fiscal).
+func ParseDocumentoCell(texto string) []string { return domain.NotasDoDocumento(texto) }
 
 // NormalizePlaca: "UBC-9J81", "ubc 9j81" -> "UBC9J81".
 func NormalizePlaca(p string) string {
