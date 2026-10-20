@@ -54,6 +54,8 @@ var icons = map[string]string{
 	"calendario":     `<path d="M8 2v4M16 2v4M3 9h18M3 4h18v17H3z"/>`,
 	"lista":          `<path d="M4 6h16M4 12h16M4 18h10"/>`,
 	"liberacao":      `<path d="M9 2h6M12 2v3M12 5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 9v4.5l3 2"/>`,
+	"wms":            `<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/>`,
+	"carimbo":        `<path d="M9 3h6l-1 7h3a2 2 0 012 2v3H5v-3a2 2 0 012-2h3z"/><path d="M5 19h14"/>`,
 	"mapa":           `<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>`,
 }
 

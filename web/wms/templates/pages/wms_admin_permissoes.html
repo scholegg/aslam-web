@@ -1,0 +1,27 @@
+{{define "content"}}{{$v := .Data.Dados}}
+{{template "wms_admin_frame_ini"}}
+    {{template "wms_admin_top" .}}
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">Matriz de permissão por coluna</h2>
+        <p class="text-[11.5px] text-ink-faint mb-4">Cada grupo preenche só as colunas marcadas (a regra vale no instante da gravação). ADMIN pode tudo, inclusive corrigir horário já carimbado; quem não é ADMIN só aponta horário vazio. Abrir carga nova exige a coluna B (Unidade).</p>
+        <form method="post" action="/wms/admin/permissoes">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <div class="overflow-x-auto">
+            <table class="data-table wms-matriz">
+                <thead><tr><th>Grupo</th>
+                    {{range $v.Campos}}<th class="text-center" title="{{.Rotulo}}"><span class="wms-mh s-{{.Secao}}">{{.Coluna}}</span><span class="wms-mh-r">{{if .Curto}}{{.Curto}}{{else}}{{.Rotulo}}{{end}}</span></th>{{end}}
+                    </tr></thead>
+                <tbody>
+                <tr class="opacity-70"><td class="font-semibold text-ink">ADMIN</td>{{range $v.Campos}}<td class="text-center"><input type="checkbox" checked disabled aria-label="ADMIN {{.Rotulo}}"></td>{{end}}</tr>
+                {{range $g := $v.Grupos}}
+                <tr><td class="font-semibold text-ink whitespace-nowrap" title="Colunas: {{$v.Matriz.Letras $g}}">{{$g}}<div class="text-[10.5px] font-normal text-ink-faint">{{grupoNome $g}}</div></td>
+                    {{range $v.Campos}}<td class="text-center"><input type="checkbox" name="p_{{$g}}" value="{{.Chave}}"{{if index (index $v.Matriz $g) .Chave}} checked{{end}} aria-label="{{$g}} {{.Rotulo}}"></td>{{end}}</tr>
+                {{end}}
+                </tbody>
+            </table>
+            </div>
+            <div class="flex justify-end mt-4"><button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar matriz</button></div>
+        </form>
+    </section>
+{{template "wms_admin_frame_fim"}}
+{{end}}

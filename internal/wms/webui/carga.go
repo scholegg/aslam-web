@@ -1,0 +1,324 @@
+package webui
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"aslam/internal/domain"
+	"aslam/internal/wms"
+	"aslam/internal/wms/banco"
+	"aslam/internal/wms/ops"
+	"aslam/internal/wms/planilha"
+)
+
+// CampoTela: um campo no painel da carga.
+type CampoTela struct {
+	wms.Campo
+	Valor    string   // como é exibido
+	Orig     string   // valor canônico que a tela viu (conflito)
+	Editar   string   // valor no campo do formulário
+	Pode     bool     // pode alterar
+	Motivo   string   // por que não pode
+	Carimbo  bool     // horário vazio: botão Apontar
+	Correcao bool     // horário preenchido: o administrador corrige à mão
+	Opcoes   []string // listas
+	Input    string   // text, date
+}
+
+// SecaoTela: grupo de campos do painel.
+type SecaoTela struct {
+	Titulo string
+	Campos []CampoTela
+}
+
+// Detalhe: o painel de uma carga.
+type Detalhe struct {
+	C           *wms.Carga
+	St          wms.Status
+	Secoes      []SecaoTela
+	Horas       []CampoTela
+	Log         []banco.LinhaLog
+	Perm        string
+	PermAgora   string
+	TempoEmb    string
+	TempoDoc    string
+	Est         wms.Estouros
+	Metas       wms.Metas
+	PodeExcluir bool
+	Retro       bool
+	Manut       bool
+	Perfil      *wms.Perfil
+	Criado      string
+}
+
+var secoesDetalhe = []struct {
+	titulo string
+	chaves []string
+}{
+	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "container", "transportador"}},
+	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
+	{"Fiscal e sanitário", []string{"nota_fiscal", "numero_cte", "numero_ae"}},
+}
+
+func campoTela(c *wms.Carga, cp wms.Campo, rg *ops.Regras, ativos map[string][]string) CampoTela {
+	v := ""
+	if c != nil {
+		v = c.V[cp.Chave]
+	}
+	d := rg.Campo(c, cp.Chave)
+	ct := CampoTela{Campo: cp, Valor: wms.Exibir(cp, v), Orig: v, Editar: wms.ParaEditar(cp, v), Pode: d.Pode, Motivo: d.Motivo,
+		Carimbo: d.Carimbo, Correcao: d.Correcao, Input: "text"}
+	if cp.Tipo == wms.TipoLista {
+		ct.Opcoes = ativos[cp.Lista]
+	}
+	if cp.Tipo == wms.TipoData {
+		ct.Input = "date"
+		ct.Editar = v
+	}
+	return ct
+}
+
+func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
+	ctx := q.r.Context()
+	c, err := m.svc.B.Carga(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		return nil, err
+	}
+	ativos, err := m.svc.B.Ativos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := &Detalhe{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Metas: rg.Cfg.Metas, PodeExcluir: rg.PodeExcluir(),
+		Retro: rg.Retroativa(c), Manut: rg.EmManutencao(), Perfil: q.p}
+	for _, s := range secoesDetalhe {
+		st := SecaoTela{Titulo: s.titulo}
+		for _, k := range s.chaves {
+			cp, _ := wms.CampoPorChave(k)
+			st.Campos = append(st.Campos, campoTela(c, cp, rg, ativos))
+		}
+		d.Secoes = append(d.Secoes, st)
+	}
+	for _, cp := range wms.Horas() {
+		d.Horas = append(d.Horas, campoTela(c, cp, rg, ativos))
+	}
+	if h, ok := c.Permanencia(); ok {
+		d.Perm = domain.FormatNumberBR(h, 2)
+	} else if h, ok := c.PermanenciaAteAgora(rg.Agora); ok {
+		d.PermAgora = domain.FormatNumberBR(h, 2)
+	}
+	if h, ok := c.TempoEmbarque(); ok {
+		d.TempoEmb = domain.FormatNumberBR(h, 2)
+	}
+	if h, ok := c.TempoDocumentacao(); ok {
+		d.TempoDoc = domain.FormatNumberBR(h, 2)
+	}
+	if !c.CriadoEm.IsZero() {
+		d.Criado = c.CriadoPor + " · " + c.CriadoEm.Format("02/01/2006 15:04")
+	}
+	d.Log, err = m.svc.B.Log(ctx, banco.FiltroLog{CargaID: id, Limite: 60})
+	return d, err
+}
+
+func idDe(q *req) (int64, bool) {
+	id, err := strconv.ParseInt(q.r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (m *Modulo) detalhe(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	d, err := m.montarDetalhe(q, id)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	m.fragmento(q, "wms_detalhe", d)
+}
+
+// campoSalvar: um campo alterado no painel da carga.
+func (m *Modulo) campoSalvar(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	chave := q.r.FormValue("campo")
+	c, err := m.svc.Alterar(q.r.Context(), q.quem(), id, chave, q.r.FormValue("valor"), q.r.FormValue("orig"))
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	d, err := m.montarDetalhe(q, c.ID)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	cp, _ := wms.CampoPorChave(chave)
+	m.aviso(q, cp.Rotulo+" gravado.", "success", map[string]any{"wms-recarregar": true})
+	m.fragmento(q, "wms_detalhe", d)
+}
+
+// apontar: carimba a hora atual (da tabela ou do painel da carga).
+func (m *Modulo) apontar(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	chave := q.r.FormValue("campo")
+	c, err := m.svc.Apontar(q.r.Context(), q.quem(), id, chave)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	cp, _ := wms.CampoPorChave(chave)
+	msg := cp.Rotulo + " apontado às " + c.Hora(chave).Format("15:04") + " · carga " + strconv.FormatInt(id, 10) + " agora em " + c.Status().Descricao() + "."
+	if q.r.FormValue("origem") == "detalhe" {
+		d, err := m.montarDetalhe(q, id)
+		if err != nil {
+			m.falha(q, err)
+			return
+		}
+		m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true})
+		m.fragmento(q, "wms_detalhe", d)
+		return
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+// NovaCarga: formulário de abertura.
+type NovaCarga struct {
+	Campos  []CampoTela
+	Unidade string
+	Hoje    string
+}
+
+func (m *Modulo) novaForm(q *req) {
+	ctx := q.r.Context()
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	if d := rg.PodeCriar(); !d.Pode {
+		m.falha(q, &wms.Erro{Msg: d.Motivo})
+		return
+	}
+	ativos, err := m.svc.B.Ativos(ctx)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	n := NovaCarga{Unidade: q.p.Unidade, Hoje: rg.Agora.Format(wms.LayoutData)}
+	if n.Unidade == "" {
+		n.Unidade = rg.Cfg.UnidadePadrao
+	}
+	for _, cp := range wms.Gravaveis() {
+		if cp.EhHora() {
+			continue
+		}
+		ct := campoTela(nil, cp, rg, ativos)
+		if !ct.Pode {
+			continue
+		}
+		switch cp.Chave {
+		case "unidade":
+			ct.Editar = n.Unidade
+		case "data_carregamento":
+			ct.Editar = n.Hoje
+		}
+		n.Campos = append(n.Campos, ct)
+	}
+	m.fragmento(q, "wms_nova", n)
+}
+
+func (m *Modulo) novaSalvar(q *req) {
+	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 64<<10)
+	if err := q.r.ParseForm(); err != nil {
+		m.falha(q, err)
+		return
+	}
+	valores := map[string]string{}
+	for _, cp := range wms.Gravaveis() {
+		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
+	}
+	c, err := m.svc.Criar(q.r.Context(), q.quem(), valores)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	m.aviso(q, "Carga "+strconv.FormatInt(c.ID, 10)+" aberta.", "success",
+		map[string]any{"wms-recarregar": true, "modal-fechar": "wmsNova", "wms-abrir": c.ID})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+func (m *Modulo) excluir(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	if err := m.svc.Excluir(q.r.Context(), q.quem(), id, q.r.FormValue("motivo")); err != nil {
+		m.falha(q, err)
+		return
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	m.aviso(q, "Carga "+strconv.FormatInt(id, 10)+" excluída.", "success", map[string]any{"wms-recarregar": true, "modal-fechar": "wmsCarga"})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+// exportar: as cargas do filtro atual, no layout A:AC da aba CARGAS.
+func (m *Modulo) exportar(q *req) {
+	ctx := q.r.Context()
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	e := lerEstado(q.r, q.p)
+	unidade := e.Unidade
+	if unidade == "*" {
+		unidade = ""
+	}
+	de, ate, _ := e.intervalo(rg.Agora)
+	cargas, err := m.svc.B.Cargas(ctx, banco.Filtro{De: de, Ate: ate, Unidade: unidade})
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	b, err := planilha.Exportar(cargas, rg.Cfg.Metas)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	nome := "wms-cargas-" + rg.Agora.Format("20060102-1504") + ".xlsx"
+	q.w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	q.w.Header().Set("Content-Disposition", `attachment; filename="`+nome+`"`)
+	q.w.Write(b)
+}
+
+// sinal: a tela do administrador que abriu a manutenção avisa que segue aberta.
+func (m *Modulo) sinal(q *req) {
+	ok, err := m.svc.B.SinalManutencao(q.r.Context(), q.p.Login)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	q.w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if ok {
+		q.w.Write([]byte("ok"))
+		return
+	}
+	q.w.Write([]byte(strings.TrimSpace("livre")))
+}

@@ -1,0 +1,112 @@
+{{/* Corpo da tela do WMS: manutenção, fluxo por status, indicadores e
+     tabela. É o que /wms/tabela devolve a cada filtro ou evento. */}}
+{{define "wms_corpo"}}{{$t := .Data}}{{$ind := $t.Ind}}
+{{if $t.ManutAtiva}}
+<div class="wms-manut" role="alert" data-manut="1">
+    {{icon "triangle"}}
+    <div><b>Modo manutenção</b> · iniciado por {{$t.Manut.Por}} às {{$t.Manut.Em.Format "15:04"}}{{if not $t.Perfil.EhAdmin}}: somente leitura até o administrador liberar{{end}}.
+    <span class="opacity-80">Motivo: {{$t.Manut.Motivo}}</span></div>
+</div>
+{{end}}
+
+<section class="wms-fluxo" aria-label="Status do veículo">
+    {{range $ind.PorStatus}}
+    <button type="button" class="wms-etapa t-{{.Tom}}{{if eq $t.E.Status .Codigo}} on{{end}}{{if not .Qtde}} zero{{end}}" data-st="{{.Codigo}}"
+            title="{{pad2 .Codigo}} - {{.Descricao}}: {{.Qtde}} carga(s). Clique para filtrar.">
+        <span class="wms-etapa-cod">{{pad2 .Codigo}}</span>
+        <span class="wms-etapa-q">{{.Qtde}}</span>
+        <span class="wms-etapa-d">{{.Descricao}}</span>
+    </button>
+    {{end}}
+</section>
+
+<section class="wms-kpis" aria-label="Indicadores de tempo">
+    <button type="button" class="wms-kpi tone-info{{if eq $t.E.Foco "patio"}} on{{end}}" data-foco="patio" title="Chegaram e ainda não saíram, de qualquer data">
+        <span class="lbl">No pátio agora</span>
+        <span class="wms-kpi-v">{{$ind.NoPatio}}</span>
+        <span class="wms-kpi-s">{{if $ind.PatioAcima}}<b class="text-crit">{{$ind.PatioAcima}} acima da meta</b>{{else}}nenhum acima da meta{{end}}</span>
+    </button>
+    <div class="wms-kpi tone-blue">
+        <span class="lbl">Permanência média</span>
+        <span class="wms-kpi-v">{{if $ind.ComPerm}}{{horas $ind.PermMedia}}<small>h</small>{{else}}—{{end}}</span>
+        <span class="wms-kpi-s">chegada → saída · {{$ind.ComPerm}} carga(s)</span>
+    </div>
+    <div class="wms-kpi tone-purple">
+        <span class="lbl">Maior permanência</span>
+        <span class="wms-kpi-v">{{if $ind.ComPerm}}{{horas $ind.PermMaior}}<small>h</small>{{else}}—{{end}}</span>
+        <span class="wms-kpi-s">no período</span>
+    </div>
+    <button type="button" class="wms-kpi tone-crit{{if eq $t.E.Foco "meta"}} on{{end}}" data-foco="meta" title="Permanência acima da meta (cargas que saíram e as que ainda estão no pátio)">
+        <span class="lbl">Acima da meta</span>
+        <span class="wms-kpi-v">{{$ind.AcimaMeta}}</span>
+        <span class="wms-kpi-s">meta {{horas $t.Metas.Permanencia}} h de permanência</span>
+    </button>
+    <button type="button" class="wms-kpi tone-warn{{if eq $t.E.Foco "doc"}} on{{end}}" data-foco="doc" title="Status 08, 09 e 10">
+        <span class="lbl">Documentação / SIF</span>
+        <span class="wms-kpi-v">{{$ind.EmDocumento}}</span>
+        <span class="wms-kpi-s">aguardando documentação ou liberação</span>
+    </button>
+    <div class="wms-kpi tone-accent">
+        <span class="lbl">Cargas no período</span>
+        <span class="wms-kpi-v">{{$ind.Total}}</span>
+        <span class="wms-kpi-s">{{$t.Rotulo}}</span>
+    </div>
+</section>
+
+<section class="glass wms-tabela-card">
+    <div class="wms-tabela-top">
+        <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Cargas <span class="pill tone-accent">{{$t.Total}}</span>
+            {{if or $t.E.Status $t.E.Foco}}<button type="button" class="btn-clear-filters show" data-limpar="1">{{icon "x"}}Limpar filtro</button>{{end}}
+        </div>
+        <div class="wms-legenda" aria-label="Legenda das cores (setor que aponta)">
+            <span><i class="s-logistica"></i>Logística</span><span><i class="s-patio"></i>Portaria / Balança</span>
+            <span><i class="s-embarque"></i>Expedição</span><span><i class="s-fiscal"></i>Faturamento</span><span><i class="s-sanitaria"></i>Qualidade / SIF</span>
+        </div>
+        <span class="text-[10.5px] text-ink-faint">atualizado às {{$t.Agora}}</span>
+    </div>
+    <div class="tscroll">
+        <table class="ptable wms-table">
+            <thead><tr>
+                <th class="!min-w-0">ID</th><th class="!min-w-0">Data</th><th>Carga</th><th>Veículo</th><th>Status do veículo</th>
+                <th class="wms-th-trilha">Apontamentos <span class="normal-case tracking-normal font-normal text-ink-faint">chegada → saída</span></th>
+                <th class="text-right !min-w-0">Perm. (h)</th><th>Alterado</th>
+            </tr></thead>
+            <tbody>
+            {{range $t.Linhas}}{{$c := .C}}
+            <tr data-id="{{$c.ID}}" class="{{if .PermAlta}}row-alert{{end}}" title="Abrir a carga {{$c.ID}}">
+                <td class="td-key">{{$c.ID}}</td>
+                <td class="td-num">{{.DataCarr}}{{if .Retro}}<span class="wms-lock" title="Somente leitura (edição retroativa)">{{icon "eye"}}</span>{{end}}</td>
+                <td>
+                    <div class="wms-l1">{{orDash (index $c.V "romaneio")}}</div>
+                    <div class="wms-l2">{{index $c.V "unidade"}}{{with index $c.V "container"}} · {{.}}{{end}}</div>
+                </td>
+                <td>
+                    <div class="wms-l1 font-mono">{{orDash (index $c.V "placa_cavalo")}}{{with index $c.V "placa_carreta"}} <span class="text-ink-faint">/</span> {{.}}{{end}}</div>
+                    <div class="wms-l2">{{orDash (index $c.V "motorista")}} · {{orDash (index $c.V "transportador")}}</div>
+                </td>
+                <td><span class="wms-st t-{{.St.Tom}}"><b>{{.St.Cod}}</b>{{.St.Descricao}}</span></td>
+                <td class="wms-td-trilha">
+                    <div class="wms-trilha">
+                    {{range .Horas}}
+                        {{if .Hora}}<span class="wms-h s-{{.Secao}} ok" title="{{.Rotulo}}: {{.Completo}}"><em>{{.Curto}}</em>{{.Hora}}{{if .Dia}}<sup>{{.Dia}}</sup>{{end}}</span>
+                        {{else if .Apontar}}<button type="button" class="wms-h s-{{.Secao}} apontar" data-apontar="{{.Chave}}" data-rotulo="{{.Rotulo}}" title="Apontar {{.Rotulo}} agora"><em>{{.Curto}}</em>{{icon "mais"}}</button>
+                        {{else}}<span class="wms-h s-{{.Secao}}" title="{{.Rotulo}}: vazio{{with .Bloqueio}} · {{.}}{{end}}"><em>{{.Curto}}</em>—</span>{{end}}
+                    {{end}}
+                    </div>
+                </td>
+                <td class="td-num text-right">{{if .Perm}}<span class="wms-perm{{if .PermAlta}} alta{{end}}">{{.Perm}}</span>{{else if .PermAgora}}<span class="wms-perm agora{{if .PermAlta}} alta{{end}}" title="No pátio: horas desde a chegada">{{.PermAgora}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
+                <td class="wms-l2">{{.Alterado}}</td>
+            </tr>
+            {{else}}
+            <tr><td colspan="8"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Mude o período, a unidade ou limpe a busca.</div></div></td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{if gt (len $t.Paginas) 1}}
+    <div class="wms-pager pager">
+        {{range $t.Paginas}}<button type="button" class="pg{{if eq . $t.E.Pagina}} on{{end}}" data-pag="{{.}}">{{.}}</button>{{end}}
+    </div>
+    {{end}}
+</section>
+{{end}}

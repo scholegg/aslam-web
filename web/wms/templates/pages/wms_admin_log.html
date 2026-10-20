@@ -1,0 +1,36 @@
+{{define "content"}}{{$v := .Data.Dados}}
+{{template "wms_admin_frame_ini"}}
+    {{template "wms_admin_top" .}}
+    <section class="card-plain p-5">
+        <form method="get" action="/wms/admin/log" class="flex gap-3 items-end flex-wrap mb-4">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Resultado</span>
+                <select name="res" class="edit-input !py-1.5"><option value="">Todos</option>{{range $v.Resultados}}<option{{if eq . $v.Resultado}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Usuário</span><input name="usuario" class="edit-input !py-1.5 max-w-[180px]" value="{{$v.Usuario}}"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">ID da carga</span><input name="carga" class="edit-input !py-1.5 max-w-[120px]" value="{{$v.Carga}}" inputmode="numeric"></label>
+            <button type="submit" class="btn btn-sm">{{icon "search"}}Filtrar</button>
+            <a href="/wms/admin/log?res=NEGADO" class="btn btn-sm">Só negados</a>
+        </form>
+        <div class="overflow-x-auto">
+        <table class="data-table">
+            <thead><tr><th>Data/Hora</th><th>Usuário</th><th>Grupo</th><th>Carga</th><th>Coluna</th><th>Campo</th><th>Valor anterior</th><th>Valor novo</th><th>Resultado</th></tr></thead>
+            <tbody>
+            {{range $v.Linhas}}
+            <tr>
+                <td class="whitespace-nowrap font-mono text-[11.5px]">{{.Em.Format "02/01/2006 15:04:05"}}</td>
+                <td>{{.Usuario}}</td><td class="text-[11px]">{{.Grupo}}</td>
+                <td>{{if .CargaID}}<a class="underline" href="/wms/admin/log?carga={{.CargaID}}">{{.CargaID}}</a>{{end}}</td>
+                <td class="font-mono">{{.Coluna}}</td><td>{{.Campo}}</td>
+                <td>{{if .Anterior}}{{.Anterior}}{{else}}<span class="text-ink-faint">(vazio)</span>{{end}}</td>
+                <td>{{.Novo}}</td>
+                <td><span class="pill {{if eq .Resultado "NEGADO"}}tone-crit{{else if eq .Resultado "AUTORIZADO FORA DO GRUPO"}}tone-warn{{else if eq .Resultado "AUTORIZADO"}}tone-pos{{else}}tone-muted{{end}}">{{.Resultado}}</span>{{with .Detalhe}}<div class="text-[11px] text-ink-faint mt-1">{{.}}</div>{{end}}</td>
+            </tr>
+            {{else}}
+            <tr><td colspan="9" class="text-ink-faint">Nada registrado com esses filtros.</td></tr>
+            {{end}}
+            </tbody>
+        </table>
+        </div>
+        {{if $v.Mais}}<div class="flex justify-end mt-3"><a class="btn btn-sm" href="{{$v.Mais}}">Mais antigos {{icon "chevR"}}</a></div>{{end}}
+    </section>
+{{template "wms_admin_frame_fim"}}
+{{end}}

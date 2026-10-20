@@ -1,0 +1,171 @@
+/* ─────────────────────────────────────────────────────────────
+   WMS EXPEDIÇÃO (/wms) — mesmo tema escuro do Aslam. As cores de setor
+   são as do cabeçalho da planilha (legenda do LEIA-ME), em tons para
+   fundo escuro.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+    .wms { --s-logistica: #60A5FA; --s-patio: #FBBF24; --s-embarque: #34D399; --s-fiscal: #FB923C; --s-sanitaria: #A78BFA; --s-calculada: #8B97A8;
+        position: absolute; inset: 0; display: flex; flex-direction: column; gap: 11px; padding: 13px 15px; overflow: hidden; }
+    .wms .app-head { margin: -13px -15px 0; }
+
+    .s-logistica { --sc: var(--s-logistica, #60A5FA); }
+    .s-patio { --sc: var(--s-patio, #FBBF24); }
+    .s-embarque { --sc: var(--s-embarque, #34D399); }
+    .s-fiscal { --sc: var(--s-fiscal, #FB923C); }
+    .s-sanitaria { --sc: var(--s-sanitaria, #A78BFA); }
+    .s-calculada { --sc: #8B97A8; }
+
+    /* Filtros */
+    .wms-filtros { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; flex: none; }
+    .wms-chips { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--color-panel); border: 1px solid var(--color-line); }
+    .wms-chip { font: inherit; font-size: 11px; font-weight: 600; height: 24px; padding: 0 10px; border-radius: 6px; color: var(--color-label); transition: color .12s, background .12s; }
+    .wms-chip:hover { color: #fff; }
+    .wms-chip.on { color: #fff; background: var(--color-accent); }
+    .wms-datas { display: flex; align-items: center; gap: 6px; }
+    .wms-sel { width: auto; min-width: 150px; padding-right: 4px; }
+
+    .wms-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; }
+
+    /* Aviso de manutenção */
+    .wms-manut { display: flex; align-items: center; gap: 10px; padding: 9px 13px; border-radius: 10px; font-size: 12px; flex: none;
+        color: #FDE68A; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); }
+    .wms-manut svg { width: 18px; height: 18px; flex: none; stroke-width: 1.9; color: var(--color-warn); }
+
+    /* Fluxo por status (quadro "Status do veículo" do PAINEL) */
+    .wms-fluxo { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; flex: none; }
+    .wms-etapa { --t: #8B97A8; --tb: rgba(139,151,168,.10); position: relative; font: inherit; text-align: left; display: grid; grid-template-columns: auto 1fr; align-items: baseline;
+        gap: 0 7px; padding: 8px 10px 9px; border-radius: 10px; min-width: 0; background: var(--color-card); border: 1px solid var(--color-line);
+        transition: border-color .12s, background .12s, transform .12s; }
+    .wms-etapa::after { content: ""; position: absolute; left: 10px; right: 10px; top: -1px; height: 2px; border-radius: 2px; background: var(--t); opacity: .9; }
+    .wms-etapa:hover { border-color: var(--color-line-strong); transform: translateY(-1px); }
+    .wms-etapa.on { background: var(--tb); border-color: var(--t); }
+    .wms-etapa.zero { opacity: .55; }
+    .wms-etapa-cod { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--t); }
+    .wms-etapa-q { font-size: 21px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+    .wms-etapa-d { grid-column: 1 / -1; margin-top: 3px; font-size: 10.5px; font-weight: 600; line-height: 1.25; color: var(--color-ink-soft);
+        overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 26px; }
+
+    .t-muted { --t: #8B97A8; --tb: rgba(139,151,168,.12); }
+    .t-neutro { --t: #C6D0DC; --tb: rgba(198,208,220,.08); }
+    .t-blue { --t: #60A5FA; --tb: rgba(59,130,246,.14); }
+    .t-warn { --t: #FBBF24; --tb: rgba(245,158,11,.14); }
+    .t-pos2 { --t: #6EE7B7; --tb: rgba(52,211,153,.12); }
+    .t-pos { --t: #00E676; --tb: rgba(0,230,118,.14); }
+
+    /* Indicadores de tempo */
+    .wms-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px; flex: none; }
+    .wms-kpi { font: inherit; text-align: left; position: relative; display: flex; flex-direction: column; gap: 4px; padding: 11px 14px 11px 16px; border-radius: 11px; min-width: 0;
+        background: var(--color-card); border: 1px solid var(--color-line); box-shadow: var(--shadow); overflow: hidden; }
+    .wms-kpi::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--tone); }
+    button.wms-kpi { transition: border-color .12s, background .12s; }
+    button.wms-kpi:hover { border-color: var(--color-line-strong); }
+    .wms-kpi.on { background: var(--tone-bg); border-color: var(--tone); }
+    .wms-kpi-v { font-size: 23px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; color: #fff; }
+    .wms-kpi-v small { font-size: 13px; font-weight: 600; color: var(--color-label); margin-left: 2px; }
+    .wms-kpi-s { font-size: 10.5px; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Tabela */
+    .wms-tabela-card { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 11px 14px 8px; overflow: hidden; }
+    .wms-tabela-top { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--color-line); margin-bottom: 2px; }
+    .wms-legenda { display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 10.5px; color: var(--color-label); margin-left: auto; }
+    .wms-legenda span { display: inline-flex; align-items: center; gap: 5px; }
+    .wms-legenda i, .wms-f-l i, .wms-ap > i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--sc); flex: none; }
+    .wms-table tbody tr[data-id] { cursor: pointer; }
+    .wms-table thead th { min-width: 0; }
+    .wms-table tbody td { padding-top: 6px; padding-bottom: 6px; }
+    .wms-l1 { font-size: 12px; font-weight: 600; color: #fff; }
+    .wms-l2 { font-size: 10.5px; color: var(--color-label); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .wms-lock { display: inline-flex; margin-left: 4px; color: var(--color-label); vertical-align: -2px; }
+    .wms-lock svg { width: 12px; height: 12px; }
+
+    .wms-st { --t: #C6D0DC; --tb: rgba(198,208,220,.08); display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 999px;
+        font-size: 11px; font-weight: 600; color: var(--t); background: var(--tb); border: 1px solid color-mix(in srgb, var(--t) 35%, transparent); white-space: nowrap; }
+    .wms-st b { font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--t) 22%, transparent); }
+
+    /* Trilha dos 12 apontamentos */
+    .wms-th-trilha { min-width: 600px !important; }
+    .wms-trilha { display: grid; grid-template-columns: repeat(12, minmax(44px, 1fr)); gap: 3px; }
+    .wms-h { font: inherit; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 34px;
+        padding: 2px 2px 3px; border-radius: 6px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-muted);
+        background: rgba(255,255,255,.02); border: 1px solid var(--color-line); border-top: 2px solid color-mix(in srgb, var(--sc) 35%, transparent); }
+    .wms-h em { font-style: normal; font-size: 8.5px; font-weight: 600; letter-spacing: .02em; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .wms-h.ok { color: #fff; background: color-mix(in srgb, var(--sc) 12%, transparent); border-color: color-mix(in srgb, var(--sc) 30%, transparent); border-top-color: var(--sc); }
+    .wms-h sup { position: absolute; top: 1px; right: 3px; font-size: 7.5px; color: var(--sc); }
+    .wms-h.apontar { cursor: pointer; color: var(--sc); border-style: dashed; border-top-style: solid; background: transparent; }
+    .wms-h.apontar svg { width: 12px; height: 12px; stroke-width: 2.4; }
+    .wms-h.apontar:hover { background: color-mix(in srgb, var(--sc) 18%, transparent); border-color: var(--sc); color: #fff; }
+
+    .wms-perm { font-weight: 700; color: #fff; }
+    .wms-perm.agora { color: var(--color-info); }
+    .wms-perm.agora::after { content: " ●"; font-size: 8px; vertical-align: 2px; }
+    .wms-perm.alta { color: #FCA5A5; background: rgba(239,68,68,.16); padding: 1px 6px; border-radius: 5px; }
+    .wms-pager { padding-top: 7px; border-top: 1px solid var(--color-line); margin-top: 2px; }
+
+    /* Painel da carga */
+    .wms-panel { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 40px); }
+    .wms-panel-n { width: min(720px, calc(100vw - 32px)); }
+    .wms-det { gap: 14px; }
+    .wms-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .wms-resumo > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 13px; border-radius: 10px; background: var(--color-panel); border: 1px solid var(--color-line); }
+    .wms-resumo b { font-size: 17px; font-variant-numeric: tabular-nums; color: #fff; }
+    .wms-resumo b.text-crit { color: #FCA5A5; }
+    .wms-resumo small { font-size: 10.5px; font-weight: 400; color: var(--color-label); }
+    .wms-bloco-t { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-soft); margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+    .wms-bloco-t span { font-size: 10.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--color-label); }
+    .wms-col { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: var(--color-muted); padding: 0 4px; border-radius: 4px; border: 1px solid var(--color-line); }
+
+    .wms-aponts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+    .wms-ap { display: grid; grid-template-columns: 8px minmax(112px, 1fr) auto; align-items: center; gap: 9px; min-height: 40px; padding: 5px 8px 5px 11px; border-radius: 9px;
+        background: var(--color-panel); border: 1px solid var(--color-line); }
+    .wms-ap-l { font-size: 11.5px; font-weight: 600; color: var(--color-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wms-ap-v { font-size: 12px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wms-ap-v.vazio { color: var(--color-muted); font-weight: 400; }
+    .wms-ap-a { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .wms-ap-a form { display: flex; gap: 5px; align-items: center; }
+    .wms-ap-lock { color: var(--color-muted); display: inline-flex; padding: 0 4px; }
+    .wms-ap-lock svg { width: 14px; height: 14px; }
+    .wms-f-form .wms-hora-in { width: 136px; flex: none; padding: 4px 7px; font-size: 11.5px; }
+
+    .wms-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+    .wms-f { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border-radius: 9px; background: var(--color-panel); border: 1px solid var(--color-line); min-width: 0; }
+    .wms-f.lock { background: transparent; }
+    .wms-f-l { display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-label); }
+    .wms-f-v { font-size: 12.5px; font-weight: 600; color: #fff; min-height: 22px; overflow: hidden; text-overflow: ellipsis; }
+    .wms-f-form { display: flex; gap: 5px; align-items: center; }
+    .wms-f-form .edit-input { padding: 5px 8px; font-size: 12px; min-width: 0; }
+    .panel-body.wms-nova { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .wms-hist { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; font-size: 11.5px; color: var(--color-ink-soft); scrollbar-width: thin; }
+    .wms-hist li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; padding: 4px 8px; border-radius: 7px; border-left: 2px solid var(--color-line-strong); }
+    .wms-hist li.r-neg { border-left-color: var(--color-crit); background: rgba(239,68,68,.07); }
+    .wms-hist li.r-fora { border-left-color: var(--color-warn); }
+    .wms-hist-t { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-label); }
+    .wms-hist s { color: var(--color-muted); }
+    .wms-res { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; color: var(--color-warn); margin-left: 4px; }
+    .r-neg .wms-res { color: var(--color-crit); }
+
+    /* Administração */
+    .data-table.wms-matriz th { padding-left: 2px; padding-right: 2px; vertical-align: bottom; }
+    .wms-mh { display: inline-block; font-family: var(--font-mono); font-weight: 700; font-size: 11px; color: #fff; padding: 1px 6px; border-radius: 5px;
+        background: color-mix(in srgb, var(--sc) 25%, transparent); border-bottom: 2px solid var(--sc); }
+    .wms-mh-r { display: block; margin: 4px auto 0; font-size: 8.5px; letter-spacing: 0; text-transform: none; width: 46px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+    .data-table.wms-matriz td { padding: 7px 2px; vertical-align: middle; }
+    .wms-matriz input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--color-accent); }
+    .wms-lista { display: flex; flex-direction: column; gap: 4px; max-height: 520px; overflow-y: auto; }
+    .wms-lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 7px; font-size: 12px; background: var(--color-panel); border: 1px solid var(--color-line); }
+    .wms-lista li.off { opacity: .5; text-decoration: line-through; }
+
+    @media (max-width: 1350px) {
+        .wms-fluxo { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        .wms-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+        .wms { overflow: auto; }
+        .wms-corpo { flex: none; }
+        .wms-tabela-card { flex: none; max-height: none; }
+        .wms-fluxo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .wms-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wms-aponts, .wms-campos, .panel-body.wms-nova, .wms-resumo { grid-template-columns: minmax(0, 1fr); }
+        .wms-legenda { display: none; }
+    }
+}

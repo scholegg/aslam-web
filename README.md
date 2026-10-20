@@ -73,6 +73,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `assets/app.css` | Entrada do Tailwind (`make css` gera `web/static/css/app.css`) |
 | `deploy/` | Fly.io (`fly/`, `FLY.md`); VPS: systemd, Caddy (HTTPS), variáveis de ambiente, Litestream |
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
+| `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
 
 ## Testes
 
@@ -83,3 +84,47 @@ make test                # go vet + go test ./...
 O parser de DANFE foi validado com PDFs sintéticos. Antes de entrar em
 produção, rode-o contra DANFEs reais e a migração contra a planilha de
 produção (pasta `amostras/`, fora do git).
+
+## WMS de Expedição (/wms)
+
+É a planilha `WMS_Frigorifico_Estrutura.xlsx` virada tela. Cada carga é um veículo ou carregamento (uma linha da aba CARGAS) e passa por 12 apontamentos, da chegada à saída. O WMS usa o login e o visual do Aslam, mas o banco e o código são separados:
+
+- **Banco:** `wms.db` (`ASLAM_WMS_DB`). No Fly fica em `/data/wms.db`, com réplica própria no Litestream, e tem backup diário (`wms-AAAAMMDD-HHMMSS.db`) na pasta de backups.
+- **Código:**
+
+| Pasta | Conteúdo |
+|---|---|
+| `internal/wms` | Domínio: colunas A:AC, status (W), permanência (AA), metas, matriz de permissões, validações e indicadores do PAINEL |
+| `internal/wms/banco` | SQLite do WMS: cargas, listas, parâmetros, permissões, usuários e log |
+| `internal/wms/ops` | Regras de gravação: apontar, alterar, abrir e excluir carga, com log de cada tentativa |
+| `internal/wms/planilha` | Exportação .xlsx (layout A:AC) e importação da planilha |
+| `internal/wms/webui` | Rotas, telas e tempo real próprio (`/wms/eventos`) |
+| `web/wms/templates`, `web/static/wms/wms.js`, `assets/wms.css` | Templates, script e estilos |
+
+O servidor do Aslam só ganhou um ponto de extensão genérico (`internal/web/modulo.go`): o WMS registra as próprias rotas e o atalho no menu.
+
+**Regras da planilha mantidas:**
+
+| Regra | Como ficou |
+|---|---|
+| Status do veículo (W) | Mesma precedência da fórmula: vale o último marco preenchido, de 02 Aguardando chegada a 12 Saiu da unidade, com 09 (n/4) para a documentação sanitária |
+| Permanência (AA) | Horas da chegada à saída, com 2 casas. Cada carimbo guarda a data, então a carga que vira a meia-noite ou passa de 24 h conta certo (a planilha usava `MOD`) |
+| Horários por apontamento | Botão Apontar: hora do servidor, usuário e log. Ninguém digita horário; só o ADMIN corrige um horário já carimbado |
+| Matriz por grupo (_PERMISSOES) | 8 grupos, colunas editáveis na administração. "Bloquear edição fora do grupo" = NÃO aceita a alteração e marca no log |
+| Edição retroativa | Carga com data de carregamento mais antiga que o limite fica somente leitura (exceto ADMIN) |
+| Modo manutenção | Os demais ficam em somente leitura e veem o motivo. O bloqueio se renova enquanto o WMS fica aberto com quem o iniciou e cai sozinho 15 min após o último sinal |
+| _LOG | Toda alteração, apontamento, tentativa negada, parâmetro e cadastro. Nunca é editado |
+| Validações | Unidade, Transportador e Motorista pela lista; datas a partir de 01/01/2024; NF e CTe inteiros ≥ 0; placas com 7 caracteres (antiga ou Mercosul) |
+| PAINEL | Quantidade por status, permanência média e maior, acima da meta, no pátio agora, documentação/SIF e total do período |
+
+**O que mudou de propósito:**
+
+| Antes (planilha) | Agora |
+|---|---|
+| Login de rede no _PERMISSOES | Login do Aslam. O administrador do Aslam entra como ADMIN mesmo sem cadastro |
+| Coautoria no SharePoint, até ~15 pessoas | Vários usuários ao mesmo tempo. Um campo alterado por outra pessoa enquanto a tela estava aberta é recusado, com aviso |
+| Macro desfaz a alteração não autorizada | A gravação é recusada antes de acontecer, e a tentativa vai para o log como NEGADO |
+| E-mail ao administrador em tentativa indevida | O parâmetro existe, mas o envio de e-mail não foi implementado (não há servidor de e-mail). As tentativas aparecem em Administração do WMS → Log, com contador das últimas 24 h |
+| — | Novas proteções: nenhum carimbo antes da chegada; nenhum horário no futuro; abrir carga exige a coluna B (Logística ou ADMIN); excluir carga só ADMIN, e o log dela continua |
+
+Comandos: `aslam wms backup -destino X.db` e `aslam wms importar-planilha -arquivo X.xlsx [-simular]`.

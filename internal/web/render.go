@@ -104,18 +104,21 @@ func (v *views) get(page string) (*template.Template, error) {
 
 // pageData é o envelope de toda página.
 type pageData struct {
-	Title  string
-	Page   string
-	User   *store.User
-	CSRF   string
-	AssetV string
-	Data   any
+	Title   string
+	Page    string
+	User    *store.User
+	CSRF    string
+	AssetV  string
+	Data    any
+	Menu    []MenuItem // atalhos dos módulos (WMS) no menu do usuário
+	Scripts []string   // scripts extras da página (módulos)
 }
 
 func (s *Server) pageData(r *http.Request, page, title string, data any) pageData {
 	pd := pageData{Title: title, Page: page, AssetV: s.assetV, Data: data}
 	if sess := sessionOf(r); sess != nil {
 		pd.User, pd.CSRF = sess.User, sess.CSRF
+		pd.Menu = s.menu(r, sess.User)
 	}
 	return pd
 }

@@ -1,0 +1,102 @@
+package web
+
+import (
+	"html/template"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"aslam/internal/store"
+)
+
+// ─────────────────────────────────────────────────────────────
+//  MÓDULOS: áreas do site com banco e código próprios (o WMS em /wms).
+//  Usam o mesmo login, sessão, CSRF, layout e CSS do Aslam; o resto
+//  (rotas, templates, banco, tempo real) fica no pacote do módulo.
+// ─────────────────────────────────────────────────────────────
+
+// MenuItem: atalho de um módulo no menu do usuário.
+type MenuItem struct {
+	Href, Rotulo, Icone string
+}
+
+// Modulo registra suas rotas e diz se aparece no menu de um usuário.
+type Modulo interface {
+	Rotas(mux *http.ServeMux, h *Host)
+	Menu(r *http.Request, u *store.User) *MenuItem
+}
+
+// AdicionarModulo inclui um módulo (antes de Handler).
+func (s *Server) AdicionarModulo(m Modulo) { s.modulos = append(s.modulos, m) }
+
+// DadosPagina é o envelope que o layout.html espera.
+type DadosPagina = pageData
+
+// Host é o que o servidor empresta aos módulos.
+type Host struct{ s *Server }
+
+// Logado: exige sessão válida (qualquer perfil) e confere o CSRF.
+func (h *Host) Logado(next http.HandlerFunc) http.HandlerFunc { return h.s.logado(next) }
+
+// Usuario da sessão.
+func (h *Host) Usuario(r *http.Request) *store.User { return userOf(r) }
+
+// ClientID: aba do navegador que fez a requisição.
+func (h *Host) ClientID(r *http.Request) string { return r.Header.Get("X-Client-Id") }
+
+// Funcs: as funções de template do Aslam (icon, dict, dateHM...).
+func (h *Host) Funcs() template.FuncMap { return funcs }
+
+// Layout: o texto de templates/layout.html (relido do disco no modo dev).
+func (h *Host) Layout() (string, error) {
+	var fsys fs.FS = h.s.views.fsys
+	b, err := fs.ReadFile(fsys, "templates/layout.html")
+	return string(b), err
+}
+
+// Dev: modo desenvolvimento (relê templates do disco).
+func (h *Host) Dev() bool { return h.s.cfg.Dev }
+
+// WebDir: pasta web/ do modo dev.
+func (h *Host) WebDir() string { return h.s.cfg.WebDir }
+
+// DirFS: sistema de arquivos de uma pasta sob web/ no modo dev.
+func (h *Host) DirFS(sub string) fs.FS { return os.DirFS(filepath.Join(h.s.cfg.WebDir, sub)) }
+
+// Dados monta o envelope de página, com scripts extras.
+func (h *Host) Dados(r *http.Request, page, title string, data any, scripts ...string) DadosPagina {
+	pd := h.s.pageData(r, page, title, data)
+	pd.Scripts = scripts
+	return pd
+}
+
+// Falha mostra o erro como as telas do Aslam (aviso ou texto).
+func (h *Host) Falha(w http.ResponseWriter, r *http.Request, err error, status int) {
+	h.s.fail(w, r, err, status)
+}
+
+// MsgUsuario: erro com mensagem pronta para a tela.
+func MsgUsuario(msg string) error { return &userMsg{msg} }
+
+// Avisos: dispara eventos no navegador (HX-Trigger), como o "toast".
+func (h *Host) Avisos(w http.ResponseWriter, t map[string]any) { trigger(w, t) }
+
+// Toast: mensagem curta no rodapé (tipo: "", success, warning, danger).
+func Toast(msg, tipo string) any { return toast{Msg: msg, Type: tipo} }
+
+// Logf grava no log do servidor.
+func (h *Host) Logf(format string, a ...any) { h.s.log.Printf(format, a...) }
+
+func (s *Server) menu(r *http.Request, u *store.User) []MenuItem {
+	if u == nil {
+		return nil
+	}
+	var out []MenuItem
+	for _, m := range s.modulos {
+		if it := m.Menu(r, u); it != nil {
+			out = append(out, *it)
+		}
+	}
+	return out
+}

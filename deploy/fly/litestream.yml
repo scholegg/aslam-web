@@ -20,3 +20,12 @@ dbs:
       path: aslam.db
       endpoint: ${AWS_ENDPOINT_URL_S3}
       region: auto
+
+  # WMS de Expedição (/wms): banco próprio, réplica própria no mesmo bucket.
+  - path: /data/wms.db
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: wms.db
+      endpoint: ${AWS_ENDPOINT_URL_S3}
+      region: auto

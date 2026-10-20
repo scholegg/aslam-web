@@ -1,0 +1,157 @@
+{{/* Painel da carga: apontamentos, campos por setor e histórico. Cada
+     gravação devolve o painel inteiro de novo (hx-swap outerHTML). */}}
+{{define "wms_campo"}}{{$id := .id}}{{$f := .f}}{{$csrf := .csrf}}
+<div class="wms-f{{if not $f.Pode}} lock{{end}}">
+    <div class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></div>
+    {{if $f.Pode}}
+    <form class="wms-f-form" hx-post="/wms/cargas/{{$id}}/campo" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop">
+        <input type="hidden" name="campo" value="{{$f.Chave}}">
+        <input type="hidden" name="orig" value="{{$f.Orig}}">
+        {{if $f.Opcoes}}
+        <select name="valor" class="edit-input">
+            <option value="">—</option>
+            {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Orig}} selected{{end}}>{{.}}</option>{{end}}
+            {{if and $f.Orig (not (contains $f.Opcoes $f.Orig))}}<option value="{{$f.Orig}}" selected>{{$f.Orig}} (fora da lista)</option>{{end}}
+        </select>
+        {{else}}
+        <input name="valor" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}} autocomplete="off">
+        {{end}}
+        <button type="submit" class="btn btn-sm" title="Gravar {{$f.Rotulo}}">{{icon "ok"}}</button>
+    </form>
+    {{else}}
+    <div class="wms-f-v" title="{{$f.Motivo}}">{{orDash $f.Valor}}</div>
+    {{end}}
+</div>
+{{end}}
+
+{{define "wms_detalhe"}}{{$d := .Data}}{{$c := $d.C}}{{$csrf := .CSRF}}
+<div class="overlay" data-modal="wmsCarga" data-carga="{{$c.ID}}" data-versao="{{$c.Versao}}" role="dialog" aria-modal="true" aria-label="Carga {{$c.ID}}">
+    <div class="panel wms-panel">
+        <div class="panel-head">
+            <div class="min-w-0">
+                <div class="panel-title flex items-center gap-2.5 flex-wrap">Carga {{$c.ID}} <span class="wms-st t-{{$d.St.Tom}}"><b>{{$d.St.Cod}}</b>{{$d.St.Descricao}}</span></div>
+                <div class="panel-sub">{{index $c.V "unidade"}} · carregamento {{exibir "data_carregamento" (index $c.V "data_carregamento")}}{{with index $c.V "romaneio"}} · {{.}}{{end}}{{if $d.Criado}} · aberta por {{$d.Criado}}{{end}}</div>
+            </div>
+            <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
+        </div>
+        <div class="panel-warn" data-stale hidden></div>
+        {{if $d.Manut}}<div class="panel-warn">Modo manutenção ativo: somente leitura.</div>{{end}}
+        {{if and $d.Retro (not $d.Perfil.EhAdmin)}}<div class="panel-warn">Carga mais antiga que o limite de edição retroativa: somente leitura.</div>{{end}}
+
+        <div class="panel-body wms-det">
+            <div class="wms-resumo">
+                <div><span class="lbl">Permanência</span>
+                    <b class="{{if or $d.Est.Permanencia $d.Est.PermanenciaParcial}}text-crit{{end}}">{{if $d.Perm}}{{$d.Perm}} h{{else if $d.PermAgora}}{{$d.PermAgora}} h <small>no pátio</small>{{else}}—{{end}}</b>
+                    <small>meta {{horas $d.Metas.Permanencia}} h</small></div>
+                <div><span class="lbl">Embarque</span>
+                    <b class="{{if $d.Est.Embarque}}text-crit{{end}}">{{if $d.TempoEmb}}{{$d.TempoEmb}} h{{else}}—{{end}}</b>
+                    <small>meta {{horas $d.Metas.Embarque}} h</small></div>
+                <div><span class="lbl">Documentação</span>
+                    <b class="{{if $d.Est.Documentacao}}text-crit{{end}}">{{if $d.TempoDoc}}{{$d.TempoDoc}} h{{else}}—{{end}}</b>
+                    <small>faturamento → liberação · meta {{horas $d.Metas.Documentacao}} h</small></div>
+            </div>
+
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">Apontamentos <span>a hora gravada é a do servidor, com o seu usuário</span></div>
+                <div class="wms-aponts">
+                {{range $d.Horas}}
+                    <div class="wms-ap{{if .Orig}} feito{{end}}">
+                        <i class="s-{{.Secao}}"></i>
+                        <span class="wms-ap-l" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Rotulo}}</span>
+                        <span class="wms-ap-a">
+                        {{if and .Pode .Correcao}}
+                            <form class="wms-f-form" hx-post="/wms/cargas/{{$c.ID}}/campo" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop" title="Correção do administrador (vazio apaga)">
+                                <input type="hidden" name="campo" value="{{.Chave}}"><input type="hidden" name="orig" value="{{.Orig}}">
+                                <input name="valor" class="edit-input wms-hora-in" value="{{.Editar}}" placeholder="dd/mm/aaaa hh:mm" autocomplete="off" aria-label="{{.Rotulo}}">
+                                <button type="submit" class="btn btn-sm" title="Gravar correção">{{icon "ok"}}</button>
+                            </form>
+                        {{else if .Orig}}
+                            <span class="wms-ap-v">{{.Valor}}</span>
+                        {{else if and .Pode .Carimbo}}
+                            <span class="wms-ap-v vazio">—</span>
+                            <form hx-post="/wms/cargas/{{$c.ID}}/apontar" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop" data-apontar-form="{{.Rotulo}}">
+                                <input type="hidden" name="campo" value="{{.Chave}}"><input type="hidden" name="origem" value="detalhe">
+                                <button type="submit" class="btn btn-accent btn-sm">{{icon "carimbo"}}Apontar</button>
+                            </form>
+                        {{else}}
+                            <span class="wms-ap-v vazio">—</span>
+                        {{end}}
+                        {{if not .Pode}}<span class="wms-ap-lock" title="{{.Motivo}}">{{icon "eye"}}</span>{{end}}
+                        </span>
+                    </div>
+                {{end}}
+                </div>
+            </div>
+
+            {{range $d.Secoes}}
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">{{.Titulo}}</div>
+                <div class="wms-campos">
+                    {{range .Campos}}{{template "wms_campo" (dict "id" $c.ID "f" . "csrf" $csrf)}}{{end}}
+                </div>
+            </div>
+            {{end}}
+
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">Histórico <span>log desta carga</span></div>
+                {{if $d.Log}}
+                <ul class="wms-hist">
+                {{range $d.Log}}
+                    <li class="r-{{if eq .Resultado "NEGADO"}}neg{{else if eq .Resultado "AUTORIZADO FORA DO GRUPO"}}fora{{else}}ok{{end}}">
+                        <span class="wms-hist-t">{{.Em.Format "02/01 15:04"}}</span>
+                        <span><b>{{.Usuario}}</b>{{with .Grupo}} <span class="text-ink-faint">({{.}})</span>{{end}} ·
+                        {{if .Coluna}}<span class="wms-col">{{.Coluna}}</span> {{end}}{{.Campo}}:
+                        {{if .Anterior}}<s>{{.Anterior}}</s> → {{end}}{{orDash .Novo}}
+                        {{if ne .Resultado "AUTORIZADO"}}<em class="wms-res">{{.Resultado}}</em>{{end}}{{with .Detalhe}} <span class="text-ink-faint">· {{.}}</span>{{end}}</span>
+                    </li>
+                {{end}}
+                </ul>
+                {{else}}<div class="text-[11.5px] text-ink-faint">Sem alterações registradas.</div>{{end}}
+            </div>
+        </div>
+        <div class="panel-actions">
+            {{if $d.PodeExcluir}}
+            <form class="mr-auto flex items-center gap-2" hx-post="/wms/cargas/{{$c.ID}}/excluir" hx-swap="none" data-wms-confirm="Excluir a carga {{$c.ID}}? O log continua guardado.">
+                <input name="motivo" class="edit-input !py-1.5 max-w-[220px]" placeholder="motivo da exclusão" required>
+                <button type="submit" class="btn btn-sm">{{icon "lixeira"}}Excluir</button>
+            </form>
+            {{end}}
+            <button type="button" class="btn" data-close>Fechar</button>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "wms_nova"}}{{$n := .Data}}
+<div class="overlay" data-modal="wmsNova" data-lock role="dialog" aria-modal="true" aria-label="Nova carga">
+    <form class="panel wms-panel-n" hx-post="/wms/cargas" hx-swap="none" hx-sync="this:drop">
+        {{template "modal_head_wms" (dict "title" "Nova carga" "sub" "Os horários são apontados depois, pelos setores")}}
+        <div class="panel-body wms-campos wms-nova">
+            {{range $i, $f := $n.Campos}}
+            <label class="wms-f">
+                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
+                {{if $f.Opcoes}}
+                <select name="{{$f.Chave}}" class="edit-input"{{if eq $f.Chave "unidade"}} required{{end}}>
+                    {{if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
+                    {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Editar}} selected{{end}}>{{.}}</option>{{end}}
+                </select>
+                {{else}}
+                <input name="{{$f.Chave}}" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $i 0}} autofocus{{end}}{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}} autocomplete="off">
+                {{end}}
+            </label>
+            {{end}}
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" class="btn btn-accent">{{icon "mais"}}Abrir carga</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{define "modal_head_wms"}}
+<div class="panel-head">
+    <div><div class="panel-title">{{.title}}</div><div class="panel-sub">{{.sub}}</div></div>
+    <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
+</div>
+{{end}}

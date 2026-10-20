@@ -1,0 +1,182 @@
+package wms
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"aslam/internal/domain"
+)
+
+// Erro é uma recusa com mensagem pronta para o operador.
+type Erro struct{ Msg string }
+
+func (e *Erro) Error() string { return e.Msg }
+
+// Errof cria um Erro formatado.
+func Errof(format string, a ...any) error { return &Erro{Msg: fmt.Sprintf(format, a...)} }
+
+// EhErroUsuario: o erro tem mensagem para a tela.
+func EhErroUsuario(err error) bool {
+	var e *Erro
+	return errors.As(err, &e)
+}
+
+// DataMinima: a validação de data da planilha (>= 01/01/2024).
+var DataMinima = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// Placa antiga (ABC1234) ou Mercosul (ABC1D23): 7 caracteres.
+var rePlaca = regexp.MustCompile(`^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$`)
+
+const maxTexto = 120
+
+// Contexto para validar: listas do cadastro e referências de data.
+type Contexto struct {
+	Listas map[string][]string // ativos de cada lista
+	Agora  time.Time
+	// DiaRef: dia usado quando o horário vem só como "hh:mm" (o dia da
+	// chegada ou, sem ela, o do carregamento).
+	DiaRef *time.Time
+}
+
+// Normalizar valida o valor digitado para o campo e devolve a forma
+// canônica. Vazio limpa o campo (quem pode limpar é decidido em ops).
+func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
+	s := strings.Join(strings.Fields(bruto), " ")
+	if s == "" {
+		return "", nil
+	}
+	switch c.Tipo {
+	case TipoTexto:
+		if len([]rune(s)) > maxTexto {
+			return "", Errof("%s: no máximo %d caracteres.", c.Rotulo, maxTexto)
+		}
+		return strings.ToUpper(s), nil
+
+	case TipoLista:
+		lista := ctx.Listas[c.Lista]
+		if len(lista) == 0 {
+			if len([]rune(s)) > maxTexto {
+				return "", Errof("%s: no máximo %d caracteres.", c.Rotulo, maxTexto)
+			}
+			return s, nil // lista ainda não cadastrada: aceita o texto
+		}
+		alvo := domain.NormalizeStatus(s)
+		for _, v := range lista {
+			if domain.NormalizeStatus(v) == alvo {
+				return v, nil
+			}
+		}
+		return "", Errof("%s \"%s\" não está no cadastro. Escolha um item da lista (Administração do WMS → Listas).", c.Rotulo, s)
+
+	case TipoPlaca:
+		p := strings.ToUpper(strings.NewReplacer("-", "", " ", "", ".", "").Replace(s))
+		if len(p) != 7 || !rePlaca.MatchString(p) {
+			return "", Errof("%s inválida: use 7 caracteres, como ABC1234 ou ABC1D23.", c.Rotulo)
+		}
+		return p, nil
+
+	case TipoData:
+		t, ok := lerData(s)
+		if !ok {
+			return "", Errof("%s inválida: use dd/mm/aaaa.", c.Rotulo)
+		}
+		if t.Before(DataMinima) || t.Year() > 2100 {
+			return "", Errof("%s deve ser a partir de 01/01/2024.", c.Rotulo)
+		}
+		return t.Format(LayoutData), nil
+
+	case TipoInteiro:
+		d := strings.NewReplacer(".", "", " ", "").Replace(s)
+		n, err := strconv.ParseInt(d, 10, 64)
+		if err != nil || n < 0 {
+			return "", Errof("%s: informe um número inteiro, sem letras.", c.Rotulo)
+		}
+		return strconv.FormatInt(n, 10), nil
+
+	case TipoHora:
+		t, ok := lerHora(s, ctx)
+		if !ok {
+			return "", Errof("%s inválida: use dd/mm/aaaa hh:mm (ou só hh:mm).", c.Rotulo)
+		}
+		if t.Before(DataMinima) {
+			return "", Errof("%s deve ser a partir de 01/01/2024.", c.Rotulo)
+		}
+		if !ctx.Agora.IsZero() && t.After(ctx.Agora.Add(5*time.Minute)) {
+			return "", Errof("%s no futuro (%s): confira a data e a hora.", c.Rotulo, t.Format("02/01/2006 15:04"))
+		}
+		return t.Format(LayoutHora), nil
+	}
+	return "", Errof("O campo %s não pode ser alterado.", c.Rotulo)
+}
+
+func lerData(s string) (time.Time, bool) {
+	for _, l := range []string{"02/01/2006", "2/1/2006", "02/01/06", "2006-01-02"} {
+		if t, err := time.ParseInLocation(l, s, domain.Loc); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func lerHora(s string, ctx Contexto) (time.Time, bool) {
+	for _, l := range []string{"02/01/2006 15:04", "02/01/2006 15:04:05", "2/1/2006 15:04", "2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(l, s, domain.Loc); err == nil {
+			return t, true
+		}
+	}
+	if hm, err := time.ParseInLocation("15:04", s, domain.Loc); err == nil {
+		ref := ctx.Agora
+		if ctx.DiaRef != nil {
+			ref = *ctx.DiaRef
+		}
+		if ref.IsZero() {
+			return time.Time{}, false
+		}
+		return time.Date(ref.Year(), ref.Month(), ref.Day(), hm.Hour(), hm.Minute(), 0, 0, domain.Loc), true
+	}
+	return time.Time{}, false
+}
+
+// Exibir: valor canônico no formato da tela (dd/mm/aaaa, dd/mm hh:mm...).
+func Exibir(c Campo, v string) string {
+	if v == "" {
+		return ""
+	}
+	switch c.Tipo {
+	case TipoData:
+		if t, err := time.ParseInLocation(LayoutData, v, domain.Loc); err == nil {
+			return t.Format("02/01/2006")
+		}
+	case TipoHora:
+		if t, err := time.ParseInLocation(LayoutHora, v, domain.Loc); err == nil {
+			return t.Format("02/01/2006 15:04")
+		}
+	case TipoInteiro:
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return domain.FormatNumberBR(n, 0)
+		}
+	}
+	if c.Chave == "permanencia" {
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			return domain.FormatNumberBR(n, 2)
+		}
+	}
+	if c.Chave == "alterado_em" {
+		if t, err := time.ParseInLocation(LayoutHora, v, domain.Loc); err == nil {
+			return t.Format("02/01/2006 15:04")
+		}
+	}
+	return v
+}
+
+// ParaEditar: valor canônico como vai no campo do formulário.
+func ParaEditar(c Campo, v string) string {
+	if c.Tipo == TipoInteiro {
+		return v
+	}
+	return Exibir(c, v)
+}

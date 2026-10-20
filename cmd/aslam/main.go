@@ -5,6 +5,8 @@
 //	aslam usuario senha -login
 //	aslam importar-planilha -arquivo -ano [-modo] [-simular]
 //	aslam backup -destino arquivo.db
+//	aslam wms backup -destino arquivo.db
+//	aslam wms importar-planilha -arquivo X.xlsx [-simular]
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -31,7 +33,12 @@ import (
 	"aslam/internal/planilha"
 	"aslam/internal/store"
 	"aslam/internal/web"
+	"aslam/internal/wms/banco"
+	wmsops "aslam/internal/wms/ops"
+	wmsplanilha "aslam/internal/wms/planilha"
+	"aslam/internal/wms/webui"
 	webassets "aslam/web"
+	wmsassets "aslam/web/wms"
 
 	"golang.org/x/term"
 )
@@ -72,7 +79,12 @@ Uso:
   aslam usuario senha -login L              redefine a senha
   aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-modo recusar|substituir|acrescentar] [-simular]
   aslam backup -destino arquivo.db          cópia consistente do banco
+  aslam wms backup -destino arquivo.db      cópia consistente do banco do WMS
+  aslam wms importar-planilha -arquivo X.xlsx [-simular]
+                                            importa a aba CARGAS da planilha do WMS
   aslam versao
+
+O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
 
 A senha é pedida no terminal (ou lida de ASLAM_SENHA, para scripts).
 `)
@@ -101,6 +113,8 @@ func main() {
 		err = cmdImportar(os.Args[2:])
 	case "backup":
 		err = cmdBackup(os.Args[2:])
+	case "wms":
+		err = cmdWMS(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -136,6 +150,7 @@ func cmdServe(args []string) error {
 	backupKeep := fs.Int("backup-manter", envInt("ASLAM_BACKUP_KEEP", 14), "quantos backups diários manter (0 desliga)")
 	backupHour := fs.Int("backup-hora", envInt("ASLAM_BACKUP_HOUR", 2), "hora do backup diário (0-23)")
 	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
+	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
 	fs.Parse(args)
 
 	logger := log.New(os.Stdout, "", log.LstdFlags)
@@ -149,6 +164,12 @@ func cmdServe(args []string) error {
 		logger.Printf("ATENÇÃO: nenhum usuário cadastrado. Crie o administrador com:\n  aslam usuario criar -login admin -nome \"Administrador\" -perfil admin")
 	}
 
+	wb, err := banco.Abrir(*wmsDB)
+	if err != nil {
+		return err
+	}
+	defer wb.Fechar()
+
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
 		Dev: *dev, WebDir: *webDir, MaxUploadMB: int64(*upload), TrustedProxy: *proxy, IPHeader: *ipHeader, BackupDir: *backupDir,
@@ -157,11 +178,15 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer srv.Close()
+	modWMS := webui.Novo(wmsops.Novo(wb), st, wmsassets.FS, *backupDir)
+	srv.AdicionarModulo(modWMS)
+	defer modWMS.Encerrar()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *backupKeep > 0 {
 		st.ScheduleBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		wb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
@@ -366,5 +391,63 @@ func cmdBackup(args []string) error {
 		return err
 	}
 	fmt.Println("Backup gravado em", *dest)
+	return nil
+}
+
+func cmdWMS(args []string) error {
+	if len(args) == 0 {
+		usage()
+		return errors.New("informe backup ou importar-planilha")
+	}
+	fs := flag.NewFlagSet("wms", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	arquivo := fs.String("arquivo", "", "planilha .xlsx do WMS (importar-planilha)")
+	simular := fs.Bool("simular", false, "só mostra o relatório, sem gravar")
+	fs.Parse(args[1:])
+	wb, err := banco.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer wb.Fechar()
+	ctx := context.Background()
+	switch args[0] {
+	case "backup":
+		if *dest == "" {
+			return errors.New("informe -destino")
+		}
+		if err := wb.Backup(ctx, *dest); err != nil {
+			return err
+		}
+		fmt.Println("Backup do WMS gravado em", *dest)
+	case "importar-planilha":
+		if *arquivo == "" {
+			return errors.New("informe -arquivo")
+		}
+		f, err := os.Open(*arquivo)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		rel, err := wmsplanilha.Importar(ctx, wb, banco.Autor{Login: "linha de comando", Nome: "linha de comando"}, f, filepath.Base(*arquivo), *simular)
+		if err != nil {
+			return err
+		}
+		if rel.Simulacao {
+			fmt.Println("SIMULAÇÃO — nada foi gravado.")
+		}
+		fmt.Printf("Aba %s (cabeçalho na linha %d): %d linha(s) com dados, %d importada(s), %d erro(s)\n", rel.Aba, rel.LinhaCab, rel.Lidas, rel.Importadas, len(rel.Erros))
+		for _, e := range rel.Erros {
+			fmt.Println("  ", e)
+		}
+		if len(rel.SemColuna) > 0 {
+			fmt.Println("Colunas não encontradas:", strings.Join(rel.SemColuna, ", "))
+		}
+		if len(rel.ListasNovas) > 0 {
+			fmt.Println("Listas:", strings.Join(rel.ListasNovas, ", "))
+		}
+	default:
+		return fmt.Errorf("subcomando desconhecido: %s", args[0])
+	}
 	return nil
 }

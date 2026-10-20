@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/static/css/app.css?v={{.AssetV}}">
 <script src="/static/js/htmx.min.js?v={{.AssetV}}" defer></script>
 <script src="/static/js/app.js?v={{.AssetV}}" defer></script>
+{{range .Scripts}}<script src="{{.}}?v={{$.AssetV}}" defer></script>
+{{end}}
 </head>
 <body data-page="{{.Page}}"{{if .User}} data-user="{{.User.Nome}}"{{end}} class="h-full overflow-hidden">
 {{template "content" .}}
@@ -34,6 +36,9 @@
         {{end}}
         {{if .User.VeMapa}}
         <a href="/mapa">{{icon "mapa"}}Mapa de viagens</a>
+        {{end}}
+        {{range .Menu}}
+        <a href="{{.Href}}">{{icon .Icone}}{{.Rotulo}}</a>
         {{end}}
         {{if .User.IsAdmin}}
         <a href="/admin/usuarios">{{icon "settings"}}Administração</a>

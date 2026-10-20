@@ -47,6 +47,7 @@ type Server struct {
 	static  fs.FS
 	assetV  string
 	log     *log.Logger
+	modulos []Modulo
 }
 
 // New monta o servidor. webFS contém templates/ e static/.
@@ -144,6 +145,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/migracao", s.admin(s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.admin(s.handleMigracaoEnviar))
 	mux.HandleFunc("GET /admin/backup", s.admin(s.handleBackup))
+
+	// Módulos (WMS): rotas próprias, atrás dos mesmos middlewares.
+	for _, m := range s.modulos {
+		m.Rotas(mux, &Host{s})
+	}
 
 	return s.recoverer(s.securityHeaders(s.originCheck(gzipMiddleware(mux))))
 }
@@ -266,7 +272,7 @@ func (g *gzipWriter) close() {
 
 func gzipMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || r.URL.Path == "/eventos" {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || strings.HasSuffix(r.URL.Path, "/eventos") {
 			next.ServeHTTP(w, r)
 			return
 		}

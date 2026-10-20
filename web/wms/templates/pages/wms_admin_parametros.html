@@ -1,0 +1,55 @@
+{{define "content"}}{{$v := .Data.Dados}}
+{{template "wms_admin_frame_ini"}}
+    {{template "wms_admin_top" .}}
+    <div class="grid grid-cols-1 min-[1100px]:grid-cols-[1.4fr_1fr] gap-4 items-start">
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-3">Parâmetros gerais</h2>
+        <form method="post" action="/wms/admin/parametros">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <table class="data-table">
+                <thead><tr><th>Parâmetro</th><th>Valor</th><th>Observação</th></tr></thead>
+                <tbody>
+                <tr><td class="pt-3">Versão da estrutura</td><td class="pt-3 font-mono">{{$v.Versao}}</td><td class="text-[11.5px] text-ink-faint pt-3">Migrações do banco do WMS aplicadas</td></tr>
+                {{range $v.Params}}
+                <tr>
+                    <td class="pt-3 whitespace-nowrap">{{.Rotulo}}</td>
+                    <td>
+                    {{if eq .Tipo "simnao"}}
+                        <select name="{{.Chave}}" class="edit-input !py-1.5 max-w-[120px]"><option{{if ne .Valor "NÃO"}} selected{{end}}>SIM</option><option{{if eq .Valor "NÃO"}} selected{{end}}>NÃO</option></select>
+                    {{else if eq .Tipo "unidade"}}{{$val := .Valor}}
+                        <select name="{{.Chave}}" class="edit-input !py-1.5 max-w-[220px]">{{range $v.Unidades}}<option{{if eq . $val}} selected{{end}}>{{.}}</option>{{end}}</select>
+                    {{else}}
+                        <input name="{{.Chave}}" class="edit-input !py-1.5 {{if eq .Tipo "numero"}}max-w-[120px]{{else}}max-w-[260px]{{end}}" value="{{.Valor}}"{{if eq .Tipo "numero"}} inputmode="decimal"{{end}}{{if eq .Tipo "email"}} type="email"{{end}}>
+                    {{end}}
+                    </td>
+                    <td class="text-[11.5px] text-ink-faint pt-3">{{.Obs}}</td>
+                </tr>
+                {{end}}
+                </tbody>
+            </table>
+            <div class="flex justify-end mt-4"><button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar parâmetros</button></div>
+        </form>
+    </section>
+
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">Modo manutenção</h2>
+        <p class="text-[11.5px] text-ink-faint mb-4">Com a manutenção ativa, só o administrador altera; os demais ficam em somente leitura e veem o motivo. O bloqueio se renova enquanto o WMS estiver aberto com quem o iniciou e cai sozinho 15 minutos depois do último sinal.</p>
+        {{if $v.Vigente}}
+        <div class="alert-err mb-3"><b>BLOQUEADO</b> por {{$v.Cfg.Manutencao.Por}} desde {{$v.Cfg.Manutencao.Em.Format "02/01/2006 15:04"}}.<br>Motivo: {{$v.Cfg.Manutencao.Motivo}}<br><span class="opacity-80">Último sinal às {{$v.Cfg.Manutencao.Sinal.Format "15:04"}}; expira às {{$v.Expira}} sem novo sinal.</span></div>
+        <form method="post" action="/wms/admin/manutencao">
+            <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="acao" value="encerrar">
+            <button type="submit" class="btn btn-accent">Encerrar manutenção</button>
+        </form>
+        {{else}}
+        <div class="alert-ok mb-3"><b>LIVRE</b> · edição normal.{{if $v.Expirada}} A última manutenção ({{$v.Cfg.Manutencao.Por}}) expirou sem sinal.{{end}}</div>
+        <form method="post" action="/wms/admin/manutencao" class="flex flex-col gap-2">
+            <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="acao" value="iniciar">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Motivo do bloqueio</span>
+                <input name="motivo" class="edit-input" required maxlength="200" placeholder="ex.: conferência do fechamento do dia"></label>
+            <div><button type="submit" class="btn">Iniciar manutenção</button></div>
+        </form>
+        {{end}}
+    </section>
+    </div>
+{{template "wms_admin_frame_fim"}}
+{{end}}

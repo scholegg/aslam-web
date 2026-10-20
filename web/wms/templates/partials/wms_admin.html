@@ -1,0 +1,24 @@
+{{/* Moldura das páginas de administração do WMS. */}}
+{{define "wms_admin_top"}}{{$a := .Data}}
+<div class="glass flex items-center gap-3 px-[13px] py-[9px] min-h-[54px] flex-none flex-wrap">
+    <a class="icon-btn" href="/wms" title="Voltar ao WMS" aria-label="Voltar ao WMS">{{icon "back"}}</a>
+    <div>
+        <div class="text-[15px] font-semibold">Administração do WMS</div>
+        <div class="text-[11px] text-ink-faint">{{.Title}}</div>
+    </div>
+    <nav class="ml-4 flex gap-1.5 flex-wrap" aria-label="Seções">
+        {{range (strs "usuarios:Usuários" "permissoes:Permissões" "listas:Listas" "parametros:Parâmetros" "log:Log" "importar:Importar planilha")}}
+        {{$p := split . ":"}}
+        <a href="/wms/admin/{{index $p 0}}" class="btn btn-sm{{if eq $a.Aba (index $p 0)}} btn-accent{{end}}">{{index $p 1}}{{if and (eq (index $p 0) "log") $a.Negados}} <span class="pill tone-crit" title="Tentativas negadas nas últimas 24 h">{{$a.Negados}}</span>{{end}}</a>
+        {{end}}
+        <a href="/wms/admin/backup" class="btn btn-sm" title="Baixar uma cópia consistente do banco do WMS (wms.db)">{{icon "download"}}Backup</a>
+    </nav>
+    <div class="ml-auto flex items-center gap-2">{{template "usermenu" .}}</div>
+</div>
+{{if $a.Sinal}}<span data-sinal-admin="{{$a.Sinal}}" hidden></span>{{end}}
+{{if $a.Ok}}<div class="alert-ok">{{$a.Ok}}</div>{{end}}
+{{if $a.Erro}}<div class="alert-err" role="alert">{{$a.Erro}}</div>{{end}}
+{{end}}
+
+{{define "wms_admin_frame_ini"}}<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto"><div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1400px] mx-auto max-[700px]:px-3">{{end}}
+{{define "wms_admin_frame_fim"}}</div></div></div>{{end}}

@@ -101,6 +101,11 @@ litestream restore -config /etc/litestream.yml -timestamp 2026-10-17T14:00:00Z -
 Confira o arquivo restaurado e troque pelo atual com o app parado. Na
 dúvida, baixe antes um backup pela tela de administração.
 
+O WMS de Expedição (/wms) tem banco próprio, `/data/wms.db`, com réplica
+separada no mesmo bucket (caminho `wms.db`). Para restaurá-lo, troque os
+caminhos no comando acima (`-o /data/wms-restaurado.db /data/wms.db`).
+Backup manual: `fly ssh console -C "aslam wms backup -destino /data/backups/wms-manual.db"`.
+
 ## Domínio próprio
 
 ```bash

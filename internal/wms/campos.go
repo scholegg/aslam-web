@@ -1,0 +1,141 @@
+// Package wms é o domínio do WMS de Expedição (frigorífico): o antigo
+// arquivo WMS_Frigorifico_Estrutura.xlsx. Uma carga = um veículo/
+// carregamento (uma linha da aba CARGAS). Aqui ficam só as regras, sem
+// banco nem HTTP: catálogo de colunas, status, permanência, permissões
+// por grupo e validação dos valores.
+package wms
+
+// Tipo diz como o valor de um campo é lido, gravado e mostrado.
+type Tipo int
+
+const (
+	TipoTexto     Tipo = iota // texto livre (romaneio, container, AE)
+	TipoLista                 // texto restrito à lista do cadastro (_LISTAS)
+	TipoPlaca                 // 7 caracteres, maiúsculas, sem hífen
+	TipoData                  // dia (AAAA-MM-DD), a partir de 01/01/2024
+	TipoHora                  // carimbo de data e hora (AAAA-MM-DDTHH:MM:SS)
+	TipoInteiro               // número inteiro ≥ 0 (NF, CTe)
+	TipoCalculado             // status e permanência: nunca editados
+	TipoAuditoria             // alterado por / em: postos pelo sistema
+)
+
+// Secao é a cor do cabeçalho na planilha: qual setor preenche o campo.
+type Secao string
+
+const (
+	SecaoLogistica Secao = "logistica" // azul claro
+	SecaoPatio     Secao = "patio"     // amarelo (portaria e balança)
+	SecaoEmbarque  Secao = "embarque"  // verde (expedição)
+	SecaoFiscal    Secao = "fiscal"    // laranja (faturamento)
+	SecaoSanitaria Secao = "sanitaria" // roxo (qualidade / SIF)
+	SecaoCalculada Secao = "calculada" // cinza (bloqueada)
+)
+
+// Campo é uma coluna da aba CARGAS.
+type Campo struct {
+	Chave  string // nome interno (e coluna do banco)
+	Coluna string // letra na planilha
+	Rotulo string // cabeçalho da planilha
+	Curto  string // rótulo compacto para a trilha de horários
+	Tipo   Tipo
+	Secao  Secao
+	Lista  string // TipoLista: unidades, transportadores ou motoristas
+}
+
+// Editavel: campo que alguém (conforme o grupo) pode preencher.
+func (c Campo) Editavel() bool {
+	return c.Tipo != TipoCalculado && c.Tipo != TipoAuditoria && c.Chave != "id"
+}
+
+// EhHora: carimbo de horário (apontamento).
+func (c Campo) EhHora() bool { return c.Tipo == TipoHora }
+
+// Listas do cadastro (_LISTAS).
+const (
+	ListaUnidades        = "unidades"
+	ListaTransportadores = "transportadores"
+	ListaMotoristas      = "motoristas"
+)
+
+// ListasNomes: rótulo de cada lista.
+var ListasNomes = map[string]string{
+	ListaUnidades:        "Unidades",
+	ListaTransportadores: "Transportadores",
+	ListaMotoristas:      "Motoristas",
+}
+
+// ListasOrdem: ordem das listas na administração.
+var ListasOrdem = []string{ListaUnidades, ListaTransportadores, ListaMotoristas}
+
+// Campos: as 29 colunas A:AC, na ordem da planilha. NÃO reordenar: a
+// exportação .xlsx e a matriz de permissões usam as letras.
+var Campos = []Campo{
+	{Chave: "id", Coluna: "A", Rotulo: "ID", Tipo: TipoCalculado, Secao: SecaoCalculada},
+	{Chave: "unidade", Coluna: "B", Rotulo: "Unidade", Tipo: TipoLista, Secao: SecaoLogistica, Lista: ListaUnidades},
+	{Chave: "data_carregamento", Coluna: "C", Rotulo: "Data Carregamento", Tipo: TipoData, Secao: SecaoLogistica},
+	{Chave: "data_entrega", Coluna: "D", Rotulo: "Data Entrega", Tipo: TipoData, Secao: SecaoLogistica},
+	{Chave: "romaneio", Coluna: "E", Rotulo: "Romaneio", Tipo: TipoTexto, Secao: SecaoLogistica},
+	{Chave: "container", Coluna: "F", Rotulo: "Container", Tipo: TipoTexto, Secao: SecaoLogistica},
+	{Chave: "placa_cavalo", Coluna: "G", Rotulo: "Placa Cavalo", Tipo: TipoPlaca, Secao: SecaoPatio},
+	{Chave: "placa_carreta", Coluna: "H", Rotulo: "Placa Carreta", Tipo: TipoPlaca, Secao: SecaoPatio},
+	{Chave: "motorista", Coluna: "I", Rotulo: "Motorista", Tipo: TipoLista, Secao: SecaoPatio, Lista: ListaMotoristas},
+	{Chave: "transportador", Coluna: "J", Rotulo: "Transportador", Tipo: TipoLista, Secao: SecaoLogistica, Lista: ListaTransportadores},
+	{Chave: "h_chegada", Coluna: "K", Rotulo: "H Chegada", Curto: "Chegada", Tipo: TipoHora, Secao: SecaoPatio},
+	{Chave: "h_peso_entrada", Coluna: "L", Rotulo: "H Peso Entrada", Curto: "Peso ent.", Tipo: TipoHora, Secao: SecaoPatio},
+	{Chave: "h_inicio_embarque", Coluna: "M", Rotulo: "H Início Embarque", Curto: "Iníc. emb.", Tipo: TipoHora, Secao: SecaoEmbarque},
+	{Chave: "h_fim_embarque", Coluna: "N", Rotulo: "H Fim Embarque", Curto: "Fim emb.", Tipo: TipoHora, Secao: SecaoEmbarque},
+	{Chave: "h_peso_saida", Coluna: "O", Rotulo: "H Peso Saída", Curto: "Peso saí.", Tipo: TipoHora, Secao: SecaoPatio},
+	{Chave: "h_faturamento", Coluna: "P", Rotulo: "H Faturamento", Curto: "Fatur.", Tipo: TipoHora, Secao: SecaoFiscal},
+	{Chave: "h_rastreabilidade", Coluna: "Q", Rotulo: "H Rastreabilidade", Curto: "Rastr.", Tipo: TipoHora, Secao: SecaoSanitaria},
+	{Chave: "h_dcpoa", Coluna: "R", Rotulo: "H DCPOA", Curto: "DCPOA", Tipo: TipoHora, Secao: SecaoSanitaria},
+	{Chave: "h_laudo", Coluna: "S", Rotulo: "H Laudo", Curto: "Laudo", Tipo: TipoHora, Secao: SecaoSanitaria},
+	{Chave: "h_csn", Coluna: "T", Rotulo: "H CSN", Curto: "CSN", Tipo: TipoHora, Secao: SecaoSanitaria},
+	{Chave: "h_liberacao_viagem", Coluna: "U", Rotulo: "H Liberação Viagem", Curto: "Liber.", Tipo: TipoHora, Secao: SecaoLogistica},
+	{Chave: "h_saida", Coluna: "V", Rotulo: "H Saída", Curto: "Saída", Tipo: TipoHora, Secao: SecaoPatio},
+	{Chave: "status", Coluna: "W", Rotulo: "Status do Veículo", Tipo: TipoCalculado, Secao: SecaoCalculada},
+	{Chave: "nota_fiscal", Coluna: "X", Rotulo: "Nota Fiscal", Tipo: TipoInteiro, Secao: SecaoFiscal},
+	{Chave: "numero_cte", Coluna: "Y", Rotulo: "Número CTe", Tipo: TipoInteiro, Secao: SecaoFiscal},
+	{Chave: "numero_ae", Coluna: "Z", Rotulo: "Número AE", Tipo: TipoTexto, Secao: SecaoSanitaria},
+	{Chave: "permanencia", Coluna: "AA", Rotulo: "Permanência (h)", Tipo: TipoCalculado, Secao: SecaoCalculada},
+	{Chave: "alterado_por", Coluna: "AB", Rotulo: "Alterado Por", Tipo: TipoAuditoria, Secao: SecaoCalculada},
+	{Chave: "alterado_em", Coluna: "AC", Rotulo: "Alterado Em", Tipo: TipoAuditoria, Secao: SecaoCalculada},
+}
+
+var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {
+	a, b := map[string]Campo{}, map[string]Campo{}
+	for _, c := range Campos {
+		a[c.Chave], b[c.Coluna] = c, c
+	}
+	return a, b
+}()
+
+// CampoPorChave devolve o campo pela chave interna.
+func CampoPorChave(k string) (Campo, bool) { c, ok := porChave[k]; return c, ok }
+
+// CampoPorColuna devolve o campo pela letra da planilha.
+func CampoPorColuna(l string) (Campo, bool) { c, ok := porColuna[l]; return c, ok }
+
+// Gravaveis: campos guardados no banco (sem os calculados e a auditoria).
+func Gravaveis() []Campo {
+	var out []Campo
+	for _, c := range Campos {
+		if c.Editavel() {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Horas: os 12 carimbos K..V, na ordem da operação.
+func Horas() []Campo {
+	var out []Campo
+	for _, c := range Campos {
+		if c.EhHora() {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Documentacao: os 4 documentos sanitários (Q..T) que levam ao status 09/10.
+var Documentacao = []string{"h_rastreabilidade", "h_dcpoa", "h_laudo", "h_csn"}

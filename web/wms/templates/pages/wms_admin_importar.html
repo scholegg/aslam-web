@@ -1,0 +1,29 @@
+{{define "content"}}{{$r := .Data.Dados}}
+{{template "wms_admin_frame_ini"}}
+    {{template "wms_admin_top" .}}
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">Importar a planilha do WMS</h2>
+        <p class="text-[11.5px] text-ink-faint mb-4">Lê a aba CARGAS (cabeçalho A:AC; a ordem das colunas pode variar) e a aba _LISTAS, se houver. Cada linha vira uma carga nova; o ID do arquivo é ignorado. Horários só com hh:mm usam o dia do carregamento, e um horário menor que o da chegada vai para o dia seguinte. Havendo qualquer linha com erro, nada é gravado.</p>
+        <form method="post" action="/wms/admin/importar?csrf={{.CSRF}}" enctype="multipart/form-data" class="flex gap-3 items-end flex-wrap">
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Arquivo .xlsx / .xlsm</span><input type="file" name="arquivo" accept=".xlsx,.xlsm" required class="text-[12px]"></label>
+            <label class="check pb-2"><input type="checkbox" name="simular" value="1" checked><span>Só simular (não grava)</span></label>
+            <button type="submit" class="btn btn-accent">{{icon "upload"}}Enviar</button>
+        </form>
+    </section>
+    {{if $r}}
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-3">{{if $r.Simulacao}}Simulação: nada foi gravado{{else if $r.Erros}}Nada foi gravado{{else}}Importação concluída{{end}}</h2>
+        <div class="grid grid-cols-2 min-[800px]:grid-cols-4 gap-3 mb-3">
+            <div class="meta-box">Aba <b class="text-ink">{{$r.Aba}}</b> · cabeçalho na linha {{$r.LinhaCab}}</div>
+            <div class="meta-box">Linhas com dados: <b class="text-ink">{{$r.Lidas}}</b></div>
+            <div class="meta-box">{{if $r.Simulacao}}Seriam importadas{{else}}Importadas{{end}}: <b class="text-ink">{{$r.Importadas}}</b></div>
+            <div class="meta-box">Erros: <b class="{{if $r.Erros}}text-crit{{else}}text-ink{{end}}">{{len $r.Erros}}</b></div>
+        </div>
+        {{if $r.IDsIgnorados}}<p class="text-[11.5px] text-ink-faint mb-2">O arquivo trazia IDs: as cargas recebem IDs novos no WMS.</p>{{end}}
+        {{if $r.SemColuna}}<p class="text-[11.5px] text-alert mb-2">Colunas não encontradas (ficam vazias): {{range $i, $c := $r.SemColuna}}{{if $i}}, {{end}}{{$c}}{{end}}.</p>{{end}}
+        {{if $r.ListasNovas}}<p class="text-[11.5px] text-ink-faint mb-2">Listas {{if $r.Simulacao}}a incluir{{else}}incluídas{{end}}: {{range $i, $c := $r.ListasNovas}}{{if $i}}, {{end}}{{$c}}{{end}}.</p>{{end}}
+        {{if $r.Erros}}<ul class="text-[12px] text-[#FCA5A5] list-disc pl-5 space-y-1">{{range $r.Erros}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    </section>
+    {{end}}
+{{template "wms_admin_frame_fim"}}
+{{end}}
