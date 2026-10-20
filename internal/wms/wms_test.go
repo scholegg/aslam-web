@@ -207,7 +207,7 @@ func TestNormalizarRecusaInvisiveisELongos(t *testing.T) {
 	if !ok {
 		t.Fatal("campo romaneio")
 	}
-	for _, v := range []string{"​", "AB‮CD", "A\x00B", "X\x07"} {
+	for _, v := range []string{"\u200b", "AB\u202eCD", "A\x00B", "X\x07"} {
 		if _, err := Normalizar(c, v, Contexto{}); err == nil {
 			t.Errorf("Normalizar(%q) aceitou", v)
 		}

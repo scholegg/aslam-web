@@ -97,7 +97,7 @@ func TestWMSAbusos(t *testing.T) {
 	}
 
 	// Caractere invisível (U+200B) num texto: recusado.
-	if rec := adm.post("/wms/cargas/1/campo", url.Values{"campo": {"romaneio"}, "valor": {"​"}, "orig": {""}}); rec.Code == 200 && !strings.Contains(rec.Header().Get("HX-Trigger"), "inválido") {
+	if rec := adm.post("/wms/cargas/1/campo", url.Values{"campo": {"romaneio"}, "valor": {"\u200b"}, "orig": {""}}); rec.Code == 200 && !strings.Contains(rec.Header().Get("HX-Trigger"), "inválido") {
 		c, _ := wb.Carga(ctx, 1)
 		if c.V["romaneio"] != "" {
 			t.Errorf("romaneio invisível gravado: %q", c.V["romaneio"])
