@@ -29,3 +29,13 @@ dbs:
       path: wms.db
       endpoint: ${AWS_ENDPOINT_URL_S3}
       region: auto
+
+  # Banco fiscal (peso e autorização das NFs, CTe, descarga): anexado ao
+  # aslam.db pelo Aslam, réplica própria. Restaure os dois juntos.
+  - path: /data/fiscal.db
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: fiscal.db
+      endpoint: ${AWS_ENDPOINT_URL_S3}
+      region: auto

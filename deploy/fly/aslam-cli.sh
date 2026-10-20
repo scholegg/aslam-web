@@ -4,7 +4,8 @@
 #   fly ssh console --pty -C "aslam usuario criar -login admin -nome Administrador -perfil admin"
 : "${ASLAM_DB:=/data/aslam.db}"
 : "${ASLAM_WMS_DB:=/data/wms.db}"
-export ASLAM_DB ASLAM_WMS_DB
+: "${ASLAM_FISCAL_DB:=/data/fiscal.db}"
+export ASLAM_DB ASLAM_WMS_DB ASLAM_FISCAL_DB
 if [ "$(id -u)" = 0 ]; then
     exec su-exec aslam /app/aslam "$@"
 fi

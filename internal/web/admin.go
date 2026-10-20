@@ -241,8 +241,14 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.RemoveAll(tmp)
-	p := filepath.Join(tmp, "aslam.db")
-	if err := s.st.Backup(r.Context(), p); err != nil {
+	// banco=fiscal: o banco fiscal (notas, CTe, descarga), em arquivo próprio.
+	fiscal := r.FormValue("banco") == "fiscal"
+	nome, copiar, detalhe := "aslam", s.st.Backup, "cópia do banco baixada pelo navegador"
+	if fiscal {
+		nome, copiar, detalhe = "fiscal", s.st.BackupFiscal, "cópia do banco fiscal baixada pelo navegador"
+	}
+	p := filepath.Join(tmp, nome+".db")
+	if err := copiar(r.Context(), p); err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
@@ -255,13 +261,13 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	// A cópia leva todos os dados (e os hashes de senha): fica registrado quem baixou.
 	if err := s.st.Write(r.Context(), actorOf(r), func(tx *store.Tx) error {
 		tx.SetKind("usuarios")
-		return tx.Audit(store.AuditEntry{Acao: "backup", Detalhe: "cópia do banco baixada pelo navegador"})
+		return tx.Audit(store.AuditEntry{Acao: "backup", Detalhe: detalhe})
 	}); err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="aslam-%s.db"`, domain.Now().Format("20060102-1504")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.db"`, nome, domain.Now().Format("20060102-1504")))
 	w.Header().Set("Cache-Control", "no-store") // a cópia tem todos os dados: nada de cache no navegador
 	io.Copy(w, f)
 }

@@ -26,9 +26,18 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 // BackupRotativo grava aslam-AAAAMMDD-HHMMSS.db em dir e mantém só os
 // keep mais recentes.
 func (s *Store) BackupRotativo(ctx context.Context, dir string, keep int) (string, error) {
-	name := fmt.Sprintf("aslam-%s.db", domain.Now().Format("20060102-150405"))
+	return rotativo(ctx, dir, "aslam-", keep, s.Backup)
+}
+
+// BackupFiscalRotativo: o mesmo para o banco fiscal (fiscal-AAAAMMDD-HHMMSS.db).
+func (s *Store) BackupFiscalRotativo(ctx context.Context, dir string, keep int) (string, error) {
+	return rotativo(ctx, dir, "fiscal-", keep, s.BackupFiscal)
+}
+
+func rotativo(ctx context.Context, dir, prefixo string, keep int, copiar func(context.Context, string) error) (string, error) {
+	name := fmt.Sprintf("%s%s.db", prefixo, domain.Now().Format("20060102-150405"))
 	path := filepath.Join(dir, name)
-	if err := s.Backup(ctx, path); err != nil {
+	if err := copiar(ctx, path); err != nil {
 		return "", err
 	}
 	entries, err := os.ReadDir(dir)
@@ -37,7 +46,7 @@ func (s *Store) BackupRotativo(ctx context.Context, dir string, keep int) (strin
 	}
 	var olds []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "aslam-") && strings.HasSuffix(e.Name(), ".db") {
+		if strings.HasPrefix(e.Name(), prefixo) && strings.HasSuffix(e.Name(), ".db") {
 			olds = append(olds, e.Name())
 		}
 	}
@@ -67,6 +76,11 @@ func (s *Store) ScheduleBackups(ctx context.Context, dir string, keep, hour int,
 				logf("backup diário falhou: %v", err)
 			} else {
 				logf("backup diário gravado em %s", p)
+			}
+			if p, err := s.BackupFiscalRotativo(ctx, dir, keep); err != nil {
+				logf("backup diário do banco fiscal falhou: %v", err)
+			} else {
+				logf("backup diário do banco fiscal gravado em %s", p)
 			}
 		}
 	}()

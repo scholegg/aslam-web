@@ -85,11 +85,20 @@ O parser de DANFE foi validado com PDFs sintéticos. Antes de entrar em
 produção, rode-o contra DANFEs reais e a migração contra a planilha de
 produção (pasta `amostras/`, fora do git).
 
+## Banco fiscal (fiscal.db)
+
+Peso e data/hora de autorização de cada NF, CTe do frete (por nota), Valor Descarga, Valor Dif Descarga, CTe Diárias e CTe Frete Devolução (por linha do painel) ficam num banco próprio, `fiscal.db` (`ASLAM_FISCAL_DB`; padrão: na pasta do `aslam.db`), anexado (ATTACH) às conexões do banco principal: a mesma transação grava nos dois e as telas leem como antes.
+
+- O **Documento** continua na linha do painel (vem do CSV) e é o elo: cada NF citada nele é uma nota do banco fiscal. A linha mostra a soma dos pesos (com aviso quando é parcial) e a autorização mais recente.
+- A **DANFE** grava nota a nota (peso, autorização, chave e a unidade emitente lida no PDF: Matupá, Nova Canaã do Norte ou Sinop).
+- **Administração → Dados Fiscais** edita as notas e as entregas de cada mês; o **WMS** mostra as notas da AE da carga (colunas X e Y) e recebe o CTe do frete de cada nota de quem o administrador habilitar.
+- Backup diário `fiscal-AAAAMMDD-HHMMSS.db`, réplica própria no Litestream e "Backup fiscal" na administração. Restaure junto com o `aslam.db`.
+
 ## WMS de Expedição (/wms)
 
 É a planilha `WMS_Frigorifico_Estrutura.xlsx` virada tela. Cada carga é um veículo ou carregamento (uma linha da aba CARGAS) e passa por 12 apontamentos, da chegada à saída. O WMS usa o login e o visual do Aslam, mas o banco e o código são separados:
 
-- **Banco:** `wms.db` (`ASLAM_WMS_DB`). No Fly fica em `/data/wms.db`, com réplica própria no Litestream, e tem backup diário (`wms-AAAAMMDD-HHMMSS.db`) na pasta de backups.
+- **Banco:** `wms.db` (`ASLAM_WMS_DB`). No Fly fica em `/data/wms.db`, com réplica própria no Litestream, e tem backup diário (`wms-AAAAMMDD-HHMMSS.db`) na pasta de backups. Nota fiscal (X) e CTe (Y) vêm do banco fiscal pela AE da carga.
 - **Código:**
 
 | Pasta | Conteúdo |

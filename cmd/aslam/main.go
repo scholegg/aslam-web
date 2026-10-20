@@ -78,13 +78,15 @@ Uso:
   aslam usuario criar -login L -nome N -perfil admin|operador|visualizacao|visualizacao_relatorios [-sem-senha]
   aslam usuario senha -login L              redefine a senha
   aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-modo recusar|substituir|acrescentar] [-simular]
-  aslam backup -destino arquivo.db          cópia consistente do banco
+  aslam backup -destino arquivo.db          cópia consistente do banco (e do banco fiscal, em arquivo-fiscal.db)
   aslam wms backup -destino arquivo.db      cópia consistente do banco do WMS
   aslam wms importar-planilha -arquivo X.xlsx [-simular]
                                             importa a aba CARGAS da planilha do WMS
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
+Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
+ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
 
 A senha é pedida no terminal (ou lida de ASLAM_SENHA, para scripts).
 `)
@@ -129,11 +131,21 @@ func main() {
 	}
 }
 
-func openStore(path string) (*store.Store, error) {
+// openStore abre o banco com o banco fiscal (ASLAM_FISCAL_DB; vazio =
+// fiscal.db na pasta do banco). ASLAM_FISCAL_RECOPIAR=1 só quando o
+// fiscal.db se perdeu sem backup (recopia os valores antigos das viagens).
+func openStore(path string) (*store.Store, error) { return openStoreFiscal(path, env("ASLAM_FISCAL_DB", "")) }
+
+func openStoreFiscal(path, fiscal string) (*store.Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, err
 	}
-	return store.Open(path)
+	if fiscal != "" {
+		if err := os.MkdirAll(filepath.Dir(fiscal), 0o750); err != nil {
+			return nil, err
+		}
+	}
+	return store.OpenCom(path, store.Opcoes{Fiscal: fiscal, RecopiarFiscal: envBool("ASLAM_FISCAL_RECOPIAR", false)})
 }
 
 func cmdServe(args []string) error {
@@ -151,13 +163,15 @@ func cmdServe(args []string) error {
 	backupHour := fs.Int("backup-hora", envInt("ASLAM_BACKUP_HOUR", 2), "hora do backup diário (0-23)")
 	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
+	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
 
 	logger := log.New(os.Stdout, "", log.LstdFlags)
-	st, err := openStore(*dbPath)
+	st, err := openStoreFiscal(*dbPath, *fiscalDB)
 	if err != nil {
 		return err
 	}
+	logger.Printf("banco fiscal: %s", st.ArquivoFiscal())
 	defer st.Close()
 
 	if n, _ := st.CountUsers(context.Background()); n == 0 {
@@ -391,6 +405,11 @@ func cmdBackup(args []string) error {
 		return err
 	}
 	fmt.Println("Backup gravado em", *dest)
+	fiscal := strings.TrimSuffix(*dest, ".db") + "-fiscal.db"
+	if err := st.BackupFiscal(context.Background(), fiscal); err != nil {
+		return fmt.Errorf("backup do banco fiscal: %w", err)
+	}
+	fmt.Println("Backup do banco fiscal gravado em", fiscal)
 	return nil
 }
 

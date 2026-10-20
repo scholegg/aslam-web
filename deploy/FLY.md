@@ -106,6 +106,16 @@ separada no mesmo bucket (caminho `wms.db`). Para restaurá-lo, troque os
 caminhos no comando acima (`-o /data/wms-restaurado.db /data/wms.db`).
 Backup manual: `fly ssh console -C "aslam wms backup -destino /data/backups/wms-manual.db"`.
 
+O banco fiscal (peso e autorização de cada NF, CTe, descarga e diferença),
+`/data/fiscal.db`, também tem réplica própria (caminho `fiscal.db`) e backup
+diário (`fiscal-AAAAMMDD-HHMMSS.db`). Ele é anexado ao `aslam.db` pelo Aslam:
+**restaure os dois para o mesmo momento** (mesmo `-timestamp`), trocando os
+caminhos no comando acima (`-o /data/fiscal-restaurado.db /data/fiscal.db`).
+Se o `aslam.db` voltar sem o `fiscal.db`, o Aslam não sobe e avisa: restaure o
+`fiscal.db`. Só sem backup algum suba uma vez com `ASLAM_FISCAL_RECOPIAR=1`
+(recopia os valores antigos, congelados na tabela de viagens). O
+`aslam backup -destino X.db` grava também `X-fiscal.db`.
+
 ## Domínio próprio
 
 ```bash
