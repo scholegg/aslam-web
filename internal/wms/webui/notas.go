@@ -97,6 +97,14 @@ func (m *Modulo) cargaComNotas(q *req) (*wms.Carga, NotasAE, error) {
 	if !ok {
 		return nil, NotasAE{}, banco.ErrNaoEncontrado
 	}
+	// Modo manutenção: somente leitura para todos menos o ADMIN, como os campos.
+	rg, err := m.svc.Regras(q.r.Context(), q.p)
+	if err != nil {
+		return nil, NotasAE{}, err
+	}
+	if rg.EmManutencao() {
+		return nil, NotasAE{}, wms.Errof("Modo manutenção ativo: somente leitura até o administrador liberar.")
+	}
 	c, err := m.svc.B.Carga(q.r.Context(), id)
 	if err != nil {
 		return nil, NotasAE{}, err
