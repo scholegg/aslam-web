@@ -3,8 +3,8 @@
 //
 //  O app.js do Aslam já cuida de CSRF, toast, pilha de modais e menu.
 //  Aqui fica só o que é do WMS: filtros, apontamento com confirmação,
-//  painel da carga, tempo real próprio (/wms/eventos), recarga
-//  periódica (permanência ao vivo) e o sinal do modo manutenção.
+//  painel da carga, tempo real próprio (/wms/eventos) linha a linha,
+//  permanência contada na tela e o sinal do modo manutenção.
 //  Sem eval e sem script inline (CSP script-src 'self').
 // ─────────────────────────────────────────────────────────────
 (function () {
@@ -59,12 +59,97 @@
             pendente = false;
             window.htmx.trigger(form, 'recarregar');
         }
-        document.addEventListener('focusout', () => setTimeout(() => { if (pendente && !digitando()) recarregar(); }, 50));
-        const recarregarLogo = debounce(recarregar, 350);
+        document.addEventListener('focusout', () => setTimeout(() => {
+            if (pendente && !digitando()) recarregar();
+            if (adiadas.size && !digitando()) { const ids = Array.from(adiadas); adiadas.clear(); ids.forEach(trocarLinha); }
+        }, 50));
+
+        // Recarga automática da lista (carga nova, volta à aba, ação no painel
+        // da carga): mantém a rolagem onde estava. Filtro, busca e página
+        // escolhidos pelo usuário recarregam do topo, como sempre.
+        let recargaAuto = false, posicao = null;
+        function recarregarMantendo() { recargaAuto = true; recarregar(); }
+        const recarregarLogo = debounce(recarregarMantendo, 350);
+        document.addEventListener('htmx:beforeSwap', e => {
+            if (!e.detail.target || e.detail.target.id !== 'wmsCorpo') return;
+            const sc = $('#wmsCorpo .tscroll');
+            posicao = recargaAuto && sc ? { l: sc.scrollLeft, t: sc.scrollTop, r: raiz.scrollTop } : null;
+            recargaAuto = false;
+        });
+        document.addEventListener('htmx:afterSwap', e => {
+            if (!e.detail.target || e.detail.target.id !== 'wmsCorpo') return;
+            const sc = $('#wmsCorpo .tscroll');
+            if (posicao && sc) { sc.scrollLeft = posicao.l; sc.scrollTop = posicao.t; raiz.scrollTop = posicao.r; }
+            posicao = null;
+            ajustarRelogio();
+        });
+
+        // ── Tempo real linha a linha ──
+        // Alteração de outra pessoa: só as linhas dessas cargas são trocadas,
+        // e o foco, a rolagem e o que está sendo digitado ficam como estão.
+        // A linha em que alguém está digitando espera sair do campo.
+        const adiadas = new Set();
+        const estadoQuery = () => new URLSearchParams(new FormData(form)).toString();
+        function editandoLinha(tr) {
+            const a = document.activeElement;
+            return !!(a && tr.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+        }
+        function trocarLinha(id) {
+            const tr = $('#wmsCorpo tr[data-id="' + id + '"]');
+            if (!tr) return false;
+            if (editandoLinha(tr)) { adiadas.add(id); return true; }
+            window.htmx.ajax('GET', '/wms/cargas/' + id + '/linha?' + estadoQuery(), { target: tr, swap: 'outerHTML' }).then(() => {
+                const nova = $('#wmsCorpo tr[data-id="' + id + '"]');
+                if (!nova) return;
+                nova.classList.add('wms-atualizada');
+                setTimeout(() => nova.classList.remove('wms-atualizada'), 2500);
+                contarPermanencia();
+            });
+            return true;
+        }
+        // Indicadores, contagem e horário, sem tocar na tabela. Se a contagem
+        // mudou por causa de carga que não está na tela (carga nova), a lista
+        // é recarregada mantendo a posição.
+        let foraDaTela = false;
+        function atualizarResumo() {
+            const tot = $('#wmsTotal');
+            const antes = tot ? tot.textContent : '';
+            const verificar = foraDaTela;
+            foraDaTela = false;
+            window.htmx.ajax('GET', '/wms/resumo?' + estadoQuery(), { target: '#wmsResumo', swap: 'innerHTML' }).then(() => {
+                ajustarRelogio();
+                const depois = $('#wmsTotal');
+                if (verificar && depois && depois.textContent !== antes) recarregarMantendo();
+            });
+        }
+        const atualizarResumoLogo = debounce(atualizarResumo, 300);
+
+        // Permanência no pátio contada na própria tela, pelo relógio do
+        // servidor, sem recarregar a tabela.
+        let difRelogio = 0;
+        function ajustarRelogio() {
+            const r = $('#wmsRelogio');
+            if (r && r.dataset.agora) difRelogio = Number(r.dataset.agora) - Date.now();
+        }
+        function contarPermanencia() {
+            const r = $('#wmsRelogio');
+            const meta = r ? Number(r.dataset.meta) || 0 : 0;
+            const agora = Date.now() + difRelogio;
+            $$('#wmsCorpo .wms-perm.agora[data-chegada]').forEach(sp => {
+                const h = (agora - Number(sp.dataset.chegada)) / 3600000;
+                if (!(h >= 0)) return;
+                sp.textContent = h.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const alta = meta > 0 && h > meta;
+                sp.classList.toggle('alta', alta);
+                const tr = sp.closest('tr');
+                if (tr) tr.classList.toggle('row-alert', alta);
+            });
+        }
 
         function aplicar(mudancas, manterPagina) {
             Object.keys(mudancas).forEach(k => { if (campo(k)) campo(k).value = mudancas[k]; });
             if (!manterPagina) campo('p').value = '1';
+            recargaAuto = false; // filtro escolhido pelo usuário: lista do topo
             recarregar();
         }
 
@@ -154,6 +239,7 @@
         }
 
         document.addEventListener('wms-recarregar', recarregarLogo);
+        document.addEventListener('wms-resumo', atualizarResumoLogo);
         document.addEventListener('wms-abrir', e => {
             const id = e.detail && (e.detail.value || e.detail);
             if (id) setTimeout(() => abrir(id), 60);
@@ -186,8 +272,11 @@
                 let d;
                 try { d = JSON.parse(ev.data); } catch (err) { return; }
                 if (d.propria) return; // esta aba já se atualizou
-                recarregarLogo();
                 avisarPainel(d);
+                const ids = d.cargas || [];
+                if (!ids.length) { recarregarLogo(); return; } // mudança geral (importação, cadastros)
+                ids.forEach(id => { if (!trocarLinha(id)) foraDaTela = true; });
+                atualizarResumoLogo();
             });
         }
 
@@ -207,8 +296,11 @@
             w.hidden = false;
         }
 
-        // Permanência ao vivo e indicadores "agora": recarga a cada minuto.
-        setInterval(() => { if (!document.hidden && !$('#modais > .overlay')) recarregar(); }, 60000);
+        // Permanência: contada na tela a cada 30 s. Indicadores "agora"
+        // (média, maior, acima da meta): só o resumo, a cada minuto.
+        ajustarRelogio();
+        setInterval(contarPermanencia, 30000);
+        setInterval(() => { if (!document.hidden) atualizarResumo(); }, 60000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregarLogo(); });
 
         // Manutenção iniciada por este administrador: a tela renova o bloqueio.

@@ -157,10 +157,11 @@ func (m *Modulo) campoSalvar(q *req) {
 	}
 	cp, _ := wms.CampoPorChave(chave)
 	if q.r.FormValue("origem") == "linha" {
-		// Status e indicadores podem mudar com um horário corrigido.
+		// A linha volta atualizada; status e indicadores podem mudar com um
+		// horário corrigido: só o resumo é recarregado (a tabela fica).
 		ev := map[string]any{}
 		if cp.EhHora() {
-			ev["wms-recarregar"] = true
+			ev["wms-resumo"] = true
 		}
 		m.aviso(q, cp.Rotulo+" gravado.", "success", ev)
 		m.linha(q, c)
@@ -205,8 +206,8 @@ func (m *Modulo) apontar(q *req) {
 	}
 	if q.r.FormValue("origem") == "linha" {
 		// A linha volta com o horário no lugar do botão; os indicadores
-		// e a contagem por status são recarregados em seguida.
-		m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true})
+		// e a contagem por status são recarregados em seguida (a tabela fica).
+		m.aviso(q, msg, "success", map[string]any{"wms-resumo": true})
 		m.linha(q, c)
 		return
 	}

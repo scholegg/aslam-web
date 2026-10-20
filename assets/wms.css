@@ -20,6 +20,11 @@
     .wms-sel { width: auto; min-width: 150px; padding-right: 4px; }
 
     .wms-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; }
+    /* Tempo real linha a linha: a linha trocada pisca de leve; a que deixou
+       de atender aos filtros fica apagada até a próxima recarga da lista. */
+    @keyframes wms-pisca { from { background-color: rgba(96,165,250,.22); } to { background-color: transparent; } }
+    .ptable.wms-table tbody tr.wms-atualizada > td { animation: wms-pisca 2.4s ease-out; }
+    .ptable.wms-table tbody tr.wms-fora > td { opacity: .45; }
 
     /* Aviso de manutenção */
     .wms-manut { display: flex; align-items: center; gap: 10px; padding: 9px 13px; border-radius: 10px; font-size: 12px; flex: none;

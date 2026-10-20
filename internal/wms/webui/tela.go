@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -91,6 +92,8 @@ type Linha struct {
 	Alterado  string
 	Retro     bool
 	Campos    map[string]CampoTela // campos editáveis na linha
+	ChegadaMs int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
+	Fora      bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
 }
 
 // colunasLinha: campos que a tabela mostra e edita na própria linha
@@ -114,11 +117,40 @@ type Tela struct {
 	ManutAtiva bool
 	Intervalo  int
 	Agora      string
+	AgoraMs    int64 // relógio do servidor, para a tela contar a permanência
 	Vazio      string
 	Horas      []wms.Campo // cabeçalho das 12 colunas de horário
 }
 
-func (m *Modulo) montarTela(q *req) (*Tela, error) {
+// passaFiltro: a carga atende aos filtros de status, foco e busca da tela
+// (a unidade já vem filtrada da consulta).
+func passaFiltro(c *wms.Carga, e Estado, busca string, rg *ops.Regras) bool {
+	st := c.Status()
+	if e.Status > 0 && st.Codigo != e.Status {
+		return false
+	}
+	switch e.Foco {
+	case "patio":
+		if !c.NoPatio() {
+			return false
+		}
+	case "meta":
+		ev := c.Avaliar(rg.Cfg.Metas, rg.Agora)
+		if !ev.Permanencia && !ev.PermanenciaParcial {
+			return false
+		}
+	case "doc":
+		if st.Codigo < 8 || st.Codigo > 10 {
+			return false
+		}
+	}
+	return busca == "" || strings.Contains(c.TextoBusca(), busca)
+}
+
+func (m *Modulo) montarTela(q *req) (*Tela, error) { return m.montar(q, true) }
+
+// montar monta a tela; sem linhas, só os indicadores (recarga do resumo).
+func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	ctx := q.r.Context()
 	rg, err := m.svc.Regras(ctx, q.p)
 	if err != nil {
@@ -140,41 +172,23 @@ func (m *Modulo) montarTela(q *req) (*Tela, error) {
 	}
 	t := &Tela{E: e, Query: e.Query(), Perfil: q.p, Metas: rg.Cfg.Metas, Unidades: ativos[wms.ListaUnidades],
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
-		Agora: rg.Agora.Format("15:04")}
+		Agora: rg.Agora.Format("15:04"), AgoraMs: rg.Agora.UnixMilli()}
 	t.PodeCriar = rg.PodeCriar().Pode
 	t.Horas = wms.Horas()
 	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
 
 	// Filtros que não mudam os indicadores: foco, status e busca.
-	lista := cargas
 	busca := wms.NormalizarBusca(e.Q)
 	var filtradas []*wms.Carga
-	for _, c := range lista {
-		st := c.Status()
-		if e.Status > 0 && st.Codigo != e.Status {
-			continue
+	for _, c := range cargas {
+		if passaFiltro(c, e, busca, rg) {
+			filtradas = append(filtradas, c)
 		}
-		switch e.Foco {
-		case "patio":
-			if !c.NoPatio() {
-				continue
-			}
-		case "meta":
-			ev := c.Avaliar(rg.Cfg.Metas, rg.Agora)
-			if !ev.Permanencia && !ev.PermanenciaParcial {
-				continue
-			}
-		case "doc":
-			if st.Codigo < 8 || st.Codigo > 10 {
-				continue
-			}
-		}
-		if busca != "" && !strings.Contains(c.TextoBusca(), busca) {
-			continue
-		}
-		filtradas = append(filtradas, c)
 	}
 	t.Total = len(filtradas)
+	if !comLinhas {
+		return t, nil
+	}
 	pags := (t.Total + porPagina - 1) / porPagina
 	if pags < 1 {
 		pags = 1
@@ -221,6 +235,7 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string) Linha
 	} else if h, ok := c.PermanenciaAteAgora(rg.Agora); ok {
 		l.PermAgora = domain.FormatNumberBR(h, 2)
 		l.PermAlta = l.Est.PermanenciaParcial
+		l.ChegadaMs = c.Hora("h_chegada").UnixMilli()
 	}
 	if !c.AlteradoEm.IsZero() {
 		l.Alterado += " · " + c.AlteradoEm.Format("02/01 15:04")
@@ -293,5 +308,43 @@ func (m *Modulo) linha(q *req, c *wms.Carga) {
 		m.falha(q, err)
 		return
 	}
-	m.fragmento(q, "wms_linha", montarLinha(c, rg, ativos))
+	l := montarLinha(c, rg, ativos)
+	// Atualização pelo tempo real: a linha fica no lugar, marcada, se deixou
+	// de atender aos filtros (sai na próxima recarga da lista).
+	if q.r.URL.Query().Has("u") {
+		e := lerEstado(q.r, q.p)
+		l.Fora = (e.Unidade != "*" && !strings.EqualFold(c.V["unidade"], e.Unidade)) || !passaFiltro(c, e, wms.NormalizarBusca(e.Q), rg)
+	}
+	m.fragmento(q, "wms_linha", l)
+}
+
+// linhaAtual: GET de uma linha para o tempo real (alteração de outra
+// pessoa). Carga excluída ou que já saiu: resposta vazia (a linha sai).
+func (m *Modulo) linhaAtual(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	c, err := m.svc.B.Carga(q.r.Context(), id)
+	if errors.Is(err, banco.ErrNaoEncontrado) {
+		q.w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		q.w.WriteHeader(http.StatusOK)
+		return
+	}
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	m.linha(q, c)
+}
+
+// resumo: só os indicadores, a contagem e o horário (sem trocar a tabela).
+func (m *Modulo) resumo(q *req) {
+	t, err := m.montar(q, false)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	m.fragmento(q, "wms_resumo_parcial", t)
 }
