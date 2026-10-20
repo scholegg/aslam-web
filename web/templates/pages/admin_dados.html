@@ -24,8 +24,7 @@
     <section id="dados" class="card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}"{{if $v.Editar}} data-editar{{end}}>
         <div class="flex items-center gap-2 flex-wrap flex-none">
             <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· <span data-contagem>{{len $v.Linhas}} linha(s)</span></span></div>
-            <a class="btn btn-sm" href="/exportar?c={{$v.Comp}}" title="Baixar {{$v.Comp.Label}} em .xlsx (origem, documento, cliente, veículo, chegada, saída, diárias, local e área)">{{icon "download"}}Exportar .xlsx</a>
-            <span class="text-[11.5px] text-ink-faint mr-2">Exporte dados para a solicitação de diárias</span>
+            <a class="btn btn-sm btn-dica" href="/exportar?c={{$v.Comp}}" data-dica-hover="Exporte dados para a solicitação de diárias" aria-label="Exportar .xlsx: exporte dados para a solicitação de diárias">{{icon "download"}}Exportar .xlsx</a>
             <button type="button" class="btn btn-sm" data-acao="limpar-filtros" hidden>{{icon "filtro"}}Limpar filtros</button>
             <button type="button" class="btn btn-sm" data-acao="editar" aria-pressed="false">{{icon "editar"}}<span>Habilitar edição</span></button>
             <span class="dados-so-edicao contents">
