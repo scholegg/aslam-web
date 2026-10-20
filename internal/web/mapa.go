@@ -66,8 +66,8 @@ type mapaSemana struct {
 type mapaKpi struct {
 	mapaStatus
 	N     int
-	Pct   string // "12%", para ler
-	Barra string // largura da barra (CSS)
+	Pct   string     // "12%", para ler
+	Barra string     // largura da barra (CSS)
 	Prazo *mapaPrazo // card Entregues: no prazo × atrasadas
 }
 
