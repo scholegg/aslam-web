@@ -10,21 +10,24 @@ import (
 	"aslam/internal/store"
 )
 
-// Hub distribui os eventos de alteração para as abas abertas (SSE).
+// Hub distribui os eventos de alteração para as abas abertas (SSE). Cada
+// conexão guarda o ID da sua aba: o evento diz só "foi você" (propria), sem
+// mandar a todos o ID da aba de quem alterou. Com esse ID, qualquer usuário
+// faria a tela de outro ignorar uma alteração.
 type Hub struct {
 	mu   sync.Mutex
-	subs map[chan []byte]struct{}
+	subs map[chan []byte]string // canal → ID da aba
 }
 
-func NewHub() *Hub { return &Hub{subs: map[chan []byte]struct{}{}} }
+func NewHub() *Hub { return &Hub{subs: map[chan []byte]string{}} }
 
 type sseEvent struct {
-	Kind   string   `json:"kind"`
-	Comps  []string `json:"comps"`
-	IDs    []int64  `json:"ids"`
-	By     string   `json:"by"`
-	At     string   `json:"at"`
-	Origin string   `json:"origin"`
+	Kind    string   `json:"kind"`
+	Comps   []string `json:"comps"`
+	IDs     []int64  `json:"ids"`
+	By      string   `json:"by"`
+	At      string   `json:"at"`
+	Propria bool     `json:"propria,omitempty"`
 }
 
 // Publish recebe o evento do store (após o commit).
@@ -37,21 +40,28 @@ func (h *Hub) Publish(ev store.ChangeEvent) {
 	if len(ids) > 500 {
 		ids = nil // importação grande: o cliente recarrega tudo
 	}
-	b, _ := json.Marshal(sseEvent{Kind: ev.Kind, Comps: comps, IDs: ids, By: ev.By, At: ev.At.Format("15:04"), Origin: ev.Origin})
+	e := sseEvent{Kind: ev.Kind, Comps: comps, IDs: ids, By: ev.By, At: ev.At.Format("15:04")}
+	b, _ := json.Marshal(e)
+	e.Propria = true
+	propria, _ := json.Marshal(e)
 	h.mu.Lock()
-	for ch := range h.subs {
+	for ch, aba := range h.subs {
+		msg := b
+		if aba != "" && aba == ev.Origin {
+			msg = propria
+		}
 		select {
-		case ch <- b:
+		case ch <- msg:
 		default: // cliente lento: descarta, ele se sincroniza no próximo
 		}
 	}
 	h.mu.Unlock()
 }
 
-func (h *Hub) subscribe() chan []byte {
+func (h *Hub) subscribe(aba string) chan []byte {
 	ch := make(chan []byte, 16)
 	h.mu.Lock()
-	h.subs[ch] = struct{}{}
+	h.subs[ch] = aba
 	h.mu.Unlock()
 	return ch
 }
@@ -147,7 +157,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "retry: 3000\n\n")
 	fl.Flush()
 
-	ch := s.hub.subscribe()
+	ch := s.hub.subscribe(AbaValida(r.URL.Query().Get("aba")))
 	defer s.hub.unsubscribe(ch)
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()

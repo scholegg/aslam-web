@@ -68,8 +68,11 @@ func actorOf(r *http.Request) store.Actor {
 // clientID: o ID da aba (gerado pelo app.js) só passa se tiver a forma
 // esperada. Ele volta a todas as abas no tempo real: sem o filtro, um valor
 // de megabytes seria copiado para cada conexão aberta.
-func clientID(r *http.Request) string {
-	v := r.Header.Get("X-Client-Id")
+func clientID(r *http.Request) string { return AbaValida(r.Header.Get("X-Client-Id")) }
+
+// AbaValida devolve o ID de aba se ele tiver a forma esperada (até 64
+// letras, dígitos, "-", "_" ou "."), ou vazio.
+func AbaValida(v string) string {
 	if len(v) == 0 || len(v) > 64 {
 		return ""
 	}

@@ -7,42 +7,53 @@ import (
 	"sync"
 	"time"
 
+	"aslam/internal/web"
 	"aslam/internal/wms/banco"
 )
 
 // hub: tempo real só do WMS (/wms/eventos). Fica separado do /eventos do
 // Aslam, para uma carga apontada não recarregar o painel de viagens.
+//
+// Cada conexão guarda o ID da sua aba: o evento só diz "foi você" (propria),
+// sem espalhar o ID da aba de quem alterou.
 type hub struct {
 	mu   sync.Mutex
-	subs map[chan []byte]struct{}
+	subs map[chan []byte]string // canal → ID da aba
 }
 
-func novoHub() *hub { return &hub{subs: map[chan []byte]struct{}{}} }
+func novoHub() *hub { return &hub{subs: map[chan []byte]string{}} }
 
 type eventoJSON struct {
-	Tipo   string  `json:"tipo"`
-	Cargas []int64 `json:"cargas"`
-	Por    string  `json:"por"`
-	Em     string  `json:"em"`
-	Origem string  `json:"origem"`
+	Tipo    string  `json:"tipo"`
+	Cargas  []int64 `json:"cargas"`
+	Por     string  `json:"por"`
+	Em      string  `json:"em"`
+	Propria bool    `json:"propria,omitempty"`
 }
 
 func (h *hub) publicar(ev banco.Evento) {
-	b, _ := json.Marshal(eventoJSON{Tipo: ev.Tipo, Cargas: ev.Cargas, Por: ev.Por, Em: ev.Em.Format("15:04"), Origem: ev.Origem})
+	e := eventoJSON{Tipo: ev.Tipo, Cargas: ev.Cargas, Por: ev.Por, Em: ev.Em.Format("15:04")}
+	b, _ := json.Marshal(e)
+	e.Propria = true
+	propria, _ := json.Marshal(e)
 	h.mu.Lock()
-	for ch := range h.subs {
+	for ch, aba := range h.subs {
+		msg := b
+		if aba != "" && aba == ev.Origem {
+			msg = propria
+		}
 		select {
-		case ch <- b:
+		case ch <- msg:
 		default: // cliente lento: ele se sincroniza no próximo
 		}
 	}
 	h.mu.Unlock()
 }
 
-func (h *hub) assinar() chan []byte {
+func (h *hub) assinar(aba string) chan []byte {
 	ch := make(chan []byte, 16)
 	h.mu.Lock()
-	h.subs[ch] = struct{}{}
+	h.subs[ch] = aba
 	h.mu.Unlock()
 	return ch
 }
@@ -85,7 +96,7 @@ func (m *Modulo) eventos(q *req) {
 	fmt.Fprint(q.w, "retry: 3000\n\n")
 	fl.Flush()
 
-	ch := m.hub.assinar()
+	ch := m.hub.assinar(web.AbaValida(q.r.URL.Query().Get("aba")))
 	defer m.hub.cancelar(ch)
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()

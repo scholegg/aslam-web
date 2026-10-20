@@ -177,16 +177,15 @@
 
         // Tempo real só do WMS.
         const status = $('#liveStatus');
-        let clientId = '';
-        document.addEventListener('htmx:configRequest', e => { clientId = e.detail.headers['X-Client-Id'] || clientId; }, { once: false });
         if (window.EventSource) {
-            const es = new EventSource('/wms/eventos');
+            const aba = document.documentElement.dataset.aba || '';
+            const es = new EventSource('/wms/eventos?aba=' + encodeURIComponent(aba));
             es.addEventListener('open', () => { if (status) { status.textContent = '● ao vivo'; status.style.color = ''; } });
             es.addEventListener('error', () => { if (status) { status.textContent = '○ reconectando…'; status.style.color = '#F59E0B'; } });
             es.addEventListener('wms', ev => {
                 let d;
                 try { d = JSON.parse(ev.data); } catch (err) { return; }
-                if (d.origem && d.origem === clientId) return; // esta aba já se atualizou
+                if (d.propria) return; // esta aba já se atualizou
                 recarregarLogo();
                 avisarPainel(d);
             });

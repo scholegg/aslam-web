@@ -16,6 +16,7 @@
 
     // ── Identidade da aba e CSRF em toda requisição do htmx ──
     const CLIENT_ID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+    document.documentElement.dataset.aba = CLIENT_ID; // o tempo real dos módulos (WMS) usa o mesmo ID
     const csrfMeta = $('meta[name="csrf-token"]');
     const CSRF = csrfMeta ? csrfMeta.content : '';
 
@@ -359,13 +360,13 @@
     function startLive() {
         if (!window.EventSource || !CSRF) return;
         const status = $('#liveStatus');
-        const es = new EventSource('/eventos');
+        const es = new EventSource('/eventos?aba=' + encodeURIComponent(CLIENT_ID));
         es.addEventListener('open', () => { if (status) { status.textContent = '● ao vivo'; status.style.color = ''; } });
         es.addEventListener('error', () => { if (status) { status.textContent = '○ reconectando…'; status.style.color = '#F59E0B'; } });
         es.addEventListener('mudanca', ev => {
             let data;
             try { data = JSON.parse(ev.data); } catch (err) { return; }
-            if (data.origin && data.origin === CLIENT_ID) return; // a própria aba já se atualizou
+            if (data.propria) return; // a própria aba já se atualizou
             liveHandlers.forEach(fn => { try { fn(data); } catch (err) { console.error(err); } });
         });
     }

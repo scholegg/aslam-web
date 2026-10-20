@@ -519,3 +519,18 @@ func TestMesesDoFiltroSemRepeticao(t *testing.T) {
 		vistos[m] = true
 	}
 }
+
+// O tempo real não espalha o ID da aba de quem alterou: cada conexão
+// recebe só "propria" (foi esta aba) ou nada.
+func TestEventosSemIDDeAba(t *testing.T) {
+	h := NewHub()
+	minha, outra := h.subscribe("aba-1"), h.subscribe("aba-2")
+	h.Publish(store.ChangeEvent{Kind: "viagens", By: "Op", At: time.Now(), Origin: "aba-1"})
+	m, o := string(<-minha), string(<-outra)
+	if strings.Contains(m+o, "aba-1") || strings.Contains(m+o, "origin") {
+		t.Errorf("ID da aba no evento: %s | %s", m, o)
+	}
+	if !strings.Contains(m, `"propria":true`) || strings.Contains(o, "propria") {
+		t.Errorf("propria: %s | %s", m, o)
+	}
+}

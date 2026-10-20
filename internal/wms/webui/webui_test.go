@@ -144,7 +144,7 @@ func TestTelasEPermissoes(t *testing.T) {
 	}
 
 	// Tempo real: o evento do WMS vai para o hub do WMS.
-	ch := mod.hub.assinar()
+	ch := mod.hub.assinar("aba-de-quem-olha")
 	defer mod.hub.cancelar(ch)
 
 	// Portaria aponta a chegada pela tabela.
