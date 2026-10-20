@@ -136,7 +136,7 @@ func TestExportarIdaEVolta(t *testing.T) {
 	defer func() { domain.Now = velho }()
 	c := wms.NovaCarga()
 	c.V["unidade"], c.V["data_carregamento"], c.V["romaneio"] = "Sinop - MT", "2026-10-20", "RM-9"
-	c.V["h_chegada"], c.V["h_saida"], c.V["nota_fiscal"] = "2026-10-20T06:00:00", "2026-10-20T14:30:00", "105432"
+	c.V["h_chegada"], c.V["h_saida"] = "2026-10-20T06:00:00", "2026-10-20T14:30:00"
 	if err := b.Escrever(ctx, banco.Autor{Login: "t"}, func(tx *banco.Tx) error { _, err := tx.InserirCarga(c); return err }); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,8 @@ func TestExportarIdaEVolta(t *testing.T) {
 	perm, _ := f.GetCellValue(Aba, "AA2")
 	k, _ := f.GetCellValue(Aba, "K2")
 	nf, _ := f.GetCellValue(Aba, "X2")
-	if cab != "Alterado Em" || st != "12 - Saiu da unidade" || perm != "8.50" || k != "06:00" || nf != "105432" {
+	// Nota fiscal (X) vem do banco fiscal pela AE: não fica na carga.
+	if cab != "Alterado Em" || st != "12 - Saiu da unidade" || perm != "8.50" || k != "06:00" || nf != "" {
 		t.Errorf("exportação: AC1=%q W2=%q AA2=%q K2=%q X2=%q", cab, st, perm, k, nf)
 	}
 	// O arquivo exportado volta pela importação.

@@ -240,6 +240,13 @@
 
         document.addEventListener('wms-recarregar', recarregarLogo);
         document.addEventListener('wms-resumo', atualizarResumoLogo);
+        // CTe gravado na janela: o painel da carga aberto mostra as notas de
+        // novo; as linhas das cargas da AE vêm pelo tempo real.
+        document.addEventListener('wms-cte', e => {
+            const id = e.detail && (e.detail.value || e.detail);
+            const ov = $('#modais > .overlay[data-modal="wmsCarga"][data-carga="' + id + '"]');
+            if (ov) { ov.remove(); abrir(id); }
+        });
         document.addEventListener('wms-abrir', e => {
             const id = e.detail && (e.detail.value || e.detail);
             if (id) setTimeout(() => abrir(id), 60);
@@ -271,8 +278,10 @@
             es.addEventListener('wms', ev => {
                 let d;
                 try { d = JSON.parse(ev.data); } catch (err) { return; }
-                if (d.propria) return; // esta aba já se atualizou
-                avisarPainel(d);
+                // Notas da AE (CTe, DANFE, painel): também na própria aba, que só
+                // trocou a janela; as linhas vêm daqui.
+                if (d.propria && d.tipo !== 'notas') return; // esta aba já se atualizou
+                if (d.tipo !== 'notas') avisarPainel(d);
                 const ids = d.cargas || [];
                 if (!ids.length) { recarregarLogo(); return; } // mudança geral (importação, cadastros)
                 ids.forEach(id => { if (!trocarLinha(id)) foraDaTela = true; });

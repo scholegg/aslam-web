@@ -133,7 +133,7 @@ func (m *Modulo) adminUsuarioSalvar(q *req) {
 		return
 	}
 	cad := banco.Usuario{Login: u.Login, Grupo: q.r.FormValue("grupo"), Unidade: strings.TrimSpace(q.r.FormValue("unidade")),
-		Ativo: q.r.FormValue("ativo") == "1"}
+		Ativo: q.r.FormValue("ativo") == "1", PodeCTe: q.r.FormValue("pode_cte") == "1"}
 	if strings.EqualFold(cad.Login, q.p.Login) && (cad.Grupo != wms.GrupoAdmin || !cad.Ativo) {
 		m.voltar(q, "/wms/admin/usuarios", "", wms.Errof("Você não pode tirar o seu próprio acesso de administrador."))
 		return

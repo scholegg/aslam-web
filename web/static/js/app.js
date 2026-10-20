@@ -676,7 +676,7 @@
         // ── Tempo real ──
         const liveReload = debounce(() => { api.reload(); refreshListPanels(); }, 400);
         onLive(data => {
-            if (data.kind === 'usuarios') return;
+            if (data.kind === 'usuarios' || data.kind === 'notas') return; // CTe/unidade das notas: o painel não mostra
             if (data.kind === 'parametros' || (data.comps || []).indexOf(api.comp()) !== -1) liveReload();
             if (data.ids && data.ids.length) markStale(data.ids, data.by, data.at);
         });
@@ -789,7 +789,7 @@
             if ($('.lib-dd[open]') || document.body.classList.contains('is-busy')) { liveReload(); return; }
             submit();
         }, 1500);
-        onLive(data => { if (data.kind !== 'usuarios') liveReload(); });
+        onLive(data => { if (data.kind !== 'usuarios' && data.kind !== 'notas') liveReload(); });
     }
 
     // ─────────────────────────────────────────────────────────
@@ -1458,6 +1458,7 @@
         document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) preparar(); });
         onLive(data => {
             const c = $('#mapa');
+            if (data && data.kind === 'notas') return; // CTe/unidade das notas: o mapa não mostra
             if (!c || (data && data.comps && data.comps.length && data.comps.indexOf(c.dataset.comp) < 0)) return;
             recarregarLogo();
         });

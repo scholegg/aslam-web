@@ -45,7 +45,7 @@ var MatrizPadrao = map[string]string{
 	GrupoPortaria:    "G,H,I,K,V",
 	GrupoBalanca:     "L,O",
 	GrupoExpedicao:   "M,N",
-	GrupoFaturamento: "P,X,Y",
+	GrupoFaturamento: "P",
 	GrupoQualidade:   "Q,R,S,T,Z",
 	GrupoConsulta:    "",
 }
@@ -114,6 +114,14 @@ type Perfil struct {
 	Grupo   string
 	Unidade string
 	Ativo   bool
+	PodeCTe bool // o administrador habilitou a inserção do CTe do frete
+}
+
+// PodeInserirCTe: grava o CTe do frete das notas da carga. O ADMIN sempre
+// pode; os demais, quando o administrador habilitou no cadastro (o grupo
+// Consulta continua só leitura).
+func (p *Perfil) PodeInserirCTe() bool {
+	return p != nil && p.Ativo && (p.EhAdmin() || (p.PodeCTe && !p.SoLeitura()))
 }
 
 // EhAdmin: grupo ADMIN.

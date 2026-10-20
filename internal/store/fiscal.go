@@ -735,15 +735,20 @@ func (tx *Tx) AlterarNota(antes, depois Nota, acao string) error {
 	if _, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.notas SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); err != nil {
 		return err
 	}
-	// Peso e autorização aparecem no painel: a linha muda de versão.
+	// Peso e autorização aparecem no painel: a linha muda de versão. O resto
+	// (CTe do frete, unidade, chave) só interessa a quem lê as notas.
+	painel := false
 	for _, m := range muds {
-		if m.campo == "peso" || m.campo == "dataHoraNfe" {
-			if _, err := tx.ExecContext(tx.ctx, "UPDATE viagens SET versao = versao + 1, atualizado_em = ?, atualizado_por = ? WHERE id = ?",
-				fmtTime(tx.now), tx.actor.Nome, antes.ViagemID); err != nil {
-				return err
-			}
-			break
+		painel = painel || m.campo == "peso" || m.campo == "dataHoraNfe"
+	}
+	if painel {
+		if _, err := tx.ExecContext(tx.ctx, "UPDATE viagens SET versao = versao + 1, atualizado_em = ?, atualizado_por = ? WHERE id = ?",
+			fmtTime(tx.now), tx.actor.Nome, antes.ViagemID); err != nil {
+			return err
 		}
+		tx.mexeuLinha = true
+	} else {
+		tx.soNotas = true
 	}
 	c := Comp{ano, mes}
 	tx.Touch(c)

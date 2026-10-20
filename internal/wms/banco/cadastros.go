@@ -380,13 +380,14 @@ type Usuario struct {
 	Grupo       string
 	Unidade     string
 	Ativo       bool
+	PodeCTe     bool // pode inserir o CTe do frete das notas
 	AlteradoPor string
 	AlteradoEm  time.Time
 }
 
 // Usuarios: o cadastro do WMS.
 func (b *Banco) Usuarios(ctx context.Context) ([]Usuario, error) {
-	rows, err := b.r.QueryContext(ctx, "SELECT login, grupo, unidade, ativo, alterado_por, alterado_em FROM usuarios ORDER BY login COLLATE NOCASE")
+	rows, err := b.r.QueryContext(ctx, "SELECT login, grupo, unidade, ativo, pode_cte, alterado_por, alterado_em FROM usuarios ORDER BY login COLLATE NOCASE")
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +396,7 @@ func (b *Banco) Usuarios(ctx context.Context) ([]Usuario, error) {
 	for rows.Next() {
 		var u Usuario
 		var em string
-		if err := rows.Scan(&u.Login, &u.Grupo, &u.Unidade, &u.Ativo, &u.AlteradoPor, &em); err != nil {
+		if err := rows.Scan(&u.Login, &u.Grupo, &u.Unidade, &u.Ativo, &u.PodeCTe, &u.AlteradoPor, &em); err != nil {
 			return nil, err
 		}
 		u.AlteradoEm = lerHora(em)
@@ -408,8 +409,8 @@ func (b *Banco) Usuarios(ctx context.Context) ([]Usuario, error) {
 func (b *Banco) Usuario(ctx context.Context, login string) (*Usuario, error) {
 	var u Usuario
 	var em string
-	err := b.r.QueryRowContext(ctx, "SELECT login, grupo, unidade, ativo, alterado_por, alterado_em FROM usuarios WHERE login = ?", login).
-		Scan(&u.Login, &u.Grupo, &u.Unidade, &u.Ativo, &u.AlteradoPor, &em)
+	err := b.r.QueryRowContext(ctx, "SELECT login, grupo, unidade, ativo, pode_cte, alterado_por, alterado_em FROM usuarios WHERE login = ?", login).
+		Scan(&u.Login, &u.Grupo, &u.Unidade, &u.Ativo, &u.PodeCTe, &u.AlteradoPor, &em)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNaoEncontrado
 	}
@@ -423,25 +424,28 @@ func (tx *Tx) SalvarUsuario(u Usuario) error {
 		return wms.Errof("Grupo inválido.")
 	}
 	var antes Usuario
-	err := tx.QueryRowContext(tx.ctx, "SELECT login, grupo, unidade, ativo FROM usuarios WHERE login = ?", u.Login).
-		Scan(&antes.Login, &antes.Grupo, &antes.Unidade, &antes.Ativo)
+	err := tx.QueryRowContext(tx.ctx, "SELECT login, grupo, unidade, ativo, pode_cte FROM usuarios WHERE login = ?", u.Login).
+		Scan(&antes.Login, &antes.Grupo, &antes.Unidade, &antes.Ativo, &antes.PodeCTe)
 	novo := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !novo {
 		return err
 	}
-	if !novo && antes.Grupo == u.Grupo && antes.Unidade == u.Unidade && antes.Ativo == u.Ativo {
+	if !novo && antes.Grupo == u.Grupo && antes.Unidade == u.Unidade && antes.Ativo == u.Ativo && antes.PodeCTe == u.PodeCTe {
 		return nil
 	}
-	_, err = tx.ExecContext(tx.ctx, `INSERT INTO usuarios (login, grupo, unidade, ativo, alterado_por, alterado_em) VALUES (?, ?, ?, ?, ?, ?)
+	_, err = tx.ExecContext(tx.ctx, `INSERT INTO usuarios (login, grupo, unidade, ativo, pode_cte, alterado_por, alterado_em) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(login) DO UPDATE SET grupo = excluded.grupo, unidade = excluded.unidade, ativo = excluded.ativo,
-		alterado_por = excluded.alterado_por, alterado_em = excluded.alterado_em`,
-		u.Login, u.Grupo, u.Unidade, u.Ativo, tx.autor.Login, fmtHora(tx.agora))
+		pode_cte = excluded.pode_cte, alterado_por = excluded.alterado_por, alterado_em = excluded.alterado_em`,
+		u.Login, u.Grupo, u.Unidade, u.Ativo, u.PodeCTe, tx.autor.Login, fmtHora(tx.agora))
 	if err != nil {
 		return err
 	}
 	tx.marcar("cadastros")
 	desc := func(x Usuario) string {
 		s := x.Grupo + " · " + x.Unidade
+		if x.PodeCTe {
+			s += " · insere CTe"
+		}
 		if !x.Ativo {
 			s += " · inativo"
 		}

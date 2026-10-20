@@ -49,6 +49,7 @@ type Detalhe struct {
 	Manut       bool
 	Perfil      *wms.Perfil
 	Criado      string
+	Notas       NotasAE // notas da AE no banco fiscal (X e Y)
 }
 
 var secoesDetalhe = []struct {
@@ -57,7 +58,7 @@ var secoesDetalhe = []struct {
 }{
 	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "container", "transportador"}},
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
-	{"Fiscal e sanitário", []string{"nota_fiscal", "numero_cte", "numero_ae"}},
+	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas da AE, no bloco próprio
 }
 
 func campoTela(c *wms.Carga, cp wms.Campo, rg *ops.Regras, ativos map[string][]string) CampoTela {
@@ -93,7 +94,8 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 		return nil, err
 	}
 	d := &Detalhe{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Metas: rg.Cfg.Metas, PodeExcluir: rg.PodeExcluir(),
-		Retro: rg.Retroativa(c), Manut: rg.EmManutencao(), Perfil: q.p}
+		Retro: rg.Retroativa(c), Manut: rg.EmManutencao(), Perfil: q.p,
+		Notas: montarNotas(c, m.notasDasCargas(ctx, []*wms.Carga{c}), q.p)}
 	for _, s := range secoesDetalhe {
 		st := SecaoTela{Titulo: s.titulo}
 		for _, k := range s.chaves {

@@ -27,7 +27,7 @@ import (
 // Modulo é o WMS pendurado no servidor do Aslam.
 type Modulo struct {
 	svc       *ops.Servico
-	aslam     *store.Store // só leitura: nomes e logins dos usuários
+	aslam     *store.Store // usuários (só leitura) e notas da AE no banco fiscal (CTe do frete)
 	fsys      fs.FS        // web/wms (embutido)
 	host      *web.Host
 	hub       *hub
@@ -43,6 +43,9 @@ type Modulo struct {
 func Novo(svc *ops.Servico, aslam *store.Store, fsys fs.FS, backupDir string) *Modulo {
 	m := &Modulo{svc: svc, aslam: aslam, fsys: fsys, hub: novoHub(), backupDir: backupDir}
 	svc.B.Assinar(m.hub.publicar)
+	// Notas e linhas do painel mudaram (CTe, DANFE, CSV, Dados Fiscais): as
+	// cargas das AEs afetadas trocam de linha. Fora da gravação de quem mudou.
+	aslam.Subscribe(func(ev store.ChangeEvent) { go m.notasMudaram(ev) })
 	return m
 }
 
@@ -77,6 +80,8 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	mux.HandleFunc("GET /wms/cargas/{id}/linha", g(m.linhaAtual))
 	mux.HandleFunc("POST /wms/cargas/{id}/campo", g(m.campoSalvar))
 	mux.HandleFunc("POST /wms/cargas/{id}/apontar", g(m.apontar))
+	mux.HandleFunc("GET /wms/cargas/{id}/cte", g(m.cteForm))
+	mux.HandleFunc("POST /wms/cargas/{id}/cte", g(m.cteSalvar))
 	mux.HandleFunc("POST /wms/cargas/{id}/excluir", adm(m.excluir))
 	mux.HandleFunc("POST /wms/manutencao/sinal", adm(m.sinal))
 
@@ -123,7 +128,7 @@ func (m *Modulo) perfil(ctx context.Context, u *store.User) (*wms.Perfil, error)
 	if !cad.Ativo {
 		return nil, nil
 	}
-	return &wms.Perfil{Login: u.Login, Nome: u.Nome, Grupo: cad.Grupo, Unidade: cad.Unidade, Ativo: true}, nil
+	return &wms.Perfil{Login: u.Login, Nome: u.Nome, Grupo: cad.Grupo, Unidade: cad.Unidade, Ativo: true, PodeCTe: cad.PodeCTe}, nil
 }
 
 type req struct {

@@ -259,6 +259,10 @@ type Tx struct {
 	// fiscalSemNota: linhas novas com várias notas que vieram com peso ou
 	// autorização (sem nota onde ficar).
 	fiscalSemNota int
+	// soNotas: a transação só mexeu em dados das notas que o painel não
+	// mostra (CTe do frete, unidade, chave): o evento sai como "notas", e a
+	// tela do painel não recarrega por isso.
+	soNotas, mexeuLinha bool
 }
 
 // FiscalSemNota: linhas criadas nesta transação cujo peso ou autorização
@@ -291,7 +295,11 @@ func (s *Store) Write(ctx context.Context, actor Actor, fn func(tx *Tx) error) e
 		s.invalidate(comps...)
 	}
 	if len(comps) > 0 || tx.params {
-		s.publish(ChangeEvent{Kind: tx.kind, Comps: comps, TripIDs: tx.tripIDs, By: actor.Nome, At: tx.now, Origin: actor.ClientID})
+		kind := tx.kind
+		if kind == "viagens" && tx.soNotas && !tx.mexeuLinha {
+			kind = "notas"
+		}
+		s.publish(ChangeEvent{Kind: kind, Comps: comps, TripIDs: tx.tripIDs, By: actor.Nome, At: tx.now, Origin: actor.ClientID})
 	}
 	return nil
 }

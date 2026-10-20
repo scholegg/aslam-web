@@ -17,6 +17,7 @@ const (
 	TipoInteiro               // número inteiro ≥ 0 (NF, CTe)
 	TipoCalculado             // status e permanência: nunca editados
 	TipoAuditoria             // alterado por / em: postos pelo sistema
+	TipoVinculado             // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
 )
 
 // Secao é a cor do cabeçalho na planilha: qual setor preenche o campo.
@@ -44,7 +45,7 @@ type Campo struct {
 
 // Editavel: campo que alguém (conforme o grupo) pode preencher.
 func (c Campo) Editavel() bool {
-	return c.Tipo != TipoCalculado && c.Tipo != TipoAuditoria && c.Chave != "id"
+	return c.Tipo != TipoCalculado && c.Tipo != TipoAuditoria && c.Tipo != TipoVinculado && c.Chave != "id"
 }
 
 // EhHora: carimbo de horário (apontamento).
@@ -93,8 +94,12 @@ var Campos = []Campo{
 	{Chave: "h_liberacao_viagem", Coluna: "U", Rotulo: "H Liberação Viagem", Curto: "Liber.", Tipo: TipoHora, Secao: SecaoLogistica},
 	{Chave: "h_saida", Coluna: "V", Rotulo: "H Saída", Curto: "Saída", Tipo: TipoHora, Secao: SecaoPatio},
 	{Chave: "status", Coluna: "W", Rotulo: "Status do Veículo", Tipo: TipoCalculado, Secao: SecaoCalculada},
-	{Chave: "nota_fiscal", Coluna: "X", Rotulo: "Nota Fiscal", Tipo: TipoInteiro, Secao: SecaoFiscal},
-	{Chave: "numero_cte", Coluna: "Y", Rotulo: "Número CTe", Tipo: TipoInteiro, Secao: SecaoFiscal},
+	// X e Y: as notas da AE da carga (Número AE) no banco fiscal, e o CTe
+	// do frete de cada uma, digitado na janela de CTe por quem o
+	// administrador habilita. As colunas antigas do wms.db ficam só como
+	// histórico.
+	{Chave: "nota_fiscal", Coluna: "X", Rotulo: "Nota Fiscal", Tipo: TipoVinculado, Secao: SecaoFiscal},
+	{Chave: "numero_cte", Coluna: "Y", Rotulo: "Número CTe", Tipo: TipoVinculado, Secao: SecaoFiscal},
 	{Chave: "numero_ae", Coluna: "Z", Rotulo: "Número AE", Tipo: TipoTexto, Secao: SecaoSanitaria},
 	{Chave: "permanencia", Coluna: "AA", Rotulo: "Permanência (h)", Tipo: TipoCalculado, Secao: SecaoCalculada},
 	{Chave: "alterado_por", Coluna: "AB", Rotulo: "Alterado Por", Tipo: TipoAuditoria, Secao: SecaoCalculada},

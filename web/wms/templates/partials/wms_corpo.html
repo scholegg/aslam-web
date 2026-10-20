@@ -122,6 +122,22 @@
 {{end}}
 {{end}}
 
+{{/* X: as notas da AE da carga, vindas do painel (banco fiscal). */}}
+{{define "wms_notas_cel"}}{{$n := .}}
+{{if $n.SemAE}}<span class="wms-ro wms-in-p wms-nf vazio" title="Nota Fiscal: informe o Número AE da carga (as notas vêm do painel pela AE)">sem AE</span>
+{{else if not $n.Notas}}<span class="wms-ro wms-in-p wms-nf vazio" title="Nenhuma nota no painel com a AE {{$n.AE}}">—</span>
+{{else}}<span class="wms-ro wms-in-p wms-nf" title="Notas da AE {{$n.AE}}: {{$n.Lista}}">{{$n.Resumo}}</span>{{end}}
+{{end}}
+
+{{/* Y: quantas notas da AE já têm o CTe do frete; abre a janela de CTe. */}}
+{{define "wms_cte_cel"}}{{$n := .n}}
+{{if $n.Notas}}
+    {{if $n.PodeCTe}}<button type="button" class="wms-cte{{if eq $n.ComCTe (len $n.Notas)}} ok{{end}}" hx-get="/wms/cargas/{{.id}}/cte" hx-target="#modais" hx-swap="beforeend"
+        title="CTe do frete por nota{{with $n.CTes}} · {{.}}{{end}} · clique para informar">{{icon "editar"}}{{$n.ComCTe}}/{{len $n.Notas}}</button>
+    {{else}}<span class="wms-ro wms-in-p wms-cte-ro{{if eq $n.ComCTe (len $n.Notas)}} ok{{end}}" title="CTe do frete{{with $n.CTes}} · {{.}}{{else}}: nenhum informado{{end}}">{{$n.ComCTe}}/{{len $n.Notas}}</span>{{end}}
+{{else}}<span class="wms-ro wms-in-p text-ink-faint">—</span>{{end}}
+{{end}}
+
 {{/* Uma linha da tabela (também é a resposta de cada gravação feita nela). */}}
 {{define "wms_linha"}}{{$l := .Data}}{{$c := $l.C}}{{$id := $c.ID}}
 <tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
@@ -168,8 +184,8 @@
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-m")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_entrega") "cls" "wms-in-data")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "nota_fiscal") "cls" "wms-in-p")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "numero_cte") "cls" "wms-in-p")}}</td>
+    <td>{{template "wms_notas_cel" $l.Notas}}</td>
+    <td>{{template "wms_cte_cel" (dict "id" $id "n" $l.Notas)}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "numero_ae") "cls" "wms-in-m")}}</td>
 </tr>
 {{end}}

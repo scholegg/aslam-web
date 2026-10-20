@@ -106,6 +106,16 @@
     .wms-ro { display: inline-block; font-size: 11.5px; color: var(--color-ink-soft); padding: 0 2px; }
     .wms-ro.wms-in-placa { width: auto; font-family: var(--font-mono); color: #fff; }
     .wms-ro.wms-in-mot { display: block; width: auto; }
+    /* X e Y: notas da AE (banco fiscal) e CTe do frete por nota */
+    .wms-nf { font-family: var(--font-mono); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; width: auto; }
+    .wms-nf.vazio { font-family: inherit; color: var(--color-muted); }
+    .wms-cte { font: inherit; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+        font-variant-numeric: tabular-nums; color: var(--s-fiscal, #FB923C); border: 1px dashed color-mix(in srgb, var(--s-fiscal, #FB923C) 65%, transparent); white-space: nowrap; }
+    .wms-cte svg { width: 12px; height: 12px; }
+    .wms-cte:hover { color: #fff; background: color-mix(in srgb, var(--s-fiscal, #FB923C) 25%, transparent); border-style: solid; }
+    .wms-cte.ok, .wms-cte-ro.ok { color: var(--color-pos, #34D399); border-color: color-mix(in srgb, var(--color-pos, #34D399) 55%, transparent); border-style: solid; }
+    .wms-cte-ro { font-variant-numeric: tabular-nums; width: auto; }
+    .wms-notas td, .wms-notas th { font-size: 11.5px; }
     .wms-vei { display: flex; gap: 4px; align-items: center; }
     .wms-cli { font: inherit; text-align: left; display: flex; flex-direction: column; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; max-width: 220px; }
     .wms-cli:hover { background: rgba(255,255,255,.05); }

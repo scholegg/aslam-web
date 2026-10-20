@@ -157,7 +157,7 @@ func TestNormalizar(t *testing.T) {
 		{"data_carregamento", "20/10/2026", "2026-10-20", false},
 		{"data_carregamento", "31/12/2023", "", true},
 		{"data_entrega", "2026-10-23", "2026-10-23", false},
-		{"nota_fiscal", "105.432", "105432", false},
+		{"nota_fiscal", "105.432", "", true}, // vem do banco fiscal pela AE: não se digita
 		{"numero_cte", "-3", "", true},
 		{"numero_cte", "12a", "", true},
 		{"h_chegada", "06:45", "2026-10-20T06:45:00", false},
@@ -186,7 +186,7 @@ func TestMatrizPadrao(t *testing.T) {
 	}{
 		{GrupoPortaria, "h_chegada", true}, {GrupoPortaria, "h_saida", true}, {GrupoPortaria, "placa_cavalo", true},
 		{GrupoPortaria, "h_peso_entrada", false}, {GrupoBalanca, "h_peso_entrada", true}, {GrupoBalanca, "h_peso_saida", true},
-		{GrupoExpedicao, "h_fim_embarque", true}, {GrupoFaturamento, "nota_fiscal", true}, {GrupoFaturamento, "h_csn", false},
+		{GrupoExpedicao, "h_fim_embarque", true}, {GrupoFaturamento, "nota_fiscal", false}, {GrupoFaturamento, "h_faturamento", true}, {GrupoFaturamento, "h_csn", false},
 		{GrupoQualidade, "numero_ae", true}, {GrupoLogistica, "h_liberacao_viagem", true}, {GrupoLogistica, "h_saida", false},
 		{GrupoConsulta, "romaneio", false}, {GrupoAdmin, "h_saida", true}, {GrupoAdmin, "status", false},
 	}

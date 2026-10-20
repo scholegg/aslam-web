@@ -348,6 +348,7 @@ func (tx *Tx) DeleteTrip(t *domain.Trip, acao string) error {
 	}
 	c := Comp{t.Ano, t.Mes}
 	tx.Touch(c)
+	tx.mexeuLinha = true
 	tx.tripIDs = append(tx.tripIDs, t.ID)
 	return tx.Audit(AuditEntry{Acao: acao, ViagemID: t.ID, Comp: c, Documento: t.Documento,
 		Detalhe: "linha excluída; valores: " + string(dump)})
@@ -387,6 +388,7 @@ func (tx *Tx) InsertTrip(t *domain.Trip, acao string) error {
 	if !gravou {
 		tx.fiscalSemNota++
 	}
+	tx.mexeuLinha = true
 	tx.Touch(Comp{t.Ano, t.Mes})
 	tx.tripIDs = append(tx.tripIDs, t.ID)
 	return tx.Audit(AuditEntry{Acao: acao, ViagemID: t.ID, Comp: Comp{t.Ano, t.Mes}, Documento: t.Documento, Detalhe: "documento criado"})
@@ -459,6 +461,7 @@ func (tx *Tx) UpdateTrip(before, after *domain.Trip, acao string) ([]Change, err
 	}
 	after.Versao = before.Versao + 1
 	after.AtualizadoEm, after.AtualizadoPor = tx.now, tx.actor.Nome
+	tx.mexeuLinha = true
 	tx.Touch(Comp{before.Ano, before.Mes})
 	tx.Touch(Comp{after.Ano, after.Mes})
 	tx.tripIDs = append(tx.tripIDs, after.ID)

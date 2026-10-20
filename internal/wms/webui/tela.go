@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"aslam/internal/domain"
+	"aslam/internal/store"
 	"aslam/internal/wms"
 	"aslam/internal/wms/banco"
 	"aslam/internal/wms/ops"
@@ -94,12 +95,13 @@ type Linha struct {
 	Campos    map[string]CampoTela // campos editáveis na linha
 	ChegadaMs int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
 	Fora      bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
+	Notas     NotasAE              // X e Y: notas da AE no banco fiscal
 }
 
 // colunasLinha: campos que a tabela mostra e edita na própria linha
 // (além dos 12 horários).
 var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio",
-	"container", "transportador", "data_entrega", "nota_fiscal", "numero_cte", "numero_ae"}
+	"container", "transportador", "data_entrega", "numero_ae"}
 
 // Tela: o painel do WMS.
 type Tela struct {
@@ -205,8 +207,10 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	if fim > len(filtradas) {
 		fim = len(filtradas)
 	}
-	for _, c := range filtradas[ini:fim] {
-		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos))
+	pagina := filtradas[ini:fim]
+	porAE := m.notasDasCargas(ctx, pagina)
+	for _, c := range pagina {
+		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porAE))
 	}
 	if t.Total == 0 {
 		switch {
@@ -219,9 +223,9 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	return t, nil
 }
 
-func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string) Linha {
+func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE map[string][]store.NotaDaLinha) Linha {
 	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c),
-		Campos: map[string]CampoTela{}}
+		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porAE, rg.Perfil)}
 	for _, k := range colunasLinha {
 		cp, _ := wms.CampoPorChave(k)
 		l.Campos[k] = campoTela(c, cp, rg, ativos)
@@ -308,7 +312,7 @@ func (m *Modulo) linha(q *req, c *wms.Carga) {
 		m.falha(q, err)
 		return
 	}
-	l := montarLinha(c, rg, ativos)
+	l := montarLinha(c, rg, ativos, m.notasDasCargas(ctx, []*wms.Carga{c}))
 	// Atualização pelo tempo real: a linha fica no lugar, marcada, se deixou
 	// de atender aos filtros (sai na próxima recarga da lista).
 	if q.r.URL.Query().Has("u") {

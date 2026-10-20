@@ -3,9 +3,9 @@
     {{template "wms_admin_top" .}}
     <section class="card-plain p-5 overflow-x-auto">
         <h2 class="text-[15px] font-semibold mb-1">Cadastro de usuários do WMS</h2>
-        <p class="text-[11.5px] text-ink-faint mb-4">O login e a senha são os do Aslam. Aqui se define o grupo (que decide as colunas que cada um preenche), a unidade sugerida e se o usuário entra no WMS. Sem cadastro, só o administrador do Aslam entra (como ADMIN).</p>
+        <p class="text-[11.5px] text-ink-faint mb-4">O login e a senha são os do Aslam. Aqui se define o grupo (que decide as colunas que cada um preenche), a unidade sugerida, se o usuário entra no WMS e se ele pode inserir o CTe do frete das notas. Sem cadastro, só o administrador do Aslam entra (como ADMIN).</p>
         <table class="data-table">
-            <thead><tr><th>Usuário (Aslam)</th><th>Grupo · Unidade · Ativo no WMS</th><th>Alterado</th><th></th></tr></thead>
+            <thead><tr><th>Usuário (Aslam)</th><th>Grupo · Unidade · Ativo no WMS · CTe</th><th>Alterado</th><th></th></tr></thead>
             <tbody>
             {{range $v.Linhas}}{{$u := .}}
             <tr{{if and (not .Cad) (not .AdminAslam)}} class="opacity-70"{{end}}>
@@ -21,6 +21,7 @@
                             {{range $v.Unidades}}<option value="{{.}}"{{if $u.Cad}}{{if eq $u.Cad.Unidade .}} selected{{end}}{{end}}>{{.}}</option>{{end}}
                         </select>
                         <label class="check"><input type="checkbox" name="ativo" value="1"{{if or (not .Cad) .Cad.Ativo}} checked{{end}}><span>Ativo</span></label>
+                        <label class="check" title="Pode digitar o CTe do frete das notas da carga (o grupo Consulta continua só leitura; o ADMIN sempre pode)"><input type="checkbox" name="pode_cte" value="1"{{if and .Cad .Cad.PodeCTe}} checked{{end}}><span>Pode inserir CTe</span></label>
                         <button type="submit" class="btn btn-sm{{if not .Cad}} btn-accent{{end}}">{{if .Cad}}Salvar{{else}}Dar acesso{{end}}</button>
                     </form>
                 </td>
