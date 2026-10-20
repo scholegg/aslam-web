@@ -899,7 +899,7 @@
             } else {
                 const prox = r => (dLinha > 0 ? r.nextElementSibling : r.previousElementSibling);
                 let r = prox(tr);
-                while (r && (r.classList.contains('excluida') || !(r.dataset.id || r.dataset.tmp))) r = prox(r);
+                while (r && (r.classList.contains('excluida') || r.classList.contains('filtrada') || !(r.dataset.id || r.dataset.tmp))) r = prox(r);
                 if (r) alvo = r.cells[td.cellIndex];
             }
             if (alvo) {
@@ -1019,6 +1019,7 @@
             ((resp && resp.erros) || []).forEach(er => {
                 const tr = er.id ? $('tr[data-id="' + er.id + '"]', tbody) : $('tr[data-tmp="' + sel(er.tmp || '') + '"]', tbody);
                 if (!tr) return;
+                tr.classList.remove('filtrada'); // o erro precisa ficar à vista, mesmo fora do filtro
                 let alvo = tr, nomeCol = '';
                 const i = er.campo ? cols.findIndex(c => c.key === er.campo) : -1;
                 if (i >= 0) {
@@ -1051,6 +1052,8 @@
         }
 
         tabela.addEventListener('click', e => {
+            const fb = e.target.closest('[data-filtro]');
+            if (fb) { abrirFiltro(fb.closest('th')); return; }
             const dup = e.target.closest('[data-dup]');
             const del = e.target.closest('[data-del]');
             if (dup) { duplicar(dup.closest('tr')); return; }
@@ -1072,6 +1075,7 @@
                 if (!pendentes() || window.confirm('Descartar todas as alterações pendentes?')) { saindo = true; location.replace(urlMes()); }
             } else if (acao === 'gravar') gravar();
             else if (acao === 'recarregar') { saindo = true; location.replace(urlMes()); }
+            else if (acao === 'limpar-filtros') { filtros.clear(); fecharFiltro(); aplicarFiltros(); }
         });
         window.addEventListener('beforeunload', e => {
             if (!saindo && pendentes() > 0) { e.preventDefault(); e.returnValue = ''; }
@@ -1090,6 +1094,204 @@
             velhoEl.appendChild(b);
             velhoEl.hidden = false;
         });
+
+        // ── Filtro por coluna, como o AutoFiltro do Excel ──
+        // Só esconde linhas na tela: edição, gravação e alterações pendentes
+        // continuam valendo para todas. O filtro vale na hora em que é
+        // aplicado (uma célula editada depois não some da tela). Os filtros
+        // de cada mês ficam na aba do navegador e voltam depois de gravar.
+        const ths = $$('thead th[data-key]', tabela);
+        const contagemEl = $('[data-contagem]', box);
+        const btnLimparFiltros = $('[data-acao="limpar-filtros"]', box);
+        const filtros = new Map(); // índice da coluna → Set dos valores aceitos
+        const chaveSessao = 'aslam-dados-filtros:' + comp;
+        const MAX_ITENS = 1500;    // itens desenhados na lista; a busca refina
+        const coll = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+        const semAcento = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+        let painel = null;
+
+        const valorFiltro = (tr, i) => valor(tr.cells[i + 1]).trim();
+        function passa(tr, ignorar) {
+            for (const [i, aceitos] of filtros) {
+                if (i !== ignorar && !aceitos.has(valorFiltro(tr, i))) return false;
+            }
+            return true;
+        }
+        function aplicarFiltros() {
+            const todas = linhas();
+            let visiveis = 0;
+            todas.forEach(tr => {
+                const ok = passa(tr, -1);
+                tr.classList.toggle('filtrada', !ok);
+                if (ok) visiveis++;
+            });
+            ths.forEach((th, i) => th.classList.toggle('filtrado', filtros.has(i)));
+            contagemEl.textContent = filtros.size ? visiveis + ' de ' + todas.length + ' linha(s)' : todas.length + ' linha(s)';
+            btnLimparFiltros.hidden = !filtros.size;
+            try {
+                if (filtros.size) {
+                    const salvo = {};
+                    filtros.forEach((aceitos, i) => { salvo[cols[i].key] = Array.from(aceitos); });
+                    sessionStorage.setItem(chaveSessao, JSON.stringify(salvo));
+                } else sessionStorage.removeItem(chaveSessao);
+            } catch (err) { /* sem sessionStorage: o filtro só não volta depois de recarregar */ }
+        }
+
+        // Ordem dos valores na lista: datas e números pelo valor, o resto
+        // em ordem alfabética; as células vazias por último.
+        function chaveOrdem(v, tipo) {
+            if (tipo === 'data') {
+                const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+                if (m) return m[3] + m[2].padStart(2, '0') + m[1].padStart(2, '0') + (m[4] || '0').padStart(2, '0') + (m[5] || '00') + (m[6] || '00');
+            } else if (tipo === 'num') {
+                let t = v.replace(/[^\d,.\-]/g, '');
+                if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+                const n = parseFloat(t);
+                if (!isNaN(n)) return n;
+            }
+            return null;
+        }
+        function ordenar(valores, tipo) {
+            const k = new Map(valores.map(v => [v, chaveOrdem(v, tipo)]));
+            return valores.sort((a, b) => {
+                if (a === '' || b === '') return a === '' ? (b === '' ? 0 : 1) : -1;
+                const ka = k.get(a), kb = k.get(b);
+                if (ka !== null && kb !== null) return ka < kb ? -1 : ka > kb ? 1 : 0;
+                if (ka !== null || kb !== null) return ka !== null ? -1 : 1;
+                return coll.compare(a, b);
+            });
+        }
+
+        function fecharFiltro() {
+            if (!painel) return;
+            painel.el.remove();
+            painel.btn.setAttribute('aria-expanded', 'false');
+            painel = null;
+        }
+        function abrirFiltro(th) {
+            const i = ths.indexOf(th);
+            if (i < 0) return;
+            if (painel && painel.i === i) { fecharFiltro(); return; }
+            fecharFiltro();
+            fechar(true);
+            const btn = $('[data-filtro]', th);
+            // A lista traz os valores das linhas que passam nos OUTROS filtros.
+            const qtd = new Map();
+            linhas().forEach(tr => {
+                if (!passa(tr, i)) return;
+                const v = valorFiltro(tr, i);
+                qtd.set(v, (qtd.get(v) || 0) + 1);
+            });
+            const valores = ordenar(Array.from(qtd.keys()), th.dataset.tipo);
+            const atuais = filtros.get(i);
+            const marcado = new Map(valores.map(v => [v, atuais ? atuais.has(v) : true]));
+
+            const el = document.createElement('div');
+            el.className = 'dados-filtro-painel';
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-label', 'Filtrar ' + cols[i].nome);
+            el.innerHTML = '<div class="dfp-tit"></div>' +
+                '<input type="search" class="edit-input dfp-busca" placeholder="Pesquisar" aria-label="Pesquisar valores">' +
+                '<label class="dfp-item dfp-todos"><input type="checkbox"><span>(Selecionar tudo)</span></label>' +
+                '<div class="dfp-lista"></div><div class="dfp-nota"></div>' +
+                '<div class="dfp-acoes"><button type="button" class="btn btn-sm" data-f="limpar">Limpar</button><span class="dfp-esp"></span>' +
+                '<button type="button" class="btn btn-sm" data-f="cancelar">Cancelar</button>' +
+                '<button type="button" class="btn btn-sm btn-accent" data-f="aplicar">Aplicar</button></div>';
+            $('.dfp-tit', el).textContent = cols[i].nome;
+            const busca = $('.dfp-busca', el), lista = $('.dfp-lista', el), nota = $('.dfp-nota', el);
+            const todos = $('.dfp-todos input', el), btnAplicar = $('[data-f="aplicar"]', el);
+
+            const naBusca = () => {
+                const q = semAcento(busca.value.trim());
+                return q ? valores.filter(v => semAcento(v === '' ? '(vazias)' : v).indexOf(q) >= 0) : valores;
+            };
+            function marcarTodos() {
+                const vs = naBusca();
+                const n = vs.filter(v => marcado.get(v)).length;
+                todos.checked = vs.length > 0 && n === vs.length;
+                todos.indeterminate = n > 0 && n < vs.length;
+                btnAplicar.disabled = n === 0;
+            }
+            function desenhar() {
+                const vs = naBusca();
+                const frag = document.createDocumentFragment();
+                vs.slice(0, MAX_ITENS).forEach(v => {
+                    const lb = document.createElement('label');
+                    lb.className = 'dfp-item';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = marcado.get(v);
+                    cb.addEventListener('change', () => { marcado.set(v, cb.checked); marcarTodos(); });
+                    const tx = document.createElement('span');
+                    tx.textContent = v === '' ? '(Vazias)' : v;
+                    tx.title = tx.textContent;
+                    if (v === '') tx.className = 'dfp-vazio';
+                    const n = document.createElement('em');
+                    n.textContent = qtd.get(v);
+                    lb.append(cb, tx, n);
+                    frag.appendChild(lb);
+                });
+                lista.textContent = '';
+                lista.appendChild(frag);
+                nota.textContent = vs.length > MAX_ITENS ? 'Mostrando ' + MAX_ITENS + ' de ' + vs.length + ' valores: pesquise para refinar.' :
+                    (vs.length ? '' : 'Nenhum valor encontrado.');
+                marcarTodos();
+            }
+            function aplicar() {
+                const q = busca.value.trim();
+                // Com busca, valem só os itens encontrados e marcados (como no Excel).
+                const aceitos = new Set((q ? naBusca() : valores).filter(v => marcado.get(v)));
+                if (!aceitos.size) return;
+                if (!q && aceitos.size === valores.length) filtros.delete(i);
+                else filtros.set(i, aceitos);
+                fecharFiltro();
+                aplicarFiltros();
+            }
+            todos.addEventListener('change', () => { naBusca().forEach(v => marcado.set(v, todos.checked)); desenhar(); });
+            busca.addEventListener('input', debounce(desenhar, 120));
+            el.addEventListener('click', e => {
+                const b = e.target.closest('[data-f]');
+                if (!b) return;
+                if (b.dataset.f === 'aplicar') aplicar();
+                else if (b.dataset.f === 'cancelar') { fecharFiltro(); btn.focus(); }
+                else if (b.dataset.f === 'limpar') { filtros.delete(i); fecharFiltro(); aplicarFiltros(); btn.focus(); }
+            });
+            el.addEventListener('keydown', e => {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharFiltro(); btn.focus(); }
+                else if (e.key === 'Enter' && e.target === busca) { e.preventDefault(); aplicar(); }
+            });
+
+            painel = { el, btn, i };
+            btn.setAttribute('aria-expanded', 'true');
+            document.body.appendChild(el);
+            desenhar();
+            posicionarFiltro();
+            busca.focus();
+        }
+        // O painel acompanha o funil quando a tabela rola; se o funil sair
+        // da área visível da tabela, o painel fecha.
+        function posicionarFiltro() {
+            if (!painel) return;
+            const r = painel.btn.getBoundingClientRect(), area = scroll.getBoundingClientRect();
+            if (r.right < area.left || r.left > area.right) { fecharFiltro(); return; }
+            const el = painel.el, w = el.offsetWidth, h = el.offsetHeight;
+            el.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+            el.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - h - 8)) + 'px';
+        }
+        document.addEventListener('mousedown', e => {
+            if (painel && !painel.el.contains(e.target) && !e.target.closest('[data-filtro]')) fecharFiltro();
+        });
+        scroll.addEventListener('scroll', posicionarFiltro, { passive: true });
+        window.addEventListener('resize', posicionarFiltro);
+
+        try {
+            const salvo = JSON.parse(sessionStorage.getItem(chaveSessao) || 'null');
+            if (salvo && typeof salvo === 'object') Object.keys(salvo).forEach(k => {
+                const i = cols.findIndex(c => c.key === k);
+                if (i >= 0 && Array.isArray(salvo[k])) filtros.set(i, new Set(salvo[k].map(String)));
+            });
+        } catch (err) { /* sessionStorage indisponível ou corrompido: começa sem filtro */ }
+        if (filtros.size) aplicarFiltros();
 
         if (box.hasAttribute('data-editar')) setEditando(true);
         atualizar();

@@ -635,6 +635,33 @@
     .dados-editor { position: absolute; z-index: 5; margin: 0; padding: 4px 7px; font: inherit; font-size: 12px; line-height: 1.4; color: #fff; resize: none; overflow: hidden;
         background: var(--color-panel, #0d0d0d); border: 2px solid var(--color-accent); border-radius: 4px; outline: none; box-shadow: 0 10px 28px rgba(0,0,0,.55); }
     .dados-editor::placeholder { color: var(--color-muted, rgba(255,255,255,.4)); }
+
+    /* Filtro por coluna (AutoFiltro): funil no cabeçalho e painel com os valores. */
+    .dados-tabela thead th[data-key] { padding-right: 25px; }
+    .dados-filtro { position: absolute; right: 4px; bottom: 5px; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 5px;
+        color: var(--color-muted, rgba(255,255,255,.4)); border: 1px solid transparent; background: transparent; cursor: pointer; }
+    .dados-filtro svg { width: 11px; height: 11px; stroke-width: 2; }
+    .dados-filtro:hover, .dados-filtro[aria-expanded="true"] { color: #fff; border-color: var(--color-accent); }
+    .dados-tabela thead th.filtrado { color: #fff; box-shadow: inset 0 -2px 0 var(--color-accent); }
+    .dados-tabela thead th.filtrado .dados-filtro { color: #fff; background: var(--color-accent); border-color: var(--color-accent); }
+    .dados-tabela tbody tr.filtrada { display: none; }
+    .dados-filtro-painel { position: fixed; z-index: 60; width: 290px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 8px; padding: 11px;
+        border-radius: 11px; background: var(--color-panel, #0d0d0d); border: 1px solid var(--color-line-strong, rgba(255,255,255,.22));
+        box-shadow: 0 16px 40px rgba(0,0,0,.55); font-size: 12px; color: var(--color-ink-soft); text-transform: none; letter-spacing: 0; }
+    .dados-filtro-painel .dfp-tit { font-size: 12.5px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dados-filtro-painel .dfp-busca { width: 100%; }
+    .dados-filtro-painel .dfp-lista { max-height: min(300px, 45vh); overflow: auto; display: flex; flex-direction: column; scrollbar-width: thin; }
+    .dados-filtro-painel .dfp-item { display: flex; align-items: center; gap: 8px; padding: 4px 5px; border-radius: 6px; cursor: pointer; min-width: 0; }
+    .dados-filtro-painel .dfp-item:hover { background: rgba(255,255,255,.06); }
+    .dados-filtro-painel .dfp-item input { flex: none; accent-color: var(--color-accent); }
+    .dados-filtro-painel .dfp-item span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dados-filtro-painel .dfp-item em { flex: none; font-style: normal; font-size: 10.5px; color: var(--color-ink-faint); font-variant-numeric: tabular-nums; }
+    .dados-filtro-painel .dfp-vazio { font-style: italic; color: var(--color-ink-faint); }
+    .dados-filtro-painel .dfp-todos { border-bottom: 1px solid var(--color-line, rgba(255,255,255,.12)); border-radius: 6px 6px 0 0; padding-bottom: 7px; font-weight: 600; }
+    .dados-filtro-painel .dfp-nota { font-size: 11px; color: var(--color-ink-faint); }
+    .dados-filtro-painel .dfp-nota:empty { display: none; }
+    .dados-filtro-painel .dfp-acoes { display: flex; align-items: center; gap: 6px; }
+    .dados-filtro-painel .dfp-esp { flex: 1; }
 }
 
 /* ─────────────────────────────────────────────────────────────

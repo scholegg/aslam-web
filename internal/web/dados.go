@@ -29,6 +29,7 @@ type dadosAno struct {
 
 type dadosColuna struct {
 	Key, Header, Letra, Dica string
+	Tipo                     string // data, num ou texto: ordem dos valores no filtro
 	Calc                     bool
 	Largura                  int // px
 }
@@ -85,7 +86,14 @@ func dadosColunas() ([]dadosColuna, int) {
 		if w > 320 {
 			w = 320
 		}
-		cols = append(cols, dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Calc: f.Formula, Largura: w})
+		tipo := "texto"
+		switch f.Kind {
+		case domain.KDate, domain.KDateTime:
+			tipo = "data"
+		case domain.KNumber, domain.KInt:
+			tipo = "num"
+		}
+		cols = append(cols, dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula, Largura: w})
 		total += w
 	}
 	return cols, total

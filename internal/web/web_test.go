@@ -185,6 +185,8 @@ func TestPagesRender(t *testing.T) {
 	// só o que mudou e recusa célula que outra pessoa alterou depois.
 	if b := do("GET", "/admin/dados?c=2026-06", nil, "").Body.String(); strings.Count(b, `<th data-key=`) != len(domain.Fields) || !strings.Contains(b, `data-comp="2026-06"`) {
 		t.Errorf("tabela de dados completos sem as %d colunas", len(domain.Fields))
+	} else if strings.Count(b, `data-filtro`) != len(domain.Fields) || !strings.Contains(b, `data-tipo="data"`) || !strings.Contains(b, `data-tipo="num"`) {
+		t.Errorf("tabela de dados completos sem o filtro em cada coluna")
 	}
 	gravar := func(orig string) *httptest.ResponseRecorder {
 		body := `{"comp":"2026-06","edicoes":[{"id":1,"campo":"observacoes","valor":"conferido na tabela","orig":"` + orig + `"}]}`
