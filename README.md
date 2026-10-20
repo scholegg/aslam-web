@@ -47,7 +47,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 |---|---|
 | Abas JANEIRO..DEZEMBRO, sem ano | Competência mês + ano, com histórico de vários anos |
 | Sem login | Login com perfis (operador/administrador/visualização/visualização + relatórios) e auditoria de cada alteração |
-| — | Mapa de viagens (administrador e perfis de visualização): viagens por estado de destino, um caminhão por viagem aberta e o balão das diárias correndo |
+| — | Mapa de Entregas (administrador e perfis de visualização): viagens por estado de destino, um caminhão por viagem aberta e o balão das diárias correndo |
 | — | Usuário pode ser cadastrado sem senha: no primeiro acesso, digita o login e cadastra a própria senha (duas vezes) |
 | — | Administração → Importar planilha aceita planilhas parecidas: menos colunas, outra ordem, cabeçalho fora da 1ª linha, abas sem nome de mês |
 | 800/24 e +2 dias fixos nas fórmulas | Diária, franquia e alerta editáveis com vigência; a viagem usa o valor da data de chegada |

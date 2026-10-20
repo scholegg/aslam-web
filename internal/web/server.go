@@ -128,7 +128,7 @@ func (s *Server) Handler() http.Handler {
 	// Relatórios
 	mux.HandleFunc("GET /relatorios", s.relatorios(s.handleRelatorios))
 
-	// Mapa de viagens (administrador e perfis de visualização)
+	// Mapa de Entregas (administrador e perfis de visualização)
 	mux.HandleFunc("GET /mapa", s.mapa(s.handleMapa))
 
 	// Administração

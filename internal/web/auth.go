@@ -128,7 +128,7 @@ func (a acesso) recusa() string {
 	case acessoAdmin:
 		return "Acesso restrito ao administrador."
 	case acessoMapa:
-		return "O mapa de viagens é restrito ao administrador e aos perfis de visualização."
+		return "O Mapa de Entregas é restrito ao administrador e aos perfis de visualização."
 	case acessoRelatorios:
 		return "Os relatórios não estão liberados para o seu perfil."
 	}

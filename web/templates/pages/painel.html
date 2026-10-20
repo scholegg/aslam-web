@@ -14,7 +14,7 @@
             <button type="button" class="icon-btn active" id="navHome" title="Início (volta ao filtro completo)" aria-label="Início">{{icon "home"}}</button>
             <button type="button" class="icon-btn" id="navCalendar" title="Meses" aria-label="Meses">{{icon "calendar"}}</button>
             <a class="icon-btn" id="btnReports" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
-            {{if .User.IsAdmin}}<a class="icon-btn" id="btnMapa" href="/mapa" title="Mapa de viagens" aria-label="Mapa de viagens">{{icon "mapa"}}</a>{{end}}
+            {{if .User.IsAdmin}}<a class="icon-btn" id="btnMapa" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
             {{template "usermenu" .}}
         </div>
     </header>

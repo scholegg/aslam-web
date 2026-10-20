@@ -21,7 +21,7 @@ import (
 const (
 	PerfilAdmin                  = "admin"
 	PerfilOperador               = "operador"
-	PerfilVisualizacao           = "visualizacao"            // só o mapa de viagens
+	PerfilVisualizacao           = "visualizacao"            // só o Mapa de Entregas
 	PerfilVisualizacaoRelatorios = "visualizacao_relatorios" // mapa e relatórios
 )
 

@@ -31,9 +31,13 @@
             <span class="mpa-kpi-l"><i></i>Viagens</span><b>{{$v.Total}}</b><small>{{$v.Escopo}}</small>
         </button>
         {{range $v.Kpis}}
-        <button type="button" class="mpa-kpi tone-{{.Tone}}" data-metrica="{{.ID}}" aria-pressed="false" title="{{.Title}}">
+        <button type="button" class="mpa-kpi tone-{{.Tone}}{{if .Prazo}} mpa-kpi-com-prazo{{end}}" data-metrica="{{.ID}}" aria-pressed="false" title="{{.Title}}{{with .Prazo}}. Pontualidade pela Situação tempo da 1ª nota: {{.NoPrazo}} no prazo, {{.Atrasadas}} atrasada(s){{if .SemTempo}}, {{.SemTempo}} sem Situação tempo (fora da conta){{end}}{{end}}">
             <span class="mpa-kpi-l"><i></i>{{.Label}}</span><b>{{.N}}</b>
             {{if eq .ID "alerta"}}<small>Diárias agora <strong data-mpa-diarias>{{$v.Diarias}}</strong></small>{{else}}<small>{{if .Pct}}{{.Pct}} das viagens{{else}}&nbsp;{{end}}</small>{{end}}
+            {{with .Prazo}}<span class="mpa-prazo" aria-label="Entregas no prazo e atrasadas">
+                <span class="mpa-prazo-ok"><em>{{if .PctNoPrazo}}{{.PctNoPrazo}}{{else}}—{{end}}</em>no prazo</span>
+                <span class="mpa-prazo-at"><em>{{if .PctAtrasadas}}{{.PctAtrasadas}}{{else}}—{{end}}</em>atrasadas</span>
+            </span>{{end}}
         </button>
         {{end}}
     </section>

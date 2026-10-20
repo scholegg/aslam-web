@@ -1087,7 +1087,7 @@
     }
 
     // ═════════════════════════════════════════════════════════
-    //  MAPA DE VIAGENS
+    //  MAPA DE ENTREGAS
     //  O servidor desenha tudo; aqui ficam a métrica escolhida nos
     //  indicadores, o estado selecionado (com zoom), as dicas, o
     //  contador das diárias e a recarga ao vivo.

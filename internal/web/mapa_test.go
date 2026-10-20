@@ -14,11 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"aslam/internal/ops"
 	"aslam/internal/store"
 	webassets "aslam/web"
 )
 
-// Mapa de viagens: contagem por AE e por estado, caminhões das abertas,
+// Mapa de Entregas: contagem por AE e por estado, caminhões das abertas,
 // balão das diárias e o acesso (administrador e visualização).
 func TestMapa(t *testing.T) {
 	ctx := context.Background()
@@ -213,5 +214,54 @@ func TestMapa(t *testing.T) {
 	}
 	if rec := do(vr, "POST", "/viagens/1/info", strings.NewReader("observacoes=x"), "application/x-www-form-urlencoded", true); rec.Code != http.StatusForbidden {
 		t.Errorf("visualização + relatórios alterando viagem: %d", rec.Code)
+	}
+}
+
+// Card Entregues: % no prazo e atrasadas pela Situação tempo da 1ª nota
+// da viagem (regra dos Relatórios); viagem sem ela fica fora da conta.
+func TestMapaPontualidadeEntregues(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := New(Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cab := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Estado destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n"
+	linha := func(ae, tempo, doc string) string {
+		return "SINOP;" + ae + ";ENTREGUE/COLETADO;" + tempo + ";" + doc + ";CLIENTE;JUNDIAÍ;SP;RUI;GHI7J89;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 09:00;12/06/2026 15:00\r\n"
+	}
+	csv := cab + linha("AE1", "NO PRAZO", "101") + linha("AE2", "ATRASADA", "201") + linha("AE3", "", "301") +
+		linha("AE4", "NO PRAZO", "401") + linha("AE4", "ATRASADA", "402") + // vale a 1ª nota
+		"SINOP;AE5;EM VIAGEM;ATRASADA;501;CLIENTE;JUNDIAÍ;SP;RUI;GHI7J89;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;13/06/2026 10:00;;\r\n"
+	f, err := ops.LoadCSV([]byte(csv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ops.ImportCSV(ctx, st, store.Actor{Nome: "t"}, f, store.Comp{Ano: 2026, Mes: 6}, "p.csv"); err != nil {
+		t.Fatal(err)
+	}
+	v, err := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ent *mapaKpi
+	for i := range v.Kpis {
+		if v.Kpis[i].Prazo != nil {
+			if v.Kpis[i].ID != "entregue" || ent != nil {
+				t.Fatalf("pontualidade fora do card Entregues: %s", v.Kpis[i].ID)
+			}
+			ent = &v.Kpis[i]
+		}
+	}
+	if ent == nil || ent.N != 4 {
+		t.Fatalf("card Entregues: %+v", ent)
+	}
+	p := ent.Prazo
+	if p.NoPrazo != 2 || p.Atrasadas != 1 || p.SemTempo != 1 || p.PctNoPrazo != "67%" || p.PctAtrasadas != "33%" {
+		t.Errorf("pontualidade: %+v", p)
 	}
 }

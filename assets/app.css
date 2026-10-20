@@ -698,6 +698,14 @@
     .mpa-kpi b { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .mpa-kpi small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mpa-kpi small strong { color: var(--crit); font-weight: 700; font-variant-numeric: tabular-nums; }
+    /* Entregues: no prazo × atrasadas, do lado direito do card */
+    .mpa-kpi-com-prazo { padding-right: 88px; }
+    .mpa-prazo { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+        padding-left: 10px; border-left: 1px solid var(--border); }
+    .mpa-prazo > span { display: flex; flex-direction: column; align-items: flex-end; font-size: 9.5px; font-weight: 600; line-height: 1.15; color: var(--label); white-space: nowrap; }
+    .mpa-prazo em { font-style: normal; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .mpa-prazo-ok em { color: var(--pos); }
+    .mpa-prazo-at em { color: var(--warn); }
 
     /* Mapa e painel lateral */
     .mpa-main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 11px; align-items: start; }

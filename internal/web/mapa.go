@@ -18,7 +18,7 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────
-//  MAPA DE VIAGENS
+//  MAPA DE ENTREGAS
 //
 //  Viagens (AEs) por estado de destino, com o status da AE (a mesma regra
 //  dos cards do painel). Uma AE com notas para mais de um estado conta em
@@ -68,6 +68,15 @@ type mapaKpi struct {
 	N     int
 	Pct   string // "12%", para ler
 	Barra string // largura da barra (CSS)
+	Prazo *mapaPrazo // card Entregues: no prazo × atrasadas
+}
+
+// mapaPrazo: pontualidade das viagens entregues, pela mesma regra dos
+// Relatórios — a Situação tempo da 1ª nota; viagem sem ela fica de fora
+// da conta.
+type mapaPrazo struct {
+	NoPrazo, Atrasadas, SemTempo int
+	PctNoPrazo, PctAtrasadas     string
 }
 
 type mapaBalao struct {
@@ -155,7 +164,7 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 		s.fragment(w, r, "mapa_corpo", v)
 		return
 	}
-	s.page(w, r, "mapa", "Mapa de viagens", v)
+	s.page(w, r, "mapa", "Mapa de Entregas", v)
 }
 
 func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error) {
@@ -223,6 +232,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	}
 
 	contagem := map[string]int{}
+	prazo := &mapaPrazo{}
 	diarias := 0.0
 	porUF := map[string][]*mapaViagem{}
 	for _, k := range idx.Order {
@@ -234,6 +244,16 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
 		v.Viagens = append(v.Viagens, mv)
 		contagem[st.ID]++
+		if st.ID == "entregue" {
+			switch d0 := g.Trips[0]; {
+			case !domain.HasTimeStatus(d0):
+				prazo.SemTempo++
+			case domain.IsLate(d0):
+				prazo.Atrasadas++
+			default:
+				prazo.NoPrazo++
+			}
+		}
 		if mv.UFs == "" {
 			v.SemUF++
 		}
@@ -259,6 +279,15 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		k := mapaKpi{mapaStatus: st, N: contagem[st.ID]}
 		if v.Total > 0 {
 			k.Pct, k.Barra = fmtPct0(k.N, v.Total), pctDe(float64(k.N), float64(v.Total))
+		}
+		if st.ID == "entregue" {
+			if c := prazo.NoPrazo + prazo.Atrasadas; c > 0 {
+				// As duas somam 100%: a atrasada é o complemento da arredondada.
+				np := math.Round(float64(prazo.NoPrazo) / float64(c) * 100)
+				prazo.PctNoPrazo = domain.FormatNumberBR(np, 0) + "%"
+				prazo.PctAtrasadas = domain.FormatNumberBR(100-np, 0) + "%"
+			}
+			k.Prazo = prazo
 		}
 		v.Kpis = append(v.Kpis, k)
 	}
