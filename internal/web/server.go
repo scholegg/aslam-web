@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -196,13 +197,21 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// originCheck recusa POST vindo de outra origem (defesa extra ao CSRF).
+// originCheck recusa POST vindo de outra origem (defesa extra ao CSRF; é a
+// única defesa do login e do primeiro acesso, que não têm sessão). Confere
+// o Sec-Fetch-Site e também o Origin, para navegadores sem o primeiro.
 func (s *Server) originCheck(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" && sfs != "none" {
 				http.Error(w, "Origem não permitida.", http.StatusForbidden)
 				return
+			}
+			if o := r.Header.Get("Origin"); o != "" && o != "null" {
+				if u, err := url.Parse(o); err != nil || !strings.EqualFold(u.Host, r.Host) {
+					http.Error(w, "Origem não permitida.", http.StatusForbidden)
+					return
+				}
 			}
 		}
 		next.ServeHTTP(w, r)

@@ -285,6 +285,11 @@ func (s *Server) staticHandler() http.Handler {
 	}
 	fileServer := http.FileServer(http.FS(fsys))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Sem listagem de pastas: só arquivos.
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
 		if r.URL.Query().Get("v") == s.assetV && !s.cfg.Dev {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {

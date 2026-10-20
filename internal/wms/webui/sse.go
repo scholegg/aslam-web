@@ -94,6 +94,11 @@ func (m *Modulo) eventos(q *req) {
 			fmt.Fprintf(q.w, "event: wms\ndata: %s\n\n", b)
 			fl.Flush()
 		case <-ping.C:
+			// Sessão encerrada ou acesso ao WMS retirado: a conexão aberta
+			// para de receber os apontamentos.
+			if p, err := m.perfil(q.r.Context(), m.host.UsuarioAtual(q.r)); err != nil || p == nil {
+				return
+			}
 			fmt.Fprint(q.w, ": ping\n\n")
 			fl.Flush()
 		}

@@ -75,6 +75,21 @@ func (h *Hub) CloseAll() {
 	h.mu.Unlock()
 }
 
+// intervaloPing: comentário de keep-alive do SSE; a cada um, a sessão é
+// conferida de novo.
+var intervaloPing = 25 * time.Second
+
+// usuarioAtual relê a sessão da requisição no banco (conexões longas, como
+// a do tempo real): nil quando ela já não vale.
+func (s *Server) usuarioAtual(r *http.Request) *store.User {
+	tok, _ := r.Context().Value(keyToken).(string)
+	sess, err := s.st.SessionByToken(r.Context(), tok)
+	if err != nil {
+		return nil
+	}
+	return sess.User
+}
+
 func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
@@ -91,7 +106,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 
 	ch := s.hub.subscribe()
 	defer s.hub.unsubscribe(ch)
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
 		select {
@@ -104,6 +119,11 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "event: mudanca\ndata: %s\n\n", b)
 			fl.Flush()
 		case <-ping.C:
+			// Sessão encerrada (sair, senha trocada, usuário desativado ou
+			// vencida): a conexão aberta também para de receber eventos.
+			if s.usuarioAtual(r) == nil {
+				return
+			}
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

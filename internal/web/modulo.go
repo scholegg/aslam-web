@@ -42,6 +42,10 @@ func (h *Host) Logado(next http.HandlerFunc) http.HandlerFunc { return h.s.logad
 // Usuario da sessão.
 func (h *Host) Usuario(r *http.Request) *store.User { return userOf(r) }
 
+// UsuarioAtual relê a sessão no banco (para conexões longas, como o tempo
+// real): nil quando ela foi encerrada, venceu ou o usuário foi desativado.
+func (h *Host) UsuarioAtual(r *http.Request) *store.User { return h.s.usuarioAtual(r) }
+
 // ClientID: aba do navegador que fez a requisição.
 func (h *Host) ClientID(r *http.Request) string { return r.Header.Get("X-Client-Id") }
 

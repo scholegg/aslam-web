@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,16 @@ import (
 )
 
 const sessionCookie = "aslam_sessao"
+
+// cookieSessao: em HTTPS o cookie leva o prefixo __Host-, que o navegador só
+// aceita com Secure, Path=/ e sem Domain. Assim um subdomínio vizinho (outro
+// site em *.suaempresa.com.br) não consegue plantar ou sobrepor a sessão.
+func (s *Server) cookieSessao() string {
+	if s.cfg.CookieSecure {
+		return "__Host-" + sessionCookie
+	}
+	return sessionCookie
+}
 
 type ctxKey int
 
@@ -57,7 +68,7 @@ func actorOf(r *http.Request) store.Actor {
 func isHX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
 
 func (s *Server) loadSession(r *http.Request) (*store.Session, string) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(s.cookieSessao())
 	if err != nil || c.Value == "" {
 		return nil, ""
 	}
@@ -194,8 +205,9 @@ func (s *Server) authAllowPwd(next http.HandlerFunc) http.HandlerFunc {
 // ─────────────────────────────────────────────────────────────
 
 type loginLimiter struct {
-	mu sync.Mutex
-	m  map[string][]time.Time
+	mu    sync.Mutex
+	m     map[string][]time.Time
+	limpo time.Time // última varredura das chaves vencidas
 }
 
 func newLoginLimiter() *loginLimiter { return &loginLimiter{m: map[string][]time.Time{}} }
@@ -216,14 +228,30 @@ func (l *loginLimiter) blocked(key string, max int) bool {
 			keep = append(keep, t)
 		}
 	}
+	if len(keep) == 0 {
+		delete(l.m, key)
+		return false
+	}
 	l.m[key] = keep
 	return len(keep) >= max
 }
 
 func (l *loginLimiter) fail(key string) {
 	l.mu.Lock()
-	l.m[key] = append(l.m[key], time.Now())
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	l.m[key] = append(l.m[key], now)
+	// Logins inventados aos milhares fariam o mapa crescer sem fim: de
+	// minuto em minuto saem as chaves sem falha recente.
+	if now.Sub(l.limpo) > time.Minute {
+		l.limpo = now
+		cut := now.Add(-loginWindow)
+		for k, ts := range l.m {
+			if len(ts) == 0 || !ts[len(ts)-1].After(cut) {
+				delete(l.m, k)
+			}
+		}
+	}
 }
 
 func (l *loginLimiter) reset(key string) {
@@ -291,7 +319,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	volta := safeReturn(r.FormValue("volta"))
 	p := loginPage{Login: login, Volta: volta}
 
-	key := s.clientIP(r) + "|" + strings.ToLower(login)
+	key := s.clientIP(r) + "|" + strings.ToLower(truncar(login, 100))
 	if s.limiter.blocked(key, loginMaxFails) || s.limiter.blocked(s.clientIP(r)+"|*", loginMaxFailsIP) {
 		p.Erro = "Muitas tentativas. Aguarde 15 minutos e tente de novo."
 		s.pageStatus(w, r, http.StatusTooManyRequests, "login", "Entrar", p)
@@ -323,9 +351,13 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure,
+		Name: s.cookieSessao(), Value: tok, Path: "/", HttpOnly: true, Secure: s.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(s.cfg.SessionTTL.Seconds()),
 	})
+	if s.cfg.CookieSecure {
+		// Apaga o cookie sem prefixo das versões anteriores.
+		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	}
 	if u.TrocarSenha {
 		volta = "/senha"
 	}
@@ -386,6 +418,17 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 	s.pageStatus(w, r, http.StatusUnprocessableEntity, "primeiro_acesso", "Cadastrar senha", p)
 }
 
+// truncar corta s em até n bytes sem partir um caractere.
+func truncar(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 // frase: primeira letra maiúscula (as mensagens do store vêm minúsculas).
 func frase(s string) string {
 	if s == "" {
@@ -399,7 +442,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if tok, _ := r.Context().Value(keyToken).(string); tok != "" {
 		_ = s.st.DeleteSession(r.Context(), tok)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieSessao(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 	if isHX(r) {
 		w.Header().Set("HX-Redirect", "/entrar")
 		return
@@ -420,7 +463,15 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
 	p := senhaPage{Obrigatoria: u.TrocarSenha}
 	atual, nova, conf := r.FormValue("atual"), r.FormValue("nova"), r.FormValue("confirmacao")
+	// Quem pegar uma sessão aberta não pode testar senhas aqui à vontade.
+	key := "senha|" + strconv.FormatInt(u.ID, 10)
+	if s.limiter.blocked(key, loginMaxFails) {
+		p.Erro = "Muitas tentativas. Aguarde 15 minutos e tente de novo."
+		s.pageStatus(w, r, http.StatusTooManyRequests, "senha", "Trocar senha", p)
+		return
+	}
 	if _, err := s.st.Authenticate(r.Context(), u.Login, atual); err != nil {
+		s.limiter.fail(key)
 		p.Erro = "A senha atual não confere."
 	} else if nova != conf {
 		p.Erro = "A confirmação não é igual à nova senha."
