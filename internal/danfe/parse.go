@@ -49,6 +49,7 @@ type Record struct {
 	Pagina       int
 	NumeroNf     string
 	Chave        string
+	Unidade      string // unidade emitente (domain.UnidadesEmitentes), pela cidade do emitente
 	Protocolo    *time.Time
 	PesoBruto    *float64
 	NroPedido    string
@@ -77,7 +78,47 @@ func (r *Record) CamposNaoLidos() []string {
 	if r.NroPedido == "" {
 		f = append(f, "nro_pedido")
 	}
+	if r.Unidade == "" {
+		f = append(f, "unidade_emitente")
+	}
 	return f
+}
+
+// Cidades das unidades emitentes, como ficam no texto achatado (sem acento).
+var unidadeDoTexto = map[string]string{
+	"NOVA CANAA DO NORTE": "Nova Canaã do Norte",
+	"MATUPA":              "Matupá",
+	"SINOP":               "Sinop",
+}
+
+var (
+	// Endereço do emitente: "SINOP - MT", "MATUPA/MT", "NOVA CANAA DO NORTE-MT".
+	rxUnidadeUF = regexp.MustCompile(`(NOVA CANAA DO NORTE|MATUPA|SINOP)\s*[-/]?\s*MT\b`)
+	// Início do bloco do destinatário: a cidade dele não é a do emitente.
+	rxDestinatario = regexp.MustCompile(`DESTINATARIO\s*/?\s*REMETENTE`)
+)
+
+// ExtractUnidade: a unidade emitente, pela cidade no bloco do emitente
+// (tudo antes do destinatário). Vazio quando não há cidade conhecida ou
+// quando aparece mais de uma sem a UF colada.
+func ExtractUnidade(flat string) string {
+	janela := flat
+	if loc := rxDestinatario.FindStringIndex(flat); loc != nil {
+		janela = flat[:loc[0]]
+	}
+	if m := rxUnidadeUF.FindStringSubmatch(janela); m != nil {
+		return unidadeDoTexto[m[1]]
+	}
+	achou := ""
+	for cidade, unidade := range unidadeDoTexto {
+		if strings.Contains(janela, cidade) {
+			if achou != "" && achou != unidade {
+				return ""
+			}
+			achou = unidade
+		}
+	}
+	return achou
 }
 
 func stripMarks(s string) string {
@@ -283,6 +324,9 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 			nota.Chave = chave
 		}
 
+		if nota.Unidade == "" {
+			nota.Unidade = ExtractUnidade(flat)
+		}
 		if nota.Cfop == "" {
 			if m := rxCfopNatureza.FindStringSubmatch(flat); m != nil {
 				nota.Cfop = m[1]

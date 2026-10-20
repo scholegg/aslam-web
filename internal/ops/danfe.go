@@ -6,7 +6,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"time"
 
 	"aslam/internal/danfe"
 	"aslam/internal/domain"
@@ -129,12 +128,14 @@ func (l *danfeLinha) desc() string {
 }
 
 type atribuicao struct {
-	numero string
-	nota   *danfe.Record
+	numero  string
+	nota    *danfe.Record // de onde vêm peso e pedido (a remessa, num par venda/remessa)
+	propria *danfe.Record // a DANFE da própria NF: autorização, chave e unidade
 }
 
 // ImportDanfe replica IMPORT_DANFE: lê os PDFs, escolhe UMA viagem por nota
-// e grava Data/Horário NFe, Peso e Pedido. Nunca cria linha nova.
+// e grava, no banco fiscal, peso, autorização, chave e unidade de cada
+// nota; o Pedido vai para a linha. Nunca cria linha nova.
 func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *danfe.Extractor, files []DanfeFile) (*DanfeResult, error) {
 	if len(files) == 0 {
 		return nil, Userf("Nenhum PDF de DANFE foi selecionado para importação.")
@@ -231,6 +232,22 @@ func escolherLinha(n *danfe.Record, cands []*danfeLinha, res *DanfeResult) *danf
 	if len(cands) == 1 {
 		return cands[0]
 	}
+	// Unidades numeram as notas cada uma por si: o mesmo nº em linhas de
+	// origens diferentes se resolve pela unidade emitente lida no PDF.
+	if n.Unidade != "" {
+		var daUnidade []*danfeLinha
+		for _, c := range cands {
+			if mesmaCidade(c.trip.CidadeOrigem, n.Unidade) {
+				daUnidade = append(daUnidade, c)
+			}
+		}
+		if len(daUnidade) == 1 {
+			return daUnidade[0]
+		}
+		if len(daUnidade) > 1 {
+			cands = daUnidade
+		}
+	}
 	doMes := cands
 	comps := map[store.Comp]bool{}
 	for _, c := range cands {
@@ -271,6 +288,12 @@ func escolherLinha(n *danfe.Record, cands []*danfeLinha, res *DanfeResult) *danf
 	}
 	registrarAmbigua(res, n, doMes, motivo, "mesmo-mes", doMes[0].comp.Label())
 	return nil
+}
+
+// mesmaCidade: "MATUPA" e "Matupá" são a mesma cidade.
+func mesmaCidade(a, b string) bool {
+	a, b = danfe.Flatten(a, " "), danfe.Flatten(b, " ")
+	return a != "" && a == b
 }
 
 // parearVendaRemessa: só pareia por referência IMPRESSA numa das notas; o
@@ -377,7 +400,7 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 			ordemLinhas = append(ordemLinhas, id)
 			linhaPorID[id] = l
 		}
-		porLinha[id] = append(porLinha[id], atribuicao{numero: n.NumeroNf, nota: efetiva})
+		porLinha[id] = append(porLinha[id], atribuicao{numero: n.NumeroNf, nota: efetiva, propria: n})
 	}
 
 	for _, n := range semCandidata {
@@ -401,83 +424,99 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 	return atualizadas, nil
 }
 
-// gravarLinha: o peso é a SOMA das notas da linha (reimportar dá o mesmo
-// resultado); protocolo é o mais recente; pedidos concatenados com "-".
-// Lote completo substitui; parcial só preenche vazio ou acrescenta.
+// gravarLinha grava as notas da linha no banco fiscal: cada nota com o peso,
+// a autorização, a chave e a unidade da SUA DANFE (reimportar dá o mesmo
+// resultado). Nota cujo peso já foi contado em outra da linha (reemissão:
+// mesmo pedido e peso; ou o par venda/remessa) fica com peso 0, para a
+// soma da linha não dobrar. Pedidos concatenados com "-": lote completo
+// substitui; parcial acrescenta.
 func gravarLinha(tx *store.Tx, l *danfeLinha, atribs []atribuicao, res *DanfeResult) (bool, error) {
 	before := l.trip
-	var efetivas []*danfe.Record
-	atendidos := map[string]bool{}
-	for _, numero := range l.docs {
-		for _, at := range atribs {
-			if at.numero != numero {
-				continue
-			}
-			atendidos[numero] = true
-			dup := false
-			for _, e := range efetivas {
-				if e == at.nota {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				efetivas = append(efetivas, at.nota)
-			}
+	porNumero := map[string]atribuicao{}
+	for _, at := range atribs {
+		if _, ok := porNumero[at.numero]; !ok {
+			porNumero[at.numero] = at
 		}
 	}
-	ausentes := []string{}
-	for _, n := range l.docs {
-		if !atendidos[n] {
-			ausentes = append(ausentes, n)
-		}
+	notas, err := tx.NotasDaViagem(before.ID)
+	if err != nil {
+		return false, err
 	}
 
-	soma := 0.0
-	comPeso := 0
+	ausentes := []string{}
 	semPeso, semPedido, duplicadas := []string{}, []string{}, []string{}
+	contadas := map[*danfe.Record]bool{}
 	assinaturas := map[string]bool{}
-	for _, n := range efetivas {
-		if n.PesoBruto == nil {
-			semPeso = append(semPeso, n.NumeroNf)
+	var efetivas []*danfe.Record
+	soma, comPeso := 0.0, 0
+	pesoFinal := 0.0
+	algumPeso := false
+	tocou := false
+	for _, nt := range notas {
+		at, ok := porNumero[nt.Numero]
+		if !ok {
+			ausentes = append(ausentes, nt.Numero)
+			if nt.Peso != nil {
+				pesoFinal += *nt.Peso
+				algumPeso = true
+			}
 			continue
 		}
-		if n.NroPedido == "" {
-			semPedido = append(semPedido, n.NumeroNf)
+		e := at.nota
+		repetida := contadas[e]
+		if !repetida {
+			efetivas = append(efetivas, e)
 		}
-		// Pedido e peso idênticos em notas distintas = reemissão: soma uma vez.
-		ass := n.NroPedido + "|" + fmt.Sprintf("%.3f", *n.PesoBruto)
-		if n.NroPedido != "" {
-			if assinaturas[ass] {
-				duplicadas = append(duplicadas, n.NumeroNf)
-				continue
+		depois := nt
+		switch {
+		case e.PesoBruto == nil:
+			semPeso = append(semPeso, at.numero)
+		default:
+			if e.NroPedido == "" && !repetida {
+				semPedido = append(semPedido, at.numero)
 			}
-			assinaturas[ass] = true
+			// Pedido e peso idênticos em notas distintas = reemissão: soma uma vez.
+			ass := e.NroPedido + "|" + fmt.Sprintf("%.3f", *e.PesoBruto)
+			if repetida || (e.NroPedido != "" && assinaturas[ass]) {
+				if !repetida {
+					duplicadas = append(duplicadas, at.numero)
+				}
+				depois.Peso = domain.FloatPtr(0)
+			} else {
+				v := math.Round(*e.PesoBruto*1000) / 1000
+				depois.Peso = &v
+				soma += v
+				comPeso++
+			}
+			if e.NroPedido != "" {
+				assinaturas[ass] = true
+			}
 		}
-		soma += *n.PesoBruto
-		comPeso++
+		contadas[e] = true
+		if pr := at.propria.Protocolo; pr != nil {
+			depois.Autorizacao = domain.TimePtr(*pr)
+		} else if e.Protocolo != nil {
+			depois.Autorizacao = domain.TimePtr(*e.Protocolo)
+		}
+		if at.propria.Chave != "" {
+			depois.Chave = at.propria.Chave
+		}
+		if at.propria.Unidade != "" {
+			depois.Unidade = at.propria.Unidade
+		}
+		if depois.Peso != nil {
+			pesoFinal += *depois.Peso
+			algumPeso = true
+		}
+		if notaMudou(nt, depois) {
+			if err := tx.AlterarNota(nt, depois, "importar_danfe"); err != nil {
+				return false, err
+			}
+			tocou = true
+		}
 	}
 	todasNoLote := len(ausentes) == 0
 	pesoCompleto := todasNoLote && len(semPeso) == 0
-
-	pesoAtual := before.Peso
-	pesoFinal := pesoAtual
-	if comPeso > 0 && (pesoCompleto || pesoAtual == nil) {
-		v := math.Round(soma*1000) / 1000
-		pesoFinal = &v
-	}
-
-	var protocoloLote *time.Time
-	for _, n := range efetivas {
-		if n.Protocolo != nil && (protocoloLote == nil || n.Protocolo.After(*protocoloLote)) {
-			protocoloLote = n.Protocolo
-		}
-	}
-	protocoloAtual := before.DataHoraNfe
-	protocoloFinal := protocoloAtual
-	if protocoloLote != nil && (todasNoLote || protocoloAtual == nil || protocoloLote.After(*protocoloAtual)) {
-		protocoloFinal = protocoloLote
-	}
 
 	var pedidosLote []string
 	for _, n := range efetivas {
@@ -505,35 +544,44 @@ func gravarLinha(tx *store.Tx, l *danfeLinha, atribs []atribuicao, res *DanfeRes
 			pedidoFinal = strings.Join(juntos, "-")
 		}
 	}
-
-	after := before.Clone()
-	tocou := false
-	if protocoloFinal != nil && (protocoloAtual == nil || math.Abs(protocoloFinal.Sub(*protocoloAtual).Seconds()) >= 1) {
-		after.DataHoraNfe = domain.TimePtr(*protocoloFinal)
-		tocou = true
-	}
-	if pesoFinal != nil && (pesoAtual == nil || math.Abs(*pesoFinal-*pesoAtual) > 0.0005) {
-		after.Peso = domain.FloatPtr(*pesoFinal)
-		tocou = true
-	}
 	if pedidoFinal != "" && pedidoFinal != pedidoAtual {
+		after := before.Clone()
 		after.Pedido = pedidoFinal
-		tocou = true
-	}
-	if tocou {
 		if _, err := tx.UpdateTrip(before, after, "importar_danfe"); err != nil {
 			return false, err
 		}
+		tocou = true
 	}
 
 	if len(ausentes) > 0 || len(semPeso) > 0 || len(semPedido) > 0 || len(duplicadas) > 0 {
+		var gravado *float64
+		if algumPeso {
+			v := math.Round(pesoFinal*1000) / 1000
+			gravado = &v
+		}
 		res.LinhasIncompletas = append(res.LinhasIncompletas, LinhaIncompleta{
-			Competencia: l.comp.Label(), Documento: before.Documento, NfsEsperadas: len(l.docs), NfsLidas: len(efetivas),
+			Competencia: l.comp.Label(), Documento: before.Documento, NfsEsperadas: len(notas), NfsLidas: len(efetivas),
 			NfsAusentes: ausentes, NfsSemPeso: semPeso, NfsSemPedido: semPedido, NfsDuplicadas: duplicadas,
-			PesoAnterior: pesoAtual, PesoSomado: soma, PesoGravado: pesoFinal, PesoParcial: comPeso > 0 && !pesoCompleto,
+			PesoAnterior: before.Peso, PesoSomado: soma, PesoGravado: gravado, PesoParcial: comPeso > 0 && !pesoCompleto,
 		})
 	}
 	return tocou, nil
+}
+
+// notaMudou: algo da DANFE difere do que a nota já tem (autorização com
+// tolerância de 1 s, peso de meio grama).
+func notaMudou(a, b store.Nota) bool {
+	if a.Unidade != b.Unidade || a.Chave != b.Chave {
+		return true
+	}
+	if (a.Peso == nil) != (b.Peso == nil) || (a.Peso != nil && math.Abs(*a.Peso-*b.Peso) > 0.0005) {
+		return true
+	}
+	if (a.Autorizacao == nil) != (b.Autorizacao == nil) ||
+		(a.Autorizacao != nil && math.Abs(a.Autorizacao.Sub(*b.Autorizacao).Seconds()) >= 1) {
+		return true
+	}
+	return false
 }
 
 // Message monta o aviso como o painel antigo (importDanfePdf do script.js)

@@ -32,7 +32,7 @@
     {{with $v.Report}}
     <section class="card-plain p-5 overflow-x-auto">
         <h2 class="text-[15px] font-semibold mb-1">{{if .Simulacao}}Simulação — nada foi gravado{{else}}Importação concluída{{end}}</h2>
-        <p class="text-[12px] text-ink-faint mb-3">{{.Arquivo}} · ano {{if .Ano}}{{.Ano}}{{else}}automático{{end}} · {{.Calculos}} cálculo(s) de descarga{{if .Ignoradas}} · abas não lidas: {{range $i, $a := .Ignoradas}}{{if $i}}, {{end}}{{$a}}{{end}}{{end}}</p>
+        <p class="text-[12px] text-ink-faint mb-3">{{.Arquivo}} · ano {{if .Ano}}{{.Ano}}{{else}}automático{{end}} · {{.Calculos}} cálculo(s) de descarga{{if .PesoSemNota}} · {{.PesoSemNota}} linha(s) com várias notas ficaram sem Peso/Data NFe (o banco fiscal guarda por nota: importe as DANFEs){{end}}{{if .Ignoradas}} · abas não lidas: {{range $i, $a := .Ignoradas}}{{if $i}}, {{end}}{{$a}}{{end}}{{end}}</p>
         {{if not .Abas}}<div class="alert-err">Nenhuma aba com cabeçalho de viagens foi encontrada. A planilha precisa ter uma linha de cabeçalho com pelo menos Documento ou Aut. de embarque e mais duas colunas do sistema.</div>{{end}}
         {{if .Abas}}
         <table class="data-table">

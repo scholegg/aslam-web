@@ -294,3 +294,68 @@ func TestBancoFiscalGravacao(t *testing.T) {
 		t.Errorf("backup fiscal: %v", err)
 	}
 }
+
+// Planilha no modo substituir: apaga o mês com o fiscal e religa unidade,
+// chave, CTe (e peso de nota, se a linha nova não trouxe) por documento e
+// número.
+func TestBancoFiscalSubstituirCompetencia(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	c := Comp{2026, 6}
+	ator := Actor{Nome: "ana"}
+	var velho int64
+	if err := st.Write(ctx, ator, func(tx *Tx) error {
+		if err := tx.EnsureComp(c); err != nil {
+			return err
+		}
+		tr := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, Documento: "10-11", CteDiarias: "X"}
+		if err := tx.InsertTrip(tr, "teste"); err != nil {
+			return err
+		}
+		velho = tr.ID
+		ns, _ := tx.NotasDaViagem(tr.ID)
+		for i, n := range ns {
+			d := n
+			p := float64(100 * (i + 1))
+			d.Peso, d.Unidade, d.CteFrete = &p, "Sinop", "C"+n.Numero
+			if err := tx.AlterarNota(n, d, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Write(ctx, ator, func(tx *Tx) error {
+		p, err := tx.ApagarCompetencia(c)
+		if err != nil {
+			return err
+		}
+		if len(p) != 2 {
+			t.Errorf("preservadas: %d", len(p))
+		}
+		if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, Documento: "10-11"}, "teste"); err != nil {
+			return err
+		}
+		return tx.RestaurarNotas(c, p)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := st.Trips(ctx, c)
+	if len(ts) != 1 || ts[0].Peso == nil || *ts[0].Peso != 300 || ts[0].CteDiarias != "" {
+		t.Fatalf("linha recriada: %+v", ts)
+	}
+	ns, _ := st.NotasDe(ctx, []int64{ts[0].ID})
+	if n := ns[ts[0].ID]; len(n) != 2 || n[1].CteFrete != "C11" || n[0].Unidade != "Sinop" {
+		t.Errorf("notas religadas: %+v", n)
+	}
+	var sobras int
+	st.r.QueryRow("SELECT COUNT(*) FROM fiscal.notas WHERE viagem_id = ? AND viagem_id <> ?", velho, ts[0].ID).Scan(&sobras)
+	if sobras != 0 {
+		t.Errorf("notas da linha apagada ficaram: %d", sobras)
+	}
+}

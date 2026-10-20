@@ -302,6 +302,10 @@ func (n Nota) resumo() string {
 
 const colunasNota = "id, viagem_id, ordem, numero, unidade, chave, peso, COALESCE(autorizacao, ''), cte_frete, alterado_em, alterado_por"
 
+// colunasNotaN: as mesmas, qualificadas (consultas com viagens, que também
+// tem id, ordem e peso).
+const colunasNotaN = "n.id, n.viagem_id, n.ordem, n.numero, n.unidade, n.chave, n.peso, COALESCE(n.autorizacao, ''), n.cte_frete, n.alterado_em, n.alterado_por"
+
 func scanNota(sc rowScanner) (Nota, error) {
 	var n Nota
 	var peso sql.NullFloat64
@@ -563,6 +567,116 @@ func (tx *Tx) CopiarNotas(de []Nota, para *domain.Trip) error {
 	}
 	tx.Touch(Comp{para.Ano, para.Mes})
 	tx.tripIDs = append(tx.tripIDs, para.ID)
+	return nil
+}
+
+// NotasPreservadas: dados das notas de uma competência apagada, por
+// documento e número, para religar às linhas recriadas (RestaurarNotas).
+type NotasPreservadas map[string]Nota
+
+func chavePreservada(docChave, numero string) string { return docChave + "\x00" + numero }
+
+// notasDaCompetencia: as notas do mês com a chave do documento da linha.
+func (tx *Tx) notasDaCompetencia(c Comp) ([]Nota, []string, error) {
+	rows, err := tx.QueryContext(tx.ctx, "SELECT v.documento_chave, "+colunasNotaN+" FROM fiscal.notas n JOIN viagens v ON v.id = n.viagem_id WHERE v.ano = ? AND v.mes = ? ORDER BY v.ordem, v.id, n.ordem", c.Ano, c.Mes)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var notas []Nota
+	var chaves []string
+	for rows.Next() {
+		var k string
+		n, err := scanNota(prefixado{rows, &k})
+		if err != nil {
+			return nil, nil, err
+		}
+		notas = append(notas, n)
+		chaves = append(chaves, k)
+	}
+	return notas, chaves, rows.Err()
+}
+
+// prefixado lê uma coluna antes das da nota.
+type prefixado struct {
+	sc  rowScanner
+	pre *string
+}
+
+func (p prefixado) Scan(dest ...any) error { return p.sc.Scan(append([]any{p.pre}, dest...)...) }
+
+// ApagarCompetencia apaga todas as linhas do mês, com as notas e entregas
+// delas no banco fiscal (planilha no modo substituir). Devolve o que as
+// notas tinham, para RestaurarNotas.
+func (tx *Tx) ApagarCompetencia(c Comp) (NotasPreservadas, error) {
+	notas, chaves, err := tx.notasDaCompetencia(c)
+	if err != nil {
+		return nil, err
+	}
+	p := NotasPreservadas{}
+	for i, n := range notas {
+		k := chavePreservada(chaves[i], n.Numero)
+		if _, ok := p[k]; !ok && n.TemDados() {
+			p[k] = n
+		}
+	}
+	for _, q := range []string{
+		"DELETE FROM fiscal.notas WHERE viagem_id IN (SELECT id FROM viagens WHERE ano = ? AND mes = ?)",
+		"DELETE FROM fiscal.entregas WHERE viagem_id IN (SELECT id FROM viagens WHERE ano = ? AND mes = ?)",
+		"DELETE FROM viagens WHERE ano = ? AND mes = ?",
+	} {
+		if _, err := tx.ExecContext(tx.ctx, q, c.Ano, c.Mes); err != nil {
+			return nil, err
+		}
+	}
+	tx.Touch(c)
+	return p, nil
+}
+
+// RestaurarNotas devolve às notas recriadas do mês (mesmo documento e
+// número) o que a planilha não traz: unidade, chave e CTe do frete, e o
+// peso e a autorização quando a linha não os trouxe.
+func (tx *Tx) RestaurarNotas(c Comp, p NotasPreservadas) error {
+	if len(p) == 0 {
+		return nil
+	}
+	notas, chaves, err := tx.notasDaCompetencia(c)
+	if err != nil {
+		return err
+	}
+	usadas := map[string]bool{}
+	for i, n := range notas {
+		k := chavePreservada(chaves[i], n.Numero)
+		o, ok := p[k]
+		if !ok || usadas[k] {
+			continue
+		}
+		usadas[k] = true
+		d := n
+		if d.Unidade == "" {
+			d.Unidade = o.Unidade
+		}
+		if d.Chave == "" {
+			d.Chave = o.Chave
+		}
+		if d.CteFrete == "" {
+			d.CteFrete = o.CteFrete
+		}
+		if d.Peso == nil {
+			d.Peso = o.Peso
+		}
+		if d.Autorizacao == nil {
+			d.Autorizacao = o.Autorizacao
+		}
+		var aut any
+		if d.Autorizacao != nil {
+			aut = d.Autorizacao.Format(domain.DBTimeLayout)
+		}
+		if _, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.notas SET unidade = ?, chave = ?, cte_frete = ?, peso = ?, autorizacao = ? WHERE id = ?",
+			d.Unidade, d.Chave, d.CteFrete, floatOrNil(d.Peso), aut, n.ID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

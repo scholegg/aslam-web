@@ -56,6 +56,10 @@ type Report struct {
 	Abas      []SheetReport
 	Ignoradas []string // abas não lidas, com o motivo
 	Calculos  int
+	// PesoSemNota: linhas com várias notas que vieram com Peso ou
+	// Data/Horário NFe: o banco fiscal guarda por nota, e esses valores
+	// esperam a importação das DANFEs.
+	PesoSemNota int
 }
 
 // aliases: outros nomes aceitos para cada coluna. Inclui os cabeçalhos
@@ -346,6 +350,7 @@ func Importar(ctx context.Context, s *store.Store, actor store.Actor, r io.Reade
 		// A decisão sobre a competência que já tem dados é tomada uma vez,
 		// antes de qualquer gravação nela (várias abas podem cair no mesmo mês).
 		decidida := map[store.Comp]string{}
+		preservadas := map[store.Comp]store.NotasPreservadas{}
 		for _, a := range abas {
 			c := a.rep.Comp
 			motivo, ok := decidida[c]
@@ -391,6 +396,14 @@ func Importar(ctx context.Context, s *store.Store, actor store.Actor, r io.Reade
 			}
 			a.rep.Importadas = len(a.trips)
 		}
+		// Unidade, chave e CTe do frete não vêm na planilha: voltam das notas
+		// de mesmo documento e número que a competência tinha.
+		for c, p := range preservadas {
+			if err := tx.RestaurarNotas(c, p); err != nil {
+				return err
+			}
+		}
+		rep.PesoSemNota = tx.FiscalSemNota()
 		for _, a := range abas {
 			rep.Abas = append(rep.Abas, *a.rep)
 		}

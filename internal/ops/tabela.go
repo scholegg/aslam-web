@@ -237,6 +237,14 @@ func GravarTabela(ctx context.Context, s *store.Store, actor store.Actor, g Tabe
 			if mesmoValor(f, v, t.Get(f.Key)) {
 				continue // digitado de outro jeito, mas é o mesmo valor
 			}
+			if domain.CamposDaNota[f.Key] && t.NotasTotal != 1 {
+				msg := fmt.Sprintf("Esta linha tem %d notas: %s é informado nota a nota, em Administração → Dados Fiscais.", t.NotasTotal, f.Header)
+				if t.NotasTotal == 0 {
+					msg = "A linha não tem Documento (número da nota): informe o Documento antes de " + f.Header + "."
+				}
+				erros = append(erros, TabelaErro{ID: ed.ID, Campo: ed.Campo, Msg: msg})
+				continue
+			}
 			a := alteradas[ed.ID]
 			if a == nil {
 				a = &alteracao{antes: t, depois: t.Clone()}
@@ -286,6 +294,19 @@ func GravarTabela(ctx context.Context, s *store.Store, actor store.Actor, g Tabe
 				erros = append(erros, TabelaErro{Tmp: n.Tmp, Msg: "Linha nova precisa de pelo menos Documento ou Aut. de embarque."})
 				continue
 			}
+			if n.Origem != 0 {
+				// Duplicada: peso e autorização vêm nota a nota da original.
+				if _, ok := porID[n.Origem]; ok {
+					t.Peso, t.DataHoraNfe = nil, nil
+				}
+			} else if (t.Peso != nil || t.DataHoraNfe != nil) && len(domain.NotasDaLinha(t.Documento)) != 1 {
+				campo := "peso"
+				if t.Peso == nil {
+					campo = "dataHoraNfe"
+				}
+				erros = append(erros, TabelaErro{Tmp: n.Tmp, Campo: campo, Msg: "Peso e Data/Horário NFe vão para a nota: com mais de uma nota (ou sem Documento), informe-os nota a nota em Administração → Dados Fiscais."})
+				continue
+			}
 			novas = append(novas, linhaNova{nova: n, trip: t})
 		}
 		if len(erros) > 0 {
@@ -331,6 +352,17 @@ func GravarTabela(ctx context.Context, s *store.Store, actor store.Actor, g Tabe
 				}
 				if err := tx.InsertTrip(t, acao); err != nil {
 					return err
+				}
+				if o := novas[k].nova.Origem; o != 0 {
+					if _, ok := porID[o]; ok {
+						ns, err := tx.NotasDaViagem(o)
+						if err != nil {
+							return err
+						}
+						if err := tx.CopiarNotas(ns, t); err != nil {
+							return err
+						}
+					}
 				}
 				if t.SemanaEmbarque != nil || t.SemanaEntrega != nil {
 					explicitas[t.ID] = map[string]domain.Value{}
