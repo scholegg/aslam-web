@@ -439,7 +439,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.st.UserByLogin(r.Context(), login)
-	if err != nil || !u.Ativo || !u.SemSenha {
+	if err != nil || !u.Ativo || !u.SemSenha || u.IsAdmin() {
 		s.limiter.fail(ipKey)
 		voltaLogin(http.StatusConflict, "Não há cadastro de senha pendente para este usuário. Entre com login e senha.")
 		return

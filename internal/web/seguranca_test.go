@@ -463,17 +463,32 @@ func TestClientIDValidado(t *testing.T) {
 	}
 }
 
-// Administrador que nunca cadastrou a senha não conta como "outro
-// administrador": o último administrador de verdade não pode sair.
-func TestUltimoAdminIgnoraPendente(t *testing.T) {
+// Administrador sempre tem senha: não nasce sem ela, um usuário sem senha
+// não vira administrador, e um cadastro antigo de administrador sem senha não
+// passa pelo primeiro acesso (quem soubesse o login tomaria a conta).
+func TestAdministradorSempreComSenha(t *testing.T) {
 	a := novoAmbiente(t, Config{})
-	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
 	ctx := context.Background()
-	if _, err := a.st.CreateUser(ctx, store.Actor{Nome: "t"}, "pendente", "Pendente", "", store.PerfilAdmin, false); err != nil {
+	ator := store.Actor{Nome: "t"}
+	if _, err := a.st.CreateUser(ctx, ator, "chefe", "Chefe", "", store.PerfilAdmin, false); err == nil {
+		t.Error("administrador criado sem senha")
+	}
+	pend, err := a.st.CreateUser(ctx, ator, "novo", "Novo", "", store.PerfilOperador, false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, adm.u.ID, "admin", store.PerfilOperador, true); err == nil {
-		t.Error("o único administrador com senha deixou de ser administrador")
+	if err := a.st.UpdateUser(ctx, ator, pend.ID, "Novo", store.PerfilAdmin, true); err == nil {
+		t.Error("usuário sem senha promovido a administrador")
+	}
+	// Pela tela: o administrador vê a recusa, com a mensagem do store.
+	adm := a.usuario("admin2", "senha-de-teste-1", store.PerfilAdmin)
+	if rec := a.req(&adm, "POST", "/admin/usuarios", "login=chefe&nome=Chefe&perfil=admin&senha=", nil); !strings.Contains(rec.Body.String(), "precisa ser cadastrado com senha") {
+		t.Errorf("tela de usuários: %d", rec.Code)
+	}
+	// Operador sem senha continua cadastrando a própria no primeiro acesso.
+	if rec := a.req(nil, "POST", "/primeiro-acesso", "login=novo&senha=senha-boa-123&confirmacao=senha-boa-123", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("primeiro acesso do operador: %d", rec.Code)
 	}
 }
 

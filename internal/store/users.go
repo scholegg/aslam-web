@@ -201,6 +201,12 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	if !PerfilValido(perfil) {
 		return nil, msgErro("perfil inválido")
 	}
+	// Administrador sempre nasce com senha (pode ser provisória): sem ela,
+	// quem soubesse o login criaria a senha no primeiro acesso e entraria
+	// como administrador.
+	if senha == "" && perfil == PerfilAdmin {
+		return nil, msgErro("administrador precisa ser cadastrado com senha (pode ser provisória, com troca no primeiro acesso)")
+	}
 	var hash sql.NullString
 	if senha != "" {
 		if err := ValidatePassword(senha); err != nil {
@@ -255,6 +261,9 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 		var antesAtivo, antesSemSenha bool
 		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo, senha_hash IS NULL FROM usuarios WHERE id = ?", id).Scan(&antesPerfil, &antesAtivo, &antesSemSenha); err != nil {
 			return ErrNotFound
+		}
+		if perfil == PerfilAdmin && antesSemSenha {
+			return msgErro("cadastre uma senha para este usuário antes de torná-lo administrador")
 		}
 		// Administrador sem senha cadastrada não conta: ainda não entrou, e
 		// deixá-lo como o único faria o sistema depender de um primeiro acesso.
@@ -325,7 +334,9 @@ func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, e
 	}
 	if !hash.Valid {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
-		if !u.Ativo {
+		// Administrador nunca cadastra a senha pelo primeiro acesso (cadastro
+		// antigo sem senha): outro administrador redefine a senha dele.
+		if !u.Ativo || u.Perfil == PerfilAdmin {
 			return nil, ErrCredenciais
 		}
 		return u, ErrSemSenha
@@ -353,7 +364,7 @@ func (s *Store) SetFirstPassword(ctx context.Context, id int64, senha string) er
 	}
 	return s.Write(ctx, u.Actor(), func(tx *Tx) error {
 		tx.SetKind("usuarios")
-		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL",
+		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL AND perfil <> 'admin'",
 			h, fmtTime(tx.now), id)
 		if err != nil {
 			return err
