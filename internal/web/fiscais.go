@@ -32,7 +32,7 @@ type fiscaisView struct {
 
 	// Resumo do mês.
 	Notas, NotasComPeso, NotasComCTe, NotasSemUnidade int
-	LinhasParciais                                     int
+	LinhasParciais                                    int
 }
 
 type fiscalLinha struct {
