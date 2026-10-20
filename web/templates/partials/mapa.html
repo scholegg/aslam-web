@@ -64,35 +64,6 @@
             </div>
             <p class="mpa-nota">Caminhões: viagens ainda não entregues, no estado da próxima entrega. Passe o mouse para ver as notas e os clientes; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora do mapa.{{end}}</p>
         </section>
-
-        <!-- PAINEL LATERAL -->
-        <aside class="mpa-card mpa-lado">
-            <div class="mpa-escopo" data-mpa-escopo>
-                <div class="mpa-escopo-h"><h2>Brasil</h2><span class="mpa-pill">{{$v.Total}} viagem(ns)</span></div>
-                {{template "mpa_barras" $v.Kpis}}
-            </div>
-            {{range $v.Listas}}
-            <div class="mpa-lista tone-{{.Tone}}" data-st="{{.ID}}">
-                <div class="mpa-lista-h"><i></i>{{.Label}}<em data-mpa-conta>{{len .Viagens}}</em></div>
-                {{if .Viagens}}
-                <table>
-                    <thead><tr><th>AE</th><th>Cliente</th><th class="n">{{.Col}}</th>{{if eq .ID "alerta"}}<th class="n">Diárias</th>{{end}}</tr></thead>
-                    <tbody>
-                    {{range .Viagens}}
-                    <tr data-v="{{.I}}" data-ufs="{{.UFs}}" tabindex="0">
-                        <td class="mono">{{orDash .AE}}</td>
-                        <td title="{{.Cliente}}"><span class="mpa-cli">{{orDash .Cliente}}</span><small>{{orDash .Local}}</small></td>
-                        <td class="n">{{.Quando}}</td>
-                        {{with .Balao}}<td class="n mpa-rs"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</td>{{end}}
-                    </tr>
-                    {{end}}
-                    </tbody>
-                </table>
-                {{end}}
-                <div class="mpa-lista-vazia"{{if .Viagens}} hidden{{end}}>Nenhuma viagem.</div>
-            </div>
-            {{end}}
-        </aside>
     </div>
 
     <!-- Dicas: viagens abertas e estados -->

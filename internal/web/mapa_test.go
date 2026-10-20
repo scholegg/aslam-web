@@ -129,9 +129,6 @@ func TestMapa(t *testing.T) {
 	if ae1 == nil || ae1.Balao == nil || ae1.Balao.Sem || ae1.Balao.Ini == 0 || !strings.HasPrefix(ae1.Balao.Valor, "R$") {
 		t.Fatalf("balão das diárias da AE1: %+v", ae1)
 	}
-	if len(v.Listas) != 3 || len(v.Listas[0].Viagens) != 1 || len(v.Listas[1].Viagens) != 1 || len(v.Listas[2].Viagens) != 0 {
-		t.Errorf("listas +48h / em atraso / possível atraso: %d %d %d", len(v.Listas[0].Viagens), len(v.Listas[1].Viagens), len(v.Listas[2].Viagens))
-	}
 	if v2, _ := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}, "sem": {"52"}}); v2.Semana != 0 || v2.Total != 3 {
 		t.Errorf("semana inexistente volta para todas: %d %d", v2.Semana, v2.Total)
 	}

@@ -1102,7 +1102,6 @@
         let uf = '';
         let atual = null;   // elemento sob o mouse
         let fixo = null;    // dica presa por clique/toque
-        let escopoBrasil = '';
 
         // ── Diárias correndo: o valor cresce a cada segundo ──
         function contarDiarias() {
@@ -1150,9 +1149,9 @@
         }
         function esconder() { tip.hidden = true; tip.replaceChildren(); }
         function focar(v, on) {
-            $$('.mpa-truck[data-v="' + v + '"], .mpa-lista tr[data-v="' + v + '"]', raiz).forEach(el => el.classList.toggle('foco', on));
+            $$('.mpa-truck[data-v="' + v + '"]', raiz).forEach(el => el.classList.toggle('foco', on));
         }
-        const alvo = t => (t && t.closest) ? t.closest('.mpa-truck, .mpa-svg path.tem, .mpa-lista tr[data-v]') : null;
+        const alvo = t => (t && t.closest) ? t.closest('.mpa-truck, .mpa-svg path.tem') : null;
         function sair() {
             if (atual && atual.dataset.v != null) focar(atual.dataset.v, false);
             atual = null;
@@ -1198,25 +1197,6 @@
             $$('.mpa-svg path', raiz).forEach(p => p.classList.toggle('sel', p.dataset.uf === uf));
             $$('.mpa-uf', raiz).forEach(l => l.classList.toggle('sel', l.dataset.uf === uf));
             $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('fora', !!uf && !temUF(t.dataset.ufs, uf)));
-            $$('.mpa-lista', raiz).forEach(l => {
-                let n = 0;
-                $$('tr[data-v]', l).forEach(tr => {
-                    const dentro = !uf || temUF(tr.dataset.ufs, uf);
-                    tr.classList.toggle('fora', !dentro);
-                    if (dentro) n++;
-                });
-                const c = $('[data-mpa-conta]', l);
-                if (c) c.textContent = n;
-                const tb = $('table', l);
-                if (tb) tb.hidden = n === 0;
-                const vz = $('.mpa-lista-vazia', l);
-                if (vz) vz.hidden = n > 0;
-            });
-            const esc = $('[data-mpa-escopo]', raiz);
-            if (esc) {
-                if (uf) esc.replaceChildren(document.getElementById('mpa-uf-' + uf).content.cloneNode(true));
-                else esc.innerHTML = escopoBrasil;
-            }
             const bt = $('[data-mpa-brasil]', raiz);
             if (bt) bt.hidden = !uf;
             zoom();
@@ -1245,8 +1225,6 @@
             atual = null;
             fixo = null;
             esconder();
-            const esc = $('[data-mpa-escopo]', raiz);
-            escopoBrasil = esc ? esc.innerHTML : '';
             setMetrica(metrica);
             setUF(uf);
             contarDiarias();
@@ -1293,19 +1271,9 @@
                 if (!era) { fixo = cam; cam.classList.add('foco'); mostrar(cam); }
                 return;
             }
-            const tr = t.closest('.mpa-lista tr[data-v]');
-            if (tr) {
-                const c = $('.mpa-truck[data-v="' + tr.dataset.v + '"]', raiz);
-                if (c && c.dataset.cam) setUF(c.dataset.cam);
-                return;
-            }
             const p = t.closest('.mpa-svg path.tem');
             if (p) { soltar(); setUF(p.dataset.uf === uf ? '' : p.dataset.uf); return; }
             if (fixo && !t.closest('.mpa-tip')) soltar();
-        });
-        raiz.addEventListener('keydown', e => {
-            const tr = e.target.closest && e.target.closest('.mpa-lista tr[data-v]');
-            if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tr.click(); }
         });
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape' || closeMenus()) return;

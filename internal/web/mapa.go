@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"aslam/internal/domain"
 	"aslam/internal/store"
@@ -85,7 +84,6 @@ type mapaBalao struct {
 	Valor   string
 	Sem     bool // nota ATRASADA: não gera diária
 	Parado  string
-	horas   float64
 	valor   float64
 }
 
@@ -101,9 +99,8 @@ type mapaViagem struct {
 	UFs                              string // estados da viagem, separados por espaço
 	Docs                             []mapaDoc
 	Balao                            *mapaBalao
-	Cliente, Local, Quando           string // linha das listas
+	Local                            string // destino da nota de referência (dica)
 	CamUF                            string // estado onde fica o caminhão
-	prev                             *time.Time
 }
 
 type mapaTruck struct {
@@ -126,12 +123,6 @@ type mapaUF struct {
 	maxX, maxY     float64
 }
 
-type mapaLista struct {
-	mapaStatus
-	Col     string
-	Viagens []*mapaViagem
-}
-
 type mapaView struct {
 	Comp        store.Comp
 	Anos        []mapaAno
@@ -145,7 +136,6 @@ type mapaView struct {
 	UFs         []*mapaUF
 	Trucks      []mapaTruck
 	Viagens     []*mapaViagem
-	Listas      []mapaLista
 	SemUF       int
 	Atualizado  string
 	Escopo      string
@@ -340,28 +330,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		v.UFs = append(v.UFs, u)
 	}
 
-	// Listas: quem precisa de atenção.
-	for _, id := range []string{"alerta", "em-atraso", "possivel-atraso"} {
-		l := mapaLista{mapaStatus: stByID[id], Col: "Previsão de entrega"}
-		for _, mv := range v.Viagens {
-			if mv.St.ID == id {
-				l.Viagens = append(l.Viagens, mv)
-			}
-		}
-		if id == "alerta" {
-			l.Col = "Parado há"
-			sort.SliceStable(l.Viagens, func(i, j int) bool { return balaoHoras(l.Viagens[i]) > balaoHoras(l.Viagens[j]) })
-		} else {
-			sort.SliceStable(l.Viagens, func(i, j int) bool {
-				a, b := l.Viagens[i].prev, l.Viagens[j].prev
-				if a == nil || b == nil {
-					return a != nil && b == nil
-				}
-				return a.Before(*b)
-			})
-		}
-		v.Listas = append(v.Listas, l)
-	}
 	return v, nil
 }
 
@@ -373,17 +341,10 @@ const (
 
 func pctDe(v, total float64) string { return strconv.FormatFloat(v/total*100, 'f', 2, 64) + "%" }
 
-func balaoHoras(mv *mapaViagem) float64 {
-	if mv.Balao == nil {
-		return -1
-	}
-	return mv.Balao.horas
-}
-
 func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i int) *mapaViagem {
 	p := g.Trips[0]
 	mv := &mapaViagem{I: i, AE: strings.TrimSpace(p.AutEmbarque), St: st, Motorista: p.Motorista, Placa: p.PlacaVeiculo,
-		Transp: p.Transportadora, Origem: p.CidadeOrigem, prev: p.PrevisaoEntrega}
+		Transp: p.Transportadora, Origem: p.CidadeOrigem}
 	var ufs []string
 	visto := map[string]bool{}
 	var alerta *domain.Trip
@@ -437,7 +398,6 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 		ref = alerta
 		b := &mapaBalao{}
 		if h := domain.HoursAtClient(alerta, rc.Now); h != nil {
-			b.horas = *h
 			b.Parado = domain.FmtElapsed(h)
 		}
 		if ini, porHora, ok := domain.DiariaCorrendo(alerta, s.st.Params); ok {
@@ -450,11 +410,7 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 			b.Valor = domain.SemDiariasText
 		}
 		mv.Balao = b
-		mv.Quando = b.Parado
-	} else {
-		mv.Quando = domain.FmtDate(p.PrevisaoEntrega)
 	}
-	mv.Cliente = ref.Destinatario
 	mv.Local = localDe(ref, normalizeUf(ref.EstadoDestinatario))
 	return mv
 }

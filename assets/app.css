@@ -694,7 +694,7 @@
     .mpa-kpi:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--tone) 55%, var(--border)); }
     .mpa-kpi.on { background: color-mix(in srgb, var(--tone) 12%, var(--card)); border-color: var(--tone); }
     .mpa-kpi-l { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 600; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mpa-kpi-l i, .mpa-leg i, .mpa-barras i, .mpa-lista-h i, .mpa-t-docs i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; display: inline-block; }
+    .mpa-kpi-l i, .mpa-leg i, .mpa-barras i, .mpa-t-docs i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; display: inline-block; }
     .mpa-kpi b { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .mpa-kpi small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mpa-kpi small strong { color: var(--crit); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -708,7 +708,7 @@
     .mpa-prazo-at em { color: var(--warn); }
 
     /* Mapa e painel lateral */
-    .mpa-main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 11px; align-items: start; }
+    .mpa-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; align-items: start; }
     .mpa-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; min-width: 0; }
     .mpa-card-h { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 9px; }
     .mpa-card h2, .mpa-escopo-h h2 { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
@@ -804,7 +804,6 @@
     .mpa-vazio-mapa { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 12px; color: var(--label); pointer-events: none; }
     .mpa-vazio-mapa b { font-size: 14px; color: #fff; }
 
-    .mpa-lado { display: flex; flex-direction: column; gap: 12px; max-height: calc(var(--mpa-h) + 76px); overflow-y: auto; scrollbar-width: thin; }
     .mpa-escopo-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
     .mpa-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
         color: var(--tone, var(--ink)); background: var(--tone-bg, rgba(255,255,255,.06)); }
@@ -814,21 +813,6 @@
     .mpa-barras b { font-variant-numeric: tabular-nums; }
     .mpa-barra { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.05); overflow: hidden; }
     .mpa-barra span { display: block; height: 100%; border-radius: 3px; background: var(--tone); transition: width .5s ease; }
-    .mpa-lista { border-top: 1px solid var(--border); padding-top: 10px; }
-    .mpa-lista-h { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
-    .mpa-lista-h em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--tone); background: var(--tone-bg); border-radius: 999px; padding: 1px 8px; }
-    .mpa-lista table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; }
-    .mpa-lista th { font-size: 9.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 6px 4px 0; }
-    .mpa-lista th:first-child { width: 76px; }
-    .mpa-lista th.n { width: 86px; text-align: right; }
-    .mpa-lista td { padding: 6px 6px 6px 0; border-top: 1px solid rgba(255,255,255,.04); vertical-align: top; color: var(--ink); }
-    .mpa-lista tr[data-v] { cursor: pointer; }
-    .mpa-lista tr[data-v]:hover td, .mpa-lista tr[data-v].foco td { background: rgba(255,255,255,.04); }
-    .mpa-lista tr.fora { display: none; }
-    .mpa-cli { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mpa-lista td small { display: block; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mpa-rs { color: var(--crit); font-weight: 700; }
-    .mpa-lista-vazia { font-size: 11.5px; color: var(--muted); padding: 2px 0 4px; }
 
     /* Dica (viagem ou estado) */
     .mpa-tip { position: fixed; z-index: 70; left: 0; top: 0; max-width: min(440px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 10px; background: #0F1620;
@@ -853,7 +837,6 @@
     @keyframes mpa-gira { to { transform: rotate(360deg); } }
 
     @media (max-width: 1250px) { .mpa-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    @media (max-width: 1100px) { .mpa-main { grid-template-columns: minmax(0, 1fr); } .mpa-lado { max-height: none; } }
     @media (max-width: 640px) {
         .mpa { padding: 10px 12px 14px; gap: 9px; }
         .mpa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
