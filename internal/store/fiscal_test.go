@@ -296,7 +296,7 @@ func TestBancoFiscalGravacao(t *testing.T) {
 }
 
 // Planilha no modo substituir: apaga o mês com o fiscal e religa unidade,
-// chave, CTe (e peso de nota, se a linha nova não trouxe) por documento e
+// CTe (e peso de nota, se a linha nova não trouxe) por documento e
 // número.
 func TestBancoFiscalSubstituirCompetencia(t *testing.T) {
 	ctx := context.Background()

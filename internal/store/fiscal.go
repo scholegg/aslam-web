@@ -265,7 +265,6 @@ type Nota struct {
 	Ordem       int
 	Numero      string
 	Unidade     string
-	Chave       string
 	Peso        *float64
 	Autorizacao *time.Time
 	CteFrete    string
@@ -275,7 +274,7 @@ type Nota struct {
 
 // TemDados: a nota tem algo além do número (vale auditar ao apagar).
 func (n Nota) TemDados() bool {
-	return n.Peso != nil || n.Autorizacao != nil || n.CteFrete != "" || n.Unidade != "" || n.Chave != ""
+	return n.Peso != nil || n.Autorizacao != nil || n.CteFrete != "" || n.Unidade != ""
 }
 
 // resumo: os valores da nota, para a auditoria.
@@ -283,9 +282,6 @@ func (n Nota) resumo() string {
 	m := map[string]string{}
 	if n.Unidade != "" {
 		m["Unidade"] = n.Unidade
-	}
-	if n.Chave != "" {
-		m["Chave"] = n.Chave
 	}
 	if n.Peso != nil {
 		m["Peso"] = strconv.FormatFloat(*n.Peso, 'f', -1, 64)
@@ -300,17 +296,17 @@ func (n Nota) resumo() string {
 	return string(b)
 }
 
-const colunasNota = "id, viagem_id, ordem, numero, unidade, chave, peso, COALESCE(autorizacao, ''), cte_frete, alterado_em, alterado_por"
+const colunasNota = "id, viagem_id, ordem, numero, unidade, peso, COALESCE(autorizacao, ''), cte_frete, alterado_em, alterado_por"
 
 // colunasNotaN: as mesmas, qualificadas (consultas com viagens, que também
 // tem id, ordem e peso).
-const colunasNotaN = "n.id, n.viagem_id, n.ordem, n.numero, n.unidade, n.chave, n.peso, COALESCE(n.autorizacao, ''), n.cte_frete, n.alterado_em, n.alterado_por"
+const colunasNotaN = "n.id, n.viagem_id, n.ordem, n.numero, n.unidade, n.peso, COALESCE(n.autorizacao, ''), n.cte_frete, n.alterado_em, n.alterado_por"
 
 func scanNota(sc rowScanner) (Nota, error) {
 	var n Nota
 	var peso sql.NullFloat64
 	var aut, em string
-	if err := sc.Scan(&n.ID, &n.ViagemID, &n.Ordem, &n.Numero, &n.Unidade, &n.Chave, &peso, &aut, &n.CteFrete, &em, &n.AlteradoPor); err != nil {
+	if err := sc.Scan(&n.ID, &n.ViagemID, &n.Ordem, &n.Numero, &n.Unidade, &peso, &aut, &n.CteFrete, &em, &n.AlteradoPor); err != nil {
 		return n, err
 	}
 	if peso.Valid {
@@ -535,7 +531,7 @@ func (tx *Tx) apagarFiscalDaLinha(id int64) error {
 	return nil
 }
 
-// CopiarNotas leva unidade, chave, peso, autorização e CTe do frete das
+// CopiarNotas leva unidade, peso, autorização e CTe do frete das
 // notas de uma linha para as notas de mesmo número de outra (duplicar
 // linha, refazer o mês pela planilha).
 func (tx *Tx) CopiarNotas(de []Nota, para *domain.Trip) error {
@@ -559,9 +555,9 @@ func (tx *Tx) CopiarNotas(de []Nota, para *domain.Trip) error {
 		if o.Autorizacao != nil {
 			aut = o.Autorizacao.Format(domain.DBTimeLayout)
 		}
-		if _, err := tx.ExecContext(tx.ctx, `UPDATE fiscal.notas SET unidade = ?, chave = ?, peso = ?, autorizacao = ?, cte_frete = ?,
+		if _, err := tx.ExecContext(tx.ctx, `UPDATE fiscal.notas SET unidade = ?, peso = ?, autorizacao = ?, cte_frete = ?,
 			alterado_em = ?, alterado_por = ? WHERE id = ?`,
-			o.Unidade, o.Chave, floatOrNil(o.Peso), aut, o.CteFrete, fmtTime(tx.now), tx.actor.Nome, n.ID); err != nil {
+			o.Unidade, floatOrNil(o.Peso), aut, o.CteFrete, fmtTime(tx.now), tx.actor.Nome, n.ID); err != nil {
 			return err
 		}
 	}
@@ -634,7 +630,7 @@ func (tx *Tx) ApagarCompetencia(c Comp) (NotasPreservadas, error) {
 }
 
 // RestaurarNotas devolve às notas recriadas do mês (mesmo documento e
-// número) o que a planilha não traz: unidade, chave e CTe do frete, e o
+// número) o que a planilha não traz: unidade e CTe do frete, e o
 // peso e a autorização quando a linha não os trouxe.
 func (tx *Tx) RestaurarNotas(c Comp, p NotasPreservadas) error {
 	if len(p) == 0 {
@@ -656,9 +652,6 @@ func (tx *Tx) RestaurarNotas(c Comp, p NotasPreservadas) error {
 		if d.Unidade == "" {
 			d.Unidade = o.Unidade
 		}
-		if d.Chave == "" {
-			d.Chave = o.Chave
-		}
 		if d.CteFrete == "" {
 			d.CteFrete = o.CteFrete
 		}
@@ -672,8 +665,8 @@ func (tx *Tx) RestaurarNotas(c Comp, p NotasPreservadas) error {
 		if d.Autorizacao != nil {
 			aut = d.Autorizacao.Format(domain.DBTimeLayout)
 		}
-		if _, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.notas SET unidade = ?, chave = ?, cte_frete = ?, peso = ?, autorizacao = ? WHERE id = ?",
-			d.Unidade, d.Chave, d.CteFrete, floatOrNil(d.Peso), aut, n.ID); err != nil {
+		if _, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.notas SET unidade = ?, cte_frete = ?, peso = ?, autorizacao = ? WHERE id = ?",
+			d.Unidade, d.CteFrete, floatOrNil(d.Peso), aut, n.ID); err != nil {
 			return err
 		}
 	}
@@ -681,7 +674,7 @@ func (tx *Tx) RestaurarNotas(c Comp, p NotasPreservadas) error {
 }
 
 // AlterarNota grava os campos que mudaram entre antes e depois (unidade,
-// chave, peso, autorização e CTe do frete) e audita cada um, ligado à
+// peso, autorização e CTe do frete) e audita cada um, ligado à
 // linha do painel da nota.
 func (tx *Tx) AlterarNota(antes, depois Nota, acao string) error {
 	if !domain.UnidadeValida(depois.Unidade) {
@@ -695,9 +688,6 @@ func (tx *Tx) AlterarNota(antes, depois Nota, acao string) error {
 	var muds []mud
 	if antes.Unidade != depois.Unidade {
 		muds = append(muds, mud{"unidadeNota", "unidade", antes.Unidade, depois.Unidade, depois.Unidade})
-	}
-	if antes.Chave != depois.Chave {
-		muds = append(muds, mud{"chaveNota", "chave", antes.Chave, depois.Chave, depois.Chave})
 	}
 	if a, d := numRaw(antes.Peso), numRaw(depois.Peso); a != d {
 		muds = append(muds, mud{"peso", "peso", a, d, floatOrNil(depois.Peso)})
@@ -736,7 +726,7 @@ func (tx *Tx) AlterarNota(antes, depois Nota, acao string) error {
 		return err
 	}
 	// Peso e autorização aparecem no painel: a linha muda de versão. O resto
-	// (CTe do frete, unidade, chave) só interessa a quem lê as notas.
+	// (CTe do frete, unidade) só interessa a quem lê as notas.
 	painel := false
 	for _, m := range muds {
 		painel = painel || m.campo == "peso" || m.campo == "dataHoraNfe"
@@ -794,7 +784,7 @@ type NotaDaLinha struct {
 	PosicaoNaLinha int // 1, 2... (ordem no Documento)
 }
 
-const selectNotasDaLinha = `SELECT n.id, n.viagem_id, n.ordem, n.numero, n.unidade, n.chave, n.peso, COALESCE(n.autorizacao, ''), n.cte_frete,
+const selectNotasDaLinha = `SELECT n.id, n.viagem_id, n.ordem, n.numero, n.unidade, n.peso, COALESCE(n.autorizacao, ''), n.cte_frete,
 	n.alterado_em, n.alterado_por, v.ano, v.mes, v.aut_embarque, v.documento, v.cidade_origem, v.destinatario, v.placa_veiculo,
 	v.cidade_destinatario, v.estado_destinatario, v.situacao, v.ordem,
 	(SELECT COUNT(*) FROM fiscal.notas x WHERE x.viagem_id = v.id)
@@ -811,7 +801,7 @@ func lerNotasDaLinha(ctx context.Context, q querier, where string, args ...any) 
 		var l NotaDaLinha
 		var peso sql.NullFloat64
 		var aut, em string
-		if err := rows.Scan(&l.ID, &l.ViagemID, &l.Ordem, &l.Numero, &l.Unidade, &l.Chave, &peso, &aut, &l.CteFrete, &em, &l.AlteradoPor,
+		if err := rows.Scan(&l.ID, &l.ViagemID, &l.Ordem, &l.Numero, &l.Unidade, &peso, &aut, &l.CteFrete, &em, &l.AlteradoPor,
 			&l.Comp.Ano, &l.Comp.Mes, &l.AE, &l.Documento, &l.CidadeOrigem, &l.Destinatario, &l.Placa, &l.Cidade, &l.UF, &l.Situacao,
 			&l.OrdemDaLinha, &l.NotasDaLinhaN); err != nil {
 			return nil, err

@@ -9,7 +9,6 @@ CREATE TABLE fiscal.notas (
     ordem        INTEGER NOT NULL DEFAULT 0,  -- posição no Documento
     numero       TEXT    NOT NULL,            -- nº da NF, sem zeros à esquerda
     unidade      TEXT    NOT NULL DEFAULT '', -- unidade emitente (lida na DANFE)
-    chave        TEXT    NOT NULL DEFAULT '', -- chave de acesso, 44 dígitos
     peso         REAL,                        -- peso bruto, kg
     autorizacao  TEXT,                        -- protocolo de autorização (data/hora)
     cte_frete    TEXT    NOT NULL DEFAULT '',

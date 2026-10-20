@@ -130,11 +130,11 @@ func (l *danfeLinha) desc() string {
 type atribuicao struct {
 	numero  string
 	nota    *danfe.Record // de onde vêm peso e pedido (a remessa, num par venda/remessa)
-	propria *danfe.Record // a DANFE da própria NF: autorização, chave e unidade
+	propria *danfe.Record // a DANFE da própria NF: autorização e unidade
 }
 
 // ImportDanfe replica IMPORT_DANFE: lê os PDFs, escolhe UMA viagem por nota
-// e grava, no banco fiscal, peso, autorização, chave e unidade de cada
+// e grava, no banco fiscal, peso, autorização e unidade de cada
 // nota; o Pedido vai para a linha. Nunca cria linha nova.
 func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *danfe.Extractor, files []DanfeFile) (*DanfeResult, error) {
 	if len(files) == 0 {
@@ -425,7 +425,7 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 }
 
 // gravarLinha grava as notas da linha no banco fiscal: cada nota com o peso,
-// a autorização, a chave e a unidade da SUA DANFE (reimportar dá o mesmo
+// a autorização e a unidade da SUA DANFE (reimportar dá o mesmo
 // resultado). Nota cujo peso já foi contado em outra da linha (reemissão:
 // mesmo pedido e peso; ou o par venda/remessa) fica com peso 0, para a
 // soma da linha não dobrar. Pedidos concatenados com "-": lote completo
@@ -498,9 +498,6 @@ func gravarLinha(tx *store.Tx, l *danfeLinha, atribs []atribuicao, res *DanfeRes
 		} else if e.Protocolo != nil {
 			depois.Autorizacao = domain.TimePtr(*e.Protocolo)
 		}
-		if at.propria.Chave != "" {
-			depois.Chave = at.propria.Chave
-		}
 		if at.propria.Unidade != "" {
 			depois.Unidade = at.propria.Unidade
 		}
@@ -571,7 +568,7 @@ func gravarLinha(tx *store.Tx, l *danfeLinha, atribs []atribuicao, res *DanfeRes
 // notaMudou: algo da DANFE difere do que a nota já tem (autorização com
 // tolerância de 1 s, peso de meio grama).
 func notaMudou(a, b store.Nota) bool {
-	if a.Unidade != b.Unidade || a.Chave != b.Chave {
+	if a.Unidade != b.Unidade {
 		return true
 	}
 	if (a.Peso == nil) != (b.Peso == nil) || (a.Peso != nil && math.Abs(*a.Peso-*b.Peso) > 0.0005) {

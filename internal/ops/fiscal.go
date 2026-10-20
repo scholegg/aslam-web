@@ -18,22 +18,19 @@ import (
 // Campos editáveis de uma nota (chaves usadas pela tela e pela auditoria).
 const (
 	NotaUnidade     = "unidade"
-	NotaChave       = "chave"
 	NotaPeso        = "peso"
 	NotaAutorizacao = "autorizacao"
 	NotaCteFrete    = "cteFrete"
 )
 
 // CamposNota: os campos editáveis da nota, na ordem da tela.
-var CamposNota = []string{NotaUnidade, NotaChave, NotaPeso, NotaAutorizacao, NotaCteFrete}
+var CamposNota = []string{NotaUnidade, NotaPeso, NotaAutorizacao, NotaCteFrete}
 
 // TextoNota: o campo da nota como a tela mostra (e como volta digitado).
 func TextoNota(campo string, n store.Nota) string {
 	switch campo {
 	case NotaUnidade:
 		return n.Unidade
-	case NotaChave:
-		return n.Chave
 	case NotaCteFrete:
 		return n.CteFrete
 	case NotaPeso:
@@ -60,15 +57,6 @@ func AplicarCampoNota(campo, raw string, n *store.Nota) error {
 			return Userf("Unidade emitente inválida: use %s.", strings.Join(domain.UnidadesEmitentes, ", "))
 		}
 		n.Unidade = u
-	case NotaChave:
-		k, ok := domain.NormalizarChave(raw)
-		if !ok {
-			return Userf("A chave de acesso tem 44 dígitos.")
-		}
-		if k != "" && domain.NotaDaChave(k) != n.Numero {
-			return Userf("Esta chave é da nota %s, não da %s.", domain.NotaDaChave(k), n.Numero)
-		}
-		n.Chave = k
 	case NotaCteFrete:
 		c, ok := domain.NormalizarCTe(raw)
 		if !ok {
@@ -100,7 +88,7 @@ const (
 )
 
 // GravarFiscais aplica, numa transação, as células alteradas na tela Dados
-// Fiscais de um mês: notas (unidade, chave, peso, autorização, CTe do
+// Fiscais de um mês: notas (unidade, peso, autorização, CTe do
 // frete) ou entregas (descarga, diferença, CTe das diárias e da
 // devolução). Como em Dados completos, valida tudo antes e aponta conflito
 // com quem alterou depois que a tela foi aberta.
@@ -237,8 +225,6 @@ func rotuloNota(campo string) string {
 	switch campo {
 	case NotaUnidade:
 		return "Unidade emitente"
-	case NotaChave:
-		return "Chave de acesso"
 	case NotaPeso:
 		return "Peso"
 	case NotaAutorizacao:

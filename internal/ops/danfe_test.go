@@ -11,7 +11,7 @@ import (
 	"aslam/internal/store"
 )
 
-// DANFE grava nota a nota no banco fiscal: peso, autorização, chave e
+// DANFE grava nota a nota no banco fiscal: peso, autorização e
 // unidade de cada NF; a linha mostra a soma; NF repetida entre unidades se
 // resolve pela unidade emitente; reemissão não soma duas vezes.
 func TestDanfePorNota(t *testing.T) {
@@ -87,7 +87,7 @@ func TestDanfePorNota(t *testing.T) {
 		t.Errorf("reemissão somou duas vezes: %v", reem.Peso)
 	}
 	ns, _ := s.NotasDe(ctx, []int64{a.ID, matupa200.ID, reem.ID})
-	if n := ns[a.ID][1]; n.Numero != "101" || n.Unidade != "Sinop" || len(n.Chave) != 44 || n.Peso == nil || *n.Peso != 500.5 {
+	if n := ns[a.ID][1]; n.Numero != "101" || n.Unidade != "Sinop" || n.Peso == nil || *n.Peso != 500.5 {
 		t.Errorf("nota 101: %+v", n)
 	}
 	if ns[matupa200.ID][0].Unidade != "Matupá" || ns[reem.ID][1].Peso == nil || *ns[reem.ID][1].Peso != 0 {

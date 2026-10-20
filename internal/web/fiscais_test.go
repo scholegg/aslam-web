@@ -13,7 +13,7 @@ import (
 )
 
 // Administração → Dados Fiscais: só administrador; notas e entregas do
-// mês; gravação com validação (unidade, chave da própria nota), conflito
+// mês; gravação com validação (unidade, peso), conflito
 // e auditoria; Dados completos trava peso de linha com várias notas.
 func TestDadosFiscais(t *testing.T) {
 	a := novoAmbiente(t, Config{})
@@ -62,20 +62,18 @@ func TestDadosFiscais(t *testing.T) {
 	ed := func(campo, valor, orig string) string {
 		return `{"id":` + id + `,"campo":"` + campo + `","valor":"` + valor + `","orig":"` + orig + `"}`
 	}
-	// Unidade fora da lista e chave de outra nota: nada é gravado.
-	chaveOutra := "51260612345678000190550010000886091012345678" // nº 88609
-	code, body := post(&adm, `{"comp":"2026-06","visao":"notas","edicoes":[`+ed("unidade", "Cuiabá", "")+`,`+ed("chave", chaveOutra, "")+`]}`)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(body, `"campo":"unidade"`) || !strings.Contains(body, "da nota 88609") {
+	// Unidade fora da lista e peso inválido: nada é gravado; chave de acesso não é campo.
+	code, body := post(&adm, `{"comp":"2026-06","visao":"notas","edicoes":[`+ed("unidade", "Cuiabá", "")+`,`+ed("peso", "-3", "")+`,`+ed("chave", "123", "")+`]}`)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(body, `"campo":"unidade"`) || !strings.Contains(body, `"campo":"peso"`) || !strings.Contains(body, `"campo":"chave"`) {
 		t.Fatalf("validação: %d %s", code, body)
 	}
-	chave := "51260612345678000190550010000886071012345678" // nº 88607
-	code, body = post(&adm, `{"comp":"2026-06","visao":"notas","edicoes":[`+ed("unidade", "matupa", "")+`,`+ed("chave", chave, "")+`,`+
+	code, body = post(&adm, `{"comp":"2026-06","visao":"notas","edicoes":[`+ed("unidade", "matupa", "")+`,`+
 		ed("peso", "1.200,5", "")+`,`+ed("autorizacao", "10/06/2026 08:30:00", "")+`,`+ed("cteFrete", "12345", "")+`]}`)
 	if code != 200 || !strings.Contains(body, `"ok":true`) {
 		t.Fatalf("gravar nota: %d %s", code, body)
 	}
 	ns, _ := a.st.NotasDe(ctx, []int64{n1.ViagemID})
-	if g := ns[n1.ViagemID][0]; g.Unidade != "Matupá" || g.Chave != chave || g.Peso == nil || *g.Peso != 1200.5 || g.CteFrete != "12345" || g.Autorizacao == nil {
+	if g := ns[n1.ViagemID][0]; g.Unidade != "Matupá" || g.Peso == nil || *g.Peso != 1200.5 || g.CteFrete != "12345" || g.Autorizacao == nil {
 		t.Errorf("nota gravada: %+v", g)
 	}
 	// Quem abriu antes e grava de novo esbarra no conflito.
@@ -102,7 +100,7 @@ func TestDadosFiscais(t *testing.T) {
 			campos[e.Campo] = true
 		}
 	}
-	for _, k := range []string{"unidadeNota", "chaveNota", "peso", "dataHoraNfe", "cteFrete", "gastosDescargas", "cteDiarias"} {
+	for _, k := range []string{"unidadeNota", "peso", "dataHoraNfe", "cteFrete", "gastosDescargas", "cteDiarias"} {
 		if !campos[k] {
 			t.Errorf("auditoria sem %s: %v", k, campos)
 		}

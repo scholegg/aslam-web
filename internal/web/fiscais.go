@@ -15,7 +15,7 @@ import (
 // ─────────────────────────────────────────────────────────────
 //  ADMINISTRAÇÃO → DADOS FISCAIS: o banco fiscal de um mês, na mesma
 //  tabela de Dados completos. Duas visões: uma linha por NOTA (unidade,
-//  chave, peso, autorização, CTe do frete) ou por ENTREGA (descarga,
+//  peso, autorização, CTe do frete) ou por ENTREGA (descarga,
 //  diferença, CTe das diárias e da devolução).
 // ─────────────────────────────────────────────────────────────
 
@@ -54,7 +54,6 @@ var colunasNotas = []dadosColuna{
 	fcol("cidadeOrigem", "Cidade origem", "", "texto", 120, true),
 	fcol("placa", "Placa", "", "texto", 90, true),
 	fcol(ops.NotaUnidade, "Unidade emitente", "Matupá, Nova Canaã do Norte ou Sinop", "texto", 160, false),
-	fcol(ops.NotaChave, "Chave de acesso", "44 dígitos", "texto", 330, false),
 	fcol(ops.NotaPeso, "Peso (kg)", "ex.: 1234,567", "num", 110, false),
 	fcol(ops.NotaAutorizacao, "Autorização NF-e", "dd/mm/aaaa hh:mm:ss", "data", 160, false),
 	fcol(ops.NotaCteFrete, "CTe do frete", "número do CT-e", "texto", 130, false),

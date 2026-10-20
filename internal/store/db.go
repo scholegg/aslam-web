@@ -260,7 +260,7 @@ type Tx struct {
 	// autorização (sem nota onde ficar).
 	fiscalSemNota int
 	// soNotas: a transação só mexeu em dados das notas que o painel não
-	// mostra (CTe do frete, unidade, chave): o evento sai como "notas", e a
+	// mostra (CTe do frete, unidade): o evento sai como "notas", e a
 	// tela do painel não recarrega por isso.
 	soNotas, mexeuLinha bool
 }
