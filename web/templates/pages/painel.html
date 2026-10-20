@@ -31,7 +31,7 @@
             <div class="flex items-center gap-[7px] flex-wrap justify-end">
                 <button type="button" id="btnNewRecord" class="btn btn-accent btn-sm" title="Importar registros a partir de arquivo CSV (Ctrl+Alt+N)">Importar CSV</button>
                 <button type="button" id="btnImportDanfe" class="btn btn-accent btn-sm" title="Extrair protocolo, peso bruto e nº do pedido de DANFEs em PDF">Importar DANFE</button>
-                <a id="btnExport" class="btn btn-sm" href="/exportar?c={{$v.State.Comp}}" title="Baixar a competência em .xlsx (layout A:AR)">{{icon "download"}}Exportar .xlsx</a>
+                <a id="btnExport" class="btn btn-sm" href="/exportar?c={{$v.State.Comp}}" title="Baixar a competência em .xlsx (colunas da exportação: origem, documento, cliente, veículo, chegada, saída, diárias, local e área)">{{icon "download"}}Exportar .xlsx</a>
                 <span id="clearWrap" class="contents">{{template "painel_clear" $v}}</span>
             </div>
         </div>

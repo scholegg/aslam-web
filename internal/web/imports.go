@@ -201,7 +201,6 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		nome = fmt.Sprintf("Aslam-%d.xlsx", ano)
 	}
 	var data []planilha.CompData
-	var calcs []store.Calc
 	for _, c := range comps {
 		trips, err := s.st.Trips(r.Context(), c)
 		if err != nil {
@@ -209,17 +208,11 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data = append(data, planilha.CompData{Comp: c, Trips: trips})
-		cs, err := s.st.Calcs(r.Context(), c)
-		if err != nil {
-			s.fail(w, r, err, http.StatusInternalServerError)
-			return
-		}
-		calcs = append(calcs, cs...)
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+asciiName(nome)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
-	if err := planilha.Export(w, data, calcs); err != nil {
+	if err := planilha.ExportPainel(w, data); err != nil {
 		s.logf("exportação: %v", err)
 	}
 }

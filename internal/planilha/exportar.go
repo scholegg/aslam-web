@@ -107,29 +107,50 @@ func colName(n int) string {
 	return s
 }
 
-func writeMonthSheet(f *excelize.File, st *styles, name string, c CompData) error {
+// ColunasPainel: as colunas do .xlsx baixado pelo botão Exportar do painel,
+// na ordem do layout. A exportação vai para outras áreas, que só precisam
+// destas; o layout completo (A:AR) fica em Export.
+var ColunasPainel = []string{
+	"cidadeOrigem", "documento", "destinatario", "cidadeDestinatario", "estadoDestinatario",
+	"motorista", "placaVeiculo", "placaCarreta", "transportadora", "chegadaCliente",
+	"dataHoraInicio", "saidaCliente", "horasNaDiaria", "valorAutorizado", "local", "areaResponsavel",
+}
+
+var camposPainel = func() []domain.Field {
+	out := make([]domain.Field, 0, len(ColunasPainel))
+	for _, k := range ColunasPainel {
+		f := domain.FieldByKey(k)
+		if f == nil {
+			panic("planilha: coluna de exportação desconhecida: " + k)
+		}
+		out = append(out, *f)
+	}
+	return out
+}()
+
+func writeMonthSheet(f *excelize.File, st *styles, name string, c CompData, campos []domain.Field) error {
 	sw, err := f.NewStreamWriter(name)
 	if err != nil {
 		return err
 	}
-	for _, fl := range domain.Fields {
-		if err := sw.SetColWidth(fl.Col, fl.Col, fl.Width); err != nil {
+	for i, fl := range campos {
+		if err := sw.SetColWidth(i+1, i+1, fl.Width); err != nil {
 			return err
 		}
 	}
 	if err := sw.SetPanes(&excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
 		return err
 	}
-	header := make([]any, len(domain.Fields))
-	for i, fl := range domain.Fields {
+	header := make([]any, len(campos))
+	for i, fl := range campos {
 		header[i] = excelize.Cell{StyleID: st.header, Value: fl.Header}
 	}
 	if err := sw.SetRow("A1", header); err != nil {
 		return err
 	}
 	for r, t := range c.Trips {
-		row := make([]any, len(domain.Fields))
-		for i, fl := range domain.Fields {
+		row := make([]any, len(campos))
+		for i, fl := range campos {
 			row[i] = excelize.Cell{StyleID: st.styleFor(fl), Value: cellValue(t, fl)}
 		}
 		if err := sw.SetRow(fmt.Sprintf("A%d", r+2), row); err != nil {
@@ -141,7 +162,7 @@ func writeMonthSheet(f *excelize.File, st *styles, name string, c CompData) erro
 		last = 2 // a tabela do Excel exige ao menos uma linha de corpo
 	}
 	if err := sw.AddTable(&excelize.Table{
-		Range:     fmt.Sprintf("A1:%s%d", colName(len(domain.Fields)), last),
+		Range:     fmt.Sprintf("A1:%s%d", colName(len(campos)), last),
 		Name:      tableName(c.Comp),
 		StyleName: "TableStyleMedium2",
 	}); err != nil {
@@ -206,9 +227,20 @@ func writeCalcSheet(f *excelize.File, st *styles, calcs []store.Calc) error {
 	return sw.Flush()
 }
 
-// Export grava as competências (uma aba por mês, nome = mês) e, se houver,
-// o histórico de cálculos. Mais de um ano no mesmo arquivo usa "JUNHO 2026".
+// Export grava as competências no layout completo A:AR (uma aba por mês,
+// nome = mês) e, se houver, o histórico de cálculos. Mais de um ano no mesmo
+// arquivo usa "JUNHO 2026". É o formato que a importação de planilha lê.
 func Export(w io.Writer, comps []CompData, calcs []store.Calc) error {
+	return exportar(w, comps, calcs, domain.Fields)
+}
+
+// ExportPainel grava as competências só com as ColunasPainel, sem a aba de
+// cálculos: é o arquivo do botão Exportar do painel.
+func ExportPainel(w io.Writer, comps []CompData) error {
+	return exportar(w, comps, nil, camposPainel)
+}
+
+func exportar(w io.Writer, comps []CompData, calcs []store.Calc, campos []domain.Field) error {
 	f := excelize.NewFile()
 	defer f.Close()
 	st, err := newStyles(f)
@@ -233,7 +265,7 @@ func Export(w io.Writer, comps []CompData, calcs []store.Calc) error {
 		} else if _, err := f.NewSheet(name); err != nil {
 			return err
 		}
-		if err := writeMonthSheet(f, st, name, c); err != nil {
+		if err := writeMonthSheet(f, st, name, c, campos); err != nil {
 			return err
 		}
 	}
