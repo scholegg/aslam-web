@@ -31,11 +31,11 @@ type NotasAE struct {
 	Clientes []string // destinatários das linhas da AE, sem repetir
 	Completa bool     // há notas e todas têm o CTe do frete
 	ComCTe   int
-	Resumo  string // "88607, 88608 +2"
-	Lista   string // todas (dica)
-	CTes    string // CTes digitados (dica)
-	PodeCTe bool   // o usuário pode abrir a janela de CTe
-	SemAE   bool
+	Resumo   string // "88607, 88608 +2"
+	Lista    string // todas (dica)
+	CTes     string // CTes digitados (dica)
+	PodeCTe  bool   // o usuário pode abrir a janela de CTe
+	SemAE    bool
 }
 
 // maxNotasResumo: notas mostradas na célula antes do "+N".
