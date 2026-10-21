@@ -27,7 +27,11 @@
                            placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
                     <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
                 </span>
-                <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite"></span>
+                <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
+                <span class="mpa-busca-nav" data-mpa-busca-nav hidden>
+                    <button type="button" class="mpa-btn sm" data-mpa-busca-ir="-1" title="Veículo anterior (Shift+Enter)" aria-label="Veículo anterior">{{icon "chevL"}}</button>
+                    <button type="button" class="mpa-btn sm" data-mpa-busca-ir="1" title="Próximo veículo (Enter)" aria-label="Próximo veículo">{{icon "chevR"}}</button>
+                </span>
             </div>
         </div>
         <div class="mpa-upd">

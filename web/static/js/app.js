@@ -1343,6 +1343,7 @@
         let uf = '';
         let atual = null;   // elemento sob o mouse
         let fixo = null;    // dica presa por clique/toque
+        let fixoBusca = false; // a dica presa foi aberta pela busca
 
         // ── Diárias correndo: o valor cresce a cada segundo ──
         function contarDiarias() {
@@ -1371,7 +1372,9 @@
             const m = 12;
             let left = x + 16, top = y + 16;
             if (left + r.width > innerWidth - m) left = Math.max(m, x - r.width - 16);
-            if (top + r.height > innerHeight - m) top = Math.max(m, innerHeight - r.height - m);
+            // Sem espaço abaixo: acima do ponto (sem cobrir o caminhão); sem
+            // espaço nem acima, encosta na borda de baixo.
+            if (top + r.height > innerHeight - m) top = y - r.height - 16 >= m ? y - r.height - 16 : Math.max(m, innerHeight - r.height - m);
             tip.style.left = left + 'px';
             tip.style.top = top + 'px';
         }
@@ -1380,6 +1383,7 @@
             if (!c) return;
             tip.replaceChildren(c);
             tip.hidden = false;
+            tip.style.visibility = '';
             contarDiarias();
             if (x == null) {
                 const r = el.getBoundingClientRect();
@@ -1388,7 +1392,7 @@
             }
             posicionar(x, y);
         }
-        function esconder() { tip.hidden = true; tip.replaceChildren(); }
+        function esconder() { tip.hidden = true; tip.style.visibility = ''; tip.replaceChildren(); }
         function focar(v, on) {
             $$('.mpa-truck[data-v="' + v + '"]', raiz).forEach(el => el.classList.toggle('foco', on));
         }
@@ -1410,7 +1414,9 @@
             if (!fixo) return;
             fixo.classList.remove('foco');
             fixo = null;
+            fixoBusca = false;
             esconder();
+            rotuloBusca();
         }
 
         // ── Métrica (indicadores) e estado selecionado ──
@@ -1465,12 +1471,18 @@
 
         // ── Busca: destaca os caminhões que batem com todos os termos (sem
         //    acento e sem maiúsculas; placa com ou sem hífen); os outros
-        //    ficam apagados. Vale para a troca de mês/semana e a recarga. ──
+        //    ficam apagados. O primeiro encontrado abre o balão da viagem;
+        //    Enter / Shift+Enter (ou as setas) passam para o próximo e o
+        //    anterior. Vale para a troca de mês/semana e a recarga. ──
         let busca = '';
+        let achados = [];     // caminhões encontrados à vista, um por viagem
+        let iBusca = 0;       // o que está com o balão aberto
         let buscaFoco = null; // posição do cursor quando a recarga troca o mapa
         const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const compacto = s => s.replace(/[^a-z0-9|]/g, '');
-        function setBusca(q) {
+        // reabrir: undefined abre o primeiro; na recarga, a chave (data-busca)
+        // do caminhão que estava com o balão, ou null se não havia balão.
+        function setBusca(q, reabrir) {
             busca = q || '';
             const termos = norm(busca).split(/\s+/).filter(Boolean);
             const input = $('#mpaBusca', raiz);
@@ -1485,19 +1497,78 @@
                 t.classList.toggle('achado', ok);
             });
             contarBusca();
+            if (!termos.length || !achados.length) { if (fixoBusca) soltar(); return; }
+            if (reabrir === null) return;
+            const i = reabrir ? achados.findIndex(t => t.dataset.busca === reabrir) : -1;
+            abrirBusca(i >= 0 ? i : 0, false);
         }
-        // Quantos caminhões encontrados estão à vista (o status escolhido
-        // e o estado aproximado também apagam caminhões).
+        // Os caminhões encontrados à vista (o status escolhido e o estado
+        // aproximado também apagam caminhões). Se o do balão saiu de vista,
+        // o balão passa para o primeiro que ficou.
         function contarBusca() {
-            const n = $('[data-mpa-busca-n]', raiz);
-            if (!n) return;
-            if (!busca.trim()) { n.textContent = ''; return; }
-            const vistos = new Set($$('.mpa-truck.achado:not(.apagado):not(.fora)', raiz).map(t => t.dataset.v));
-            n.innerHTML = vistos.size ? '<b>' + vistos.size + '</b> ' + (vistos.size === 1 ? 'veículo' : 'veículos') : 'Nenhum veículo em viagem';
+            const vistos = new Set();
+            achados = $$('.mpa-truck.achado:not(.apagado):not(.fora)', raiz).filter(t => !vistos.has(t.dataset.v) && vistos.add(t.dataset.v));
+            if (iBusca >= achados.length) iBusca = 0;
+            if (fixoBusca && achados.indexOf(fixo) < 0) {
+                if (achados.length) abrirBusca(0, false); else soltar();
+            }
+            rotuloBusca();
         }
+        function rotuloBusca() {
+            const n = $('[data-mpa-busca-n]', raiz);
+            const nav = $('[data-mpa-busca-nav]', raiz);
+            const k = busca.trim() ? achados.length : 0;
+            if (nav) nav.hidden = k < 2;
+            if (!n) return;
+            if (!busca.trim()) n.textContent = '';
+            else if (!k) n.textContent = 'Nenhum veículo encontrado';
+            else if (k === 1) n.innerHTML = '<b>1</b> veículo';
+            else n.innerHTML = fixoBusca ? '<b>' + (iBusca + 1) + '</b> de ' + k + ' veículos' : '<b>' + k + '</b> veículos';
+        }
+        // Abre o balão do i-ésimo caminhão encontrado (preso, como no clique).
+        // Caminhão fora da tela (no celular o mapa fica abaixo): enquanto se
+        // digita, só destaca; Enter, as setas ou a contagem rolam até ele.
+        function abrirBusca(i, rolar) {
+            if (!achados.length) return;
+            iBusca = (i + achados.length) % achados.length;
+            const cam = achados[iBusca];
+            if (!naTela(cam)) {
+                if (!rolar) { if (fixoBusca) soltar(); rotuloBusca(); return; }
+                cam.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
+            if (atual && atual.dataset.v != null) focar(atual.dataset.v, false);
+            atual = null;
+            if (fixo) fixo.classList.remove('foco');
+            fixo = cam;
+            fixoBusca = true;
+            cam.classList.add('foco');
+            mostrar(cam);
+            rotuloBusca();
+        }
+        function andarBusca(passo) { abrirBusca(fixoBusca ? iBusca + passo : iBusca, true); }
+        function naTela(el) {
+            const r = el.getBoundingClientRect();
+            return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+        }
+        // O balão preso acompanha o caminhão quando a página rola ou muda de
+        // tamanho; some enquanto o caminhão está fora da tela.
+        function seguir() {
+            if (!fixo || tip.hidden) return;
+            const r = fixo.getBoundingClientRect();
+            tip.style.visibility = naTela(fixo) ? '' : 'hidden';
+            posicionar(r.left + r.width / 2, r.top + r.height / 2);
+        }
+        let seguindo = false;
+        window.addEventListener('scroll', () => {
+            if (seguindo || !fixo) return;
+            seguindo = true;
+            requestAnimationFrame(() => { seguindo = false; seguir(); });
+        }, true);
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
         raiz.addEventListener('keydown', e => {
-            if (e.target.id === 'mpaBusca' && e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); }
+            if (e.target.id !== 'mpaBusca') return;
+            if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); }
+            else if (e.key === 'Enter') { e.preventDefault(); andarBusca(e.shiftKey ? -1 : 1); }
         });
         document.addEventListener('htmx:beforeSwap', e => {
             const input = $('#mpaBusca', raiz);
@@ -1507,12 +1578,14 @@
 
         // ── Recarga (troca de mês/semana, ao vivo e a cada 2 minutos) ──
         function preparar() {
+            const reabrir = fixoBusca && fixo ? fixo.dataset.busca : null;
             atual = null;
             fixo = null;
+            fixoBusca = false;
             esconder();
             setMetrica(metrica);
             setUF(uf);
-            setBusca(busca);
+            setBusca(busca, reabrir);
             if (buscaFoco) {
                 const input = $('#mpaBusca', raiz);
                 if (input) { input.focus(); input.setSelectionRange(buscaFoco[0], buscaFoco[1]); }
@@ -1541,6 +1614,7 @@
         setInterval(contarDiarias, 1000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar(); });
         window.addEventListener('resize', debounce(zoom, 150));
+        window.addEventListener('resize', debounce(seguir, 700)); // depois da transição do zoom
 
         // ── Eventos ──
         raiz.addEventListener('mouseover', e => entrar(alvo(e.target), e.clientX, e.clientY));
@@ -1555,6 +1629,10 @@
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
             if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
             if (t.closest('[data-mpa-busca-limpar]')) { setBusca(''); const i = $('#mpaBusca', raiz); if (i) i.focus(); return; }
+            const ir = t.closest('[data-mpa-busca-ir]');
+            if (ir) { andarBusca(Number(ir.dataset.mpaBuscaIr)); return; }
+            if (t.closest('[data-mpa-busca-n]') && achados.length) { abrirBusca(iBusca, true); return; }
+            if (t.closest('.mpa-busca-g')) return; // clicar na busca não fecha o balão
             if (t.closest('[data-mpa-brasil]')) { soltar(); setUF(''); return; }
             const cam = t.closest('.mpa-truck');
             if (cam) {

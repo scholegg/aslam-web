@@ -751,8 +751,12 @@
     .mpa-busca-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .mpa-busca-l .tsearch { min-width: 180px; }
     .mpa-busca-l .tsearch input:focus-visible { outline: none; } /* o foco aparece na caixa (focus-within) */
-    .mpa-busca-n { font-size: 11px; color: var(--label); white-space: nowrap; }
+    .mpa-busca-n { font-size: 11px; color: var(--label); white-space: nowrap; cursor: pointer; }
+    .mpa-busca-n:hover { color: #fff; }
     .mpa-busca-n b { color: #fff; font-weight: 600; }
+    .mpa-busca-nav { display: inline-flex; gap: 4px; }
+    .mpa-btn.sm { width: 26px; height: 26px; border-radius: 7px; }
+    .mpa-btn.sm svg { width: 13px; height: 13px; }
     .mpa-upd { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--label); }
     .mpa-upd b { color: #fff; font-weight: 600; }
     .mpa-btn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--label); border: 1px solid var(--border); background: var(--panel); transition: color .15s, border-color .15s; }
