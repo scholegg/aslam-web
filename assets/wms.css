@@ -31,8 +31,13 @@
         color: #FDE68A; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); }
     .wms-manut svg { width: 18px; height: 18px; flex: none; stroke-width: 1.9; color: var(--color-warn); }
 
-    /* Fluxo por status (quadro "Status do veículo" do PAINEL) */
-    .wms-fluxo { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; flex: none; }
+    /* Status e indicadores: as duas linhas de cards ocupam a largura toda,
+       com o mesmo espaço entre elas e entre os demais blocos da tela. */
+    .wms-indicadores { display: flex; flex-direction: column; gap: 11px; flex: none; }
+
+    /* Fluxo por status (quadro "Status do veículo" do PAINEL): os cards em
+       andamento numa linha só, cada um com a mesma largura. */
+    .wms-fluxo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 11px; flex: none; }
     .wms-etapa { --t: #8B97A8; --tb: rgba(139,151,168,.10); position: relative; font: inherit; text-align: left; display: grid; grid-template-columns: auto 1fr; align-items: baseline;
         gap: 0 7px; padding: 8px 10px 9px; border-radius: 10px; min-width: 0; background: var(--color-card); border: 1px solid var(--color-line);
         transition: border-color .12s, background .12s, transform .12s; }
@@ -199,17 +204,25 @@
     .wms-lista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 7px; font-size: 12px; background: var(--color-panel); border: 1px solid var(--color-line); }
     .wms-lista li.off { opacity: .5; text-decoration: line-through; }
 
-    @media (max-width: 1350px) {
-        .wms-fluxo { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-        .wms-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Telas médias: status em 2 linhas de 3 e indicadores em 3 + 2, sempre
+       na largura toda (sem card sobrando). */
+    @media (max-width: 1100px) {
+        .wms-fluxo { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .wms-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        .wms-kpi { grid-column: span 2; }
+        .wms-kpi:nth-child(n+4) { grid-column: span 3; }
     }
     @media (max-width: 900px) {
         .wms { overflow: auto; }
         .wms-corpo { flex: none; }
         .wms-tabela-card { flex: none; max-height: none; }
-        .wms-fluxo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .wms-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .wms-aponts, .wms-campos, .panel-body.wms-nova, .wms-resumo { grid-template-columns: minmax(0, 1fr); }
         .wms-legenda { display: none; }
+    }
+    @media (max-width: 640px) {
+        .wms-fluxo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wms-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wms-kpi, .wms-kpi:nth-child(n+4) { grid-column: auto; }
+        .wms-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
 }

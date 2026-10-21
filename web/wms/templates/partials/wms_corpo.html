@@ -1,7 +1,7 @@
 {{/* Corpo da tela do WMS: manutenção, fluxo por status, indicadores e
      tabela. É o que /wms/tabela devolve a cada filtro ou evento. */}}
 {{define "wms_corpo"}}{{$t := .Data}}
-<div id="wmsResumo">{{template "wms_resumo" .}}</div>
+<div id="wmsResumo" class="wms-indicadores">{{template "wms_resumo" .}}</div>
 {{template "wms_tabela_card" .}}
 {{end}}
 
