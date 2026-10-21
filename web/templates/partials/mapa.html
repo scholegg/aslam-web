@@ -19,6 +19,17 @@
                 {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
             </div>
         </div>
+        <div class="mpa-sel-g mpa-busca-g">
+            <span class="mpa-lbl">Buscar veículo</span>
+            <div class="mpa-busca-l">
+                <span class="tsearch">{{icon "search"}}
+                    <input id="mpaBusca" type="text" autocomplete="off" aria-label="Buscar veículo no mapa"
+                           placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
+                    <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
+                </span>
+                <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite"></span>
+            </div>
+        </div>
         <div class="mpa-upd">
             <span>Atualizado às <b>{{$v.Atualizado}}</b></span>
             <button type="button" class="mpa-btn" data-mpa-recarregar title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
@@ -57,7 +68,7 @@
                         {{range $v.UFs}}<path d="{{.Path}}" data-uf="{{.UF}}" {{.Niveis}} data-bb="{{.BBox}}"{{if .Total}} class="tem"{{end}}></path>{{end}}
                     </svg>
                     {{range $v.UFs}}{{if .Total}}<span class="mpa-uf" style="left:{{.Left}};top:{{.Top}}" data-uf="{{.UF}}" {{.Qtds}}>{{.UF}}<b>{{.Total}}</b></span>{{end}}{{end}}
-                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-ufs="{{.V.UFs}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
+                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
                 </div>
                 <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
                 {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>{{if $v.MesSemDados}}Nenhuma viagem em {{$v.Comp.Label}}{{else}}Nenhuma viagem nesta semana{{end}}</b>Escolha outro mês ou semana.</div>{{end}}

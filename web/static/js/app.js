@@ -1429,6 +1429,7 @@
                 $('b', l).textContent = q;
                 l.style.opacity = q === '0' ? '0' : '';
             });
+            contarBusca();
         }
         function setUF(u) {
             const palco = $('.mpa-palco', raiz);
@@ -1440,6 +1441,7 @@
             $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('fora', !!uf && !temUF(t.dataset.ufs, uf)));
             const bt = $('[data-mpa-brasil]', raiz);
             if (bt) bt.hidden = !uf;
+            contarBusca();
             zoom();
         }
         // Aproxima o estado (e os caminhões dele): o mapa escala, os
@@ -1461,6 +1463,48 @@
             z.style.transform = 'translate(' + (PW / 2 - z.offsetLeft - k * cx) + 'px,' + (PH / 2 - z.offsetTop - k * cy) + 'px) scale(' + k + ')';
         }
 
+        // ── Busca: destaca os caminhões que batem com todos os termos (sem
+        //    acento e sem maiúsculas; placa com ou sem hífen); os outros
+        //    ficam apagados. Vale para a troca de mês/semana e a recarga. ──
+        let busca = '';
+        let buscaFoco = null; // posição do cursor quando a recarga troca o mapa
+        const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const compacto = s => s.replace(/[^a-z0-9|]/g, '');
+        function setBusca(q) {
+            busca = q || '';
+            const termos = norm(busca).split(/\s+/).filter(Boolean);
+            const input = $('#mpaBusca', raiz);
+            if (input && input.value !== busca) input.value = busca;
+            const limpar = $('[data-mpa-busca-limpar]', raiz);
+            if (limpar) limpar.classList.toggle('show', !!busca);
+            const palco = $('.mpa-palco', raiz);
+            if (palco) palco.classList.toggle('com-busca', termos.length > 0);
+            $$('.mpa-truck', raiz).forEach(t => {
+                if (t._busca == null) { t._busca = norm(t.dataset.busca); t._buscaC = compacto(t._busca); }
+                const ok = termos.length > 0 && termos.every(x => t._busca.includes(x) || (compacto(x) !== '' && t._buscaC.includes(compacto(x))));
+                t.classList.toggle('achado', ok);
+            });
+            contarBusca();
+        }
+        // Quantos caminhões encontrados estão à vista (o status escolhido
+        // e o estado aproximado também apagam caminhões).
+        function contarBusca() {
+            const n = $('[data-mpa-busca-n]', raiz);
+            if (!n) return;
+            if (!busca.trim()) { n.textContent = ''; return; }
+            const vistos = new Set($$('.mpa-truck.achado:not(.apagado):not(.fora)', raiz).map(t => t.dataset.v));
+            n.innerHTML = vistos.size ? '<b>' + vistos.size + '</b> ' + (vistos.size === 1 ? 'veículo' : 'veículos') : 'Nenhum veículo em viagem';
+        }
+        raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
+        raiz.addEventListener('keydown', e => {
+            if (e.target.id === 'mpaBusca' && e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); }
+        });
+        document.addEventListener('htmx:beforeSwap', e => {
+            const input = $('#mpaBusca', raiz);
+            buscaFoco = input && document.activeElement === input && e.detail.target && e.detail.target.id === 'mapa'
+                ? [input.selectionStart, input.selectionEnd] : null;
+        });
+
         // ── Recarga (troca de mês/semana, ao vivo e a cada 2 minutos) ──
         function preparar() {
             atual = null;
@@ -1468,6 +1512,12 @@
             esconder();
             setMetrica(metrica);
             setUF(uf);
+            setBusca(busca);
+            if (buscaFoco) {
+                const input = $('#mpaBusca', raiz);
+                if (input) { input.focus(); input.setSelectionRange(buscaFoco[0], buscaFoco[1]); }
+                buscaFoco = null;
+            }
             contarDiarias();
         }
         function recarregar() {
@@ -1504,6 +1554,7 @@
             const kpi = t.closest('.mpa-kpi');
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
             if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
+            if (t.closest('[data-mpa-busca-limpar]')) { setBusca(''); const i = $('#mpaBusca', raiz); if (i) i.focus(); return; }
             if (t.closest('[data-mpa-brasil]')) { soltar(); setUF(''); return; }
             const cam = t.closest('.mpa-truck');
             if (cam) {

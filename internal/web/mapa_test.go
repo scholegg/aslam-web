@@ -136,6 +136,11 @@ func TestMapa(t *testing.T) {
 	if ae1 == nil || ae1.Balao == nil || ae1.Balao.Sem || ae1.Balao.Ini == 0 || !strings.HasPrefix(ae1.Balao.Valor, "R$") {
 		t.Fatalf("balão das diárias da AE1: %+v", ae1)
 	}
+	// Busca do mapa: AE, placa, motorista, transportadora, origem e as notas.
+	if b := ae2.Busca(); !strings.Contains(b, "AE AE2") || !strings.Contains(b, "DEF4G56") || !strings.Contains(b, "ANA") ||
+		!strings.Contains(b, "202") || !strings.Contains(b, "CLIENTE PR") || !strings.Contains(b, "CURITIBA") {
+		t.Errorf("texto de busca da AE2: %q", b)
+	}
 	if v2, _ := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}, "sem": {"52"}}); v2.Semana != 0 || v2.Total != 3 {
 		t.Errorf("semana inexistente volta para todas: %d %d", v2.Semana, v2.Total)
 	}
@@ -155,7 +160,7 @@ func TestMapa(t *testing.T) {
 		h.ServeHTTP(rr, req)
 		b := rr.Body.String()
 		if rr.Code != 200 || !strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `data-cam="MT"`) || !strings.Contains(b, `data-ini=`) ||
-			!strings.Contains(b, `<td class="mpa-t-data">12/06 10:00</td>`) {
+			!strings.Contains(b, `<td class="mpa-t-data">12/06 10:00</td>`) || !strings.Contains(b, `id="mpaBusca"`) || !strings.Contains(b, `data-busca="AE AE1 | ABC1D23`) {
 			t.Errorf("GET /mapa (hx=%v): %d", p.hx, rr.Code)
 		}
 		if strings.Contains(b, "<b>X</b>") {

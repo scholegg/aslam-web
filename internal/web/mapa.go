@@ -104,6 +104,16 @@ type mapaViagem struct {
 	CamUF                            string // estado onde fica o caminhão
 }
 
+// Busca: o texto em que a barra de pesquisa do mapa procura o caminhão (AE,
+// placa, motorista, transportadora, origem e as notas, clientes e destinos).
+func (v *mapaViagem) Busca() string {
+	partes := []string{"AE " + v.AE, v.Placa, v.Motorista, v.Transp, v.Origem, v.Local}
+	for _, d := range v.Docs {
+		partes = append(partes, d.Documento, d.Cliente, d.Local)
+	}
+	return strings.Join(partes, " | ")
+}
+
 type mapaTruck struct {
 	V         *mapaViagem
 	Left, Top string
