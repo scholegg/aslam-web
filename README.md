@@ -49,6 +49,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | Sem login | Login com acesso por tela (Administração → Usuários: em cada tela, sem acesso, visualização, edição ou acesso total; os modelos operador/administrador/visualização/visualização + relatórios preenchem a grade), exclusão de usuários e auditoria de cada alteração |
 | — | Mapa de Entregas (para quem tem a tela liberada): viagens por estado de destino, um caminhão por viagem aberta e o balão das diárias correndo |
 | — | Usuário pode ser cadastrado sem senha: no primeiro acesso, digita o login e cadastra a própria senha (duas vezes) |
+| — | Apresentação guiada de cada tela na primeira visita (funções, atalhos, menus e o acesso do usuário), que volta pelo menu do usuário ou pela tecla F1 |
 | — | Administração → Importar planilha aceita planilhas parecidas: menos colunas, outra ordem, cabeçalho fora da 1ª linha, abas sem nome de mês |
 | 800/24 e +2 dias fixos nas fórmulas | Diária, franquia e alerta editáveis com vigência; a viagem usa o valor da data de chegada |
 | Sem Chegada, Data/Hora Início mostrava 01/01/1900 | Fica vazia, e a viagem conta como "Sem diárias" |

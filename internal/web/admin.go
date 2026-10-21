@@ -129,6 +129,20 @@ func (s *Server) handleUsuarioExcluir(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
 }
 
+// handleApresentacoes marca as apresentações de tela (tour guiado) como
+// vistas pelo usuário logado: na próxima visita elas não abrem sozinhas.
+func (s *Server) handleApresentacoes(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "formulário inválido", http.StatusBadRequest)
+		return
+	}
+	if err := s.st.MarcarApresentacoes(r.Context(), userOf(r).ID, r.Form["t"]); err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // handleAdminRaiz: /admin abre a primeira seção liberada da Administração.
 func (s *Server) handleAdminRaiz(w http.ResponseWriter, r *http.Request) {
 	if p := userOf(r).PrimeiraAdministracao(); p != "" {

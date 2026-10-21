@@ -1,0 +1,539 @@
+/* ═════════════════════════════════════════════════════════════
+   APRESENTAÇÕES (tour guiado de cada tela)
+   Na primeira visita a cada tela, escurece a página e destaca, um de cada
+   vez, os botões, menus e áreas da tela, com um balão explicando a função
+   e os atalhos. Os passos cujo alvo não está na tela (o nível de acesso
+   esconde o botão, a tabela está vazia...) são pulados: cada usuário vê só
+   o que pode usar. Ao concluir ou pular, o servidor guarda a apresentação
+   como vista; ela volta pelo menu do usuário ("Apresentação desta tela")
+   ou pela tecla F1.
+   ═════════════════════════════════════════════════════════════ */
+(function () {
+    'use strict';
+
+    const body = document.body;
+    if (!body || body.dataset.tourVistos == null) return; // só logado
+    const $ = (sel, root) => (root || document).querySelector(sel);
+    const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+    const page = body.dataset.page || '';
+    const csrfMeta = $('meta[name="csrf-token"]');
+    const CSRF = csrfMeta ? csrfMeta.content : '';
+
+    // Nível do usuário em cada tela ("painel=3;mapa=1") e o que cada nível
+    // libera (Administração → Usuários), vindos do servidor.
+    const grade = {};
+    (body.dataset.acessos || '').split(';').forEach(p => {
+        const [k, v] = p.split('=');
+        if (k) grade[k] = Number(v) || 0;
+    });
+    const nivel = tela => grade[tela] || 0;
+    let telas = {};
+    try { telas = JSON.parse(($('#tourTelas') || {}).textContent || '{}') || {}; } catch (err) { telas = {}; }
+    const NIVEIS = ['Sem acesso', 'Visualização', 'Edição', 'Acesso total'];
+
+    // Passo de boas-vindas: o que é a tela e o acesso do usuário nela.
+    function boasVindas(tela, titulo, texto) {
+        return {
+            titulo,
+            texto: () => {
+                const t = telas[tela] || {};
+                let s = texto + '\n';
+                s += 'Seu acesso nesta tela: ' + NIVEIS[nivel(tela)] + '.';
+                if (t.ajuda) s += '\n' + t.ajuda;
+                return s;
+            },
+        };
+    }
+    // Menu do usuário: lista o que ele tem (o menu já vem filtrado pelo acesso).
+    const passoMenu = {
+        alvo: '[data-menu-toggle]',
+        titulo: 'Menu do usuário',
+        texto: () => {
+            const itens = $$('[data-menu-panel] a, [data-menu-panel] button')
+                .map(el => el.textContent.replace('F1', '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+            return 'No ícone de pessoa ficam seu nome, o seu modelo de acesso e os atalhos para as telas liberadas para você:\n' +
+                itens.join(' · ') + '.\nEm "Apresentação desta tela" (ou [F1]) você revê este tour quando quiser.';
+        },
+    };
+    const passoFim = {
+        titulo: 'Pronto!',
+        texto: 'Esta apresentação não abre mais sozinha. Para rever, use "Apresentação desta tela" no menu do usuário ou a tecla [F1].',
+    };
+
+    // Usuários: abre o primeiro cartão que tem o alvo do passo (e fecha os outros).
+    function abrirUsuarioCom(alvo) {
+        const el = $(alvo);
+        const d = el && el.closest('details.user-acc');
+        if (!d) return;
+        $$('details.user-acc[open]').forEach(x => { if (x !== d) x.open = false; });
+        d.open = true;
+    }
+
+    // ── Roteiros ──
+    // alvo: seletor do elemento destacado (o primeiro visível); sem alvo, o
+    // balão fica no centro. se: condição extra. antes: preparo do passo.
+    const ROTEIROS = {
+        painel: [
+            boasVindas('painel', 'Controle de Viagens',
+                'Aqui ficam as viagens do mês: cada linha é um documento (nota) com AE, destinatário, motorista, placas, transportadora e previsão de entrega. A tela se atualiza sozinha quando alguém altera algo (● ao vivo).'),
+            { alvo: '#stats', titulo: 'Cards de status',
+                texto: 'Quantas viagens há em cada situação no mês. Clique num card para filtrar a lista por ela; clique de novo, ou em "Limpar filtros", para voltar.' },
+            { alvo: '#statAlertCard', titulo: 'Alertas',
+                texto: 'Viagens paradas no cliente há mais tempo que o limite de permanência. Clique para ver a lista dos alertas.' },
+            { alvo: '#navHome', titulo: 'Início', texto: 'Volta ao filtro completo do mês (sem card, data ou busca).' },
+            { alvo: '#navCalendar', titulo: 'Meses', texto: 'Escolhe a competência (mês) que a tabela mostra.' },
+            { alvo: '#btnReports', titulo: 'Relatórios', se: () => nivel('relatorios') > 0,
+                texto: 'Abre o painel analítico, com indicadores e gráficos das viagens.' },
+            { alvo: '#btnMapa', titulo: 'Mapa de Entregas', texto: 'Abre o mapa com as viagens por estado e os caminhões em trânsito.' },
+            { alvo: '#btnNewRecord', titulo: 'Importar CSV',
+                texto: 'Carrega as viagens do mês a partir do CSV do rastreamento: você confere o resumo antes de gravar. Atalho: [Ctrl+Alt+N].' },
+            { alvo: '#btnImportDanfe', titulo: 'Importar DANFE',
+                texto: 'Lê os PDFs das notas (pode escolher vários) e grava, em cada nota, o peso, a data de emissão e a unidade emitente.' },
+            { alvo: '#filterDate', titulo: 'Prev. Entrega',
+                texto: 'Filtra pela data de entrega (01/01/2026) ou pela semana de entrega (S32).' },
+            { alvo: '#search', destaque: '.tsearch', titulo: 'Buscar',
+                texto: 'Procura por destinatário, motorista, transportadora, documento ou AE enquanto você digita. O X limpa a busca.' },
+            { alvo: '#tbody tr[data-id] .doc-eye-btn', titulo: 'Datas do documento',
+                texto: () => 'Passe o mouse para ver as datas da viagem; clique para abrir peso, valor da descarga, R$/tonelada e a calculadora' +
+                    (nivel('painel') >= 2 ? ', e para alterar a Previsão de Entrega enquanto o registro não foi revisado.' : '.') },
+            { alvo: '#tbody tr[data-id] .doc-info-btn', titulo: 'Informações',
+                texto: () => 'As observações do documento (o ícone fica marcado quando há alguma). ' +
+                    (nivel('painel') >= 2 ? 'Clique para escrever ou alterar.' : 'Clique para ler.') },
+            { alvo: '#tbody tr[data-id] .doc-return-btn', titulo: 'Devoluções',
+                texto: 'A devolução do documento: informada, revendida ou entregue, com as observações.' },
+            { alvo: '#tbody tr[data-id]', titulo: 'Linha selecionada',
+                texto: () => 'Clique numa linha para selecioná-la.' +
+                    (nivel('painel') >= 2 ? ' Com a linha selecionada, [Ctrl+Alt+G] abre os gastos com descarga do documento.' : '') },
+            { titulo: 'Atalhos do painel',
+                texto: () => (nivel('painel') >= 3 ? '[Ctrl+Alt+N] importa um CSV.\n' : '') +
+                    (nivel('painel') >= 2 ? '[Ctrl+Alt+G] abre a descarga da linha selecionada.\n' : '') +
+                    '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
+            passoMenu,
+            passoFim,
+        ],
+
+        mapa: [
+            boasVindas('mapa', 'Mapa de Entregas',
+                'As viagens do mês por estado de destino, com o status de cada AE e um caminhão para cada viagem ainda não entregue.'),
+            { alvo: '.mpa-sel-g', titulo: 'Mês', texto: 'Escolhe a competência (mês) do mapa.' },
+            { alvo: '.mpa-sel-g + .mpa-sel-g', titulo: 'Semana de embarque',
+                texto: 'Filtra por semana de embarque. O número ao lado de cada semana é a quantidade de viagens.' },
+            { alvo: '.mpa-busca-g', titulo: 'Buscar veículo',
+                texto: 'Digite AE, placa, motorista, transportadora, cliente, nota ou cidade: os caminhões encontrados ficam em destaque e o balão de informações abre no primeiro. [Enter] e [Shift+Enter] (ou as setas) passam para o próximo e o anterior; [Esc] limpa.' },
+            { alvo: '.mpa-upd', titulo: 'Atualização',
+                texto: 'O mapa se atualiza sozinho (ao vivo e a cada 2 minutos). O botão recarrega na hora.' },
+            { alvo: '.mpa-kpis', titulo: 'Indicadores',
+                texto: 'As viagens por status. Clique num indicador para recolorir o mapa e deixar só os caminhões daquele status; clique de novo para voltar. Em Entregues, a pontualidade: no prazo e atrasadas.' },
+            { alvo: '.mpa-palco', titulo: 'Mapa',
+                texto: 'A cor de cada estado acompanha a quantidade de viagens. Clique num estado para aproximar; "Ver o Brasil" ou [Esc] voltam.' },
+            { alvo: '.mpa-truck', titulo: 'Caminhão',
+                texto: 'Uma viagem ainda não entregue, no estado da próxima entrega. Passe o mouse (ou toque) para ver AE, motorista, placa, notas, clientes e previsão de entrega. O balão vermelho mostra as diárias correndo de quem está parado no cliente há mais de 48 h.' },
+            passoMenu,
+            passoFim,
+        ],
+
+        relatorios: [
+            boasVindas('relatorios', 'Relatórios',
+                'O painel analítico das viagens: indicadores, gráficos e rankings do período e dos filtros escolhidos.'),
+            { alvo: '.dsh .nav', titulo: 'Recortes',
+                texto: 'Escolha a visão: geral, por situação, por mercado, Liberação de veículos ou Descargas e diárias. O número é a quantidade de viagens de cada recorte.' },
+            { alvo: '.dsh .filters', titulo: 'Filtros',
+                texto: 'Ano, meses (marque um ou vários), semana de embarque, transportadora, estado de destino e cidade de origem. Os gráficos se atualizam na hora.' },
+            { alvo: '.dsh .btn-clear', titulo: 'Limpar filtros', texto: 'Volta ao ano inteiro, sem filtros.' },
+            { alvo: '#dsh-kpis', titulo: 'Indicadores', texto: 'Os números principais do recorte escolhido.' },
+            { alvo: '.dsh .chk-var', titulo: '% vs. mês anterior', texto: 'Mostra no rodapé de cada card a variação em relação ao mês anterior.' },
+            { alvo: '.dsh [data-reload]', titulo: 'Recarregar', texto: 'Busca os dados de novo.' },
+            { alvo: '.dsh [data-tour-abrir]', titulo: 'Apresentação', texto: 'Reveja este tour quando quiser, por aqui ou pela tecla [F1].' },
+            { titulo: 'Pronto!', texto: 'Esta apresentação não abre mais sozinha. Para rever, use o botão de informação no topo ou a tecla [F1].' },
+        ],
+
+        wms: [
+            boasVindas('wms', 'WMS Expedição',
+                'Cada carga do frigorífico, da chegada do veículo à saída. Cada setor aponta os seus horários e a tela se atualiza sozinha para todos.'),
+            { alvo: '#wms .app-head p', titulo: 'Seu grupo',
+                texto: 'O seu grupo no WMS (e a unidade, quando há) decide quais colunas você edita e quais horários registra. Quem define é o administrador do WMS.' },
+            { alvo: '#wmsEstado select[name="u"]', titulo: 'Unidade', texto: 'Mostra as cargas de uma unidade ou de todas.' },
+            { alvo: '#wmsBusca', destaque: '.tsearch', titulo: 'Buscar',
+                texto: 'Procura por placa, romaneio, motorista, transportador, NF, AE ou ID. Atalho: [/] leva o cursor para a busca.' },
+            { alvo: '#wmsNovaBtn', titulo: 'Nova carga', texto: 'Abre uma carga nova. Atalho: [Ctrl+Alt+N].' },
+            { alvo: '.wms-fluxo', titulo: 'Status do veículo',
+                texto: 'Quantas cargas estão em cada etapa. Clique numa etapa para filtrar a tabela; "Limpar filtro" volta.' },
+            { alvo: '.wms-kpis', titulo: 'Indicadores',
+                texto: 'No pátio agora, permanência média e maior, acima da meta e documentação. Os cards clicáveis filtram a tabela.' },
+            { alvo: '.wms-legenda', titulo: 'Cores dos horários', texto: 'A cor de cada coluna de horário indica o setor que o aponta.' },
+            { alvo: '.wms-table tbody .wms-cli', titulo: 'Cliente',
+                texto: 'Os clientes da AE da carga. Clique para abrir a carga, com as notas e o histórico de alterações.' },
+            { alvo: '.wms-table tbody .wms-reg', titulo: 'Registrar horário',
+                texto: 'Grava o horário agora. Só aparece para o grupo que aponta aquele horário, na ordem das etapas.' },
+            { alvo: '.wms-table tbody .wms-in', titulo: 'Edição na linha',
+                texto: 'Os campos que o seu grupo edita ficam abertos na linha: o valor grava ao sair do campo ou com [Enter].' },
+            { alvo: '.wms-table tbody .wms-cte', titulo: 'CTe do frete',
+                texto: 'Informe o CTe de cada nota da AE. Com a Saída registrada e o CTe de todas as notas, a carga sai da tela (as correções passam a ser feitas pela Administração).' },
+            { alvo: '#wms a[href="/wms/admin"]', titulo: 'Administração do WMS',
+                texto: 'Usuários, permissões, listas, parâmetros, log e importação do WMS.' },
+            { alvo: '#wms .head-right a[href="/"]', titulo: 'Controle de Viagens', texto: 'Volta ao painel principal.' },
+            { titulo: 'Atalhos do WMS',
+                texto: '[/] leva o cursor para a busca.\n[Ctrl+Alt+N] abre uma carga nova (quando o seu grupo cria cargas).\n[Enter] grava o campo editado.\n[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
+            passoMenu,
+            passoFim,
+        ],
+
+        wms_admin: [
+            { titulo: 'Administração do WMS', texto: 'As configurações do WMS. Só o administrador do WMS (acesso total na tela WMS) abre estas páginas.' },
+            { alvo: 'nav[aria-label="Seções"]', titulo: 'Seções',
+                texto: 'Usuários: grupo, unidade e liberação de CTe de cada um.\nPermissões: quais colunas cada grupo edita.\nListas: as opções dos campos.\nParâmetros: metas e regras.\nLog: tudo o que foi gravado ou negado.\nImportar planilha: traz cargas de uma planilha.\nBackup: baixa uma cópia do banco do WMS.' },
+            { alvo: 'a.icon-btn[href="/wms"]', titulo: 'Voltar', texto: 'Volta para a tela do WMS.' },
+            passoMenu,
+            passoFim,
+        ],
+
+        admin: [
+            { titulo: 'Administração',
+                texto: 'As seções da Administração que você pode abrir aparecem no topo. Cada seção tem o seu nível de acesso, definido em Administração → Usuários.' },
+            { alvo: 'nav[aria-label="Seções"]', titulo: 'Seções',
+                texto: 'Usuários (cadastro e acessos), Acessos (quem está online), Parâmetros (valores com vigência), Auditoria (histórico de alterações), Dados completos (todas as colunas do mês) e Dados Fiscais (notas, pesos e CTe). Só as liberadas para você aparecem.' },
+            { alvo: 'form[action="/admin/backup"] button', titulo: 'Backup',
+                texto: 'Baixa uma cópia consistente do banco principal ("Backup") e do banco fiscal ("Backup fiscal").' },
+            { alvo: 'a[href="/admin/migracao"]', titulo: 'Importar planilha', texto: 'Traz viagens de uma planilha .xlsx (do sistema antigo ou parecida).' },
+            { alvo: '.glass a.icon-btn[title="Voltar"]', titulo: 'Voltar', texto: 'Volta para a sua tela inicial.' },
+            passoMenu,
+        ],
+
+        admin_usuarios: [
+            boasVindas('admin_usuarios', 'Usuários', 'O cadastro dos usuários e o que cada um acessa em cada tela.'),
+            { alvo: 'form[action="/admin/usuarios"]', titulo: 'Novo usuário',
+                texto: 'Login, nome, senha inicial (opcional: sem ela, o usuário cria a própria senha no primeiro acesso) e o modelo de acesso, que preenche a grade.' },
+            { alvo: 'details.user-acc > summary', titulo: 'Usuários',
+                texto: 'Um por linha, com o modelo ("ajustado" quando a grade foi mudada), a situação e o último acesso. Clique para abrir.' },
+            { alvo: 'details.user-acc .acesso-grade', titulo: 'Grade de acessos', antes: abrirUsuarioCom,
+                texto: () => (nivel('admin_usuarios') >= 3
+                    ? 'Uma caixa por tela: Sem acesso, Visualização, Edição ou Acesso total (só os níveis que a tela tem). Passe o mouse no nome da tela para ver o que cada nível libera.'
+                    : 'O nível do usuário em cada tela. Passe o mouse no nome da tela para ver o que cada nível libera.') },
+            { alvo: 'details.user-acc select[data-modelo]', titulo: 'Modelo', antes: abrirUsuarioCom,
+                texto: 'Escolher um modelo preenche a grade de uma vez; depois ajuste tela a tela e clique em "Salvar acessos".' },
+            { alvo: 'details.user-acc form[action$="/senha"]', titulo: 'Redefinir senha', antes: abrirUsuarioCom,
+                texto: 'Grava uma senha provisória: o usuário troca no próximo acesso.' },
+            { alvo: 'details.user-acc form[action$="/excluir"]', titulo: 'Excluir usuário', antes: abrirUsuarioCom,
+                texto: 'Remove o usuário (pede confirmação). As sessões dele caem na hora, o cadastro do WMS é apagado e a auditoria continua com o nome. Ninguém exclui o próprio usuário.' },
+            passoFim,
+        ],
+
+        admin_acessos: [
+            boasVindas('admin_acessos', 'Acessos', 'Quem está usando o sistema agora e quem entrou hoje.'),
+            { alvo: '#acessos .meta-box', destaque: '#acessos .grid', titulo: 'Resumo', texto: 'Online agora, quantos entraram hoje e quantos usuários estão ativos.' },
+            { alvo: '#acessos table', titulo: 'Usuários',
+                texto: 'Cada usuário com a situação (online ou não), a tela aberta agora, o último login e a última alteração que fez. A lista se atualiza sozinha a cada 30 segundos.' },
+            passoFim,
+        ],
+
+        admin_parametros: [
+            boasVindas('admin_parametros', 'Parâmetros', 'Os valores usados nas fórmulas (como a diária), cada um com vigência.'),
+            { alvo: 'form[action="/admin/parametros"]', titulo: 'Nova vigência',
+                texto: 'Novo valor, a data a partir da qual vale e uma observação. As viagens usam o valor vigente na data de Chegada no Cliente: um reajuste não muda viagens anteriores.' },
+            { alvo: 'section.card-plain .data-table', titulo: 'Histórico',
+                texto: () => 'As vigências gravadas, com quem gravou.' + (nivel('admin_parametros') >= 3 ? ' "Remover" apaga uma vigência (as viagens voltam a usar a anterior).' : '') },
+            passoFim,
+        ],
+
+        admin_auditoria: [
+            boasVindas('admin_auditoria', 'Auditoria', 'O histórico de tudo o que foi alterado no sistema, com o valor de antes e o de depois.'),
+            { alvo: 'form[action="/admin/auditoria"]', titulo: 'Buscar', texto: 'Procure por documento, usuário, campo ou ação (ex.: 88607, Maria, importar_csv).' },
+            { alvo: '.data-table', titulo: 'Alterações', texto: 'Quando, quem, o que mudou, o valor antigo e o novo.' },
+            passoFim,
+        ],
+
+        admin_dados: [
+            boasVindas('admin_dados', 'Dados completos', 'Todas as colunas (A:AR) das viagens do mês, como uma planilha.'),
+            { alvo: '.dados-mes', destaque: 'section.card-plain', titulo: 'Mês',
+                texto: () => 'Escolha o mês. O número é a quantidade de linhas.' + ($('#dados') ? '' : ' A apresentação continua quando a tabela do mês abrir.') },
+            { alvo: 'a[href^="/exportar"]', titulo: 'Exportar .xlsx', texto: 'Baixa a planilha para a solicitação de diárias, com os filtros aplicados.' },
+            { alvo: '.dados-filtro', titulo: 'Filtro da coluna',
+                texto: 'Cada cabeçalho tem um filtro, como no Excel: marque os valores que quer ver. "Limpar filtros" tira todos.' },
+            { alvo: '[data-acao="editar"]', titulo: 'Habilitar edição',
+                texto: () => 'Libera a edição das células. Clique na célula e digite: [Enter] confirma e desce, [Tab] vai para a próxima coluna, [Shift+Enter] quebra a linha e [Esc] cancela. Colunas em itálico são calculadas.\n' +
+                    (nivel('admin_dados') >= 3 ? 'Em edição aparecem "Nova linha" e, em cada linha, os botões de duplicar e excluir. ' : '') +
+                    'Nada vai para o banco até "Gravar alterações"; "Descartar" desfaz o que está pendente.' },
+            { alvo: '[data-acao="nova"]', titulo: 'Nova linha',
+                texto: 'Inclui uma linha. Em edição, cada linha também tem os botões de duplicar e excluir.' },
+            { alvo: '[data-acao="gravar"]', titulo: 'Gravar alterações', texto: 'Nada vai para o banco até você gravar. "Descartar" desfaz tudo o que está pendente.' },
+            { alvo: '.dados-tabela th.ext', titulo: 'Colunas do WMS',
+                texto: 'Vêm do WMS pela AE da linha: a correção grava no banco do WMS e vale para todas as linhas da mesma AE.' },
+            passoFim,
+        ],
+
+        admin_fiscais: [
+            boasVindas('admin_fiscais', 'Dados Fiscais', 'As notas de cada viagem, guardadas uma a uma: peso, emissão, unidade emitente e CTe.'),
+            { alvo: '.dados-mes', destaque: 'section.card-plain', titulo: 'Mês',
+                texto: () => 'Escolha o mês. O número é a quantidade de documentos.' + ($('#dados') ? '' : ' A apresentação continua quando a tabela do mês abrir.') },
+            { alvo: '.seg-btn', destaque: '[role="tablist"]', titulo: 'Notas ou Entregas',
+                texto: 'Notas: uma linha por nota. Entregas: uma linha por entrega do painel, com a soma das notas.' },
+            { alvo: '.fiscal-resumo', titulo: 'Resumo', texto: 'Quantas notas há, quantas têm peso e CTe, e os avisos (sem unidade emitente, peso parcial).' },
+            { alvo: '[data-acao="editar"]', titulo: 'Habilitar edição',
+                texto: 'Corrige notas, pesos, emissão e CTe direto na tabela. Nada vai para o banco até "Gravar alterações".' },
+            passoFim,
+        ],
+
+        admin_migracao: [
+            boasVindas('admin_migracao', 'Importar planilha', 'Traz viagens de uma planilha .xlsx, do sistema antigo ou parecida.'),
+            { alvo: 'form[action^="/admin/migracao"] input[type="file"]', titulo: 'Planilha', texto: 'Escolha o arquivo .xlsx.' },
+            { alvo: 'form[action^="/admin/migracao"] select[name="modo"]', titulo: 'Competência com dados',
+                texto: 'O que fazer com um mês que já tem viagens: não mexer, substituir pelas da planilha ou acrescentar no fim.' },
+            { alvo: 'form[action^="/admin/migracao"] input[name="simular"]', destaque: 'form[action^="/admin/migracao"] .check', titulo: 'Só simular',
+                texto: 'Mostra o que seria importado sem gravar nada. Rode sempre primeiro como simulação.' },
+            passoFim,
+        ],
+    };
+
+    // Só abrem sozinhas quando a tela tem o que apresentar: Dados completos e
+    // Dados Fiscais esperam a tabela do mês (antes, só há o seletor de meses).
+    const PRONTA = {
+        admin_dados: () => !!$('#dados'),
+        admin_fiscais: () => !!$('#dados'),
+    };
+
+    // As apresentações da página (a da navegação da Administração vai junto
+    // com a da seção).
+    function chavesDaPagina() {
+        if (page.indexOf('wms_admin_') === 0) return ['wms_admin'];
+        if (page.indexOf('admin_') === 0) return ROTEIROS[page] ? ['admin', page] : ['admin'];
+        return ROTEIROS[page] ? [page] : [];
+    }
+    const vistas = new Set((body.dataset.tourVistos || '').split(/\s+/).filter(Boolean));
+
+    // ── Motor ──
+    let tour = null; // { passos, i, chaves, el: {...} }
+
+    function visivel(el) {
+        if (!el || el.closest('[hidden]')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    }
+    function alvoDo(passo) {
+        if (!passo.alvo) return null;
+        const el = $$(passo.alvo).find(visivel);
+        if (!el) return null;
+        if (passo.destaque) {
+            const d = el.closest(passo.destaque) || $(passo.destaque);
+            if (d && visivel(d)) return d;
+        }
+        return el;
+    }
+    // O passo tem o que mostrar? Passo com preparo (antes) conta pelo
+    // elemento existir; ao ser mostrado, o preparo o deixa visível.
+    function disponivel(passo, preparar) {
+        if (passo.se && !passo.se()) return false;
+        if (!passo.alvo) return true;
+        if (passo.antes) {
+            if (!preparar) return !!$(passo.alvo);
+            passo.antes(passo.alvo);
+        }
+        return !!alvoDo(passo);
+    }
+
+    // Texto do passo: parágrafos por linha; [tecla] vira <kbd>.
+    function preencher(destino, texto) {
+        destino.replaceChildren();
+        String(texto).split('\n').forEach(linha => {
+            const p = document.createElement('p');
+            linha.split(/(\[[^\]]+\])/).forEach(parte => {
+                if (/^\[[^\]]+\]$/.test(parte)) {
+                    const k = document.createElement('kbd');
+                    k.textContent = parte.slice(1, -1);
+                    p.appendChild(k);
+                } else if (parte) {
+                    p.appendChild(document.createTextNode(parte));
+                }
+            });
+            destino.appendChild(p);
+        });
+    }
+
+    function montar() {
+        const raiz = document.createElement('div');
+        raiz.className = 'tour';
+        raiz.innerHTML =
+            '<div class="tour-veu"></div><div class="tour-foco"></div>' +
+            '<div class="tour-balao" role="dialog" aria-modal="true" aria-labelledby="tourTitulo" tabindex="-1">' +
+            '<div class="tour-cab"><span class="tour-passo"></span><button type="button" class="tour-x" data-tour="pular" aria-label="Fechar a apresentação" title="Fechar ([Esc])">×</button></div>' +
+            '<h2 id="tourTitulo" class="tour-titulo"></h2><div class="tour-texto"></div>' +
+            '<div class="tour-rodape"><button type="button" class="tour-pular" data-tour="pular">Pular apresentação</button>' +
+            '<span class="tour-acoes"><button type="button" class="btn btn-sm" data-tour="anterior">Anterior</button>' +
+            '<button type="button" class="btn btn-sm btn-accent" data-tour="proximo">Próximo</button></span></div></div>';
+        raiz.addEventListener('click', e => {
+            const b = e.target.closest('[data-tour]');
+            if (!b) return;
+            const acao = b.dataset.tour;
+            if (acao === 'proximo') avancar(1);
+            else if (acao === 'anterior') avancar(-1);
+            else if (acao === 'pular') fechar();
+        });
+        document.body.appendChild(raiz);
+        return {
+            raiz, foco: $('.tour-foco', raiz), balao: $('.tour-balao', raiz), passo: $('.tour-passo', raiz),
+            titulo: $('.tour-titulo', raiz), texto: $('.tour-texto', raiz),
+            anterior: $('[data-tour="anterior"]', raiz), proximo: $('[data-tour="proximo"]', raiz),
+        };
+    }
+
+    function iniciar(chaves) {
+        if (tour) return;
+        const passos = [];
+        chaves.forEach(k => (ROTEIROS[k] || []).forEach(p => passos.push(p)));
+        if (!passos.length) return;
+        // Fecha menus abertos e a dica do mapa, se houver.
+        $$('[data-menu-panel]').forEach(p => { p.hidden = true; });
+        tour = { passos, chaves, i: -1, el: montar() };
+        document.documentElement.classList.add('tour-aberto');
+        avancar(1);
+    }
+
+    // Vai para o próximo (ou anterior) passo aplicável.
+    function avancar(dir) {
+        if (!tour) return;
+        let i = tour.i + dir;
+        while (i >= 0 && i < tour.passos.length && !disponivel(tour.passos[i], true)) i += dir;
+        if (i >= tour.passos.length) { fechar(); return; }
+        if (i < 0) return;
+        tour.i = i;
+        mostrar();
+    }
+    function temOutro(dir) {
+        for (let i = tour.i + dir; i >= 0 && i < tour.passos.length; i += dir) {
+            if (disponivel(tour.passos[i], false)) return true;
+        }
+        return false;
+    }
+
+    function mostrar() {
+        const p = tour.passos[tour.i];
+        const el = tour.el;
+        const total = tour.passos.filter((x, i) => i === tour.i || disponivel(x, false));
+        const n = total.indexOf(p) + 1;
+        el.passo.textContent = (n > 0 ? n + ' de ' + total.length : '');
+        el.titulo.textContent = p.titulo || '';
+        preencher(el.texto, typeof p.texto === 'function' ? p.texto() : (p.texto || ''));
+        el.anterior.hidden = !temOutro(-1);
+        el.proximo.textContent = temOutro(1) ? 'Próximo' : 'Concluir';
+        const alvo = alvoDo(p);
+        if (alvo) {
+            const r = alvo.getBoundingClientRect();
+            if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) {
+                alvo.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
+        }
+        posicionar();
+        el.proximo.focus({ preventScroll: true });
+    }
+
+    // Destaque em volta do alvo e o balão ao lado (abaixo, acima, à direita,
+    // à esquerda ou, sem espaço, no centro). Sem alvo, o balão vai ao centro.
+    function posicionar() {
+        if (!tour) return;
+        const p = tour.passos[tour.i];
+        const { raiz, foco, balao } = tour.el;
+        const alvo = alvoDo(p);
+        const m = 12, gap = 14;
+        raiz.classList.toggle('centro', !alvo);
+        if (!alvo) {
+            balao.style.left = Math.max(m, (innerWidth - balao.offsetWidth) / 2) + 'px';
+            balao.style.top = Math.max(m, (innerHeight - balao.offsetHeight) / 2) + 'px';
+            return;
+        }
+        const r = alvo.getBoundingClientRect();
+        const pad = 6;
+        const fx = Math.max(4, r.left - pad), fy = Math.max(4, r.top - pad);
+        const fw = Math.min(innerWidth - 4, r.right + pad) - fx, fh = Math.min(innerHeight - 4, r.bottom + pad) - fy;
+        Object.assign(foco.style, { left: fx + 'px', top: fy + 'px', width: Math.max(0, fw) + 'px', height: Math.max(0, fh) + 'px' });
+        const bw = balao.offsetWidth, bh = balao.offsetHeight;
+        const cx = Math.min(Math.max(m, fx + fw / 2 - bw / 2), innerWidth - bw - m);
+        const cy = Math.min(Math.max(m, fy + fh / 2 - bh / 2), innerHeight - bh - m);
+        let left, top;
+        if (fy + fh + gap + bh <= innerHeight - m) { left = cx; top = fy + fh + gap; }
+        else if (fy - gap - bh >= m) { left = cx; top = fy - gap - bh; }
+        else if (fx + fw + gap + bw <= innerWidth - m) { left = fx + fw + gap; top = cy; }
+        else if (fx - gap - bw >= m) { left = fx - gap - bw; top = cy; }
+        else { left = Math.max(m, (innerWidth - bw) / 2); top = innerHeight - bh - m; }
+        balao.style.left = left + 'px';
+        balao.style.top = top + 'px';
+    }
+
+    function fechar() {
+        if (!tour) return;
+        const { chaves, el } = tour;
+        el.raiz.remove();
+        document.documentElement.classList.remove('tour-aberto');
+        tour = null;
+        // Concluída ou pulada: não abre mais sozinha.
+        const novas = chaves.filter(k => !vistas.has(k));
+        novas.forEach(k => vistas.add(k));
+        body.dataset.tourVistos = Array.from(vistas).join(' ');
+        if (novas.length && CSRF) {
+            const corpo = new URLSearchParams();
+            novas.forEach(k => corpo.append('t', k));
+            fetch('/apresentacoes', {
+                method: 'POST', credentials: 'same-origin', body: corpo,
+                headers: { 'X-CSRF-Token': CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
+            }).catch(() => { /* sem rede: abre de novo na próxima visita */ });
+        }
+    }
+
+    // Teclado: com a apresentação aberta, só ela responde.
+    window.addEventListener('keydown', e => {
+        if (e.key === 'F1') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!tour) iniciar(chavesDaPagina());
+            return;
+        }
+        if (!tour) return;
+        if (e.key === 'Tab') {
+            // O foco fica no balão.
+            const bts = $$('button:not([hidden])', tour.el.balao);
+            const i = bts.indexOf(document.activeElement);
+            e.preventDefault();
+            const prox = bts[(i + (e.shiftKey ? -1 : 1) + bts.length) % bts.length];
+            if (prox) prox.focus();
+            e.stopImmediatePropagation();
+            return;
+        }
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') { e.preventDefault(); fechar(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); avancar(1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); avancar(-1); }
+        else if (e.key === 'Enter' || e.key === ' ') {
+            const b = document.activeElement && document.activeElement.closest && document.activeElement.closest('.tour [data-tour]');
+            e.preventDefault();
+            if (b) b.click(); else avancar(1);
+        } else e.preventDefault();
+    }, true);
+
+    let quadro = 0;
+    const reposicionar = () => {
+        if (!tour || quadro) return;
+        quadro = requestAnimationFrame(() => { quadro = 0; posicionar(); });
+    };
+    window.addEventListener('resize', reposicionar);
+    window.addEventListener('scroll', reposicionar, true);
+
+    // Menu do usuário (e o botão dos Relatórios): "Apresentação desta tela".
+    const chaves = chavesDaPagina();
+    $$('[data-tour-abrir]').forEach(b => { b.hidden = !chaves.length; });
+    document.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('[data-tour-abrir]');
+        if (!b) return;
+        e.preventDefault();
+        $$('[data-menu-panel]').forEach(p => { p.hidden = true; });
+        iniciar(chaves);
+    });
+
+    // Primeira visita: abre sozinha (sem janela aberta por cima da tela).
+    const pendentes = chaves.filter(k => !vistas.has(k) && (!PRONTA[k] || PRONTA[k]()));
+    if (pendentes.length) {
+        const abrir = () => {
+            if (tour || $('#modais > .overlay, .overlay:not([hidden])')) return;
+            iniciar(pendentes);
+        };
+        if (document.readyState === 'complete') setTimeout(abrir, 700);
+        else window.addEventListener('load', () => setTimeout(abrir, 700));
+    }
+})();

@@ -12,9 +12,11 @@
 <script src="/static/js/htmx.min.js?v={{.AssetV}}" defer></script>
 <script src="/static/js/app.js?v={{.AssetV}}" defer></script>
 {{range .Scripts}}<script src="{{.}}?v={{$.AssetV}}" defer></script>
+{{end}}{{if .User}}<script src="/static/js/tour.js?v={{.AssetV}}" defer></script>
+<script type="application/json" id="tourTelas">{{telasTour}}</script>
 {{end}}
 </head>
-<body data-page="{{.Page}}"{{if .User}} data-user="{{.User.Nome}}"{{end}} class="h-full overflow-hidden">
+<body data-page="{{.Page}}"{{if .User}} data-user="{{.User.Nome}}" data-tour-vistos="{{.User.Apresentacoes}}" data-acessos="{{.User.GradeTexto}}"{{end}} class="h-full overflow-hidden">
 {{template "content" .}}
 <div id="toast" class="toast" role="status" aria-live="polite"><span class="tdot"></span><span id="toastText"></span></div>
 </body>
@@ -43,6 +45,7 @@
         {{with .User.PrimeiraAdministracao}}
         <a href="{{.}}">{{icon "settings"}}Administração</a>
         {{end}}
+        <button type="button" data-tour-abrir hidden>{{icon "info"}}Apresentação desta tela <kbd>F1</kbd></button>
         <a href="/senha">{{icon "user"}}Trocar senha</a>
         <form method="post" action="/sair" class="m-0">
             <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -74,6 +74,7 @@
                 {{end}}
                 <div><span class="lbl">Última atualização</span><strong>{{$v.UpdatedAt}}</strong></div>
                 <button type="button" class="pill-btn sq" data-reload title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
+                <button type="button" class="pill-btn sq" data-tour-abrir title="Apresentação desta tela (F1)" aria-label="Apresentação desta tela">{{icon "info"}}</button>
                 {{if $.User.Pode "painel" 1}}<a class="pill-btn" href="/">{{icon "back"}}Voltar ao painel</a>{{else if $.User.Pode "mapa" 1}}<a class="pill-btn" href="/mapa">{{icon "mapa"}}Mapa de Entregas</a>{{end}}
             </div>
         </header>

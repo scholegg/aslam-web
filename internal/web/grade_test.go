@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -145,5 +146,38 @@ func TestUsuarioSemTelas(t *testing.T) {
 	}
 	if rec := a.req(&adm, "GET", "/admin/", "", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/usuarios" {
 		t.Errorf("/admin: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+// Apresentações: a página leva as vistas, o nível e o texto de cada tela;
+// POST /apresentacoes grava as vistas do próprio usuário.
+func TestApresentacoesNaTela(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	b := a.req(&op, "GET", "/", "", nil).Body.String()
+	if !strings.Contains(b, `data-tour-vistos=""`) || !strings.Contains(b, `data-acessos="painel=3;relatorios=1"`) ||
+		!strings.Contains(b, `/static/js/tour.js`) || !strings.Contains(b, `data-tour-abrir`) {
+		t.Fatal("página sem os dados das apresentações")
+	}
+	i := strings.Index(b, `<script type="application/json" id="tourTelas">`)
+	j := strings.Index(b[i:], "</script>")
+	var telas map[string]map[string]string
+	if i < 0 || j < 0 || json.Unmarshal([]byte(b[i+len(`<script type="application/json" id="tourTelas">`):i+j]), &telas) != nil ||
+		telas["painel"]["nome"] != "Painel" || !strings.Contains(telas["painel"]["ajuda"], "Acesso total") {
+		t.Fatalf("telas das apresentações: %v", telas)
+	}
+	if rec := a.req(&op, "POST", "/apresentacoes", "t=painel&t=mapa", map[string]string{"HX-Request": "true"}); rec.Code != http.StatusNoContent {
+		t.Fatalf("marcar: %d", rec.Code)
+	}
+	if b := a.req(&op, "GET", "/", "", nil).Body.String(); !strings.Contains(b, `data-tour-vistos="painel mapa"`) {
+		t.Error("apresentações vistas não voltaram na página")
+	}
+	if rec := a.req(nil, "POST", "/apresentacoes", "t=painel", nil); rec.Code == http.StatusNoContent {
+		t.Error("marcar sem login")
+	}
+	semCSRF := op
+	semCSRF.csrf = "x"
+	if rec := a.req(&semCSRF, "POST", "/apresentacoes", "t=relatorios", nil); rec.Code == http.StatusNoContent {
+		t.Error("marcar sem CSRF")
 	}
 }

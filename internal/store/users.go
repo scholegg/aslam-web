@@ -48,6 +48,8 @@ type User struct {
 	// Acessos: nível em cada tela (store.Telas). Perfil é só o modelo que
 	// preencheu a grade.
 	Acessos map[string]int
+	// Apresentacoes: as apresentações de tela já vistas, separadas por espaço.
+	Apresentacoes string
 }
 
 // Actor converte o usuário em autor de alteração.
@@ -110,13 +112,13 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos"
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos, apresentacoes"
 
 func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	u := &User{}
 	var ultimo sql.NullString
 	var criado, acessos string
-	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos}, extra...)
+	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos, &u.Apresentacoes}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -449,11 +451,11 @@ func (s *Store) SessionByToken(ctx context.Context, token string) (*Session, err
 		return nil, ErrNotFound
 	}
 	row := s.r.QueryRowContext(ctx, `SELECT u.id, u.login, u.nome, u.perfil, u.ativo, u.trocar_senha, u.ultimo_login, u.criado_em,
-		u.acessos, s.csrf, s.expira_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?`, tokenHash(token))
+		u.acessos, u.apresentacoes, s.csrf, s.expira_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?`, tokenHash(token))
 	u := &User{}
 	var ultimo sql.NullString
 	var criado, acessos, csrf, expira string
-	if err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &acessos, &csrf, &expira); err != nil {
+	if err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &acessos, &u.Apresentacoes, &csrf, &expira); err != nil {
 		return nil, ErrNotFound
 	}
 	u.Acessos = ParseAcessos(acessos)

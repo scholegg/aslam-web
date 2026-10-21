@@ -119,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /painel/alertas", s.tela("painel", ver, s.handleAlertas))
 	mux.HandleFunc("GET /competencias", s.tela("painel", ver, s.handleMeses))
 	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))
+	mux.HandleFunc("POST /apresentacoes", s.logado(s.handleApresentacoes))
 
 	// Painéis de edição
 	mux.HandleFunc("GET /viagens/{id}/datas", s.tela("painel", ver, s.handleDatas))

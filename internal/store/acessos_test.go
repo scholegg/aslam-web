@@ -138,3 +138,38 @@ func TestGradeDeAcessos(t *testing.T) {
 		t.Errorf("o login excluído fica livre: %v", err)
 	}
 }
+
+// Apresentações: cada tela vista fica gravada no usuário (sem repetir e sem
+// chave desconhecida) e volta na sessão.
+func TestApresentacoes(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	u, err := s.CreateUser(ctx, Actor{Nome: "t"}, "ana", "Ana", "senha-de-teste-1", PerfilOperador, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Apresentacoes != "" || u.ViuApresentacao("painel") {
+		t.Fatalf("usuário novo já com apresentação vista: %q", u.Apresentacoes)
+	}
+	if err := s.MarcarApresentacoes(ctx, u.ID, []string{"mapa", "inventada", "painel"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarcarApresentacoes(ctx, u.ID, []string{"painel", "admin_dados"}); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := s.CreateSession(ctx, u, time.Hour, "", "")
+	sess, err := s.SessionByToken(ctx, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sess.User.Apresentacoes; got != "painel mapa admin_dados" || !sess.User.ViuApresentacao("mapa") || sess.User.ViuApresentacao("inventada") || sess.User.ViuApresentacao("admin") {
+		t.Errorf("apresentações gravadas: %q", got)
+	}
+	if err := s.MarcarApresentacoes(ctx, 999, []string{"painel"}); err == nil {
+		t.Error("usuário inexistente")
+	}
+}

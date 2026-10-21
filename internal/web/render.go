@@ -377,6 +377,14 @@ var funcs = template.FuncMap{
 		return ""
 	},
 	"nivelNome": store.NomeNivel,
+	// telasTour: nome e o que cada nível libera, por tela (apresentações).
+	"telasTour": func() map[string]map[string]string {
+		m := map[string]map[string]string{}
+		for _, t := range store.Telas {
+			m[t.Key] = map[string]string{"nome": t.Nome, "ajuda": t.Ajuda}
+		}
+		return m
+	},
 	"pct":       func(v float64) string { return domain.FmtPct(v) },
 	"pesoKg":    func(v *float64) string { return domain.FmtPesoKg(v) },
 	"dateFull":  func(v any) string { return domain.FmtDateFull(derefT(v)) },

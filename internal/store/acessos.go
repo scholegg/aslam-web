@@ -180,6 +180,15 @@ func (u *User) Nivel(tela string) int {
 	return u.Acessos[tela]
 }
 
+// GradeTexto: a grade como "painel=3;mapa=1" (as apresentações de tela
+// leem o nível do usuário daqui).
+func (u *User) GradeTexto() string {
+	if u == nil {
+		return ""
+	}
+	return FormatAcessos(u.Acessos)
+}
+
 // Pode: o usuário tem pelo menos este nível na tela.
 func (u *User) Pode(tela string, nivel int) bool { return u.Nivel(tela) >= nivel && nivel > 0 }
 
