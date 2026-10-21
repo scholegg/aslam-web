@@ -135,9 +135,10 @@ func TestTelasEPermissoes(t *testing.T) {
 			t.Errorf("GET %s: HTML do dado não foi escapado", p)
 		}
 	}
-	// Sem exportação nem seletor de período na tela.
-	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, "/wms/exportar") || strings.Contains(b, "data-periodo") || strings.Contains(b, "Saiu da unidade") {
-		t.Error("tela ainda com exportar, período ou card 12")
+	// Sem exportação nem seletor de período na tela; sem os carimbos escondidos (expensao-wms).
+	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, "/wms/exportar") || strings.Contains(b, "data-periodo") ||
+		strings.Contains(b, "Iníc. emb.") || strings.Contains(b, "DCPOA") || strings.Contains(b, "Em embarque") || !strings.Contains(b, "<th>Motorista</th>") {
+		t.Error("tela ainda com exportar, período ou colunas escondidas")
 	}
 	if rec := adm.do("POST", "/wms/admin/backup", nil, "", false); rec.Code != 200 || rec.Body.Len() < 1000 {
 		t.Errorf("backup: %d %d bytes", rec.Code, rec.Body.Len())
@@ -187,13 +188,14 @@ func TestTelasEPermissoes(t *testing.T) {
 	if b := port.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); strings.Contains(b, "data-corrigir") {
 		t.Error("portaria com correção de horário")
 	}
-	// Registrada a Saída, a linha some (resposta vazia) e a carga sai do painel.
+	// Registrada a Saída sem as notas da AE com CTe, a carga fica na tela
+	// (card 12) até a conclusão; a regra completa está em TestNotasDaAEECTe.
 	rec = port.post("/wms/cargas/1/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}})
-	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), "deixa o painel") {
-		t.Errorf("saída na linha: %d %q %s", rec.Code, rec.Body.String(), rec.Header().Get("HX-Trigger"))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-id="1"`) || !strings.Contains(rec.Header().Get("HX-Trigger"), "fica no painel") {
+		t.Errorf("saída na linha: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); strings.Contains(b, `data-id="1"`) {
-		t.Error("carga com saída continua na tela")
+	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); !strings.Contains(b, `data-id="1"`) {
+		t.Error("carga com saída e sem CTe saiu da tela")
 	}
 
 	// Sem o token CSRF, a gravação é recusada.

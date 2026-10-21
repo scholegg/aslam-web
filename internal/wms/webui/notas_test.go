@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	aslamops "aslam/internal/ops"
 	"aslam/internal/store"
 	"aslam/internal/web"
 	"aslam/internal/wms"
@@ -73,7 +74,7 @@ func TestNotasDaAEECTe(t *testing.T) {
 			return err
 		}
 		for i, doc := range []string{"500-501", "502"} {
-			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: int64(i + 1), AutEmbarque: "ae7", Documento: doc}, "teste"); err != nil {
+			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: int64(i + 1), AutEmbarque: "ae7", Documento: doc, Destinatario: []string{"CLIENTE A", "CLIENTE B"}[i]}, "teste"); err != nil {
 				return err
 			}
 		}
@@ -177,5 +178,70 @@ func TestNotasDaAEECTe(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Error("sem evento de tempo real para a carga da AE")
+	}
+	// Cliente: os destinatários das linhas da AE, empilhados.
+	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); !strings.Contains(b, `<span class="wms-l1">CLIENTE A</span><span class="wms-l1">CLIENTE B</span>`) {
+		t.Error("coluna Cliente sem os destinatários da AE")
+	}
+
+	// Todas as notas com CTe e a Saída registrada: a carga sai do WMS.
+	rec = adm.post("/wms/cargas/"+id+"/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), "deixa o painel") {
+		t.Fatalf("saída com CTe completo: %d %q %s", rec.Code, rec.Body.String(), rec.Header().Get("HX-Trigger"))
+	}
+	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); strings.Contains(b, `data-id="`+id+`"`) {
+		t.Error("carga concluída continua na tela")
+	}
+	c, _ := wb.Carga(ctx, cargas[0].ID)
+	if !c.Concluida() {
+		t.Fatal("carga não ficou concluída")
+	}
+	// Concluída: no WMS ninguém edita (nem o ADMIN), e a janela de CTe não abre.
+	if rec := adm.post("/wms/cargas/"+id+"/campo", url.Values{"campo": {"romaneio"}, "valor": {"RM-1"}, "orig": {""}}); rec.Code == 200 {
+		t.Error("carga concluída editada no WMS")
+	}
+	if rec := fat.do("GET", "/wms/cargas/"+id+"/cte", nil, "", true); rec.Code == 200 {
+		t.Error("janela de CTe de carga concluída")
+	}
+	achou := false
+	l, _ := wb.Log(ctx, banco.FiltroLog{CargaID: c.ID, Limite: 10})
+	for _, x := range l {
+		achou = achou || strings.Contains(x.Novo, "concluída")
+	}
+	if !achou || l[0].Resultado != banco.ResNegado {
+		t.Errorf("log da conclusão e da edição negada: %+v", l)
+	}
+
+	// Outra carga: Saída antes do CTe; ela espera na tela (card 12) e sai
+	// sozinha quando o último CTe é gravado (pelo evento do banco fiscal).
+	if err := st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		return tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: 9, AutEmbarque: "AE8", Documento: "800", Destinatario: "CLIENTE C"}, "teste")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"AE8"}}); rec.Code != 200 {
+		t.Fatalf("segunda carga: %d", rec.Code)
+	}
+	todas, _ := wb.EmAndamento(ctx, "")
+	id2 := strconv.FormatInt(todas[len(todas)-1].ID, 10)
+	if rec := adm.post("/wms/cargas/"+id2+"/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}}); !strings.Contains(rec.Body.String(), `data-id="`+id2+`"`) {
+		t.Fatalf("saída sem CTe tirou a carga da tela")
+	}
+	if b := adm.do("GET", "/wms", nil, "", false).Body.String(); !strings.Contains(b, "Saiu da unidade") {
+		t.Error("card 12 com a carga que espera o CTe")
+	}
+	n8, _ := st.NotasDasAEs(ctx, []string{"AE8"})
+	if _, err := aslamops.GravarCTesFrete(ctx, st, store.Actor{Nome: "x"}, []string{"AE8"}, map[int64]string{n8["AE8"][0].ID: "888"}, "teste"); err != nil {
+		t.Fatal(err)
+	}
+	id2n, _ := strconv.ParseInt(id2, 10, 64)
+	for i := 0; i < 50; i++ {
+		if c2, _ := wb.Carga(ctx, id2n); c2.Concluida() {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if c2, _ := wb.Carga(ctx, id2n); !c2.Concluida() {
+		t.Error("carga com Saída não saiu depois do último CTe")
 	}
 }

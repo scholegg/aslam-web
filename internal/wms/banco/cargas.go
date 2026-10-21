@@ -19,7 +19,7 @@ var colunas = func() []string {
 	return out
 }()
 
-var selectCarga = "SELECT id, versao, criado_por, criado_em, alterado_por, alterado_em, " +
+var selectCarga = "SELECT id, versao, criado_por, criado_em, alterado_por, alterado_em, concluida_em, " +
 	strings.Join(colunas, ", ") + " FROM cargas"
 
 type scanner interface{ Scan(dest ...any) error }
@@ -27,8 +27,8 @@ type scanner interface{ Scan(dest ...any) error }
 func lerCarga(s scanner) (*wms.Carga, error) {
 	c := wms.NovaCarga()
 	vals := make([]string, len(colunas))
-	var criadoEm, alteradoEm string
-	dest := []any{&c.ID, &c.Versao, &c.CriadoPor, &criadoEm, &c.AlteradoPor, &alteradoEm}
+	var criadoEm, alteradoEm, concluidaEm string
+	dest := []any{&c.ID, &c.Versao, &c.CriadoPor, &criadoEm, &c.AlteradoPor, &alteradoEm, &concluidaEm}
 	for i := range vals {
 		dest = append(dest, &vals[i])
 	}
@@ -40,7 +40,7 @@ func lerCarga(s scanner) (*wms.Carga, error) {
 			c.V[k] = vals[i]
 		}
 	}
-	c.CriadoEm, c.AlteradoEm = lerHora(criadoEm), lerHora(alteradoEm)
+	c.CriadoEm, c.AlteradoEm, c.ConcluidaEm = lerHora(criadoEm), lerHora(alteradoEm), lerHora(concluidaEm)
 	return c, nil
 }
 
@@ -101,7 +101,7 @@ func (b *Banco) NoPatio(ctx context.Context, unidade string) ([]*wms.Carga, erro
 // painel do WMS mostra. As que estão no pátio há mais tempo vêm primeiro;
 // as que ainda não chegaram, por data de carregamento.
 func (b *Banco) EmAndamento(ctx context.Context, unidade string) ([]*wms.Carga, error) {
-	q := selectCarga + " WHERE h_saida = ''"
+	q := selectCarga + " WHERE concluida_em = ''"
 	var args []any
 	if unidade != "" {
 		q += " AND unidade = ?"
@@ -185,6 +185,20 @@ func (tx *Tx) AtualizarCarga(antes, depois *wms.Carga) error {
 	depois.AlteradoPor, depois.AlteradoEm = tx.autor.Login, tx.agora
 	tx.marcar("cargas", antes.ID)
 	return nil
+}
+
+// ConcluirCarga tira a carga da tela do WMS (Saída registrada e todas as
+// notas da AE com CTe), com uma linha no log. Já concluída: nada muda.
+func (tx *Tx) ConcluirCarga(id int64, detalhe string) (bool, error) {
+	res, err := tx.ExecContext(tx.ctx, "UPDATE cargas SET concluida_em = ? WHERE id = ? AND concluida_em = '' AND h_saida <> ''", fmtHora(tx.agora), id)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return false, nil
+	}
+	tx.marcar("cargas", id)
+	return true, tx.Registrar(LinhaLog{CargaID: id, Campo: "Carga", Novo: "concluída (sai do WMS)", Resultado: ResAutorizado, Detalhe: detalhe})
 }
 
 // ExcluirCarga apaga a carga (o log dela fica).

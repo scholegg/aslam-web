@@ -121,20 +121,28 @@ func TestIndicadores(t *testing.T) {
 		}
 		return c
 	}
-	// A que saiu não conta: o painel mostra só o que está em andamento.
-	cargas := []*Carga{nova("06:00", "10:00"), nova("09:00", ""), nova("15:00", ""), nova("", "")}
+	// A concluída (Saída e CTe completos) não conta; a que saiu e espera o
+	// CTe fica no card 12. Sem os carimbos escondidos (expensao-wms), os
+	// cards 05, 06, 09 e 10 não aparecem.
+	concluida := nova("05:00", "08:00")
+	concluida.ConcluidaEm = agora
+	cargas := []*Carga{nova("06:00", "10:00"), nova("09:00", ""), nova("15:00", ""), nova("", ""), concluida}
 	ind := Calcular(cargas, Metas{Permanencia: 6}, agora)
-	if ind.Total != 3 || ind.NoPatio != 2 || ind.PermMedia != 6 || ind.PermMaior != 9 || ind.AcimaMeta != 1 {
+	if ind.Total != 4 || ind.NoPatio != 2 || ind.PermMedia != 6 || ind.PermMaior != 9 || ind.AcimaMeta != 1 {
 		t.Errorf("indicadores: %+v", ind)
 	}
 	soma := 0
+	cards := map[int]int{}
 	for _, s := range ind.PorStatus {
 		soma += s.Qtde
-		if s.Codigo > 10 {
-			t.Errorf("card %d não aparece mais", s.Codigo)
+		cards[s.Codigo] = s.Qtde
+	}
+	for _, escondido := range []int{5, 6, 9, 10, 11} {
+		if _, ok := cards[escondido]; ok {
+			t.Errorf("card %d não aparece mais", escondido)
 		}
 	}
-	if soma != ind.Total || len(ind.PorStatus) != 9 {
+	if soma != ind.Total || len(ind.PorStatus) != 6 || cards[12] != 1 {
 		t.Errorf("quadro de status: %+v", ind.PorStatus)
 	}
 }

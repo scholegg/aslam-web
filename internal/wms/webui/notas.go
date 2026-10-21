@@ -26,9 +26,11 @@ import (
 
 // NotasAE: as notas da AE de uma carga.
 type NotasAE struct {
-	AE      string
-	Notas   []store.NotaDaLinha
-	ComCTe  int
+	AE       string
+	Notas    []store.NotaDaLinha
+	Clientes []string // destinatários das linhas da AE, sem repetir
+	Completa bool     // há notas e todas têm o CTe do frete
+	ComCTe   int
 	Resumo  string // "88607, 88608 +2"
 	Lista   string // todas (dica)
 	CTes    string // CTes digitados (dica)
@@ -46,15 +48,21 @@ func montarNotas(c *wms.Carga, porAE map[string][]store.NotaDaLinha, p *wms.Perf
 		return n
 	}
 	n.Notas = porAE[domain.AeKey(n.AE)]
-	n.PodeCTe = p.PodeInserirCTe() && len(n.Notas) > 0
+	n.PodeCTe = p.PodeInserirCTe() && len(n.Notas) > 0 && !c.Concluida()
 	var nums, ctes []string
+	vistos := map[string]bool{}
 	for _, x := range n.Notas {
+		if cl := strings.TrimSpace(x.Destinatario); cl != "" && !vistos[strings.ToUpper(cl)] {
+			vistos[strings.ToUpper(cl)] = true
+			n.Clientes = append(n.Clientes, cl)
+		}
 		nums = append(nums, x.Numero)
 		if x.CteFrete != "" {
 			n.ComCTe++
 			ctes = append(ctes, x.Numero+": "+x.CteFrete)
 		}
 	}
+	n.Completa = len(n.Notas) > 0 && n.ComCTe == len(n.Notas)
 	n.Lista = strings.Join(nums, ", ")
 	n.CTes = strings.Join(ctes, " · ")
 	if len(nums) > maxNotasResumo {
@@ -125,6 +133,9 @@ func (m *Modulo) cteForm(q *req) {
 		return
 	}
 	switch {
+	case c.Concluida():
+		m.falha(q, wms.Errof("Carga concluída: o CTe se corrige em Administração → Dados Fiscais."))
+		return
 	case n.SemAE:
 		m.falha(q, wms.Errof("Informe o Número AE da carga: as notas vêm das linhas do painel com essa AE."))
 		return
@@ -150,6 +161,10 @@ func (m *Modulo) cteSalvar(q *req) {
 	c, n, err := m.cargaComNotas(q)
 	if err != nil {
 		m.falha(q, err)
+		return
+	}
+	if c.Concluida() {
+		m.falha(q, wms.Errof("Carga concluída: o CTe se corrige em Administração → Dados Fiscais."))
 		return
 	}
 	atual := map[int64]store.NotaDaLinha{}
@@ -215,6 +230,9 @@ func (m *Modulo) cteSalvar(q *req) {
 		m.host.Logf("WMS: log do CTe da carga %d: %v", c.ID, err)
 	}
 	msg := strconv.Itoa(len(ctes)) + " CTe(s) do frete gravado(s) · AE " + n.AE + "."
+	if nova := m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c); nova.Concluida() {
+		msg += " Carga " + strconv.FormatInt(c.ID, 10) + " concluída: saiu do WMS."
+	}
 	m.aviso(q, msg, "success", map[string]any{"modal-fechar": "wmsCte", "wms-cte": c.ID})
 	q.w.Header().Set("HX-Reswap", "none")
 	q.w.WriteHeader(http.StatusOK)
@@ -228,6 +246,63 @@ func (m *Modulo) negarCTe(q *req) {
 			Detalhe: "sem liberação para inserir CTe"})
 	})
 	m.host.Falha(q.w, q.r, web.MsgUsuario("Inserir o CTe do frete depende de liberação do administrador do WMS."), http.StatusForbidden)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  CONCLUSÃO: com a Saída registrada e todas as notas da AE com CTe, a
+//  carga sai da tela do WMS. Depois disso, só o administrador edita, em
+//  Administração → Dados completos.
+// ─────────────────────────────────────────────────────────────
+
+// concluirSeCompleta conclui a carga quando ela atende à regra; devolve a
+// carga relida (concluída ou não).
+func (m *Modulo) concluirSeCompleta(ctx context.Context, autor banco.Autor, c *wms.Carga) *wms.Carga {
+	if c == nil || c.Concluida() || c.Vazio("h_saida") {
+		return c
+	}
+	n := montarNotas(c, m.notasDasCargas(ctx, []*wms.Carga{c}), nil)
+	if !n.Completa {
+		return c
+	}
+	detalhe := "Saída registrada e CTe nas " + strconv.Itoa(len(n.Notas)) + " nota(s) da AE " + n.AE
+	if err := m.svc.B.Escrever(ctx, autor, func(tx *banco.Tx) error {
+		_, err := tx.ConcluirCarga(c.ID, detalhe)
+		return err
+	}); err != nil {
+		m.host.Logf("WMS: concluir a carga %d: %v", c.ID, err)
+		return c
+	}
+	if nova, err := m.svc.B.Carga(ctx, c.ID); err == nil {
+		return nova
+	}
+	return c
+}
+
+// autorSistema: conclusões que não vêm de uma ação na tela.
+var autorSistema = banco.Autor{Login: "sistema", Nome: "sistema"}
+
+// concluirPendentes: cargas com Saída que esperavam o CTe (na subida do
+// servidor ou depois de mudar o banco fiscal) e já atendem à regra.
+func (m *Modulo) concluirPendentes(ctx context.Context, so map[string]bool) {
+	cargas, err := m.svc.B.EmAndamento(ctx, "")
+	if err != nil {
+		return
+	}
+	var saidas []*wms.Carga
+	for _, c := range cargas {
+		if !c.Vazio("h_saida") && (so == nil || so[domain.AeKey(c.V["numero_ae"])]) {
+			saidas = append(saidas, c)
+		}
+	}
+	if len(saidas) == 0 {
+		return
+	}
+	porAE := m.notasDasCargas(ctx, saidas)
+	for _, c := range saidas {
+		if montarNotas(c, porAE, nil).Completa {
+			m.concluirSeCompleta(ctx, autorSistema, c)
+		}
+	}
 }
 
 // notasMudaram: alteração no banco fiscal ou nas linhas do painel (CTe,
@@ -247,6 +322,7 @@ func (m *Modulo) notasMudaram(ev store.ChangeEvent) {
 	for _, ae := range aes {
 		afetadas[ae] = true
 	}
+	m.concluirPendentes(ctx, afetadas)
 	cargas, err := m.svc.B.EmAndamento(ctx, "")
 	if err != nil {
 		return

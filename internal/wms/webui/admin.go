@@ -166,7 +166,13 @@ func (m *Modulo) adminPermissoes(q *req) {
 		m.falha(q, err)
 		return
 	}
-	m.admin(q, "permissoes", "Permissões do WMS", telaPermissoes{Campos: wms.Gravaveis(), Grupos: wms.Grupos[1:], Matriz: mat})
+	var campos []wms.Campo
+	for _, c := range wms.Gravaveis() {
+		if !wms.HorasOcultas[c.Chave] { // expensao-wms: fora da tela
+			campos = append(campos, c)
+		}
+	}
+	m.admin(q, "permissoes", "Permissões do WMS", telaPermissoes{Campos: campos, Grupos: wms.Grupos[1:], Matriz: mat})
 }
 
 func (m *Modulo) adminPermissoesSalvar(q *req) {
@@ -174,9 +180,22 @@ func (m *Modulo) adminPermissoesSalvar(q *req) {
 		m.voltar(q, "/wms/admin/permissoes", "", err)
 		return
 	}
-	err := m.svc.B.Escrever(q.r.Context(), q.quem().Autor(), func(tx *banco.Tx) error {
+	atual, err := m.svc.B.Matriz(q.r.Context())
+	if err != nil {
+		m.voltar(q, "/wms/admin/permissoes", "", err)
+		return
+	}
+	err = m.svc.B.Escrever(q.r.Context(), q.quem().Autor(), func(tx *banco.Tx) error {
 		for _, g := range wms.Grupos[1:] {
-			if err := tx.SalvarGrupo(g, q.r.PostForm["p_"+g]); err != nil {
+			campos := q.r.PostForm["p_"+g]
+			// Os carimbos escondidos (expensao-wms) não estão na tela: o grupo
+			// mantém o que já tinha neles, para quando voltarem.
+			for k := range wms.HorasOcultas {
+				if atual.Pode(g, k) {
+					campos = append(campos, k)
+				}
+			}
+			if err := tx.SalvarGrupo(g, campos); err != nil {
 				return err
 			}
 		}

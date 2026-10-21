@@ -104,7 +104,7 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 		}
 		d.Secoes = append(d.Secoes, st)
 	}
-	for _, cp := range wms.Horas() {
+	for _, cp := range wms.HorasNaTela() {
 		d.Horas = append(d.Horas, campoTela(c, cp, rg, ativos))
 	}
 	if h, ok := c.Permanencia(); ok {
@@ -157,6 +157,7 @@ func (m *Modulo) campoSalvar(q *req) {
 		m.falha(q, err)
 		return
 	}
+	c = m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c)
 	cp, _ := wms.CampoPorChave(chave)
 	if q.r.FormValue("origem") == "linha" {
 		// A linha volta atualizada; status e indicadores podem mudar com um
@@ -191,10 +192,14 @@ func (m *Modulo) apontar(q *req) {
 		m.falha(q, err)
 		return
 	}
+	c = m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c)
 	cp, _ := wms.CampoPorChave(chave)
 	msg := cp.Rotulo + " apontado às " + c.Hora(chave).Format("15:04") + " · carga " + strconv.FormatInt(id, 10) + " agora em " + c.Status().Descricao() + "."
-	if !c.EmAndamento() {
-		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " saiu da unidade e deixa o painel."
+	switch {
+	case c.Concluida():
+		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " saiu da unidade com as notas e CTe completos e deixa o painel."
+	case chave == "h_saida":
+		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " fica no painel até todas as notas da AE terem CTe."
 	}
 	if q.r.FormValue("origem") == "detalhe" {
 		d, err := m.montarDetalhe(q, id)

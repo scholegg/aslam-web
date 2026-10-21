@@ -24,7 +24,13 @@ type Carga struct {
 	CriadoEm    time.Time
 	AlteradoPor string
 	AlteradoEm  time.Time
+	// ConcluidaEm: a carga saiu do WMS (Saída registrada e todas as notas da
+	// AE com CTe). Depois disso só o administrador edita, em Dados completos.
+	ConcluidaEm time.Time
 }
+
+// Concluida: a carga já saiu da tela do WMS.
+func (c *Carga) Concluida() bool { return !c.ConcluidaEm.IsZero() }
 
 // NovaCarga: carga vazia.
 func NovaCarga() *Carga { return &Carga{V: map[string]string{}} }

@@ -99,6 +99,8 @@ func (r *Regras) Campo(c *wms.Carga, chave string) Decisao {
 	switch {
 	case !ok || !cp.Editavel():
 		return Decisao{Motivo: "Campo calculado: não é digitado."}
+	case c != nil && c.Concluida():
+		return Decisao{Motivo: "Carga concluída (Saída e CTe de todas as notas): só o administrador edita, em Administração → Dados completos."}
 	case r.Perfil == nil || !r.Perfil.Ativo:
 		return Decisao{Motivo: "Usuário inativo no WMS."}
 	case r.Perfil.SoLeitura():

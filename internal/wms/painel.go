@@ -11,13 +11,14 @@ type ContagemStatus struct {
 	Qtde int
 }
 
-// StatusEmAndamento: os status que aparecem no painel. A carga sai da tela
-// quando a Saída é registrada; os cards 11 (Liberado para viagem) e 12
-// (Saiu da unidade) não são mostrados.
-var StatusEmAndamento = []int{2, 3, 4, 5, 6, 7, 8, 9, 10}
+// StatusEmAndamento: os cards de status do painel. A carga sai da tela
+// quando, com a Saída registrada, todas as notas da AE têm CTe; até lá a
+// carga que já saiu fica no card 12. Os cards 05, 06, 09 e 10 dependem dos
+// carimbos escondidos (expensao-wms) e ficam fora; o 11 nunca foi card.
+var StatusEmAndamento = []int{2, 3, 4, 7, 8, 12}
 
-// EmAndamento: a carga ainda não tem a Saída registrada.
-func (c *Carga) EmAndamento() bool { return c.Vazio("h_saida") }
+// EmAndamento: a carga ainda está na tela do WMS (não foi concluída).
+func (c *Carga) EmAndamento() bool { return !c.Concluida() }
 
 // Indicadores do painel, sempre sobre o que está na tela: as cargas em
 // andamento (sem Saída), de qualquer data.

@@ -176,7 +176,7 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04"), AgoraMs: rg.Agora.UnixMilli()}
 	t.PodeCriar = rg.PodeCriar().Pode
-	t.Horas = wms.Horas()
+	t.Horas = wms.HorasNaTela()
 	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
 
 	// Filtros que não mudam os indicadores: foco, status e busca.
@@ -245,7 +245,7 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE
 		l.Alterado += " · " + c.AlteradoEm.Format("02/01 15:04")
 	}
 	ch := c.Hora("h_chegada")
-	for _, cp := range wms.Horas() {
+	for _, cp := range wms.HorasNaTela() {
 		cel := CelHora{Chave: cp.Chave, Rotulo: cp.Rotulo, Curto: cp.Curto, Secao: string(cp.Secao)}
 		if t := c.Hora(cp.Chave); t != nil {
 			cel.Hora = t.Format("15:04")

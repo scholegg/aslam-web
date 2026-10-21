@@ -98,6 +98,8 @@ Peso e data/hora de autorização de cada NF, CTe do frete (por nota), Valor Des
 
 É a planilha `WMS_Frigorifico_Estrutura.xlsx` virada tela. Cada carga é um veículo ou carregamento (uma linha da aba CARGAS) e passa por 12 apontamentos, da chegada à saída. O WMS usa o login e o visual do Aslam, mas o banco e o código são separados:
 
+- **Colunas escondidas:** início e fim do embarque e os 4 documentos sanitários saíram da tela em 21/10/2026, mas os dados continuam no banco. Para trazê-los de volta, veja `docs/expensao-wms.md` (palavra-chave `expensao-wms`).
+- **Saída da tela:** a carga sai do WMS quando tem a Saída registrada e todas as notas da AE têm CTe. Depois disso, só o administrador edita.
 - **Banco:** `wms.db` (`ASLAM_WMS_DB`). No Fly fica em `/data/wms.db`, com réplica própria no Litestream, e tem backup diário (`wms-AAAAMMDD-HHMMSS.db`) na pasta de backups. Nota fiscal (X) e CTe (Y) vêm do banco fiscal pela AE da carga.
 - **Código:**
 

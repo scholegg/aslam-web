@@ -131,6 +131,31 @@ func Gravaveis() []Campo {
 	return out
 }
 
+// HorasOcultas: carimbos fora da tela do WMS (palavra-chave expensao-wms).
+// Início e fim do embarque e os 4 documentos sanitários continuam no
+// catálogo, no banco e na importação; só não aparecem na tabela, no painel
+// da carga nem na matriz de permissões. Para voltarem, esvazie esta lista
+// (e veja docs/expensao-wms.md: cards de status e meta de embarque).
+var HorasOcultas = map[string]bool{
+	"h_inicio_embarque": true,
+	"h_fim_embarque":    true,
+	"h_rastreabilidade": true,
+	"h_dcpoa":           true,
+	"h_laudo":           true,
+	"h_csn":             true,
+}
+
+// HorasNaTela: os carimbos que a tela do WMS mostra, na ordem da operação.
+func HorasNaTela() []Campo {
+	var out []Campo
+	for _, c := range Horas() {
+		if !HorasOcultas[c.Chave] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Horas: os 12 carimbos K..V, na ordem da operação.
 func Horas() []Campo {
 	var out []Campo

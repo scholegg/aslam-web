@@ -15,6 +15,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"aslam/internal/domain"
 	"aslam/internal/store"
@@ -66,6 +67,10 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	if err := m.carregar(); err != nil {
 		panic(fmt.Errorf("templates do WMS: %w", err))
 	}
+	// Cargas com Saída que já têm todos os CTe (de antes desta subida) saem da tela.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	m.concluirPendentes(ctx, nil)
+	cancel()
 	g := func(fn handler) http.HandlerFunc { return h.Logado(m.wms(fn, false)) }
 	adm := func(fn handler) http.HandlerFunc { return h.Logado(m.wms(fn, true)) }
 

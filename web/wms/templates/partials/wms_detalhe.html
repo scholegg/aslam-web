@@ -43,9 +43,7 @@
                 <div><span class="lbl">Permanência</span>
                     <b class="{{if or $d.Est.Permanencia $d.Est.PermanenciaParcial}}text-crit{{end}}">{{if $d.Perm}}{{$d.Perm}} h{{else if $d.PermAgora}}{{$d.PermAgora}} h <small>no pátio</small>{{else}}—{{end}}</b>
                     <small>meta {{horas $d.Metas.Permanencia}} h</small></div>
-                <div><span class="lbl">Embarque</span>
-                    <b class="{{if $d.Est.Embarque}}text-crit{{end}}">{{if $d.TempoEmb}}{{$d.TempoEmb}} h{{else}}—{{end}}</b>
-                    <small>meta {{horas $d.Metas.Embarque}} h</small></div>
+                {{/* expensao-wms: a meta de Embarque (início → fim do embarque) volta com os carimbos de embarque. */}}
                 <div><span class="lbl">Documentação</span>
                     <b class="{{if $d.Est.Documentacao}}text-crit{{end}}">{{if $d.TempoDoc}}{{$d.TempoDoc}} h{{else}}—{{end}}</b>
                     <small>faturamento → liberação · meta {{horas $d.Metas.Documentacao}} h</small></div>

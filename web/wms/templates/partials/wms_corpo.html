@@ -70,25 +70,26 @@
         <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Cargas em andamento <span id="wmsTotal" class="pill tone-accent">{{$t.Total}}</span>
             {{if or $t.E.Status $t.E.Foco}}<button type="button" class="btn-clear-filters show" data-limpar="1">{{icon "x"}}Limpar filtro</button>{{end}}
         </div>
-        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter. Registrada a Saída, a carga sai da tela.</span>
+        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter. Com a Saída registrada e o CTe de todas as notas, a carga sai da tela.</span>
         <div class="wms-legenda" aria-label="Legenda das cores (setor que aponta)">
             <span><i class="s-logistica"></i>Logística</span><span><i class="s-patio"></i>Portaria / Balança</span>
-            <span><i class="s-embarque"></i>Expedição</span><span><i class="s-fiscal"></i>Faturamento</span><span><i class="s-sanitaria"></i>Qualidade / SIF</span>
+            <span><i class="s-fiscal"></i>Faturamento</span><span><i class="s-sanitaria"></i>Qualidade / SIF</span>
         </div>
         <span id="wmsAgora" class="text-[10.5px] text-ink-faint">atualizado às {{$t.Agora}}</span>
     </div>
     <div class="tscroll">
         <table class="ptable wms-table">
             <thead><tr>
-                <th class="wms-c-data">Data</th><th class="wms-c-cli">Cliente</th><th class="wms-c-vei">Veículo</th><th>Status do veículo</th>
+                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th>Romaneio</th><th class="wms-c-vei">Veículo</th>
+                <th>Motorista</th><th>Container</th><th>Transportador</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
-                <th>Unidade</th><th>Romaneio</th><th>Container</th><th>Transportador</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
+                <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
             </tr></thead>
             <tbody>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="26"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída registrada saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="20"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>
@@ -142,20 +143,25 @@
 {{define "wms_linha"}}{{$l := .Data}}{{$c := $l.C}}{{$id := $c.ID}}
 <tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
     <td class="wms-c-data td-num">{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_carregamento") "cls" "wms-in-data")}}{{if $l.Retro}}<span class="wms-lock" title="Somente leitura (edição retroativa)">{{icon "eye"}}</span>{{end}}</td>
+    <td><span class="wms-st t-{{$l.St.Tom}}"><b>{{$l.St.Cod}}</b>{{$l.St.Descricao}}</span></td>
+    {{/* Cliente: os destinatários das linhas do painel com a AE da carga. */}}
     <td class="wms-c-cli">
         <button type="button" class="wms-cli" data-abrir="{{$id}}" title="Abrir a carga {{$id}}: histórico{{if $l.Alterado}} · última alteração {{$l.Alterado}}{{end}}">
-            <span class="wms-l1">{{orDash (index $c.V "romaneio")}}</span>
-            <span class="wms-l2">{{index $c.V "unidade"}}{{with index $c.V "container"}} · {{.}}{{end}}</span>
+            {{if $l.Notas.Clientes}}{{range $l.Notas.Clientes}}<span class="wms-l1">{{.}}</span>{{end}}
+            {{else if $l.Notas.SemAE}}<span class="wms-l1 vazio">sem AE</span><span class="wms-l2">informe o Número AE</span>
+            {{else}}<span class="wms-l1 vazio">—</span><span class="wms-l2">AE {{$l.Notas.AE}} sem linhas no painel</span>{{end}}
         </button>
     </td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}</td>
     <td class="wms-c-vei">
         <div class="wms-vei">
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_cavalo") "cls" "wms-in-placa" "ph" "cavalo")}}
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_carreta") "cls" "wms-in-placa" "ph" "carreta")}}
         </div>
-        {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "motorista") "cls" "wms-in-mot" "ph" "motorista")}}
     </td>
-    <td><span class="wms-st t-{{$l.St.Tom}}"><b>{{$l.St.Cod}}</b>{{$l.St.Descricao}}</span></td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "motorista") "cls" "wms-in-mot" "ph" "motorista")}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-m")}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
     {{range $l.Horas}}
     <td class="wms-hc s-{{.Secao}}">
         {{if .Hora}}
@@ -180,9 +186,6 @@
     {{end}}
     <td class="td-num text-right">{{if $l.Perm}}<span class="wms-perm{{if $l.PermAlta}} alta{{end}}">{{$l.Perm}}</span>{{else if $l.PermAgora}}<span class="wms-perm agora{{if $l.PermAlta}} alta{{end}}" title="No pátio: horas desde a chegada" data-chegada="{{$l.ChegadaMs}}">{{$l.PermAgora}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "unidade") "cls" "wms-in-m")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-m")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_entrega") "cls" "wms-in-data")}}</td>
     <td>{{template "wms_notas_cel" $l.Notas}}</td>
     <td>{{template "wms_cte_cel" (dict "id" $id "n" $l.Notas)}}</td>
