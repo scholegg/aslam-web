@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -116,6 +117,54 @@ func (h *Host) LerAviso(w http.ResponseWriter, r *http.Request) (ok, erro string
 
 // Logf grava no log do servidor.
 func (h *Host) Logf(format string, a ...any) { h.s.log.Printf(format, a...) }
+
+// ─────────────────────────────────────────────────────────────
+//  COLUNAS EXTERNAS: dados de um módulo mostrados (e corrigidos pelo
+//  administrador) em Administração → Dados completos, ligados às linhas do
+//  painel pela AE. Ficam no banco do módulo: nada é copiado para o painel.
+// ─────────────────────────────────────────────────────────────
+
+// ColunaExterna: coluna de Dados completos que vem de um módulo. Não é
+// coluna da planilha (não tem letra).
+type ColunaExterna struct {
+	Key    string // única entre os módulos (ex.: "wms_h_chegada")
+	Header string
+	Apos   string // campo da planilha depois do qual a coluna aparece
+	Dica   string
+	Tipo   string // data, num ou texto (ordem dos valores no filtro)
+	Origem string // marca no lugar da letra da planilha (ex.: "WMS")
+}
+
+// EdicaoExterna: célula de coluna externa alterada em Dados completos.
+type EdicaoExterna struct {
+	ID    int64 // linha do painel (onde a tela aponta o erro)
+	AE    string
+	Key   string
+	Valor string
+	Orig  string // o que a tela mostrava (conflito)
+}
+
+// FonteExterna: módulo com colunas em Dados completos.
+type FonteExterna interface {
+	ColunasExternas() []ColunaExterna
+	// ValoresExternos: AE (domain.AeKey) → coluna → texto exibido. A AE sem
+	// registro no módulo fica fora do mapa (a célula não se edita).
+	ValoresExternos(ctx context.Context, aes []string) (map[string]map[string]string, error)
+	// GravarExternos confere todas as edições e, sem simular e sem erro,
+	// grava; devolve quantas células mudaram. Erros por edição: índice em
+	// eds → mensagem.
+	GravarExternos(ctx context.Context, u *store.User, clientID string, eds []EdicaoExterna, simular bool) (int, map[int]string, error)
+}
+
+func (s *Server) fontesExternas() []FonteExterna {
+	var out []FonteExterna
+	for _, m := range s.modulos {
+		if f, ok := m.(FonteExterna); ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}
 
 func (s *Server) menu(r *http.Request, u *store.User) []MenuItem {
 	if u == nil {

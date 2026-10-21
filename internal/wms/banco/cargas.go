@@ -111,6 +111,34 @@ func (b *Banco) EmAndamento(ctx context.Context, unidade string) ([]*wms.Carga, 
 	return lerCargas(b.r.QueryContext(ctx, q, args...))
 }
 
+// CargasPorAE: as cargas (em andamento ou concluídas) de cada AE, pela AE
+// normalizada (maiúsculas, sem espaços nas pontas), em ordem de abertura.
+func (b *Banco) CargasPorAE(ctx context.Context, aes []string) (map[string][]*wms.Carga, error) {
+	out := map[string][]*wms.Carga{}
+	vistas := map[string]bool{}
+	var chaves []any
+	for _, ae := range aes {
+		if k := strings.ToUpper(strings.TrimSpace(ae)); k != "" && !vistas[k] {
+			vistas[k] = true
+			chaves = append(chaves, k)
+		}
+	}
+	for len(chaves) > 0 {
+		lote := chaves[:min(len(chaves), 500)]
+		chaves = chaves[len(lote):]
+		cs, err := lerCargas(b.r.QueryContext(ctx, selectCarga+" WHERE UPPER(TRIM(numero_ae)) IN ("+
+			strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")+") ORDER BY id", lote...))
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			k := strings.ToUpper(strings.TrimSpace(c.V["numero_ae"]))
+			out[k] = append(out[k], c)
+		}
+	}
+	return out, nil
+}
+
 // Todas: a tabela inteira (exportação).
 func (b *Banco) Todas(ctx context.Context) ([]*wms.Carga, error) {
 	return lerCargas(b.r.QueryContext(ctx, selectCarga+" ORDER BY id"))

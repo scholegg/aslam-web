@@ -102,11 +102,12 @@ func (e ErrosTabela) Error() string {
 // TabelaResultado resume o que foi gravado.
 type TabelaResultado struct {
 	Celulas, Linhas, Incluidas, Excluidas int
+	Externas                              int // células de colunas de módulos (horários do WMS)
 }
 
 // Mensagem para a tela.
 func (r *TabelaResultado) Mensagem() string {
-	if r.Celulas == 0 && r.Incluidas == 0 && r.Excluidas == 0 {
+	if r.Celulas == 0 && r.Incluidas == 0 && r.Excluidas == 0 && r.Externas == 0 {
 		return "Nada mudou: os valores digitados são iguais aos do banco."
 	}
 	var partes []string
@@ -118,6 +119,9 @@ func (r *TabelaResultado) Mensagem() string {
 	}
 	if r.Excluidas > 0 {
 		partes = append(partes, fmt.Sprintf("%d linha(s) excluída(s)", r.Excluidas))
+	}
+	if r.Externas > 0 {
+		partes = append(partes, fmt.Sprintf("%d horário(s) do WMS corrigido(s)", r.Externas))
 	}
 	return "Gravado: " + strings.Join(partes, ", ") + "."
 }

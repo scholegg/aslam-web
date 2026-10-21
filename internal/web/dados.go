@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,7 +33,8 @@ type dadosColuna struct {
 	Key, Header, Letra, Dica string
 	Tipo                     string // data, num ou texto: ordem dos valores no filtro
 	Calc                     bool
-	Largura                  int // px
+	Ext                      bool // coluna de um módulo (horários do WMS), ligada pela AE
+	Largura                  int  // px
 }
 
 type dadosLinha struct {
@@ -77,8 +79,18 @@ func dicaColuna(f domain.Field) string {
 	return ""
 }
 
-func dadosColunas() ([]dadosColuna, int) {
-	cols := make([]dadosColuna, 0, len(domain.Fields))
+// dadosColunas: as 44 colunas da planilha e, logo depois do campo indicado
+// em cada uma, as colunas externas dos módulos (com a fonte de cada uma).
+func (s *Server) dadosColunas() ([]dadosColuna, int, map[string]FonteExterna) {
+	externas := map[string][]ColunaExterna{}
+	dono := map[string]FonteExterna{}
+	for _, fe := range s.fontesExternas() {
+		for _, c := range fe.ColunasExternas() {
+			externas[c.Apos] = append(externas[c.Apos], c)
+			dono[c.Key] = fe
+		}
+	}
+	cols := make([]dadosColuna, 0, len(domain.Fields)+len(dono))
 	total := 56 // coluna do número da linha
 	for _, f := range domain.Fields {
 		w := int(f.Width*7) + 18
@@ -97,8 +109,12 @@ func dadosColunas() ([]dadosColuna, int) {
 		}
 		cols = append(cols, dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula, Largura: w})
 		total += w
+		for _, c := range externas[f.Key] {
+			cols = append(cols, dadosColuna{Key: c.Key, Header: c.Header, Letra: c.Origem, Dica: c.Dica, Tipo: c.Tipo, Ext: true, Largura: 170})
+			total += 170
+		}
 	}
-	return cols, total
+	return cols, total, dono
 }
 
 func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
@@ -127,34 +143,79 @@ func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err, http.StatusInternalServerError)
 			return
 		}
-		v.Colunas, v.Largura = dadosColunas()
+		var dono map[string]FonteExterna
+		v.Colunas, v.Largura, dono = s.dadosColunas()
+		externos := s.valoresExternos(ctx, dono, trips)
 		v.Linhas = make([]dadosLinha, len(trips))
 		for i, t := range trips {
-			cel := make([]string, len(domain.Fields))
-			for j, f := range domain.Fields {
-				cel[j] = ops.TextoCelula(f, t)
+			cel := make([]string, len(v.Colunas))
+			var bloq []string
+			travar := func(j int, motivo string) {
+				if bloq == nil {
+					bloq = make([]string, len(v.Colunas))
+				}
+				bloq[j] = motivo
 			}
-			v.Linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel, Bloq: bloqueiosDaLinha(t)}
+			ae := domain.AeKey(t.AutEmbarque)
+			for j, c := range v.Colunas {
+				if c.Ext {
+					vals, ok := externos[dono[c.Key]][ae]
+					switch {
+					case ae == "":
+						travar(j, "A linha não tem Aut. de embarque: sem ligação com o WMS.")
+					case !ok:
+						travar(j, "Nenhuma carga no WMS com a AE "+t.AutEmbarque+".")
+					default:
+						cel[j] = vals[c.Key]
+					}
+					continue
+				}
+				cel[j] = ops.TextoCelula(*domain.FieldByKey(c.Key), t)
+				if m := bloqueioDaNota(t, c.Key); m != "" {
+					travar(j, m)
+				}
+			}
+			v.Linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel, Bloq: bloq}
 		}
 	}
 	s.page(w, r, "admin_dados", "Dados completos", v)
 }
 
-// bloqueiosDaLinha: peso e autorização ficam na nota; numa linha com várias
+// bloqueioDaNota: peso e autorização ficam na nota; numa linha com várias
 // notas (ou sem Documento) eles se editam em Dados Fiscais.
-func bloqueiosDaLinha(t *domain.Trip) []string {
-	if t.NotasTotal == 1 {
-		return nil
+func bloqueioDaNota(t *domain.Trip, key string) string {
+	if !domain.CamposDaNota[key] || t.NotasTotal == 1 {
+		return ""
 	}
-	motivo := fmt.Sprintf("Esta linha tem %d notas: edite nota a nota em Administração → Dados Fiscais.", t.NotasTotal)
 	if t.NotasTotal == 0 {
-		motivo = "A linha não tem Documento (número da nota): informe o Documento primeiro."
+		return "A linha não tem Documento (número da nota): informe o Documento primeiro."
 	}
-	out := make([]string, len(domain.Fields))
-	for j, f := range domain.Fields {
-		if domain.CamposDaNota[f.Key] {
-			out[j] = motivo
+	return fmt.Sprintf("Esta linha tem %d notas: edite nota a nota em Administração → Dados Fiscais.", t.NotasTotal)
+}
+
+// valoresExternos: os valores das colunas externas das AEs do mês, por
+// fonte. Uma fonte com erro fica vazia (a tabela abre do mesmo jeito).
+func (s *Server) valoresExternos(ctx context.Context, dono map[string]FonteExterna, trips []*domain.Trip) map[FonteExterna]map[string]map[string]string {
+	out := map[FonteExterna]map[string]map[string]string{}
+	if len(dono) == 0 {
+		return out
+	}
+	var aes []string
+	for _, t := range trips {
+		if t.AutEmbarque != "" {
+			aes = append(aes, t.AutEmbarque)
 		}
+	}
+	for _, fe := range dono {
+		if _, feito := out[fe]; feito {
+			continue
+		}
+		vals, err := fe.ValoresExternos(ctx, aes)
+		if err != nil {
+			s.logf("Dados completos: colunas externas: %v", err)
+			vals = map[string]map[string]string{}
+		}
+		out[fe] = vals
 	}
 	return out
 }
@@ -205,16 +266,77 @@ func (s *Server) handleDadosGravar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := ops.TabelaGravacao{Comp: comp}
+	// Colunas externas (horários do WMS): vão para o banco do módulo.
+	_, _, dono := s.dadosColunas()
+	porFonte := map[FonteExterna][]EdicaoExterna{}
+	var ordemFontes []FonteExterna
+	var errosExt ops.ErrosTabela
 	for _, e := range req.Edicoes {
-		g.Edicoes = append(g.Edicoes, ops.TabelaEdicao{ID: e.ID, Campo: e.Campo, Valor: e.Valor, Orig: e.Orig})
+		fe, ok := dono[e.Campo]
+		if !ok {
+			g.Edicoes = append(g.Edicoes, ops.TabelaEdicao{ID: e.ID, Campo: e.Campo, Valor: e.Valor, Orig: e.Orig})
+			continue
+		}
+		t, err := s.st.Trip(r.Context(), e.ID)
+		if err != nil || t.Ano != comp.Ano || t.Mes != comp.Mes {
+			errosExt = append(errosExt, ops.TabelaErro{ID: e.ID, Msg: "Esta linha não existe mais neste mês. Recarregue a tabela."})
+			continue
+		}
+		if _, visto := porFonte[fe]; !visto {
+			ordemFontes = append(ordemFontes, fe)
+		}
+		porFonte[fe] = append(porFonte[fe], EdicaoExterna{ID: e.ID, AE: t.AutEmbarque, Key: e.Campo, Valor: e.Valor, Orig: e.Orig})
 	}
 	for _, n := range req.Novas {
+		for k := range n.Valores {
+			if _, ext := dono[k]; ext {
+				delete(n.Valores, k) // linha nova ainda não tem carga no WMS
+			}
+		}
 		g.Novas = append(g.Novas, ops.TabelaNova{Tmp: n.Tmp, Apos: n.Apos, Origem: n.Origem, Valores: n.Valores})
 	}
 	for _, x := range req.Exclusoes {
 		g.Exclusoes = append(g.Exclusoes, ops.TabelaExclusao{ID: x.ID, Versao: x.Versao})
 	}
+	u, cid := userOf(r), clientID(r)
+	gravarExternos := func(simular bool) (int, error) {
+		total := 0
+		for _, fe := range ordemFontes {
+			eds := porFonte[fe]
+			n, errs, err := fe.GravarExternos(r.Context(), u, cid, eds, simular)
+			if err != nil {
+				return total, err
+			}
+			for i, msg := range errs {
+				errosExt = append(errosExt, ops.TabelaErro{ID: eds[i].ID, Campo: eds[i].Key, Msg: msg})
+			}
+			total += n
+		}
+		return total, nil
+	}
+	if _, err := gravarExternos(true); err != nil {
+		code := errorCode()
+		s.logf("ERRO [%s] conferir colunas externas %s: %v", code, comp, err)
+		responder(http.StatusInternalServerError, dadosGravarResp{Msg: "Erro interno ao gravar (código " + code + "). Nada foi gravado."})
+		return
+	}
+	if len(errosExt) > 0 {
+		responder(http.StatusUnprocessableEntity, dadosGravarResp{Msg: "Nada foi gravado: corrija as células marcadas e grave de novo.", Erros: errosExt})
+		return
+	}
 	res, err := ops.GravarTabela(r.Context(), s.st, actorOf(r), g)
+	if err == nil && len(ordemFontes) > 0 {
+		// Já conferidas: só falha se alguém mudou o WMS neste meio-tempo.
+		n, errExt := gravarExternos(false)
+		res.Externas = n
+		if errExt != nil || len(errosExt) > 0 {
+			if errExt != nil {
+				s.logf("ERRO gravar colunas externas %s: %v", comp, errExt)
+			}
+			responder(http.StatusUnprocessableEntity, dadosGravarResp{Msg: "As células da planilha foram gravadas, mas os horários do WMS marcados não: recarregue a tabela e confira.", Erros: errosExt})
+			return
+		}
+	}
 	var erros ops.ErrosTabela
 	switch {
 	case errors.As(err, &erros):

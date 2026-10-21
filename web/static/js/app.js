@@ -812,6 +812,7 @@
         const cols = $$('thead th[data-key]', tabela).map(th => ({
             key: th.dataset.key,
             calc: th.hasAttribute('data-calc') || th.hasAttribute('data-ro'),
+            ext: th.hasAttribute('data-ext'), // vem de um módulo pela AE: linha nova não tem
             dica: th.dataset.dica || '',
             nome: th.lastChild ? th.lastChild.textContent : th.dataset.key,
         }));
@@ -933,6 +934,7 @@
             cols.forEach((c, i) => {
                 const td = document.createElement('td');
                 if (c.calc) td.className = 'calc';
+                else if (c.ext) { td.className = 'bloq'; td.title = 'Vem do WMS pela AE: grave a linha e edite depois.'; }
                 else if (valores && valores[i]) { td.textContent = valores[i]; td.dataset.v = valores[i]; }
                 tr.appendChild(td);
             });
@@ -944,7 +946,7 @@
         }
         function duplicar(tr) {
             fechar(true);
-            const vals = celulas(tr).map((td, i) => (cols[i].calc ? '' : valor(td)));
+            const vals = celulas(tr).map((td, i) => (cols[i].calc || cols[i].ext ? '' : valor(td)));
             novaLinha(vals, tr, tr.dataset.id || tr.dataset.origem || '').scrollIntoView({ block: 'nearest' });
         }
         function excluir(tr) {
@@ -980,7 +982,7 @@
                     const valores = {};
                     celulas(tr).forEach((td, i) => {
                         const v = valor(td);
-                        if (!cols[i].calc && v.trim() !== '') valores[cols[i].key] = v;
+                        if (!cols[i].calc && !cols[i].ext && v.trim() !== '') valores[cols[i].key] = v;
                     });
                     let p = tr.previousElementSibling;
                     while (p && !p.dataset.id) p = p.previousElementSibling;

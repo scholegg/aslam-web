@@ -91,6 +91,8 @@ func telaDaAuditoria(acao string) string {
 		return "Administração · Backup"
 	case "editar_fiscal":
 		return "Administração · Dados Fiscais"
+	case "editar_wms":
+		return "Administração · Dados completos (WMS)"
 	case "wms_cte":
 		return "WMS · CTe do frete"
 	case "migrar_fiscal":
