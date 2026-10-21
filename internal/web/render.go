@@ -376,6 +376,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"nivelNome": store.NomeNivel,
 	"pct":       func(v float64) string { return domain.FmtPct(v) },
 	"pesoKg":    func(v *float64) string { return domain.FmtPesoKg(v) },
 	"dateFull":  func(v any) string { return domain.FmtDateFull(derefT(v)) },

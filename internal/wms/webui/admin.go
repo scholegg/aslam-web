@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/store"
 	"aslam/internal/web"
 	"aslam/internal/wms"
 	"aslam/internal/wms/banco"
@@ -69,7 +70,8 @@ func (m *Modulo) adminRaiz(q *req) {
 // LinhaUsuario: usuário do Aslam e o cadastro dele no WMS.
 type LinhaUsuario struct {
 	Login, Nome, PerfilAslam string
-	AdminAslam               bool
+	Nivel                    int    // nível na tela WMS da grade do Aslam
+	NivelNome                string // "Edição"...
 	Cad                      *banco.Usuario
 	AtivoAslam               bool
 }
@@ -102,16 +104,24 @@ func (m *Modulo) adminUsuarios(q *req) {
 	for i := range cads {
 		porLogin[strings.ToLower(cads[i].Login)] = &cads[i]
 	}
-	t := telaUsuarios{Grupos: wms.Grupos, Unidades: ativos[wms.ListaUnidades]}
+	// ADMIN e Consulta vêm do nível na grade do Aslam (Acesso total e
+	// Visualização); aqui se escolhe o grupo de quem tem Edição.
+	t := telaUsuarios{Unidades: ativos[wms.ListaUnidades]}
+	for _, g := range wms.Grupos {
+		if g != wms.GrupoAdmin && g != wms.GrupoConsulta {
+			t.Grupos = append(t.Grupos, g)
+		}
+	}
 	vistos := map[string]bool{}
 	for _, u := range us {
 		k := strings.ToLower(u.Login)
 		vistos[k] = true
-		t.Linhas = append(t.Linhas, LinhaUsuario{Login: u.Login, Nome: u.Nome, PerfilAslam: u.PerfilNome(), AdminAslam: u.IsAdmin(),
+		n := u.Nivel("wms")
+		t.Linhas = append(t.Linhas, LinhaUsuario{Login: u.Login, Nome: u.Nome, PerfilAslam: u.PerfilNome(), Nivel: n, NivelNome: store.NomeNivel(n),
 			Cad: porLogin[k], AtivoAslam: u.Ativo})
 	}
 	sort.SliceStable(t.Linhas, func(i, j int) bool {
-		a, b := t.Linhas[i].Cad != nil, t.Linhas[j].Cad != nil
+		a, b := t.Linhas[i].Nivel > 0, t.Linhas[j].Nivel > 0
 		if a != b {
 			return a
 		}
@@ -133,9 +143,9 @@ func (m *Modulo) adminUsuarioSalvar(q *req) {
 		return
 	}
 	cad := banco.Usuario{Login: u.Login, Grupo: q.r.FormValue("grupo"), Unidade: strings.TrimSpace(q.r.FormValue("unidade")),
-		Ativo: q.r.FormValue("ativo") == "1", PodeCTe: q.r.FormValue("pode_cte") == "1"}
-	if strings.EqualFold(cad.Login, q.p.Login) && (cad.Grupo != wms.GrupoAdmin || !cad.Ativo) {
-		m.voltar(q, "/wms/admin/usuarios", "", wms.Errof("Você não pode tirar o seu próprio acesso de administrador."))
+		Ativo: true, PodeCTe: q.r.FormValue("pode_cte") == "1"}
+	if cad.Grupo == wms.GrupoAdmin || cad.Grupo == wms.GrupoConsulta {
+		m.voltar(q, "/wms/admin/usuarios", "", wms.Errof("Administrador e Consulta vêm do nível do WMS na Administração do Aslam (Acesso total e Visualização)."))
 		return
 	}
 	err = m.svc.B.Escrever(q.r.Context(), q.quem().Autor(), func(tx *banco.Tx) error { return tx.SalvarUsuario(cad) })

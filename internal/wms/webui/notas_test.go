@@ -100,6 +100,7 @@ func TestNotasDaAEECTe(t *testing.T) {
 	if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {"ana"}, "grupo": {wms.GrupoFaturamento}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("cadastro: %d", rec.Code)
 	}
+	nivelWMS(t, st, "ana", store.Edicao)
 	if b := fat.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, "/cte\"") || !strings.Contains(b, "500, 501 &#43;1") {
 		t.Error("sem liberação: não devia ter o botão de CTe (mas vê as notas)")
 	}

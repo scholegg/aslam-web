@@ -14,7 +14,7 @@
             <button type="button" class="icon-btn active" id="navHome" title="Início (volta ao filtro completo)" aria-label="Início">{{icon "home"}}</button>
             <button type="button" class="icon-btn" id="navCalendar" title="Meses" aria-label="Meses">{{icon "calendar"}}</button>
             <a class="icon-btn" id="btnReports" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
-            {{if .User.IsAdmin}}<a class="icon-btn" id="btnMapa" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
+            {{if .User.Pode "mapa" 1}}<a class="icon-btn" id="btnMapa" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
             {{template "usermenu" .}}
         </div>
     </header>
@@ -29,8 +29,10 @@
                 Viagens <span id="tripCount" class="pill tone-accent">{{$v.TripCount}}</span>
             </div>
             <div class="flex items-center gap-[7px] flex-wrap justify-end">
+                {{if .User.Pode "painel" 3}}
                 <button type="button" id="btnNewRecord" class="btn btn-accent btn-sm" title="Importar registros a partir de arquivo CSV (Ctrl+Alt+N)">Importar CSV</button>
                 <button type="button" id="btnImportDanfe" class="btn btn-accent btn-sm" title="Extrair protocolo, peso bruto e nº do pedido de DANFEs em PDF">Importar DANFE</button>
+                {{end}}
                 <span id="clearWrap" class="contents">{{template "painel_clear" $v}}</span>
             </div>
         </div>
@@ -64,10 +66,12 @@
 <div id="docTip" class="doc-tip" role="tooltip" aria-hidden="true"></div>
 <div id="modais"></div>
 
+{{if .User.Pode "painel" 3}}
 <form id="formCsv" hidden hx-post="/importar/csv" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend" hx-sync="this:drop">
     <input type="file" name="arquivo" accept=".csv,text/csv">
 </form>
 <form id="formDanfe" hidden hx-post="/importar/danfe" hx-encoding="multipart/form-data" hx-swap="none" hx-sync="this:drop">
     <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple>
 </form>
+{{end}}
 {{end}}

@@ -1,21 +1,23 @@
 {{/* Moldura das páginas de administração. */}}
 {{define "admin_top"}}
 <div class="glass flex items-center gap-3 px-[13px] py-[9px] min-h-[54px] flex-none">
-    <a class="icon-btn" href="/" title="Voltar ao painel" aria-label="Voltar ao painel">{{icon "back"}}</a>
+    {{with .User.Inicio}}<a class="icon-btn" href="{{.}}" title="Voltar" aria-label="Voltar">{{icon "back"}}</a>{{end}}
     <div>
         <div class="text-[15px] font-semibold">Administração</div>
         <div class="text-[11px] text-ink-faint">{{.Title}}</div>
     </div>
     <nav class="ml-4 flex gap-1.5 flex-wrap" aria-label="Seções">
         {{range (strs "usuarios:Usuários" "acessos:Acessos" "parametros:Parâmetros" "auditoria:Auditoria" "dados:Dados completos" "fiscais:Dados Fiscais")}}
-        {{$parts := split . ":"}}
-        <a href="/admin/{{index $parts 0}}" class="btn btn-sm{{if eq $.Page (print "admin_" (index $parts 0))}} btn-accent{{end}}">{{index $parts 1}}</a>
+        {{$parts := split . ":"}}{{$tela := print "admin_" (index $parts 0)}}
+        {{if $.User.Pode $tela 1}}<a href="/admin/{{index $parts 0}}" class="btn btn-sm{{if eq $.Page $tela}} btn-accent{{end}}">{{index $parts 1}}</a>{{end}}
         {{end}}
+        {{if .User.Pode "admin_backup" 3}}
         <form method="post" action="/admin/backup" class="contents"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="btn btn-sm" title="Baixar uma cópia consistente do banco">{{icon "download"}}Backup</button></form>
         <form method="post" action="/admin/backup" class="contents"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="banco" value="fiscal"><button type="submit" class="btn btn-sm" title="Baixar uma cópia consistente do banco fiscal (notas, CTe, descarga)">{{icon "download"}}Backup fiscal</button></form>
+        {{end}}
     </nav>
     <div class="ml-auto flex items-center gap-2">
-        <a href="/admin/migracao" class="btn btn-sm{{if eq $.Page "admin_migracao"}} btn-accent{{end}}" title="Importar viagens de uma planilha .xlsx">{{icon "upload"}}Importar planilha</a>
+        {{if .User.Pode "admin_migracao" 1}}<a href="/admin/migracao" class="btn btn-sm{{if eq $.Page "admin_migracao"}} btn-accent{{end}}" title="Importar viagens de uma planilha .xlsx">{{icon "upload"}}Importar planilha</a>{{end}}
         {{template "usermenu" .}}
     </div>
 </div>

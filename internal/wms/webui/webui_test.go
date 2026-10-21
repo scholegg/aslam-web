@@ -53,6 +53,20 @@ func (c *cliente) post(path string, v url.Values) *httptest.ResponseRecorder {
 	return c.do("POST", path, strings.NewReader(v.Encode()), "application/x-www-form-urlencoded", true)
 }
 
+// nivelWMS dá ao usuário o nível da tela WMS na grade do Aslam
+// (Administração → Usuários); o grupo continua no cadastro do WMS.
+func nivelWMS(t *testing.T, st *store.Store, login string, n int) {
+	t.Helper()
+	ctx := context.Background()
+	u, err := st.UserByLogin(ctx, login)
+	if err == nil {
+		err = st.DefinirNivel(ctx, store.Actor{Nome: "t"}, u.ID, "wms", n)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTelasEPermissoes(t *testing.T) {
 	ctx := context.Background()
 	velho := domain.Now
@@ -111,6 +125,7 @@ func TestTelasEPermissoes(t *testing.T) {
 	if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {"joao"}, "grupo": {wms.GrupoPortaria}, "unidade": {"Sinop - MT"}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther || strings.Contains(rec.Header().Get("Location"), "erro") {
 		t.Fatalf("cadastro: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
+	nivelWMS(t, st, "joao", store.Edicao)
 	// Portaria não entra na administração.
 	if rec := port.do("GET", "/wms/admin/usuarios", nil, "", false); rec.Code != http.StatusForbidden {
 		t.Errorf("portaria na administração: %d", rec.Code)

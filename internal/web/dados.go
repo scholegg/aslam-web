@@ -265,6 +265,10 @@ func (s *Server) handleDadosGravar(w http.ResponseWriter, r *http.Request) {
 		responder(http.StatusBadRequest, dadosGravarResp{Msg: "Competência inválida."})
 		return
 	}
+	if (len(req.Novas) > 0 || len(req.Exclusoes) > 0) && !userOf(r).Pode("admin_dados", store.AcessoTotal) {
+		responder(http.StatusForbidden, dadosGravarResp{Msg: "Incluir e excluir linhas exige acesso total em Dados completos."})
+		return
+	}
 	g := ops.TabelaGravacao{Comp: comp}
 	// Colunas externas (horários do WMS): vão para o banco do módulo.
 	_, _, dono := s.dadosColunas()

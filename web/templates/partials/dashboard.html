@@ -74,7 +74,7 @@
                 {{end}}
                 <div><span class="lbl">Última atualização</span><strong>{{$v.UpdatedAt}}</strong></div>
                 <button type="button" class="pill-btn sq" data-reload title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
-                {{if $.User.IsVisualizacao}}<a class="pill-btn" href="/mapa">{{icon "mapa"}}Mapa de Entregas</a>{{else}}<a class="pill-btn" href="/">{{icon "back"}}Voltar ao painel</a>{{end}}
+                {{if $.User.Pode "painel" 1}}<a class="pill-btn" href="/">{{icon "back"}}Voltar ao painel</a>{{else if $.User.Pode "mapa" 1}}<a class="pill-btn" href="/mapa">{{icon "mapa"}}Mapa de Entregas</a>{{end}}
             </div>
         </header>
 
@@ -159,7 +159,7 @@
             <div class="card-head"><span class="card-title">Movimentações recentes</span></div>
             <div class="card-ic tone-muted">{{icon "lista"}}</div>
             <div>{{$v.Recent}}</div>
-            {{if not $.User.IsVisualizacao}}<div class="foot-link"><button type="button" data-see-all="{{$v.SeeAll}}">Ver todos os registros</button></div>{{end}}
+            {{if $.User.Pode "painel" 1}}<div class="foot-link"><button type="button" data-see-all="{{$v.SeeAll}}">Ver todos os registros</button></div>{{end}}
         </section>
         {{end}}
         <div class="loading"><span class="text-[12px] text-dsh-label">Atualizando…</span></div>

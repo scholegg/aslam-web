@@ -16,6 +16,7 @@
             <span class="text-[12px] text-ink-faint">vigente hoje: <b class="text-white font-mono">{{dec .Atual 2}} {{.Unit}}</b></span>
         </div>
         <p class="text-[11.5px] text-ink-faint mb-3">{{.Help}}</p>
+        {{if $.User.Pode "admin_parametros" 3}}
         <form method="post" action="/admin/parametros" class="flex gap-3 items-end flex-wrap mb-4">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="chave" value="{{.Key}}">
@@ -27,6 +28,7 @@
                 <input name="obs" class="edit-input" placeholder="Ex.: reajuste contratual 2027"></label>
             <button type="submit" class="btn btn-accent">Gravar vigência</button>
         </form>
+        {{end}}
         <table class="data-table">
             <thead><tr><th>Desde</th><th>Valor</th><th>Observação</th><th>Gravado por</th><th></th></tr></thead>
             <tbody>
@@ -36,11 +38,11 @@
                 <td class="font-mono">{{dec .Valor 2}}</td>
                 <td>{{.Observacao}}</td>
                 <td class="text-ink-faint">{{.CriadoPor}} · {{dateHM .CriadoEm}}</td>
-                <td class="text-right">
+                <td class="text-right">{{if $.User.Pode "admin_parametros" 3}}
                     <form method="post" action="/admin/parametros/{{.ID}}/remover" data-confirm="Remover a vigência de {{dateOnly .Desde}}? As viagens do período voltam a usar a vigência anterior.">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">
                         <button type="submit" class="btn btn-sm">Remover</button>
-                    </form>
+                    </form>{{end}}
                 </td>
             </tr>
             {{end}}

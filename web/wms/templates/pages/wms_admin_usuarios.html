@@ -3,29 +3,29 @@
     {{template "wms_admin_top" .}}
     <section class="card-plain p-5 overflow-x-auto">
         <h2 class="text-[15px] font-semibold mb-1">Cadastro de usuários do WMS</h2>
-        <p class="text-[11.5px] text-ink-faint mb-4">O login e a senha são os do Aslam. Aqui se define o grupo (que decide as colunas que cada um preenche), a unidade sugerida, se o usuário entra no WMS e se ele pode inserir o CTe do frete das notas. Sem cadastro, só o administrador do Aslam entra (como ADMIN).</p>
+        <p class="text-[11.5px] text-ink-faint mb-4">O login, a senha e o nível no WMS são os do Aslam (Administração → Usuários): Visualização entra como Consulta, Acesso total como Administrador e Edição usa o grupo definido aqui, que decide as colunas que cada um preenche. Aqui também ficam a unidade sugerida e a opção de inserir o CTe do frete das notas.</p>
         <table class="data-table">
-            <thead><tr><th>Usuário (Aslam)</th><th>Grupo · Unidade · Ativo no WMS · CTe</th><th>Alterado</th><th></th></tr></thead>
+            <thead><tr><th>Usuário (Aslam)</th><th>Nível no WMS</th><th>Grupo (edição) · Unidade · CTe</th><th>Alterado</th><th></th></tr></thead>
             <tbody>
             {{range $v.Linhas}}{{$u := .}}
-            <tr{{if and (not .Cad) (not .AdminAslam)}} class="opacity-70"{{end}}>
+            <tr{{if not .Nivel}} class="opacity-70"{{end}}>
                 <td class="pt-3"><div class="font-semibold text-ink">{{.Nome}}</div><div class="font-mono text-[11px] text-ink-faint">{{.Login}} · {{.PerfilAslam}}{{if not .AtivoAslam}} · inativo no Aslam{{end}}</div></td>
+                <td class="pt-3 text-[12px]">{{.NivelNome}}{{if and (eq .Nivel 2) (not .Cad)}}<div class="text-[11px] text-alert">defina o grupo ao lado</div>{{end}}</td>
                 <td>
                     <form method="post" action="/wms/admin/usuarios" class="flex gap-2 items-center flex-wrap">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="login" value="{{.Login}}">
                         <select name="grupo" class="edit-input !py-1.5 max-w-[190px]" aria-label="Grupo">
-                            {{range $v.Grupos}}<option value="{{.}}"{{if $u.Cad}}{{if eq $u.Cad.Grupo .}} selected{{end}}{{else if and $u.AdminAslam (eq . "ADMIN")}} selected{{else if and (not $u.AdminAslam) (eq . "CONSULTA")}} selected{{end}}>{{grupoNome .}}</option>{{end}}
+                            {{range $v.Grupos}}<option value="{{.}}"{{if $u.Cad}}{{if eq $u.Cad.Grupo .}} selected{{end}}{{end}}>{{grupoNome .}}</option>{{end}}
                         </select>
                         <select name="unidade" class="edit-input !py-1.5 max-w-[200px]" aria-label="Unidade">
                             <option value="">Todas as unidades</option>
                             {{range $v.Unidades}}<option value="{{.}}"{{if $u.Cad}}{{if eq $u.Cad.Unidade .}} selected{{end}}{{end}}>{{.}}</option>{{end}}
                         </select>
-                        <label class="check"><input type="checkbox" name="ativo" value="1"{{if or (not .Cad) .Cad.Ativo}} checked{{end}}><span>Ativo</span></label>
                         <label class="check" title="Pode digitar o CTe do frete das notas da carga (o grupo Consulta continua só leitura; o ADMIN sempre pode)"><input type="checkbox" name="pode_cte" value="1"{{if and .Cad .Cad.PodeCTe}} checked{{end}}><span>Pode inserir CTe</span></label>
                         <button type="submit" class="btn btn-sm{{if not .Cad}} btn-accent{{end}}">{{if .Cad}}Salvar{{else}}Dar acesso{{end}}</button>
                     </form>
                 </td>
-                <td class="text-[11.5px] text-ink-faint pt-3">{{if .Cad}}{{.Cad.AlteradoPor}}<br>{{.Cad.AlteradoEm.Format "02/01/2006 15:04"}}{{else if .AdminAslam}}entra como ADMIN (administrador do Aslam){{else}}sem acesso ao WMS{{end}}</td>
+                <td class="text-[11.5px] text-ink-faint pt-3">{{if .Cad}}{{.Cad.AlteradoPor}}<br>{{.Cad.AlteradoEm.Format "02/01/2006 15:04"}}{{else}}sem cadastro no WMS{{end}}</td>
                 <td class="pt-2">{{if .Cad}}
                     <form method="post" action="/wms/admin/usuarios/remover" data-confirm="Tirar {{.Nome}} do WMS?">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="login" value="{{.Login}}">

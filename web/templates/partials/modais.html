@@ -23,7 +23,7 @@
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Cancelar</button>
-            <button type="submit" class="btn btn-accent">Alterar</button>
+            {{if .User.Pode "painel" 2}}<button type="submit" class="btn btn-accent">Alterar</button>{{end}}
         </div>
     </form>
 </div>
@@ -46,7 +46,7 @@
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Cancelar</button>
-            <button type="submit" class="btn btn-accent">Salvar</button>
+            {{if .User.Pode "painel" 2}}<button type="submit" class="btn btn-accent">Salvar</button>{{end}}
         </div>
     </form>
 </div>
@@ -74,8 +74,10 @@
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Cancelar</button>
+            {{if .User.Pode "painel" 2}}
             <button type="submit" class="btn btn-accent" name="modo" value="save"{{if $m.HasValue}} disabled{{end}}>Salvar</button>
             <button type="submit" class="btn btn-accent" name="modo" value="update"{{if not $m.HasValue}} disabled{{end}}>Alterar</button>
+            {{end}}
         </div>
     </form>
 </div>
@@ -121,7 +123,7 @@
             {{if $m.Edit}}
             <button type="button" class="btn" hx-get="/viagens/{{$t.ID}}/datas" hx-target="closest .overlay" hx-swap="outerHTML">Cancelar</button>
             <button type="submit" class="btn btn-accent">Salvar</button>
-            {{else}}
+            {{else if .User.Pode "painel" 2}}
             <button type="button" class="btn btn-accent"{{if not $m.Editable}} disabled title="Disponível apenas para registros com Revisada = 0"{{else}} title="Habilitar edição da Previsão de Entrega"{{end}}
                     hx-get="/viagens/{{$t.ID}}/datas?edit=1" hx-target="closest .overlay" hx-swap="outerHTML">Alterar</button>
             {{end}}
@@ -156,7 +158,7 @@
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Fechar</button>
-            <button type="submit" class="btn btn-accent">Salvar cálculo</button>
+            {{if .User.Pode "painel" 2}}<button type="submit" class="btn btn-accent">Salvar cálculo</button>{{end}}
         </div>
     </form>
     <template data-obs-dialog>

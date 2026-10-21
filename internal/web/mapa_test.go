@@ -170,9 +170,10 @@ func TestMapa(t *testing.T) {
 		}
 	}
 
-	// Acesso: operador não abre o mapa; visualização só abre o mapa.
-	if rec := do(oper, "GET", "/mapa", nil, "", false); rec.Code != http.StatusForbidden {
-		t.Errorf("operador no mapa: %d", rec.Code)
+	// Acesso: operador não abre o mapa (volta para a tela inicial dele);
+	// visualização só abre o mapa.
+	if rec := do(oper, "GET", "/mapa", nil, "", false); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Errorf("operador no mapa: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	for _, p := range []string{"/", "/relatorios", "/admin/usuarios"} {
 		if rec := do(vis, "GET", p, nil, "", false); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/mapa" {

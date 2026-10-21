@@ -54,16 +54,17 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 	}
 
 	// 003 e 004: perfis de visualização aceitos; perfil desconhecido continua barrado pelo banco.
-	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vera", "Vera", "senha-da-vera-1", PerfilVisualizacao, false); err != nil || !v.IsVisualizacao() || v.PerfilNome() != "visualização" ||
-		!v.VeMapa() || v.VeRelatorios() {
-		t.Errorf("perfil visualização: %v %+v", err, v)
+	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vera", "Vera", "senha-da-vera-1", PerfilVisualizacao, false); err != nil || v.PerfilNome() != "visualização" ||
+		!v.Pode("mapa", Visualizacao) || v.Pode("relatorios", Visualizacao) || v.Pode("painel", Visualizacao) {
+		t.Errorf("modelo visualização: %v %+v", err, v)
 	}
-	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "rita", "Rita", "senha-da-rita-1", PerfilVisualizacaoRelatorios, false); err != nil || !v.IsVisualizacao() ||
-		v.PerfilNome() != "visualização + relatórios" || !v.VeMapa() || !v.VeRelatorios() {
-		t.Errorf("perfil visualização + relatórios: %v %+v", err, v)
+	if v, err := s.CreateUser(ctx, Actor{Nome: "t"}, "rita", "Rita", "senha-da-rita-1", PerfilVisualizacaoRelatorios, false); err != nil ||
+		v.PerfilNome() != "visualização + relatórios" || !v.Pode("mapa", Visualizacao) || !v.Pode("relatorios", Visualizacao) || v.Pode("painel", Visualizacao) {
+		t.Errorf("modelo visualização + relatórios: %v %+v", err, v)
 	}
-	if op := (&User{Perfil: PerfilOperador}); op.VeMapa() || !op.VeRelatorios() || op.IsVisualizacao() {
-		t.Error("operador: relatórios sim, mapa não")
+	if op := (&User{Perfil: PerfilOperador, Acessos: Modelos[PerfilOperador]}); op.Pode("mapa", Visualizacao) || !op.Pode("relatorios", Visualizacao) ||
+		!op.Pode("painel", AcessoTotal) || op.TemAdministracao() {
+		t.Error("operador: painel total e relatórios, sem mapa nem Administração")
 	}
 	if _, err := s.w.ExecContext(ctx, `UPDATE usuarios SET perfil = 'chefe' WHERE login = 'vera'`); err == nil {
 		t.Error("perfil fora da lista deveria ser recusado pelo banco")
@@ -98,7 +99,7 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 
 	// Inativo sem senha não chega ao cadastro.
 	c, _ := s.CreateUser(ctx, Actor{Nome: "t"}, "caio", "Caio", "", PerfilOperador, false)
-	if err := s.UpdateUser(ctx, Actor{Nome: "t"}, c.ID, "Caio", PerfilOperador, false); err != nil {
+	if err := s.UpdateUser(ctx, Actor{Nome: "t"}, c.ID, "Caio", PerfilOperador, false, Modelos[PerfilOperador]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Authenticate(ctx, "caio", ""); !errors.Is(err, ErrCredenciais) {

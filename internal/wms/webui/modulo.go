@@ -67,8 +67,10 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	if err := m.carregar(); err != nil {
 		panic(fmt.Errorf("templates do WMS: %w", err))
 	}
-	// Cargas com Saída que já têm todos os CTe (de antes desta subida) saem da tela.
+	// Cargas com Saída que já têm todos os CTe (de antes desta subida) saem
+	// da tela; cadastros antigos viram níveis da grade (uma vez).
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	m.migrarAcessos(ctx)
 	m.concluirPendentes(ctx, nil)
 	cancel()
 	g := func(fn handler) http.HandlerFunc { return h.Logado(m.wms(fn, false)) }
@@ -113,27 +115,84 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 //  PERFIL: quem é o usuário do Aslam dentro do WMS
 // ─────────────────────────────────────────────────────────────
 
-// perfil: cadastro do WMS para o usuário. O administrador do Aslam sem
-// cadastro entra como ADMIN (para conseguir montar o cadastro); os demais
-// só entram depois de cadastrados e ativos.
+// perfil: o usuário do Aslam dentro do WMS. O nível vem da grade de
+// acessos (Administração → Usuários): Visualização é o grupo Consulta,
+// Acesso total é ADMIN e Edição usa o grupo do cadastro do WMS (que define
+// as colunas); unidade e "Pode inserir CTe" também vêm do cadastro.
 func (m *Modulo) perfil(ctx context.Context, u *store.User) (*wms.Perfil, error) {
-	if u == nil || !u.Ativo {
+	if u == nil || !u.Ativo || !u.Pode("wms", store.Visualizacao) {
 		return nil, nil
 	}
 	cad, err := m.svc.B.Usuario(ctx, u.Login)
 	if errors.Is(err, banco.ErrNaoEncontrado) {
-		if u.IsAdmin() {
-			return &wms.Perfil{Login: u.Login, Nome: u.Nome, Grupo: wms.GrupoAdmin, Ativo: true}, nil
-		}
-		return nil, nil
+		cad, err = nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !cad.Ativo {
-		return nil, nil
+	p := &wms.Perfil{Login: u.Login, Nome: u.Nome, Ativo: true, Grupo: wms.GrupoConsulta}
+	if cad != nil {
+		p.Unidade, p.PodeCTe = cad.Unidade, cad.PodeCTe
 	}
-	return &wms.Perfil{Login: u.Login, Nome: u.Nome, Grupo: cad.Grupo, Unidade: cad.Unidade, Ativo: true, PodeCTe: cad.PodeCTe}, nil
+	switch u.Nivel("wms") {
+	case store.AcessoTotal:
+		p.Grupo = wms.GrupoAdmin
+	case store.Edicao:
+		if cad != nil && cad.Grupo != wms.GrupoAdmin && wms.GrupoValido(cad.Grupo) {
+			p.Grupo = cad.Grupo
+		} else {
+			p.SemGrupo = true // edição sem grupo no cadastro do WMS: consulta até definir
+		}
+	}
+	return p, nil
+}
+
+// marcaAcessos: os cadastros antigos do WMS já viraram níveis da grade.
+const marcaAcessos = "acessos_na_grade_do_aslam"
+
+// migrarAcessos (uma vez): cada cadastro do WMS vira o nível da tela WMS na
+// grade do Aslam, com o mesmo efeito de antes: inativo = sem acesso, ADMIN
+// = acesso total, Consulta = visualização, os demais grupos = edição.
+func (m *Modulo) migrarAcessos(ctx context.Context) {
+	if m.svc.B.MarcaFeita(ctx, marcaAcessos) {
+		return
+	}
+	cads, err := m.svc.B.Usuarios(ctx)
+	if err != nil {
+		m.host.Logf("WMS: níveis de acesso: %v", err)
+		return
+	}
+	for _, c := range cads {
+		u, err := m.aslam.UserByLogin(ctx, c.Login)
+		if err != nil {
+			continue
+		}
+		nivel := store.Edicao
+		switch {
+		case !c.Ativo:
+			nivel = store.SemAcesso
+		case c.Grupo == wms.GrupoAdmin:
+			nivel = store.AcessoTotal
+		case c.Grupo == wms.GrupoConsulta:
+			nivel = store.Visualizacao
+		}
+		if err := m.aslam.DefinirNivel(ctx, store.Actor{Nome: "sistema"}, u.ID, "wms", nivel); err != nil {
+			m.host.Logf("WMS: nível de acesso de %s: %v", c.Login, err)
+			return
+		}
+	}
+	if err := m.svc.B.Escrever(ctx, autorSistema, func(tx *banco.Tx) error { return tx.Marcar(marcaAcessos) }); err != nil {
+		m.host.Logf("WMS: marca dos níveis de acesso: %v", err)
+	}
+}
+
+// UsuarioExcluido: o usuário saiu do Aslam; o cadastro dele no WMS sai junto.
+func (m *Modulo) UsuarioExcluido(ctx context.Context, login, por string) error {
+	err := m.svc.B.Escrever(ctx, banco.Autor{Login: por, Nome: por}, func(tx *banco.Tx) error { return tx.RemoverUsuario(login) })
+	if errors.Is(err, banco.ErrNaoEncontrado) {
+		return nil
+	}
+	return err
 }
 
 type req struct {
@@ -155,7 +214,7 @@ func (m *Modulo) wms(fn handler, soAdmin bool) http.HandlerFunc {
 			return
 		}
 		if p == nil {
-			m.host.Falha(w, r, web.MsgUsuario("Seu usuário não está cadastrado no WMS. Peça acesso ao administrador."), http.StatusForbidden)
+			m.host.Falha(w, r, web.MsgUsuario("Seu usuário não tem acesso ao WMS. Peça acesso ao administrador."), http.StatusForbidden)
 			return
 		}
 		if soAdmin && !p.EhAdmin() {

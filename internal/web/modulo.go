@@ -156,6 +156,12 @@ type FonteExterna interface {
 	GravarExternos(ctx context.Context, u *store.User, clientID string, eds []EdicaoExterna, simular bool) (int, map[int]string, error)
 }
 
+// ModuloComUsuarios: módulo com cadastro próprio por login (o WMS),
+// avisado quando o usuário é excluído do Aslam.
+type ModuloComUsuarios interface {
+	UsuarioExcluido(ctx context.Context, login, por string) error
+}
+
 func (s *Server) fontesExternas() []FonteExterna {
 	var out []FonteExterna
 	for _, m := range s.modulos {

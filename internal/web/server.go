@@ -109,54 +109,61 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /senha", s.authAllowPwd(s.handlePassword))
 
 	// Painel
-	mux.HandleFunc("GET /{$}", s.auth(s.handlePainel))
-	mux.HandleFunc("GET /painel/conteudo", s.auth(s.handlePainelConteudo))
-	mux.HandleFunc("GET /painel/alertas", s.auth(s.handleAlertas))
-	mux.HandleFunc("GET /competencias", s.auth(s.handleMeses))
+	const (
+		ver    = store.Visualizacao
+		editar = store.Edicao
+		total  = store.AcessoTotal
+	)
+	mux.HandleFunc("GET /{$}", s.tela("painel", ver, s.handlePainel))
+	mux.HandleFunc("GET /painel/conteudo", s.tela("painel", ver, s.handlePainelConteudo))
+	mux.HandleFunc("GET /painel/alertas", s.tela("painel", ver, s.handleAlertas))
+	mux.HandleFunc("GET /competencias", s.tela("painel", ver, s.handleMeses))
 	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))
 
 	// Painéis de edição
-	mux.HandleFunc("GET /viagens/{id}/datas", s.auth(s.handleDatas))
-	mux.HandleFunc("POST /viagens/{id}/datas", s.auth(s.handleDatasSalvar))
-	mux.HandleFunc("GET /viagens/{id}/info", s.auth(s.handleInfo))
-	mux.HandleFunc("POST /viagens/{id}/info", s.auth(s.handleInfoSalvar))
-	mux.HandleFunc("GET /viagens/{id}/devolucao", s.auth(s.handleDevolucao))
-	mux.HandleFunc("POST /viagens/{id}/devolucao", s.auth(s.handleDevolucaoSalvar))
-	mux.HandleFunc("GET /viagens/{id}/descarga", s.auth(s.handleDescarga))
-	mux.HandleFunc("POST /viagens/{id}/descarga", s.auth(s.handleDescargaSalvar))
-	mux.HandleFunc("GET /viagens/{id}/calculadora", s.auth(s.handleCalc))
-	mux.HandleFunc("POST /viagens/{id}/calculadora", s.auth(s.handleCalcSalvar))
+	mux.HandleFunc("GET /viagens/{id}/datas", s.tela("painel", ver, s.handleDatas))
+	mux.HandleFunc("POST /viagens/{id}/datas", s.tela("painel", editar, s.handleDatasSalvar))
+	mux.HandleFunc("GET /viagens/{id}/info", s.tela("painel", ver, s.handleInfo))
+	mux.HandleFunc("POST /viagens/{id}/info", s.tela("painel", editar, s.handleInfoSalvar))
+	mux.HandleFunc("GET /viagens/{id}/devolucao", s.tela("painel", ver, s.handleDevolucao))
+	mux.HandleFunc("POST /viagens/{id}/devolucao", s.tela("painel", editar, s.handleDevolucaoSalvar))
+	mux.HandleFunc("GET /viagens/{id}/descarga", s.tela("painel", ver, s.handleDescarga))
+	mux.HandleFunc("POST /viagens/{id}/descarga", s.tela("painel", editar, s.handleDescargaSalvar))
+	mux.HandleFunc("GET /viagens/{id}/calculadora", s.tela("painel", ver, s.handleCalc))
+	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 
 	// Importações e exportação
-	mux.HandleFunc("POST /importar/csv", s.auth(s.handleCSVUpload))
-	mux.HandleFunc("POST /importar/csv/confirmar", s.auth(s.handleCSVConfirm))
-	mux.HandleFunc("POST /importar/csv/cancelar", s.auth(s.handleCSVCancel))
-	mux.HandleFunc("POST /importar/danfe", s.auth(s.handleDanfe))
-	mux.HandleFunc("GET /exportar", s.admin(s.handleExport)) // botão em Administração → Dados completos
+	mux.HandleFunc("POST /importar/csv", s.tela("painel", total, s.handleCSVUpload))
+	mux.HandleFunc("POST /importar/csv/confirmar", s.tela("painel", total, s.handleCSVConfirm))
+	mux.HandleFunc("POST /importar/csv/cancelar", s.tela("painel", total, s.handleCSVCancel))
+	mux.HandleFunc("POST /importar/danfe", s.tela("painel", total, s.handleDanfe))
+	mux.HandleFunc("GET /exportar", s.tela("admin_dados", ver, s.handleExport)) // botão em Administração → Dados completos
 
 	// Relatórios
-	mux.HandleFunc("GET /relatorios", s.relatorios(s.handleRelatorios))
+	mux.HandleFunc("GET /relatorios", s.tela("relatorios", ver, s.handleRelatorios))
 
 	// Mapa de Entregas (administrador e perfis de visualização)
-	mux.HandleFunc("GET /mapa", s.mapa(s.handleMapa))
+	mux.HandleFunc("GET /mapa", s.tela("mapa", ver, s.handleMapa))
 
 	// Administração
-	mux.HandleFunc("GET /admin/usuarios", s.admin(s.handleUsuarios))
-	mux.HandleFunc("POST /admin/usuarios", s.admin(s.handleUsuarioCriar))
-	mux.HandleFunc("POST /admin/usuarios/{id}", s.admin(s.handleUsuarioAlterar))
-	mux.HandleFunc("POST /admin/usuarios/{id}/senha", s.admin(s.handleUsuarioSenha))
-	mux.HandleFunc("GET /admin/parametros", s.admin(s.handleParametros))
-	mux.HandleFunc("POST /admin/parametros", s.admin(s.handleParametroCriar))
-	mux.HandleFunc("POST /admin/parametros/{id}/remover", s.admin(s.handleParametroRemover))
-	mux.HandleFunc("GET /admin/acessos", s.admin(s.handleAcessos))
-	mux.HandleFunc("GET /admin/auditoria", s.admin(s.handleAuditoria))
-	mux.HandleFunc("GET /admin/dados", s.admin(s.handleDados))
-	mux.HandleFunc("POST /admin/dados/gravar", s.admin(s.handleDadosGravar))
-	mux.HandleFunc("GET /admin/fiscais", s.admin(s.handleFiscais))
-	mux.HandleFunc("POST /admin/fiscais/gravar", s.admin(s.handleFiscaisGravar))
-	mux.HandleFunc("GET /admin/migracao", s.admin(s.handleMigracao))
-	mux.HandleFunc("POST /admin/migracao", s.admin(s.handleMigracaoEnviar))
-	mux.HandleFunc("POST /admin/backup", s.admin(s.handleBackup)) // POST: com CSRF, nenhum site de fora dispara a cópia
+	mux.HandleFunc("GET /admin/{$}", s.logado(s.handleAdminRaiz))
+	mux.HandleFunc("GET /admin/usuarios", s.tela("admin_usuarios", ver, s.handleUsuarios))
+	mux.HandleFunc("POST /admin/usuarios", s.tela("admin_usuarios", total, s.handleUsuarioCriar))
+	mux.HandleFunc("POST /admin/usuarios/{id}", s.tela("admin_usuarios", total, s.handleUsuarioAlterar))
+	mux.HandleFunc("POST /admin/usuarios/{id}/senha", s.tela("admin_usuarios", total, s.handleUsuarioSenha))
+	mux.HandleFunc("POST /admin/usuarios/{id}/excluir", s.tela("admin_usuarios", total, s.handleUsuarioExcluir))
+	mux.HandleFunc("GET /admin/parametros", s.tela("admin_parametros", ver, s.handleParametros))
+	mux.HandleFunc("POST /admin/parametros", s.tela("admin_parametros", total, s.handleParametroCriar))
+	mux.HandleFunc("POST /admin/parametros/{id}/remover", s.tela("admin_parametros", total, s.handleParametroRemover))
+	mux.HandleFunc("GET /admin/acessos", s.tela("admin_acessos", ver, s.handleAcessos))
+	mux.HandleFunc("GET /admin/auditoria", s.tela("admin_auditoria", ver, s.handleAuditoria))
+	mux.HandleFunc("GET /admin/dados", s.tela("admin_dados", ver, s.handleDados))
+	mux.HandleFunc("POST /admin/dados/gravar", s.tela("admin_dados", editar, s.handleDadosGravar))
+	mux.HandleFunc("GET /admin/fiscais", s.tela("admin_fiscais", ver, s.handleFiscais))
+	mux.HandleFunc("POST /admin/fiscais/gravar", s.tela("admin_fiscais", editar, s.handleFiscaisGravar))
+	mux.HandleFunc("GET /admin/migracao", s.tela("admin_migracao", ver, s.handleMigracao))
+	mux.HandleFunc("POST /admin/migracao", s.tela("admin_migracao", total, s.handleMigracaoEnviar))
+	mux.HandleFunc("POST /admin/backup", s.tela("admin_backup", total, s.handleBackup)) // POST: com CSRF, nenhum site de fora dispara a cópia
 
 	// Módulos (WMS): rotas próprias, atrás dos mesmos middlewares.
 	for _, m := range s.modulos {

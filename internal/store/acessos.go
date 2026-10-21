@@ -1,0 +1,245 @@
+package store
+
+import (
+	"strconv"
+	"strings"
+)
+
+// ─────────────────────────────────────────────────────────────
+//  ACESSOS POR TELA: cada usuário tem um nível em cada tela (Administração
+//  → Usuários). Os quatro perfis antigos viraram modelos que preenchem a
+//  grade; quem decide o acesso é a grade.
+// ─────────────────────────────────────────────────────────────
+
+// Níveis de acesso.
+const (
+	SemAcesso    = 0
+	Visualizacao = 1 // vê (e exporta, onde há exportação), sem gravar
+	Edicao       = 2 // grava o que a tela edita
+	AcessoTotal  = 3 // tudo o que a tela faz (importar, incluir/excluir...)
+)
+
+// NomeNivel: o nível como as telas mostram.
+func NomeNivel(n int) string {
+	switch n {
+	case Visualizacao:
+		return "Visualização"
+	case Edicao:
+		return "Edição"
+	case AcessoTotal:
+		return "Acesso total"
+	}
+	return "Sem acesso"
+}
+
+// Tela: uma tela (ou seção da Administração) com os níveis que ela tem e
+// o que cada nível libera nela (dica da grade).
+type Tela struct {
+	Key    string
+	Nome   string
+	Grupo  string
+	Href   string
+	Niveis []int
+	Ajuda  string
+}
+
+// Telas, na ordem da grade.
+var Telas = []Tela{
+	{"painel", "Painel", "Controle de Viagens", "/", []int{0, 1, 2, 3},
+		"Visualização: consulta. Edição: grava observações, devolução, descarga, datas e cálculo. Acesso total: também importa CSV e DANFE."},
+	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1}, "Visualização: abre o mapa."},
+	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
+	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},
+		"Visualização: consulta. Edição: trabalha conforme o grupo do cadastro no WMS. Acesso total: administra o WMS."},
+	{"admin_usuarios", "Usuários", "Administração", "/admin/usuarios", []int{0, 1, 3},
+		"Visualização: vê os usuários e os acessos. Acesso total: cria, altera, exclui e redefine senhas."},
+	{"admin_acessos", "Acessos", "Administração", "/admin/acessos", []int{0, 1}, "Visualização: vê quem acessou o sistema."},
+	{"admin_parametros", "Parâmetros", "Administração", "/admin/parametros", []int{0, 1, 3},
+		"Visualização: consulta. Acesso total: inclui e remove vigências."},
+	{"admin_auditoria", "Auditoria", "Administração", "/admin/auditoria", []int{0, 1}, "Visualização: consulta o histórico de alterações."},
+	{"admin_dados", "Dados completos", "Administração", "/admin/dados", []int{0, 1, 2, 3},
+		"Visualização: consulta e exporta. Edição: corrige células. Acesso total: também inclui, duplica e exclui linhas."},
+	{"admin_fiscais", "Dados Fiscais", "Administração", "/admin/fiscais", []int{0, 1, 2},
+		"Visualização: consulta. Edição: corrige notas, pesos, emissão e CTe."},
+	{"admin_migracao", "Importar planilha", "Administração", "/admin/migracao", []int{0, 1, 3},
+		"Visualização: vê a tela. Acesso total: importa a planilha .xlsx."},
+	{"admin_backup", "Backup", "Administração", "", []int{0, 3}, "Acesso total: baixa as cópias dos bancos."},
+}
+
+// GruposTelas: os grupos da grade, na ordem.
+var GruposTelas = []string{"Controle de Viagens", "Módulos", "Administração"}
+
+var telaPorKey = func() map[string]Tela {
+	m := map[string]Tela{}
+	for _, t := range Telas {
+		m[t.Key] = t
+	}
+	return m
+}()
+
+// TelaPorKey devolve a tela (ok=false se não existe).
+func TelaPorKey(k string) (Tela, bool) { t, ok := telaPorKey[k]; return t, ok }
+
+// NivelValido: o nível existe nesta tela.
+func (t Tela) NivelValido(n int) bool {
+	for _, x := range t.Niveis {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}
+
+// Modelos: a grade de cada perfil antigo, como cada um funcionava.
+var Modelos = map[string]map[string]int{
+	PerfilAdmin: {"painel": 3, "mapa": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
+		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_migracao": 3, "admin_backup": 3},
+	PerfilOperador:               {"painel": 3, "relatorios": 1},
+	PerfilVisualizacao:           {"mapa": 1},
+	PerfilVisualizacaoRelatorios: {"mapa": 1, "relatorios": 1},
+}
+
+// ModelosOrdem: os modelos na ordem do seletor.
+var ModelosOrdem = []string{PerfilOperador, PerfilAdmin, PerfilVisualizacao, PerfilVisualizacaoRelatorios}
+
+// NomeModelo: o nome do modelo nas telas.
+func NomeModelo(p string) string {
+	switch p {
+	case PerfilAdmin:
+		return "Administrador"
+	case PerfilVisualizacao:
+		return "Visualização"
+	case PerfilVisualizacaoRelatorios:
+		return "Visualização + Relatórios"
+	}
+	return "Operador"
+}
+
+// ParseAcessos lê "painel=3;mapa=1" (telas e níveis desconhecidos ficam de fora).
+func ParseAcessos(s string) map[string]int {
+	out := map[string]int{}
+	for _, par := range strings.Split(s, ";") {
+		k, v, ok := strings.Cut(strings.TrimSpace(par), "=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if t, existe := telaPorKey[k]; err == nil && existe && n > 0 && t.NivelValido(n) {
+			out[k] = n
+		}
+	}
+	return out
+}
+
+// FormatAcessos grava a grade na ordem das telas, sem as telas sem acesso.
+func FormatAcessos(m map[string]int) string {
+	var partes []string
+	for _, t := range Telas {
+		if n := m[t.Key]; n > 0 {
+			partes = append(partes, t.Key+"="+strconv.Itoa(n))
+		}
+	}
+	return strings.Join(partes, ";")
+}
+
+// DescreverAcessos: "Painel: Acesso total; Mapa de Entregas: Visualização"
+// (auditoria).
+func DescreverAcessos(m map[string]int) string {
+	var partes []string
+	for _, t := range Telas {
+		if n := m[t.Key]; n > 0 {
+			partes = append(partes, t.Nome+": "+NomeNivel(n))
+		}
+	}
+	if len(partes) == 0 {
+		return "sem acesso a nenhuma tela"
+	}
+	return strings.Join(partes, "; ")
+}
+
+// temAdministracao: alguma seção da Administração liberada.
+func temAdministracao(m map[string]int) bool {
+	for k, n := range m {
+		if n > 0 && strings.HasPrefix(k, "admin_") {
+			return true
+		}
+	}
+	return false
+}
+
+// gestor: acesso total a Usuários (concede qualquer acesso a qualquer um).
+func gestor(m map[string]int) bool { return m["admin_usuarios"] == AcessoTotal }
+
+// ── No usuário ──
+
+// Nivel: o nível do usuário na tela.
+func (u *User) Nivel(tela string) int {
+	if u == nil {
+		return SemAcesso
+	}
+	return u.Acessos[tela]
+}
+
+// Pode: o usuário tem pelo menos este nível na tela.
+func (u *User) Pode(tela string, nivel int) bool { return u.Nivel(tela) >= nivel && nivel > 0 }
+
+// TemAdministracao: alguma seção da Administração liberada (exige senha:
+// sem ela, quem soubesse o login a criaria no primeiro acesso).
+func (u *User) TemAdministracao() bool { return u != nil && temAdministracao(u.Acessos) }
+
+// IsAdmin: gerencia usuários (acesso total a Usuários).
+func (u *User) IsAdmin() bool { return u != nil && gestor(u.Acessos) }
+
+// Inicio: a primeira tela liberada (para onde vai depois do login); vazio
+// quando não há nenhuma.
+func (u *User) Inicio() string {
+	for _, t := range Telas {
+		if t.Href != "" && u.Pode(t.Key, Visualizacao) {
+			return t.Href
+		}
+	}
+	return ""
+}
+
+// PrimeiraAdministracao: a primeira seção da Administração liberada.
+func (u *User) PrimeiraAdministracao() string {
+	for _, t := range Telas {
+		if t.Grupo == "Administração" && t.Href != "" && u.Pode(t.Key, Visualizacao) {
+			return t.Href
+		}
+	}
+	return ""
+}
+
+// PerfilNome: o modelo do usuário, com "ajustado" quando a grade foi mudada.
+func (u *User) PerfilNome() string {
+	nome := strings.ToLower(NomeModelo(u.Perfil))
+	if FormatAcessos(u.Acessos) != FormatAcessos(Modelos[u.Perfil]) {
+		nome += " (ajustado)"
+	}
+	return nome
+}
+
+// AcessosOrdenados: a grade para as telas (tela, nível), na ordem das telas.
+func (u *User) AcessosOrdenados() []TelaNivel {
+	out := make([]TelaNivel, 0, len(Telas))
+	for _, t := range Telas {
+		out = append(out, TelaNivel{Tela: t, Nivel: u.Nivel(t.Key)})
+	}
+	return out
+}
+
+// TelaNivel: uma tela com o nível do usuário nela.
+type TelaNivel struct {
+	Tela
+	Nivel int
+}
+
+// gradeDoModelo: cópia da grade do modelo.
+func gradeDoModelo(p string) map[string]int {
+	out := map[string]int{}
+	for k, v := range Modelos[p] {
+		out[k] = v
+	}
+	return out
+}

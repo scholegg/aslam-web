@@ -131,41 +131,23 @@ func (s *Server) checkCSRF(r *http.Request, sess *store.Session) bool {
 // maxFormulario: corpo de um POST de formulário (sem arquivo).
 const maxFormulario = 1 << 20
 
-// acesso diz quais perfis passam numa rota.
-type acesso int
-
-const (
-	acessoEquipe     acesso = iota // administrador e operador
-	acessoAdmin                    // só administrador
-	acessoMapa                     // administrador e os perfis de visualização
-	acessoRelatorios               // equipe e Visualização + Relatórios
-	acessoLogado                   // qualquer perfil (sair, senha, eventos)
-)
-
-func (a acesso) permite(u *store.User) bool {
-	switch a {
-	case acessoAdmin:
-		return u.IsAdmin()
-	case acessoMapa:
-		return u.VeMapa()
-	case acessoRelatorios:
-		return u.VeRelatorios()
-	case acessoLogado:
-		return true
-	}
-	return !u.IsVisualizacao()
+// acesso: o que a rota exige — um nível numa tela (store.Telas), ou só
+// estar logado (tela vazia).
+type acesso struct {
+	tela  string
+	nivel int
 }
 
+var acessoLogado = acesso{}
+
+func (a acesso) permite(u *store.User) bool { return a.tela == "" || u.Pode(a.tela, a.nivel) }
+
 func (a acesso) recusa() string {
-	switch a {
-	case acessoAdmin:
-		return "Acesso restrito ao administrador."
-	case acessoMapa:
-		return "O Mapa de Entregas é restrito ao administrador e aos perfis de visualização."
-	case acessoRelatorios:
-		return "Os relatórios não estão liberados para o seu perfil."
+	t, _ := store.TelaPorKey(a.tela)
+	if a.nivel <= store.Visualizacao {
+		return "Seu usuário não tem acesso a " + t.Nome + ". Peça a liberação ao administrador."
 	}
-	return "Seu perfil é só de consulta: esta tela não está liberada."
+	return "Seu usuário não tem " + strings.ToLower(store.NomeNivel(a.nivel)) + " em " + t.Nome + ". Peça a liberação ao administrador."
 }
 
 func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) http.HandlerFunc {
@@ -198,13 +180,17 @@ func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) 
 			return
 		}
 		if !a.permite(sess.User) {
-			// Visualização abrindo uma página da equipe (o "/" depois do
-			// login, por exemplo) segue para o mapa.
-			if sess.User.IsVisualizacao() && r.Method == http.MethodGet && !isHX(r) {
-				http.Redirect(w, r, "/mapa", http.StatusSeeOther)
+			// Página sem acesso (o "/" depois do login, por exemplo): segue
+			// para a primeira tela liberada.
+			if ini := sess.User.Inicio(); ini != "" && ini != r.URL.Path && r.Method == http.MethodGet && !isHX(r) {
+				http.Redirect(w, r, ini, http.StatusSeeOther)
 				return
 			}
-			s.fail(w, r, &userMsg{a.recusa()}, http.StatusForbidden)
+			msg := a.recusa()
+			if sess.User.Inicio() == "" {
+				msg = "Nenhuma tela está liberada para o seu usuário. Peça a liberação ao administrador."
+			}
+			s.fail(w, r, &userMsg{msg}, http.StatusForbidden)
 			return
 		}
 		ctx := context.WithValue(r.Context(), keySession, sess)
@@ -220,17 +206,12 @@ func (s *Server) authWith(next http.HandlerFunc, a acesso, allowPwdChange bool) 
 	}
 }
 
-func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
-	return s.authWith(next, acessoEquipe, false)
-}
-func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
-	return s.authWith(next, acessoAdmin, false)
-}
-func (s *Server) mapa(next http.HandlerFunc) http.HandlerFunc {
-	return s.authWith(next, acessoMapa, false)
-}
-func (s *Server) relatorios(next http.HandlerFunc) http.HandlerFunc {
-	return s.authWith(next, acessoRelatorios, false)
+// tela: exige o nível na tela (store.Telas).
+func (s *Server) tela(t string, nivel int, next http.HandlerFunc) http.HandlerFunc {
+	if _, ok := store.TelaPorKey(t); !ok {
+		panic("tela desconhecida: " + t)
+	}
+	return s.authWith(next, acesso{tela: t, nivel: nivel}, false)
 }
 func (s *Server) logado(next http.HandlerFunc) http.HandlerFunc {
 	return s.authWith(next, acessoLogado, false)
@@ -439,7 +420,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.st.UserByLogin(r.Context(), login)
-	if err != nil || !u.Ativo || !u.SemSenha || u.IsAdmin() {
+	if err != nil || !u.Ativo || !u.SemSenha || u.TemAdministracao() {
 		s.limiter.fail(ipKey)
 		voltaLogin(http.StatusConflict, "Não há cadastro de senha pendente para este usuário. Entre com login e senha.")
 		return

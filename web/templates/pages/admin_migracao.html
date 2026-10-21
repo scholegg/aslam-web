@@ -13,6 +13,7 @@
                são recalculadas. Rode primeiro como simulação.</p>
         </div>
         {{if $v.Erro}}<div class="alert-err mb-4" role="alert">{{$v.Erro}}</div>{{end}}
+        {{if .User.Pode "admin_migracao" 3}}
         <form method="post" action="/admin/migracao?csrf={{.CSRF}}" enctype="multipart/form-data" class="grid grid-cols-1 min-[900px]:grid-cols-[1.5fr_150px_220px_auto_auto] gap-3 items-end">
             <label class="flex flex-col gap-1.5"><span class="filter-label">Planilha (.xlsx)</span>
                 <input type="file" name="arquivo" accept=".xlsx" required class="edit-input !py-2"></label>
@@ -27,6 +28,9 @@
             <label class="check pb-3"><input type="checkbox" name="simular" value="1"{{if $v.Simular}} checked{{end}}><span>Só simular</span></label>
             <button type="submit" class="btn btn-accent">{{icon "upload"}}Importar</button>
         </form>
+        {{else}}
+        <div class="meta-box">O seu acesso a esta tela é de visualização: a importação fica com quem tem acesso total.</div>
+        {{end}}
     </section>
 
     {{with $v.Report}}

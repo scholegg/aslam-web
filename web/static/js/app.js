@@ -203,6 +203,26 @@
         if (f && !window.confirm(f.dataset.confirm)) e.preventDefault();
     }, true);
 
+    // Usuários: escolher o modelo preenche a grade de acessos do formulário;
+    // a caixa de cada tela fica destacada quando dá algum acesso.
+    document.addEventListener('change', e => {
+        const t = e.target;
+        if (!t.matches) return;
+        if (t.matches('select[data-modelo]')) {
+            const grade = {};
+            ((t.selectedOptions[0] && t.selectedOptions[0].dataset.grade) || '').split(';').forEach(p => {
+                const [k, v] = p.split('=');
+                if (k) grade[k] = v;
+            });
+            $$('select[name^="n_"]', t.form).forEach(s => {
+                s.value = grade[s.name.slice(2)] || '0';
+                s.classList.toggle('on', s.value !== '0');
+            });
+        } else if (t.matches('.acesso-grade select')) {
+            t.classList.toggle('on', t.value !== '0');
+        }
+    });
+
     // Calculadora: "Salvar cálculo" (ou Enter) abre por cima a caixa da
     // Obs. Valor Descarga; o cálculo só é enviado (evento calc-confirmado)
     // quando ela é salva. Cancelar volta para a calculadora sem gravar.
@@ -500,6 +520,7 @@
         function startImport(kind) {
             if (importing) return;
             const f = kind === 'csv' ? $('#formCsv') : $('#formDanfe');
+            if (!f) return;
             const input = $('input[type=file]', f);
             input.value = '';
             input.click();
@@ -848,6 +869,7 @@
             return n;
         }
         function atualizar() {
+            if (!btnGravar) return; // só visualização: a tela não tem edição
             const n = pendentes();
             btnGravar.disabled = n === 0 || gravando;
             pendEl.textContent = n ? n + ' alteração(ões) pendente(s)' : 'Nenhuma alteração pendente';
@@ -1301,7 +1323,7 @@
         } catch (err) { /* sessionStorage indisponível ou corrompido: começa sem filtro */ }
         if (filtros.size) aplicarFiltros();
 
-        if (box.hasAttribute('data-editar')) setEditando(true);
+        if (box.hasAttribute('data-editar') && btnEditar) setEditando(true);
         atualizar();
     }
 

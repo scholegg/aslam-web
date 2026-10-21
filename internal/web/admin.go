@@ -18,9 +18,20 @@ import (
 // ── Usuários ──────────────────────────────────────────────
 
 type usuariosView struct {
-	Users []*store.User
-	Erro  string
-	Ok    string
+	Users   []*store.User
+	Telas   []store.Tela
+	Modelos []modeloView
+	Grupos  []string
+	Gerir   bool  // acesso total a Usuários (sem ele, a tela é só consulta)
+	Eu      int64 // o próprio usuário (não se exclui)
+	Abrir   int64 // o usuário que volta aberto (o que acabou de ser alterado)
+	Erro    string
+	Ok      string
+}
+
+// modeloView: um modelo (perfil antigo) e a grade que ele preenche.
+type modeloView struct {
+	Key, Nome, Grade string
 }
 
 func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok string) {
@@ -29,7 +40,20 @@ func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
-	s.pageStatus(w, r, statusDoErro(erro), "admin_usuarios", "Usuários", usuariosView{Users: users, Erro: erro, Ok: ok})
+	u := userOf(r)
+	v := usuariosView{Users: users, Telas: store.Telas, Grupos: store.GruposTelas, Gerir: u.Pode("admin_usuarios", store.AcessoTotal),
+		Eu: u.ID, Erro: erro, Ok: ok}
+	// Depois de gravar (?u=) ou de um erro no formulário dele, o usuário
+	// volta aberto.
+	if id, err := pathID(r); err == nil {
+		v.Abrir = id
+	} else if id, err := strconv.ParseInt(r.URL.Query().Get("u"), 10, 64); err == nil {
+		v.Abrir = id
+	}
+	for _, k := range store.ModelosOrdem {
+		v.Modelos = append(v.Modelos, modeloView{Key: k, Nome: store.NomeModelo(k), Grade: store.FormatAcessos(store.Modelos[k])})
+	}
+	s.pageStatus(w, r, statusDoErro(erro), "admin_usuarios", "Usuários", v)
 }
 
 func (s *Server) handleUsuarios(w http.ResponseWriter, r *http.Request) {
@@ -57,12 +81,61 @@ func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, http.StatusNotFound)
 		return
 	}
-	if err := s.st.UpdateUser(r.Context(), actorOf(r), id, r.FormValue("nome"), r.FormValue("perfil"), r.FormValue("ativo") != ""); err != nil {
+	// A grade vem como n_<tela> = nível (a caixa seletora de cada tela).
+	acessos := map[string]int{}
+	for _, t := range store.Telas {
+		if v := r.FormValue("n_" + t.Key); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				s.renderUsuarios(w, r, "Nível inválido em "+t.Nome+".", "")
+				return
+			}
+			acessos[t.Key] = n
+		}
+	}
+	if err := s.st.UpdateUser(r.Context(), actorOf(r), id, r.FormValue("nome"), r.FormValue("perfil"), r.FormValue("ativo") != "", acessos); err != nil {
 		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
 	}
-	s.avisar(w, "Usuário alterado.", "")
+	s.avisar(w, "Acessos de "+strings.TrimSpace(r.FormValue("nome"))+" gravados.", "")
+	http.Redirect(w, r, "/admin/usuarios?u="+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// handleUsuarioExcluir apaga o usuário (as sessões dele caem junto; o
+// histórico continua com o nome). Ninguém se exclui.
+func (s *Server) handleUsuarioExcluir(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if id == userOf(r).ID {
+		s.renderUsuarios(w, r, "Você não pode excluir o seu próprio usuário.", "")
+		return
+	}
+	u, err := s.st.DeleteUser(r.Context(), actorOf(r), id)
+	if err != nil {
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
+		return
+	}
+	for _, m := range s.modulos {
+		if mu, ok := m.(ModuloComUsuarios); ok {
+			if err := mu.UsuarioExcluido(r.Context(), u.Login, userOf(r).Nome); err != nil {
+				s.logf("usuário %s excluído, mas o cadastro no módulo ficou: %v", u.Login, err)
+			}
+		}
+	}
+	s.avisar(w, "Usuário "+u.Nome+" excluído.", "")
 	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
+}
+
+// handleAdminRaiz: /admin abre a primeira seção liberada da Administração.
+func (s *Server) handleAdminRaiz(w http.ResponseWriter, r *http.Request) {
+	if p := userOf(r).PrimeiraAdministracao(); p != "" {
+		http.Redirect(w, r, p, http.StatusSeeOther)
+		return
+	}
+	s.fail(w, r, &userMsg{"Nenhuma seção da Administração está liberada para o seu usuário."}, http.StatusForbidden)
 }
 
 func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +149,7 @@ func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.avisar(w, "Senha redefinida. O usuário vai trocá-la no próximo acesso.", "")
-	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/usuarios?u="+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 // ── Parâmetros com vigência ───────────────────────────────

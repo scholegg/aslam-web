@@ -45,36 +45,9 @@ type User struct {
 	SemSenha    bool // cadastrado sem senha: cria a própria no primeiro acesso
 	UltimoLogin *time.Time
 	CriadoEm    time.Time
-}
-
-// IsAdmin: perfil administrador.
-func (u *User) IsAdmin() bool { return u != nil && u.Perfil == PerfilAdmin }
-
-// IsVisualizacao: perfis só de consulta (Visualização e Visualização +
-// Relatórios): sem painel, edição, importação, exportação e administração.
-func (u *User) IsVisualizacao() bool {
-	return u != nil && (u.Perfil == PerfilVisualizacao || u.Perfil == PerfilVisualizacaoRelatorios)
-}
-
-// VeMapa: administrador e os perfis de visualização.
-func (u *User) VeMapa() bool { return u.IsAdmin() || u.IsVisualizacao() }
-
-// VeRelatorios: a equipe (administrador e operador) e Visualização + Relatórios.
-func (u *User) VeRelatorios() bool {
-	return u != nil && (!u.IsVisualizacao() || u.Perfil == PerfilVisualizacaoRelatorios)
-}
-
-// PerfilNome é o nome do perfil nas telas.
-func (u *User) PerfilNome() string {
-	switch {
-	case u.IsAdmin():
-		return "administrador"
-	case u.Perfil == PerfilVisualizacaoRelatorios:
-		return "visualização + relatórios"
-	case u.IsVisualizacao():
-		return "visualização"
-	}
-	return "operador"
+	// Acessos: nível em cada tela (store.Telas). Perfil é só o modelo que
+	// preencheu a grade.
+	Acessos map[string]int
 }
 
 // Actor converte o usuário em autor de alteração.
@@ -137,16 +110,17 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em"
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos"
 
 func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	u := &User{}
 	var ultimo sql.NullString
-	var criado string
-	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado}, extra...)
+	var criado, acessos string
+	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
+	u.Acessos = ParseAcessos(acessos)
 	if ultimo.Valid {
 		if t, ok := domain.ParseDBTime(ultimo.String); ok {
 			u.UltimoLogin = &t
@@ -201,11 +175,12 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	if !PerfilValido(perfil) {
 		return nil, msgErro("perfil inválido")
 	}
-	// Administrador sempre nasce com senha (pode ser provisória): sem ela,
-	// quem soubesse o login criaria a senha no primeiro acesso e entraria
-	// como administrador.
-	if senha == "" && perfil == PerfilAdmin {
-		return nil, msgErro("administrador precisa ser cadastrado com senha (pode ser provisória, com troca no primeiro acesso)")
+	// Quem tem Administração sempre nasce com senha (pode ser provisória):
+	// sem ela, quem soubesse o login criaria a senha no primeiro acesso e
+	// entraria na Administração.
+	grade := gradeDoModelo(perfil)
+	if senha == "" && temAdministracao(grade) {
+		return nil, msgErro("usuário com acesso à Administração precisa ser cadastrado com senha (pode ser provisória, com troca no primeiro acesso)")
 	}
 	var hash sql.NullString
 	if senha != "" {
@@ -224,8 +199,8 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	err := s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("usuarios")
 		now := fmtTime(tx.now)
-		res, err := tx.ExecContext(ctx, `INSERT INTO usuarios (login, nome, senha_hash, perfil, ativo, trocar_senha, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, 1, ?, ?, ?)`, login, nome, hash, perfil, trocarSenha, now, now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO usuarios (login, nome, senha_hash, perfil, ativo, trocar_senha, criado_em, atualizado_em, acessos)
+			VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`, login, nome, hash, perfil, trocarSenha, now, now, FormatAcessos(grade))
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
 				return msgErro("já existe um usuário com esse login")
@@ -233,7 +208,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 			return err
 		}
 		id, _ = res.LastInsertId()
-		depois := login + " (" + perfil + ")"
+		depois := login + " (modelo " + NomeModelo(perfil) + ": " + DescreverAcessos(grade) + ")"
 		if !hash.Valid {
 			depois += " sem senha: cadastra no primeiro acesso"
 		}
@@ -245,39 +220,45 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	return s.UserByID(ctx, id)
 }
 
-// UpdateUser altera nome, perfil e situação. Impede que o último admin
-// ativo perca o acesso.
-func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool) error {
+// UpdateUser altera nome, modelo, situação e a grade de acessos. Impede
+// que o último usuário com acesso total a Usuários perca esse acesso e que
+// alguém sem senha receba a Administração.
+func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool, acessos map[string]int) error {
 	if !PerfilValido(perfil) {
-		return msgErro("perfil inválido")
+		return msgErro("modelo inválido")
 	}
 	nome = strings.TrimSpace(nome)
 	if nome == "" {
 		return msgErro("informe o nome")
 	}
+	for k, n := range acessos {
+		t, ok := telaPorKey[k]
+		if !ok || !t.NivelValido(n) {
+			return msgErro("nível inválido em %s", k)
+		}
+	}
+	grade := ParseAcessos(FormatAcessos(acessos))
 	return s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("usuarios")
-		var antesPerfil string
+		var antesPerfil, antesAcessos string
 		var antesAtivo, antesSemSenha bool
-		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo, senha_hash IS NULL FROM usuarios WHERE id = ?", id).Scan(&antesPerfil, &antesAtivo, &antesSemSenha); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT perfil, ativo, senha_hash IS NULL, acessos FROM usuarios WHERE id = ?", id).
+			Scan(&antesPerfil, &antesAtivo, &antesSemSenha, &antesAcessos); err != nil {
 			return ErrNotFound
 		}
-		if perfil == PerfilAdmin && antesSemSenha {
-			return msgErro("cadastre uma senha para este usuário antes de torná-lo administrador")
+		antes := ParseAcessos(antesAcessos)
+		if temAdministracao(grade) && antesSemSenha {
+			return msgErro("cadastre uma senha para este usuário antes de liberar a Administração")
 		}
-		// Administrador sem senha cadastrada não conta: ainda não entrou, e
-		// deixá-lo como o único faria o sistema depender de um primeiro acesso.
-		if antesPerfil == PerfilAdmin && antesAtivo && !antesSemSenha && (perfil != PerfilAdmin || !ativo) {
-			var admins int
-			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM usuarios WHERE perfil = 'admin' AND ativo = 1 AND senha_hash IS NOT NULL").Scan(&admins); err != nil {
+		// Quem ainda não cadastrou a senha não conta: deixá-lo como o único
+		// gestor faria o sistema depender de um primeiro acesso.
+		if gestor(antes) && antesAtivo && !antesSemSenha && (!gestor(grade) || !ativo) {
+			if err := tx.outroGestor(id); err != nil {
 				return err
 			}
-			if admins <= 1 {
-				return msgErro("este é o único administrador ativo; cadastre outro antes")
-			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET nome = ?, perfil = ?, ativo = ?, atualizado_em = ? WHERE id = ?",
-			nome, perfil, ativo, fmtTime(tx.now), id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET nome = ?, perfil = ?, ativo = ?, acessos = ?, atualizado_em = ? WHERE id = ?",
+			nome, perfil, ativo, FormatAcessos(grade), fmtTime(tx.now), id); err != nil {
 			return err
 		}
 		if !ativo {
@@ -286,8 +267,76 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 			}
 		}
 		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "alterar", Detalhe: nome,
-			Antes: antesPerfil + boolTxt(antesAtivo), Depois: perfil + boolTxt(ativo)})
+			Antes:  NomeModelo(antesPerfil) + boolTxt(antesAtivo) + " · " + DescreverAcessos(antes),
+			Depois: NomeModelo(perfil) + boolTxt(ativo) + " · " + DescreverAcessos(grade)})
 	})
+}
+
+// DefinirNivel muda o nível de uma tela de um usuário (com auditoria).
+func (s *Store) DefinirNivel(ctx context.Context, actor Actor, id int64, tela string, nivel int) error {
+	t, ok := telaPorKey[tela]
+	if !ok || !t.NivelValido(nivel) {
+		return msgErro("nível inválido em %s", tela)
+	}
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var nome, acessos string
+		if err := tx.QueryRowContext(ctx, "SELECT nome, acessos FROM usuarios WHERE id = ?", id).Scan(&nome, &acessos); err != nil {
+			return ErrNotFound
+		}
+		grade := ParseAcessos(acessos)
+		if grade[tela] == nivel {
+			return nil
+		}
+		antes := grade[tela]
+		grade[tela] = nivel
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET acessos = ?, atualizado_em = ? WHERE id = ?", FormatAcessos(grade), fmtTime(tx.now), id); err != nil {
+			return err
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "acesso", Detalhe: nome,
+			Antes: t.Nome + ": " + NomeNivel(antes), Depois: t.Nome + ": " + NomeNivel(nivel)})
+	})
+}
+
+// outroGestor: há outro usuário ativo, com senha, com acesso total a
+// Usuários (além de id).
+func (tx *Tx) outroGestor(id int64) error {
+	var n int
+	if err := tx.QueryRowContext(tx.ctx, `SELECT COUNT(*) FROM usuarios WHERE id <> ? AND ativo = 1 AND senha_hash IS NOT NULL
+		AND (';' || acessos || ';') LIKE '%;admin_usuarios=3;%'`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return msgErro("este é o único usuário ativo com acesso total a Usuários; libere esse acesso para outro antes")
+	}
+	return nil
+}
+
+// DeleteUser apaga o usuário e as sessões dele. O histórico (auditoria)
+// continua com o nome. Não apaga o último gestor de usuários.
+func (s *Store) DeleteUser(ctx context.Context, actor Actor, id int64) (*User, error) {
+	u, err := s.UserByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	err = s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		if gestor(u.Acessos) && u.Ativo && !u.SemSenha {
+			if err := tx.outroGestor(id); err != nil {
+				return err
+			}
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM usuarios WHERE id = ?", id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "excluir", Detalhe: u.Nome,
+			Antes: u.Login + " (" + NomeModelo(u.Perfil) + " · " + DescreverAcessos(u.Acessos) + ")", Depois: "excluído"})
+	})
+	return u, err
 }
 
 func boolTxt(ativo bool) string {
@@ -334,9 +383,9 @@ func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, e
 	}
 	if !hash.Valid {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
-		// Administrador nunca cadastra a senha pelo primeiro acesso (cadastro
-		// antigo sem senha): outro administrador redefine a senha dele.
-		if !u.Ativo || u.Perfil == PerfilAdmin {
+		// Quem tem Administração nunca cadastra a senha pelo primeiro acesso
+		// (cadastro antigo sem senha): um gestor redefine a senha dele.
+		if !u.Ativo || u.TemAdministracao() {
 			return nil, ErrCredenciais
 		}
 		return u, ErrSemSenha
@@ -364,7 +413,7 @@ func (s *Store) SetFirstPassword(ctx context.Context, id int64, senha string) er
 	}
 	return s.Write(ctx, u.Actor(), func(tx *Tx) error {
 		tx.SetKind("usuarios")
-		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL AND perfil <> 'admin'",
+		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL AND acessos NOT LIKE '%admin!_%' ESCAPE '!'",
 			h, fmtTime(tx.now), id)
 		if err != nil {
 			return err
@@ -400,13 +449,14 @@ func (s *Store) SessionByToken(ctx context.Context, token string) (*Session, err
 		return nil, ErrNotFound
 	}
 	row := s.r.QueryRowContext(ctx, `SELECT u.id, u.login, u.nome, u.perfil, u.ativo, u.trocar_senha, u.ultimo_login, u.criado_em,
-		s.csrf, s.expira_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?`, tokenHash(token))
+		u.acessos, s.csrf, s.expira_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?`, tokenHash(token))
 	u := &User{}
 	var ultimo sql.NullString
-	var criado, csrf, expira string
-	if err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &csrf, &expira); err != nil {
+	var criado, acessos, csrf, expira string
+	if err := row.Scan(&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &ultimo, &criado, &acessos, &csrf, &expira); err != nil {
 		return nil, ErrNotFound
 	}
+	u.Acessos = ParseAcessos(acessos)
 	exp, _ := domain.ParseDBTime(expira)
 	if !u.Ativo || domain.Now().After(exp) {
 		return nil, ErrNotFound

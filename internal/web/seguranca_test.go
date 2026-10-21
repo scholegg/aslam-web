@@ -478,7 +478,7 @@ func TestAdministradorSempreComSenha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.st.UpdateUser(ctx, ator, pend.ID, "Novo", store.PerfilAdmin, true); err == nil {
+	if err := a.st.UpdateUser(ctx, ator, pend.ID, "Novo", store.PerfilOperador, true, map[string]int{"painel": 3, "admin_auditoria": 1}); err == nil {
 		t.Error("usuário sem senha promovido a administrador")
 	}
 	// Pela tela: o administrador vê a recusa, com a mensagem do store.
@@ -580,8 +580,8 @@ func TestExportarSoAdministrador(t *testing.T) {
 	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
 	a.importarCSV(&adm)
-	if rec := a.req(&op, "GET", "/exportar?c=2026-06", "", nil); rec.Code != http.StatusForbidden {
-		t.Errorf("operador exportando: %d", rec.Code)
+	if rec := a.req(&op, "GET", "/exportar?c=2026-06", "", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Errorf("operador exportando: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if rec := a.req(&adm, "GET", "/exportar?c=2026-06", "", nil); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "spreadsheetml") {
 		t.Errorf("administrador exportando: %d %q", rec.Code, rec.Header().Get("Content-Type"))

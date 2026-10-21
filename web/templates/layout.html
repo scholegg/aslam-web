@@ -28,20 +28,20 @@
             <div class="text-[13px] font-semibold">{{.User.Nome}}</div>
             <div class="text-[11px] text-ink-faint">{{.User.Login}} · {{.User.PerfilNome}}</div>
         </div>
-        {{if not .User.IsVisualizacao}}
+        {{if .User.Pode "painel" 1}}
         <a href="/">{{icon "home"}}Painel</a>
         {{end}}
-        {{if .User.VeRelatorios}}
+        {{if .User.Pode "relatorios" 1}}
         <a href="/relatorios">{{icon "reports"}}Relatórios</a>
         {{end}}
-        {{if .User.VeMapa}}
+        {{if .User.Pode "mapa" 1}}
         <a href="/mapa">{{icon "mapa"}}Mapa de Entregas</a>
         {{end}}
         {{range .Menu}}
         <a href="{{.Href}}">{{icon .Icone}}{{.Rotulo}}</a>
         {{end}}
-        {{if .User.IsAdmin}}
-        <a href="/admin/usuarios">{{icon "settings"}}Administração</a>
+        {{with .User.PrimeiraAdministracao}}
+        <a href="{{.}}">{{icon "settings"}}Administração</a>
         {{end}}
         <a href="/senha">{{icon "user"}}Trocar senha</a>
         <form method="post" action="/sair" class="m-0">

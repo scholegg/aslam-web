@@ -96,9 +96,9 @@ func (m *Modulo) ValoresExternos(ctx context.Context, aes []string) (map[string]
 // Grava no wms.db, com o log do WMS e a auditoria do Aslam.
 func (m *Modulo) GravarExternos(ctx context.Context, u *store.User, clientID string, eds []web.EdicaoExterna, simular bool) (int, map[int]string, error) {
 	erros := map[int]string{}
-	if u == nil || !u.IsAdmin() {
+	if u == nil || !u.Pode("admin_dados", store.Edicao) {
 		for i := range eds {
-			erros[i] = "Só o administrador corrige os horários do WMS."
+			erros[i] = "Corrigir os horários do WMS exige edição em Dados completos."
 		}
 		return 0, erros, nil
 	}

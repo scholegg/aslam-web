@@ -6,11 +6,11 @@
         <div class="head-ic">{{icon "wms"}}</div>
         <div class="min-w-0">
             <h1>WMS Expedição</h1>
-            <p>Frigorífico · {{$t.Perfil.GrupoRotulo}}{{if $t.Perfil.Unidade}} · {{$t.Perfil.Unidade}}{{end}}</p>
+            <p>Frigorífico · {{$t.Perfil.GrupoRotulo}}{{if $t.Perfil.SemGrupo}} (grupo não definido em WMS → Usuários){{end}}{{if $t.Perfil.Unidade}} · {{$t.Perfil.Unidade}}{{end}}</p>
         </div>
         <div class="head-right">
             <span class="live hidden min-[900px]:inline" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
-            {{if not .User.IsVisualizacao}}<a class="icon-btn" href="/" title="Controle de Viagens" aria-label="Controle de Viagens">{{icon "truck"}}</a>{{end}}
+            {{if .User.Pode "painel" 1}}<a class="icon-btn" href="/" title="Controle de Viagens" aria-label="Controle de Viagens">{{icon "truck"}}</a>{{end}}
             {{if $t.Perfil.EhAdmin}}<a class="icon-btn" href="/wms/admin" title="Administração do WMS" aria-label="Administração do WMS">{{icon "settings"}}</a>{{end}}
             {{template "usermenu" .}}
         </div>

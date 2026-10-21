@@ -115,6 +115,9 @@ type Perfil struct {
 	Unidade string
 	Ativo   bool
 	PodeCTe bool // o administrador habilitou a inserção do CTe do frete
+	// SemGrupo: edição liberada no Aslam, mas sem grupo no cadastro do WMS
+	// (fica como Consulta até o administrador definir o grupo).
+	SemGrupo bool
 }
 
 // PodeInserirCTe: grava o CTe do frete das notas da carga. O ADMIN sempre

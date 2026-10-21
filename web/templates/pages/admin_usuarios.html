@@ -5,6 +5,7 @@
     {{if $v.Ok}}<div class="alert-ok">{{$v.Ok}}</div>{{end}}
     {{if $v.Erro}}<div class="alert-err" role="alert">{{$v.Erro}}</div>{{end}}
 
+    {{if $v.Gerir}}
     <section class="card-plain p-5">
         <h2 class="text-[15px] font-semibold mb-3">Novo usuário</h2>
         <form method="post" action="/admin/usuarios" class="grid grid-cols-1 min-[900px]:grid-cols-[1fr_1.4fr_1fr_auto_auto_auto] gap-3 items-end">
@@ -12,49 +13,88 @@
             <label class="flex flex-col gap-1.5"><span class="filter-label">Login</span><input name="login" class="edit-input" required autocomplete="off"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Nome</span><input name="nome" class="edit-input" required autocomplete="off"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial (opcional)</span><input name="senha" type="password" class="edit-input" minlength="8" placeholder="vazio: cadastra no 1º acesso" autocomplete="new-password"></label>
-            <label class="flex flex-col gap-1.5"><span class="filter-label">Perfil</span>
-                <select name="perfil" class="edit-input"><option value="operador">Operador</option><option value="admin">Administrador</option><option value="visualizacao">Visualização</option><option value="visualizacao_relatorios">Visualização + Relatórios</option></select></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Modelo de acesso</span>
+                <select name="perfil" class="edit-input">{{range $v.Modelos}}<option value="{{.Key}}">{{.Nome}}</option>{{end}}</select></label>
             <label class="check pb-3"><input type="checkbox" name="trocar" value="1" checked><span>Trocar no 1º acesso</span></label>
             <button type="submit" class="btn btn-accent">Criar</button>
         </form>
-        <p class="text-[11px] text-ink-faint mt-3">Operador consulta, edita, importa e exporta. Administrador também gerencia usuários, parâmetros, auditoria, importação de planilha e backup. Visualização só abre o Mapa de Entregas; Visualização + Relatórios abre o mapa e os relatórios, sem alterar nada.</p>
-        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o usuário cria a própria senha no primeiro acesso: digita o login na tela de entrada e cadastra a senha duas vezes. Administrador sempre é cadastrado com senha (pode ser provisória, marcando a troca no primeiro acesso).</p>
+        <p class="text-[11px] text-ink-faint mt-3">O modelo preenche a grade de acessos do novo usuário; depois, ajuste tela a tela abrindo o usuário na lista abaixo. Operador edita e importa no painel e abre os relatórios. Administrador libera todas as telas. Visualização só abre o Mapa de Entregas; Visualização + Relatórios abre o mapa e os relatórios.</p>
+        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o usuário cria a própria senha no primeiro acesso: digita o login na tela de entrada e cadastra a senha duas vezes. Quem tem alguma seção da Administração liberada sempre é cadastrado com senha (pode ser provisória, marcando a troca no primeiro acesso).</p>
     </section>
+    {{end}}
 
-    <section class="card-plain p-5 overflow-x-auto">
-        <h2 class="text-[15px] font-semibold mb-3">Usuários ({{len $v.Users}})</h2>
-        <table class="data-table">
-            <thead><tr><th>Login</th><th>Nome</th><th>Perfil</th><th>Ativo</th><th></th><th>Último acesso</th><th>Redefinir senha</th></tr></thead>
-            <tbody>
-            {{range $v.Users}}
-            <tr>
-                <td class="font-mono text-[12px] pt-3">{{.Login}}</td>
-                <td colspan="4">
-                    <form method="post" action="/admin/usuarios/{{.ID}}" class="flex gap-2 items-center flex-wrap">
-                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
-                        <input name="nome" class="edit-input !py-1.5 max-w-[260px]" value="{{.Nome}}" required>
-                        <select name="perfil" class="edit-input !py-1.5 max-w-[220px]">
-                            <option value="operador"{{if eq .Perfil "operador"}} selected{{end}}>Operador</option>
-                            <option value="admin"{{if eq .Perfil "admin"}} selected{{end}}>Administrador</option>
-                            <option value="visualizacao"{{if eq .Perfil "visualizacao"}} selected{{end}}>Visualização</option>
-                            <option value="visualizacao_relatorios"{{if eq .Perfil "visualizacao_relatorios"}} selected{{end}}>Visualização + Relatórios</option>
-                        </select>
-                        <label class="check"><input type="checkbox" name="ativo" value="1"{{if .Ativo}} checked{{end}}><span>Ativo</span></label>
-                        <button type="submit" class="btn btn-sm">Salvar</button>
-                    </form>
-                </td>
-                <td class="text-[12px] text-ink-faint pt-3">{{if .UltimoLogin}}{{dateHM .UltimoLogin}}{{else}}nunca{{end}}{{if .SemSenha}}<br><span class="text-alert">sem senha: cadastra no 1º acesso</span>{{else if .TrocarSenha}}<br><span class="text-alert">troca de senha pendente</span>{{end}}</td>
-                <td>
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">Usuários ({{len $v.Users}})</h2>
+        <p class="text-[11px] text-ink-faint mb-3">Clique no usuário para ver{{if $v.Gerir}} e alterar{{end}} as telas que ele acessa. Visualização vê sem gravar; Edição grava o que a tela edita; Acesso total faz tudo o que a tela faz (importar, incluir, excluir). Passe o mouse sobre o nome da tela para ver o que cada nível libera nela.</p>
+        <div class="flex flex-col gap-2">
+        {{range $v.Users}}{{$u := .}}
+        <details class="user-acc"{{if eq .ID $v.Abrir}} open{{end}}>
+            <summary>
+                <span class="font-mono text-[12px] min-w-[110px]">{{.Login}}</span>
+                <span class="font-medium">{{.Nome}}</span>
+                <span class="pill tone-muted">{{.PerfilNome}}</span>
+                {{if not .Ativo}}<span class="pill tone-crit">inativo</span>{{end}}
+                {{if eq .ID $v.Eu}}<span class="pill tone-accent">você</span>{{end}}
+                <span class="ml-auto text-[11.5px] text-ink-faint">{{if .UltimoLogin}}último acesso {{dateHM .UltimoLogin}}{{else}}nunca acessou{{end}}{{if .SemSenha}} · <span class="text-alert">sem senha: cadastra no 1º acesso</span>{{else if .TrocarSenha}} · <span class="text-alert">troca de senha pendente</span>{{end}}</span>
+            </summary>
+            <div class="user-acc-body">
+            {{if $v.Gerir}}
+                <form method="post" action="/admin/usuarios/{{.ID}}" class="flex flex-col gap-3">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <div class="flex gap-3 items-end flex-wrap">
+                        <label class="flex flex-col gap-1.5"><span class="filter-label">Nome</span><input name="nome" class="edit-input !py-1.5 w-[260px] max-w-full" value="{{.Nome}}" required></label>
+                        <label class="flex flex-col gap-1.5"><span class="filter-label">Modelo</span>
+                            <select name="perfil" class="edit-input !py-1.5 w-[220px] max-w-full" data-modelo title="Escolher um modelo preenche a grade abaixo">
+                                {{range $v.Modelos}}<option value="{{.Key}}" data-grade="{{.Grade}}"{{if eq .Key $u.Perfil}} selected{{end}}>{{.Nome}}</option>{{end}}
+                            </select></label>
+                        <label class="check pb-2"><input type="checkbox" name="ativo" value="1"{{if .Ativo}} checked{{end}}><span>Ativo</span></label>
+                    </div>
+                    <div class="acesso-grade">
+                    {{range $g := $v.Grupos}}
+                        <fieldset>
+                            <legend>{{$g}}</legend>
+                            {{range $u.AcessosOrdenados}}{{if eq .Grupo $g}}{{$n := .Nivel}}
+                            <label title="{{.Ajuda}}">
+                                <span>{{.Nome}}</span>
+                                <select name="n_{{.Key}}" class="edit-input !py-1.5{{if gt $n 0}} on{{end}}">
+                                    {{range .Niveis}}<option value="{{.}}"{{if eq . $n}} selected{{end}}>{{nivelNome .}}</option>{{end}}
+                                </select>
+                            </label>
+                            {{end}}{{end}}
+                        </fieldset>
+                    {{end}}
+                    </div>
+                    <div class="flex gap-2"><button type="submit" class="btn btn-accent btn-sm">Salvar acessos</button></div>
+                </form>
+                <div class="flex gap-3 items-center flex-wrap border-t border-line pt-3 mt-3">
                     <form method="post" action="/admin/usuarios/{{.ID}}/senha" class="flex gap-2 items-center">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">
-                        <input name="senha" type="password" class="edit-input !py-1.5 max-w-[170px]" minlength="8" placeholder="nova senha" required autocomplete="new-password">
-                        <button type="submit" class="btn btn-sm">Redefinir</button>
+                        <input name="senha" type="password" class="edit-input !py-1.5 w-[190px]" minlength="8" placeholder="nova senha" required autocomplete="new-password">
+                        <button type="submit" class="btn btn-sm">Redefinir senha</button>
                     </form>
-                </td>
-            </tr>
+                    {{if ne .ID $v.Eu}}
+                    <form method="post" action="/admin/usuarios/{{.ID}}/excluir" class="ml-auto" data-confirm="Excluir o usuário {{.Login}} ({{.Nome}})? Ele perde o acesso na hora e o cadastro dele no WMS também é apagado. O histórico (auditoria) continua com o nome dele. Esta ação não pode ser desfeita.">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <button type="submit" class="btn btn-sm btn-danger">{{icon "lixeira"}}Excluir usuário</button>
+                    </form>
+                    {{end}}
+                </div>
+            {{else}}
+                <div class="acesso-grade">
+                {{range $g := $v.Grupos}}
+                    <fieldset>
+                        <legend>{{$g}}</legend>
+                        {{range $u.AcessosOrdenados}}{{if eq .Grupo $g}}
+                        <div class="ro" title="{{.Ajuda}}"><span>{{.Nome}}</span><b{{if eq .Nivel 0}} class="off"{{end}}>{{nivelNome .Nivel}}</b></div>
+                        {{end}}{{end}}
+                    </fieldset>
+                {{end}}
+                </div>
             {{end}}
-            </tbody>
-        </table>
+            </div>
+        </details>
+        {{end}}
+        </div>
     </section>
 </div>
 </div>

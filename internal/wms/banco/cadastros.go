@@ -418,6 +418,20 @@ func (b *Banco) Usuario(ctx context.Context, login string) (*Usuario, error) {
 	return &u, err
 }
 
+// MarcaFeita: a tarefa única (chave em config) já rodou.
+func (b *Banco) MarcaFeita(ctx context.Context, chave string) bool {
+	var v string
+	_ = b.r.QueryRowContext(ctx, "SELECT valor FROM config WHERE chave = ?", chave).Scan(&v)
+	return v != ""
+}
+
+// Marcar registra que a tarefa única rodou.
+func (tx *Tx) Marcar(chave string) error {
+	_, err := tx.ExecContext(tx.ctx, "INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor",
+		chave, fmtHora(tx.agora))
+	return err
+}
+
 // SalvarUsuario cria ou altera o cadastro de um login.
 func (tx *Tx) SalvarUsuario(u Usuario) error {
 	if !wms.GrupoValido(u.Grupo) {
