@@ -33,9 +33,14 @@ type dadosColuna struct {
 	Key, Header, Letra, Dica string
 	Tipo                     string // data, num ou texto: ordem dos valores no filtro
 	Calc                     bool
-	Ext                      bool // coluna de um módulo (horários do WMS), ligada pela AE
-	Largura                  int  // px
+	Ext                      bool   // coluna de um módulo (horários do WMS), ligada pela AE
+	Mascara                  string // "datahora": o editor põe / espaço e : sozinho (00/00/0000 00:00:00)
+	Largura                  int    // px
 }
+
+// mascaraDataHora: colunas em que o editor da célula formata a data e a hora
+// enquanto se digitam os números.
+var mascaraDataHora = map[string]bool{"previsaoEntrega": true, "chegadaCliente": true, "saidaCliente": true}
 
 type dadosLinha struct {
 	ID, Versao int64
@@ -107,7 +112,11 @@ func (s *Server) dadosColunas() ([]dadosColuna, int, map[string]FonteExterna) {
 		case domain.KNumber, domain.KInt:
 			tipo = "num"
 		}
-		cols = append(cols, dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula, Largura: w})
+		c := dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula, Largura: w}
+		if mascaraDataHora[f.Key] {
+			c.Mascara = "datahora"
+		}
+		cols = append(cols, c)
 		total += w
 		for _, c := range externas[f.Key] {
 			cols = append(cols, dadosColuna{Key: c.Key, Header: c.Header, Letra: c.Origem, Dica: c.Dica, Tipo: c.Tipo, Ext: true, Largura: 170})

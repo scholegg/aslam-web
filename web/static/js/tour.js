@@ -276,7 +276,7 @@
             { alvo: '.dados-filtro', titulo: 'Filtro da coluna',
                 texto: 'Cada cabeçalho tem um filtro, como no Excel: marque os valores que quer ver. "Limpar filtros" tira todos.' },
             { alvo: '[data-acao="editar"]', titulo: 'Habilitar edição',
-                texto: () => 'Libera a edição das células. Clique na célula e digite: [Enter] confirma e desce, [Tab] vai para a próxima coluna, [Shift+Enter] quebra a linha e [Esc] cancela. Colunas em itálico são calculadas.\n' +
+                texto: () => 'Libera a edição das células. Clique na célula e digite: [Enter] confirma e desce, [Tab] vai para a próxima coluna, [Shift+Enter] quebra a linha e [Esc] cancela. Colunas em itálico são calculadas. Em Previsão de Entrega, Chegada no Cliente e Saída do Cliente, digite só os números: as barras, o espaço e os dois-pontos entram sozinhos.\n' +
                     (nivel('admin_dados') >= 3 ? 'Em edição aparecem "Nova linha" e, em cada linha, os botões de duplicar e excluir. ' : '') +
                     'Nada vai para o banco até "Gravar alterações"; "Descartar" desfaz o que está pendente.' },
             { alvo: '[data-acao="nova"]', titulo: 'Nova linha',

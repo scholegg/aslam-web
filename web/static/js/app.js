@@ -835,6 +835,7 @@
             calc: th.hasAttribute('data-calc') || th.hasAttribute('data-ro'),
             ext: th.hasAttribute('data-ext'), // vem de um módulo pela AE: linha nova não tem
             dica: th.dataset.dica || '',
+            mascara: th.dataset.mascara || '',
             nome: th.lastChild ? th.lastChild.textContent : th.dataset.key,
         }));
         const btnEditar = $('[data-acao="editar"]', box);
@@ -900,6 +901,8 @@
             const col = cols[td.cellIndex - 1];
             editor.value = valor(td);
             editor.placeholder = col ? col.dica : '';
+            if (col && col.mascara) editor.setAttribute('inputmode', 'numeric');
+            else editor.removeAttribute('inputmode');
             editor.style.left = (tabela.offsetLeft + td.offsetLeft) + 'px';
             editor.style.top = (tabela.offsetTop + td.offsetTop) + 'px';
             editor.style.width = Math.max(td.offsetWidth, 200) + 'px';
@@ -936,12 +939,52 @@
                 abrir(alvo);
             }
         }
+        // Máscara 00/00/0000 00:00:00: só entram números; as barras, o espaço e
+        // os dois-pontos aparecem sozinhos antes do número seguinte.
+        const mascarada = () => { const c = celula && cols[celula.cellIndex - 1]; return !!(c && c.mascara === 'datahora'); };
+        const SEPARADOR = { 2: '/', 4: '/', 8: ' ', 10: ':', 12: ':' };
+        const comMascara = d => { let s = ''; for (let i = 0; i < d.length && i < 14; i++) s += (SEPARADOR[i] || '') + d[i]; return s; };
+        const doisDig = x => (x || '').padStart(2, '0');
+        // Colado: "9/5/2026 8:05" ou "2026-05-09 08:05" ganham os zeros que faltam.
+        function numerosColados(t) {
+            t = t.trim();
+            let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+            if (m) return doisDig(m[1]) + doisDig(m[2]) + m[3] + (m[4] ? doisDig(m[4]) + doisDig(m[5]) + (m[6] ? doisDig(m[6]) : '') : '');
+            m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) return m[3] + m[2] + m[1] + (m[4] ? doisDig(m[4]) + m[5] + (m[6] || '') : '');
+            return null;
+        }
+        function aplicarMascara(e) {
+            if (!mascarada()) return;
+            const v = editor.value;
+            const colado = /^insertFrom(Paste|Drop)/.test((e && e.inputType) || '') ? numerosColados(v) : null;
+            const antes = v.slice(0, editor.selectionStart).replace(/\D/g, '');
+            let depois = v.slice(editor.selectionStart).replace(/\D/g, '');
+            // Data já completa: o número digitado no meio substitui o seguinte.
+            if (antes.length + depois.length > 14) depois = depois.slice(antes.length + depois.length - 14);
+            const novo = comMascara(colado !== null ? colado : antes + depois);
+            if (novo === v) return;
+            // O cursor fica depois do mesmo número de dígitos que tinha antes dele.
+            const n0 = colado !== null ? Infinity : antes.length;
+            let p = 0;
+            for (let n = 0; p < novo.length && n < n0; p++) if (/\d/.test(novo[p])) n++;
+            editor.value = novo;
+            editor.setSelectionRange(p, p);
+        }
         editor.addEventListener('keydown', e => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(false); return; }
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const td = celula; fechar(true); mover(td, 1, 0); return; }
-            if (e.key === 'Tab') { e.preventDefault(); const td = celula; fechar(true); mover(td, 0, e.shiftKey ? -1 : 1); }
+            if (e.key === 'Tab') { e.preventDefault(); const td = celula; fechar(true); mover(td, 0, e.shiftKey ? -1 : 1); return; }
+            // Na máscara, apagar pula o separador e apaga o número ao lado.
+            if ((e.key === 'Backspace' || e.key === 'Delete') && mascarada() && editor.selectionStart === editor.selectionEnd) {
+                const v = editor.value;
+                let p = editor.selectionStart;
+                if (e.key === 'Backspace') while (p > 0 && /\D/.test(v[p - 1])) p--;
+                else while (p < v.length && /\D/.test(v[p])) p++;
+                editor.setSelectionRange(p, p);
+            }
         });
-        editor.addEventListener('input', ajustarAltura);
+        editor.addEventListener('input', e => { aplicarMascara(e); ajustarAltura(); });
         editor.addEventListener('blur', () => fechar(true));
 
         function novaLinha(valores, depoisDe, origem) {
