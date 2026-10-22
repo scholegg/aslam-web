@@ -7,15 +7,29 @@
         <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Escoltas de {{$v.CompRotulo}}
             <span class="pill tone-accent" id="escQtd">{{len $v.Linhas}}{{if ne (len $v.Linhas) $v.Total}} de {{$v.Total}}{{end}}</span>
             {{if $v.S}}<button type="button" class="btn-clear-filters show" data-esc-limpar>{{icon "x"}}Limpar filtro</button>{{end}}
+            <button type="button" class="btn-clear-filters" data-esc-limpar-colunas title="Tira os filtros dos cabeçalhos das colunas">{{icon "filtro"}}Limpar filtros das colunas</button>
         </div>
         <span class="text-[10.5px] text-ink-faint">{{if $v.PodeEditar}}Edite direto na linha: grava ao sair do campo ou com Enter. Informe a Viagem (AE do painel) para ver os documentos e marcar cada entrega.{{else}}Consulta: o seu acesso não permite alterar.{{end}}</span>
     </div>
     <div class="tscroll">
         <table class="ptable esc-table">
             <thead><tr>
-                <th>Nº SLC</th><th>Situação</th><th>Viagem</th><th>Solicitação</th><th>Motorista</th><th>Placas</th><th>Cliente</th>
-                <th>Ponto de encontro</th><th>Unidade</th><th>Agendamento</th><th>Hora</th><th>Entregas</th><th>Valor</th><th>Finalização</th>
-                <th>Qtd. ACL</th><th>Observação</th>
+                <th data-key="slc" data-tipo="num">Nº SLC<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Nº SLC" aria-label="Filtrar Nº SLC">{{icon "filtro"}}</button></th>
+                <th data-key="situacao" data-tipo="texto">Situação<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Situação" aria-label="Filtrar Situação">{{icon "filtro"}}</button></th>
+                <th data-key="viagem" data-tipo="texto">Viagem<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Viagem" aria-label="Filtrar Viagem">{{icon "filtro"}}</button></th>
+                <th data-key="data_solicitacao" data-tipo="data">Solicitação<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Solicitação" aria-label="Filtrar Solicitação">{{icon "filtro"}}</button></th>
+                <th data-key="motorista" data-tipo="texto">Motorista<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Motorista" aria-label="Filtrar Motorista">{{icon "filtro"}}</button></th>
+                <th data-key="placas" data-tipo="texto">Placas<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Placas" aria-label="Filtrar Placas">{{icon "filtro"}}</button></th>
+                <th data-key="cliente" data-tipo="texto">Cliente<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Cliente" aria-label="Filtrar Cliente">{{icon "filtro"}}</button></th>
+                <th data-key="ponto_encontro" data-tipo="texto">Ponto de encontro<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Ponto de encontro" aria-label="Filtrar Ponto de encontro">{{icon "filtro"}}</button></th>
+                <th data-key="unidade" data-tipo="texto">Unidade<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Unidade" aria-label="Filtrar Unidade">{{icon "filtro"}}</button></th>
+                <th data-key="data_agendamento" data-tipo="data">Agendamento<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Agendamento" aria-label="Filtrar Agendamento">{{icon "filtro"}}</button></th>
+                <th data-key="hora" data-tipo="texto">Hora<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Hora" aria-label="Filtrar Hora">{{icon "filtro"}}</button></th>
+                <th data-key="qtd_entregas" data-tipo="num">Entregas<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Entregas" aria-label="Filtrar Entregas">{{icon "filtro"}}</button></th>
+                <th data-key="valor" data-tipo="num">Valor<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Valor" aria-label="Filtrar Valor">{{icon "filtro"}}</button></th>
+                <th data-key="data_finalizacao" data-tipo="data">Finalização<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Finalização" aria-label="Filtrar Finalização">{{icon "filtro"}}</button></th>
+                <th data-key="qtd_acl" data-tipo="num">Qtd. ACL<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Qtd. ACL" aria-label="Filtrar Qtd. ACL">{{icon "filtro"}}</button></th>
+                <th data-key="observacao" data-tipo="texto">Observação<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Observação" aria-label="Filtrar Observação">{{icon "filtro"}}</button></th>
             </tr></thead>
             {{range $v.Linhas}}{{template "esc_item" (dict "L" . "V" $v)}}
             {{else}}

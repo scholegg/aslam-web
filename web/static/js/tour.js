@@ -188,6 +188,8 @@
                 texto: 'Guarda os próximos números SLC como escoltas Reservadas, para preencher depois. Ao receber motorista, placas ou cliente, a reservada passa a Em trânsito.' },
             { alvo: '.esc-kpis', titulo: 'Indicadores',
                 texto: 'Quantas escoltas do mês estão em cada situação e o valor somado. Clique numa situação para mostrar só ela; clique de novo (ou em "Limpar filtro") para voltar.' },
+            { alvo: '.esc-table thead .dados-filtro', destaque: 'th', titulo: 'Filtro da coluna',
+                texto: 'Cada cabeçalho tem um filtro, como no Excel: marque os valores que quer ver e aplique; dá para combinar várias colunas. "Limpar filtros das colunas" tira todos.' },
             { alvo: '.esc-table select.esc-sit', titulo: 'Situação',
                 texto: 'Em trânsito → No cliente ⇄ No estacionamento (entre uma entrega e outra) → Finalizada. Também Reservada e Cancelada. Finalizada sem data de finalização ganha a data de hoje.' },
             { alvo: '.esc-table input[aria-label="Viagem (AE)"]', titulo: 'Viagem',

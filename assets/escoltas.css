@@ -14,7 +14,12 @@
 
     .esc-tabela-card { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 11px 14px 8px; overflow: hidden; }
     .esc-tabela-top { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--color-line); margin-bottom: 2px; }
-    .esc-table { min-width: 2050px; }
+    .esc-table { min-width: 2300px; }
+    /* Filtro por coluna (o mesmo funil e painel de Dados completos). */
+    .esc-table thead th { position: sticky; padding-right: 28px; }
+    .esc-table thead th.filtrado { color: #fff; box-shadow: inset 0 -2px 0 var(--color-accent); }
+    .esc-table thead th.filtrado .dados-filtro { color: #fff; background: var(--color-accent); border-color: var(--color-accent); }
+    .esc-table tbody.esc-item.filtrada { display: none; }
     .esc-table tbody td { padding: 5px 6px; }
     .esc-table tbody.esc-item:hover > tr.esc-linha > td { background: rgba(255,255,255,.015); }
     .esc-table tr.esc-linha > td:first-child { box-shadow: inset 3px 0 0 var(--tone, transparent); }
