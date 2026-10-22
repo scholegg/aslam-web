@@ -853,6 +853,34 @@ func (s *Store) NotasDasAEs(ctx context.Context, aes []string) (map[string][]Not
 	return out, nil
 }
 
+// LinhasDasAEs: as linhas do painel (documentos) de cada AE, de qualquer
+// mês, pela AE normalizada (domain.AeKey), na ordem do painel.
+func (s *Store) LinhasDasAEs(ctx context.Context, aes []string) (map[string][]*domain.Trip, error) {
+	out := map[string][]*domain.Trip{}
+	vistas := map[string]bool{}
+	var chaves []any
+	for _, ae := range aes {
+		if k := domain.AeKey(ae); k != "" && !vistas[k] {
+			vistas[k] = true
+			chaves = append(chaves, k)
+		}
+	}
+	for len(chaves) > 0 {
+		lote := chaves[:min(len(chaves), 500)]
+		chaves = chaves[len(lote):]
+		ts, err := s.queryTrips(ctx, s.r, "WHERE UPPER(TRIM(aut_embarque)) IN ("+strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")+
+			") ORDER BY ano, mes, ordem, id", lote...)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range ts {
+			k := domain.AeKey(t.AutEmbarque)
+			out[k] = append(out[k], t)
+		}
+	}
+	return out, nil
+}
+
 // AEsDasViagens: a AE (normalizada) de cada linha informada.
 func (s *Store) AEsDasViagens(ctx context.Context, ids []int64) (map[int64]string, error) {
 	out := map[int64]string{}

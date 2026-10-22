@@ -1,0 +1,43 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full">
+<div id="esc" class="esc">
+
+    <header class="app-head relative z-30 flex-none">
+        <div class="head-ic">{{icon "escolta"}}</div>
+        <div class="min-w-0">
+            <h1>Controle de Escoltas</h1>
+            <p>Rio de Janeiro · <span id="escComp">{{$v.CompRotulo}}</span></p>
+        </div>
+        <div class="head-right">
+            {{if .User.Pode "painel" 1}}<a class="icon-btn" href="/" title="Controle de Viagens" aria-label="Controle de Viagens">{{icon "truck"}}</a>{{end}}
+            {{if .User.Pode "mapa" 1}}<a class="icon-btn" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
+            {{template "usermenu" .}}
+        </div>
+    </header>
+
+    <form id="escEstado" class="esc-filtros" hx-get="/escoltas/tabela" hx-target="#escCorpo" hx-swap="innerHTML" hx-trigger="recarregar" hx-sync="this:replace" autocomplete="off">
+        <input type="hidden" name="s" value="{{$v.S}}">
+        <label class="flex items-center gap-[7px]">
+            <span class="filter-label">Mês</span>
+            <select name="c" class="filter-input esc-sel" id="escMes">
+                {{range $v.Meses}}<option value="{{.Valor}}"{{if .On}} selected{{end}}>{{.Rotulo}} ({{.Qtd}})</option>{{else}}<option value="{{$v.Comp}}">{{$v.CompRotulo}}</option>{{end}}
+            </select>
+        </label>
+        <label class="flex items-center flex-[1_1_260px] min-w-[200px]">
+            <span class="tsearch">{{icon "search"}}
+                <input id="escBusca" name="q" type="text" value="{{$v.Q}}" placeholder="Buscar nº SLC, viagem (AE), motorista, placa, cliente, unidade…" aria-label="Buscar escolta">
+                <button type="button" class="tsearch-clear{{if $v.Q}} show{{end}}" id="escBuscaLimpar" title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
+            </span>
+        </label>
+        {{if $v.PodeReservar}}
+        <div class="ml-auto flex items-center gap-[7px]">
+            <button type="button" class="btn btn-accent btn-sm" id="escReservar" title="Guardar os próximos nº SLC como escoltas reservadas">{{icon "mais"}}Reservar nº SLC</button>
+        </div>
+        {{end}}
+    </form>
+
+    <div id="escCorpo" class="esc-corpo">{{template "esc_corpo" .}}</div>
+</div>
+</div>
+<div id="modais"></div>
+{{end}}

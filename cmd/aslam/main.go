@@ -7,6 +7,8 @@
 //	aslam backup -destino arquivo.db
 //	aslam wms backup -destino arquivo.db
 //	aslam wms importar-planilha -arquivo X.xlsx [-simular]
+//	aslam escoltas backup -destino arquivo.db
+//	aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -30,6 +32,8 @@ import (
 	_ "time/tzdata" // fuso embutido: o VPS pode não ter /usr/share/zoneinfo
 
 	"aslam/internal/domain"
+	"aslam/internal/escoltas"
+	escoltasui "aslam/internal/escoltas/webui"
 	"aslam/internal/planilha"
 	"aslam/internal/store"
 	"aslam/internal/web"
@@ -38,6 +42,7 @@ import (
 	wmsplanilha "aslam/internal/wms/planilha"
 	"aslam/internal/wms/webui"
 	webassets "aslam/web"
+	escoltasassets "aslam/web/escoltas"
 	wmsassets "aslam/web/wms"
 
 	"golang.org/x/term"
@@ -82,9 +87,13 @@ Uso:
   aslam wms backup -destino arquivo.db      cópia consistente do banco do WMS
   aslam wms importar-planilha -arquivo X.xlsx [-simular]
                                             importa a aba CARGAS da planilha do WMS
+  aslam escoltas backup -destino arquivo.db cópia consistente do banco do Controle de Escoltas
+  aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
+                                            importa as abas mensais da planilha de escoltas do RJ
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
+O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
 Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
 ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
 
@@ -117,6 +126,8 @@ func main() {
 		err = cmdBackup(os.Args[2:])
 	case "wms":
 		err = cmdWMS(os.Args[2:])
+	case "escoltas":
+		err = cmdEscoltas(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -165,6 +176,7 @@ func cmdServe(args []string) error {
 	backupHour := fs.Int("backup-hora", envInt("ASLAM_BACKUP_HOUR", 2), "hora do backup diário (0-23)")
 	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
+	escoltasDB := fs.String("escoltas-db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas (separado do aslam.db)")
 	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
 
@@ -185,6 +197,11 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer wb.Fechar()
+	eb, err := escoltas.Abrir(*escoltasDB)
+	if err != nil {
+		return err
+	}
+	defer eb.Fechar()
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
@@ -197,12 +214,14 @@ func cmdServe(args []string) error {
 	modWMS := webui.Novo(wmsops.Novo(wb), st, wmsassets.FS, *backupDir)
 	srv.AdicionarModulo(modWMS)
 	defer modWMS.Encerrar()
+	srv.AdicionarModulo(escoltasui.Novo(eb, st, escoltasassets.FS))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *backupKeep > 0 {
 		st.ScheduleBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		wb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
@@ -468,6 +487,70 @@ func cmdWMS(args []string) error {
 			fmt.Println("Listas:", strings.Join(rel.ListasNovas, ", "))
 		}
 	default:
+		return fmt.Errorf("subcomando desconhecido: %s", args[0])
+	}
+	return nil
+}
+
+func cmdEscoltas(args []string) error {
+	if len(args) == 0 {
+		usage()
+		return errors.New("informe backup ou importar-planilha")
+	}
+	fs := flag.NewFlagSet("escoltas", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	arquivo := fs.String("arquivo", "", "planilha .xlsx das escoltas (importar-planilha)")
+	ano := fs.Int("ano", 0, "ano das abas mensais (0: o ano do nome do arquivo)")
+	simular := fs.Bool("simular", false, "só mostra o relatório, sem gravar")
+	substituir := fs.Bool("substituir", false, "apaga as escoltas do banco e grava as da planilha")
+	fs.Parse(args[1:])
+	eb, err := escoltas.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer eb.Fechar()
+	ctx := context.Background()
+	switch args[0] {
+	case "backup":
+		if *dest == "" {
+			return errors.New("informe -destino")
+		}
+		if err := eb.Backup(ctx, *dest); err != nil {
+			return err
+		}
+		fmt.Println("Backup das escoltas gravado em", *dest)
+	case "importar-planilha":
+		if *arquivo == "" {
+			return errors.New("informe -arquivo")
+		}
+		f, err := os.Open(*arquivo)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		rel, err := escoltas.Importar(ctx, eb, escoltas.Autor{Login: "linha de comando", Nome: "linha de comando"}, f, filepath.Base(*arquivo), *ano, *simular, *substituir)
+		if err != nil {
+			return err
+		}
+		if rel.Simulacao {
+			fmt.Println("SIMULAÇÃO — nada foi gravado.")
+		}
+		fmt.Printf("%s · ano %d · %d escolta(s)\n", rel.Arquivo, rel.Ano, rel.Total)
+		for _, a := range rel.Abas {
+			fmt.Printf("  %-10s %3d\n", a.Nome, a.Linhas)
+		}
+		for _, st := range escoltas.Situacoes {
+			fmt.Printf("  %-18s %3d\n", st.Nome(), rel.PorSit[st])
+		}
+		if len(rel.Repetidos) > 0 {
+			fmt.Println("Nº SLC em mais de uma linha (importadas todas):", rel.Repetidos)
+		}
+		if len(rel.Ignoradas) > 0 {
+			fmt.Println("Abas ignoradas (não são de mês):", strings.Join(rel.Ignoradas, ", "))
+		}
+	default:
+		usage()
 		return fmt.Errorf("subcomando desconhecido: %s", args[0])
 	}
 	return nil

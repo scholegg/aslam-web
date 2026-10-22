@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* WMS Expedição (/wms): estilos próprios em arquivo separado. */
 @import "./wms.css";
+/* Controle de Escoltas (/escoltas): idem. */
+@import "./escoltas.css";
 
 /* Classes usadas nos templates, no JS e nas strings HTML geradas em Go. */
 @source "../web/templates";
@@ -9,6 +11,8 @@
 @source "../web/wms/templates";
 @source "../web/static/wms";
 @source "../internal/wms";
+@source "../web/escoltas/templates";
+@source "../web/static/escoltas";
 
 /* ─────────────────────────────────────────────────────────────
    TEMA PADRÃO — a linguagem visual do dashboard: fundo azul-escuro,

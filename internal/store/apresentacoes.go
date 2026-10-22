@@ -7,7 +7,7 @@ import (
 
 // Apresentacoes: as apresentações (tour guiado) que existem, uma por tela;
 // "admin" apresenta a navegação da Administração e "wms_admin" a do WMS.
-var Apresentacoes = []string{"painel", "mapa", "relatorios", "wms", "wms_admin", "admin", "admin_usuarios", "admin_acessos",
+var Apresentacoes = []string{"painel", "mapa", "relatorios", "wms", "wms_admin", "escoltas", "admin", "admin_usuarios", "admin_acessos",
 	"admin_parametros", "admin_auditoria", "admin_dados", "admin_fiscais", "admin_migracao"}
 
 func apresentacaoValida(k string) bool {

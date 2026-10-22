@@ -51,6 +51,8 @@ var Telas = []Tela{
 	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
 	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: trabalha conforme o grupo do cadastro no WMS. Acesso total: administra o WMS."},
+	{"escoltas", "Controle de Escoltas", "Módulos", "/escoltas", []int{0, 1, 2, 3},
+		"Visualização: consulta. Edição: muda a situação, marca os documentos entregues e corrige os campos. Acesso total: também reserva nº SLC."},
 	{"admin_usuarios", "Usuários", "Administração", "/admin/usuarios", []int{0, 1, 3},
 		"Visualização: vê os usuários e os acessos. Acesso total: cria, altera, exclui e redefine senhas."},
 	{"admin_acessos", "Acessos", "Administração", "/admin/acessos", []int{0, 1}, "Visualização: vê quem acessou o sistema."},

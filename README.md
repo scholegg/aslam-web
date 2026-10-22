@@ -75,6 +75,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `deploy/` | Fly.io (`fly/`, `FLY.md`); VPS: systemd, Caddy (HTTPS), variáveis de ambiente, Litestream |
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 | `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
+| `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
 
 ## Testes
 
@@ -94,6 +95,15 @@ Peso e data/hora de autorização de cada NF, CTe do frete (por nota), Valor Des
 - A **DANFE** grava nota a nota (peso, autorização e a unidade emitente lida no PDF: Matupá, Nova Canaã do Norte ou Sinop).
 - **Administração → Dados Fiscais** edita as notas e as entregas de cada mês; o **WMS** mostra as notas da AE da carga (colunas X e Y) e recebe o CTe do frete de cada nota de quem o administrador habilitar.
 - Backup diário `fiscal-AAAAMMDD-HHMMSS.db`, réplica própria no Litestream e "Backup fiscal" na administração. Restaure junto com o `aslam.db`.
+
+## Controle de Escoltas (/escoltas)
+
+As escoltas solicitadas para as entregas no Rio de Janeiro, mês a mês (uma aba por mês na planilha de origem), num banco próprio: `escoltas.db` (`ASLAM_ESCOLTAS_DB`; no Fly, `/data/escoltas.db`, com réplica no Litestream e backup diário `escoltas-AAAAMMDD-HHMMSS.db`).
+
+- **Situações:** Em trânsito → No cliente ⇄ No estacionamento (entre uma entrega e outra) → Finalizada; Reservada (nº SLC guardado sem dados) e Cancelada. Os indicadores contam as escoltas do mês por situação e somam o valor.
+- **Viagem:** a AE do painel. Com ela, a tela mostra os documentos da viagem (linhas do painel) e um "Entregue" para cada um; com todos entregues, a escolta fica Finalizada (a data de finalização é a do dia, se estava vazia).
+- **Acesso:** tela "Controle de Escoltas" na grade de Administração → Usuários (Visualização consulta; Edição grava; Acesso total também reserva nº SLC). Nenhum modelo libera a tela: cada usuário é liberado na grade.
+- **Importação:** `aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]`. A situação vem do que a planilha escreve no valor ("CHEGANDO", "FAZENDO ENTREGA" com o progresso "01°/05", "VAZIO", "CANCELADO" com o motivo). Backup: `aslam escoltas backup -destino X.db`.
 
 ## WMS de Expedição (/wms)
 

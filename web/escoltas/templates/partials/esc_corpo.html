@@ -1,0 +1,141 @@
+{{/* Corpo da tela: indicadores e tabela. É o que /escoltas/tabela devolve a
+     cada filtro (mês, situação, busca). */}}
+{{define "esc_corpo"}}{{$v := .Data}}
+<div id="escCards">{{template "esc_cards" .}}</div>
+<section class="glass esc-tabela-card">
+    <div class="esc-tabela-top">
+        <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Escoltas de {{$v.CompRotulo}}
+            <span class="pill tone-accent" id="escQtd">{{len $v.Linhas}}{{if ne (len $v.Linhas) $v.Total}} de {{$v.Total}}{{end}}</span>
+            {{if $v.S}}<button type="button" class="btn-clear-filters show" data-esc-limpar>{{icon "x"}}Limpar filtro</button>{{end}}
+        </div>
+        <span class="text-[10.5px] text-ink-faint">{{if $v.PodeEditar}}Edite direto na linha: grava ao sair do campo ou com Enter. Informe a Viagem (AE do painel) para ver os documentos e marcar cada entrega.{{else}}Consulta: o seu acesso não permite alterar.{{end}}</span>
+    </div>
+    <div class="tscroll">
+        <table class="ptable esc-table">
+            <thead><tr>
+                <th>Nº SLC</th><th>Situação</th><th>Viagem</th><th>Solicitação</th><th>Motorista</th><th>Placas</th><th>Cliente</th>
+                <th>Ponto de encontro</th><th>Unidade</th><th>Agendamento</th><th>Hora</th><th>Entregas</th><th>Valor</th><th>Finalização</th>
+                <th>Qtd. ACL</th><th>Observação</th>
+            </tr></thead>
+            {{range $v.Linhas}}{{template "esc_item" (dict "L" . "V" $v)}}
+            {{else}}
+            <tbody><tr><td colspan="16"><div class="empty-state">Nenhuma escolta{{if or $v.Q $v.S}} com este filtro{{else}} em {{$v.CompRotulo}}{{end}}.
+                <div class="es-sub">{{if or $v.Q $v.S}}Limpe a busca ou o filtro de situação.{{else}}Escolha outro mês.{{end}}</div></div></td></tr></tbody>
+            {{end}}
+        </table>
+    </div>
+</section>
+<datalist id="escUnidades">{{range $v.Unidades}}<option value="{{.}}">{{end}}</datalist>
+{{end}}
+
+{{/* Recarga do corpo (filtros): o corpo e o mês do cabeçalho. */}}
+{{define "esc_tabela_resposta"}}{{$v := .Data}}
+{{template "esc_corpo" .}}
+<span id="escComp" hx-swap-oob="true">{{$v.CompRotulo}}</span>
+{{end}}
+
+{{/* Indicadores: um card por situação (clique filtra) e o valor do mês. */}}
+{{define "esc_cards"}}{{$v := .Data}}
+<div class="kpi-row esc-kpis">
+    {{range $v.Cards}}
+    <button type="button" class="stat-card{{if .On}} filter-on{{end}}" data-esc-s="{{.Sit}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="Clique para mostrar só as escoltas {{.Nome}}">
+        <span class="stat-label">{{.Nome}}</span>
+        <span class="stat-value">{{.N}}</span>
+        <span class="stat-icon tone-{{.Tom}}">{{icon .Icone}}</span>
+    </button>
+    {{end}}
+    <div class="stat-card esc-valor" title="Soma do Valor da operação das escoltas do mês">
+        <span class="stat-label">Valor do mês</span>
+        <span class="stat-value">{{$v.ValorMes}}</span>
+        <span class="stat-icon tone-pos">{{icon "dinheiro"}}</span>
+    </div>
+</div>
+{{end}}
+
+{{/* Resposta de cada gravação: a escolta e os indicadores do mês. */}}
+{{define "esc_item_resposta"}}{{$v := .Data}}
+{{range $v.Linhas}}{{template "esc_item" (dict "L" . "V" $v)}}{{end}}
+<div id="escCards" hx-swap-oob="true">{{template "esc_cards" .}}</div>
+{{end}}
+
+{{/* Uma escolta: a linha e, abaixo, os documentos da viagem (abre no botão
+     da coluna Viagem). */}}
+{{define "esc_item"}}{{$l := .L}}{{$e := $l.E}}{{$id := $e.ID}}
+<tbody class="esc-item" id="esc-{{$id}}" data-id="{{$id}}">
+<tr class="esc-linha sit-{{$e.Situacao}}">
+    <td><div class="esc-slc">{{template "esc_cel" (dict "l" $l "k" "slc" "cls" "esc-in-n")}}{{if $l.Repetido}}<span class="esc-rep" title="Este nº SLC aparece em mais de uma escolta">!</span>{{end}}</div></td>
+    <td>
+        {{if $l.Pode}}
+        <form class="esc-cel" hx-post="/escoltas/{{$id}}/situacao" hx-target="#esc-{{$id}}" hx-swap="outerHTML" hx-trigger="change" hx-include="#escEstado" hx-sync="this:drop">
+            <input type="hidden" name="orig" value="{{$e.Situacao}}">
+            <select name="situacao" class="esc-in esc-sit tone-{{$e.Situacao.Tom}}" aria-label="Situação" title="Situação da escolta">
+                {{range .V.Situacoes}}<option value="{{.}}"{{if eq . $e.Situacao}} selected{{end}}>{{.Nome}}</option>{{end}}
+            </select>
+        </form>
+        {{else}}<span class="pill tone-{{$e.Situacao.Tom}}">{{$e.Situacao.Nome}}</span>{{end}}
+    </td>
+    <td>
+        <div class="esc-viagem">
+            {{template "esc_cel" (dict "l" $l "k" "viagem" "cls" "esc-in-ae" "ph" "AE")}}
+            {{if $e.Viagem}}<button type="button" class="esc-docs-btn{{if $l.SemLinhas}} vazio{{else if eq $l.Entregues (len $l.Docs)}} ok{{end}}" data-esc-docs="{{$id}}" aria-expanded="false"
+                title="{{if $l.SemLinhas}}Nenhuma linha no painel com a AE {{$e.Viagem}}{{else}}Documentos da viagem: {{$l.Entregues}} de {{len $l.Docs}} entregue(s){{end}}">{{icon "lista"}}{{if $l.SemLinhas}}0{{else}}{{$l.Entregues}}/{{len $l.Docs}}{{end}}</button>{{end}}
+        </div>
+    </td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "data_solicitacao" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "motorista" "cls" "esc-in-mot")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "placas" "cls" "esc-in-placa")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "cliente" "cls" "esc-in-cli")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "ponto_encontro" "cls" "esc-in-m")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "unidade" "cls" "esc-in-m" "list" "escUnidades")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "data_agendamento" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "hora" "cls" "esc-in-hora" "ph" "hh:mm")}}</td>
+    <td><div class="esc-entregas">{{template "esc_cel" (dict "l" $l "k" "qtd_entregas" "cls" "esc-in-n")}}{{with $e.EntregasFeitas}}<span class="esc-feitas" title="Entregas feitas">{{.}} feita(s)</span>{{end}}</div></td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "valor" "cls" "esc-in-valor" "ph" "R$")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "data_finalizacao" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "qtd_acl" "cls" "esc-in-n")}}</td>
+    <td>{{template "esc_cel" (dict "l" $l "k" "observacao" "cls" "esc-in-obs")}}</td>
+</tr>
+{{if $e.Viagem}}
+<tr class="esc-docs" data-esc-docs-de="{{$id}}" hidden>
+    <td colspan="16"><div class="esc-docs-box">
+        {{if $l.SemLinhas}}
+        <div class="esc-docs-vazio">Nenhuma linha no painel com a AE <b>{{$e.Viagem}}</b>. Confira o número da viagem.</div>
+        {{else}}
+        <div class="esc-docs-cab">Documentos da viagem <b>{{$e.Viagem}}</b> no painel · {{$l.Entregues}} de {{len $l.Docs}} entregue(s){{if $l.Pode}} · marque cada documento ao entregar: com todos entregues, a escolta fica Finalizada{{end}}</div>
+        <table class="esc-docs-t">
+            <thead><tr><th>Documento</th><th>Destinatário</th><th>Cidade/UF</th><th>Situação no painel</th><th>Prev. entrega</th><th>Chegada</th><th>Saída</th><th>Entregue</th></tr></thead>
+            <tbody>
+            {{range $l.Docs}}
+            <tr class="{{if .Entregue}}ok{{end}}">
+                <td class="mono">{{.Documento}}</td><td>{{.Destinatario}}</td><td>{{.Cidade}}</td><td>{{.Situacao}}</td>
+                <td>{{.Prev}}</td><td>{{.Chegada}}</td><td>{{.Saida}}</td>
+                <td>
+                    {{if $l.Pode}}
+                    <form class="esc-cel" hx-post="/escoltas/{{$id}}/entregue" hx-target="#esc-{{$id}}" hx-swap="outerHTML" hx-trigger="change" hx-include="#escEstado" hx-sync="this:drop">
+                        <input type="hidden" name="documento" value="{{.Documento}}">
+                        <label class="esc-entregue"><input type="checkbox" name="entregue" value="1"{{if .Entregue}} checked{{end}}><span>Entregue</span></label>
+                    </form>
+                    {{else if .Entregue}}<span class="pill tone-pos">Entregue</span>{{else}}<span class="text-ink-faint">pendente</span>{{end}}
+                    {{with .Quando}}<small class="esc-quando">{{.}}</small>{{end}}
+                </td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{end}}
+    </div></td>
+</tr>
+{{end}}
+</tbody>
+{{end}}
+
+{{/* Célula editável: grava ao sair do campo ou com Enter; a resposta é a
+     escolta inteira atualizada. Sem edição, só o texto. */}}
+{{define "esc_cel"}}{{$l := .l}}{{$k := .k}}{{$val := index $l.Campos $k}}
+{{if $l.Pode}}
+<form class="esc-cel" hx-post="/escoltas/{{$l.E.ID}}/campo" hx-target="#esc-{{$l.E.ID}}" hx-swap="outerHTML" hx-trigger="change" hx-include="#escEstado" hx-sync="this:drop">
+    <input type="hidden" name="campo" value="{{$k}}"><input type="hidden" name="orig" value="{{$val}}">
+    <input name="valor" class="esc-in{{with .cls}} {{.}}{{end}}" value="{{$val}}" placeholder="{{if .ph}}{{.ph}}{{else}}—{{end}}" aria-label="{{rotuloEscolta $k}}" title="{{rotuloEscolta $k}}{{if $val}}: {{$val}}{{end}}" autocomplete="off"{{with .list}} list="{{.}}"{{end}}>
+</form>
+{{else}}<span class="esc-ro" title="{{rotuloEscolta $k}}">{{if $val}}{{$val}}{{else}}—{{end}}</span>{{end}}
+{{end}}

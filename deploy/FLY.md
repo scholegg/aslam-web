@@ -106,6 +106,14 @@ separada no mesmo bucket (caminho `wms.db`). Para restaurá-lo, troque os
 caminhos no comando acima (`-o /data/wms-restaurado.db /data/wms.db`).
 Backup manual: `fly ssh console -C "aslam wms backup -destino /data/backups/wms-manual.db"`.
 
+O Controle de Escoltas (/escoltas) também tem banco próprio, `/data/escoltas.db`,
+com réplica no mesmo bucket (caminho `escoltas.db`) e backup diário
+(`escoltas-AAAAMMDD-HHMMSS.db`). Backup manual:
+`fly ssh console -C "aslam escoltas backup -destino /data/backups/escoltas-manual.db"`.
+Importação da planilha (só com o banco vazio, ou com `-substituir`): envie o
+arquivo para `/data` e rode `aslam escoltas importar-planilha -arquivo /data/X.xlsx -simular`
+e, conferido o relatório, sem `-simular`.
+
 O banco fiscal (peso e autorização de cada NF, CTe, descarga e diferença),
 `/data/fiscal.db`, também tem réplica própria (caminho `fiscal.db`) e backup
 diário (`fiscal-AAAAMMDD-HHMMSS.db`). Ele é anexado ao `aslam.db` pelo Aslam:

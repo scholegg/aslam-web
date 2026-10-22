@@ -1,0 +1,84 @@
+/* ─────────────────────────────────────────────────────────────
+   CONTROLE DE ESCOLTAS (/escoltas) — mesmo tema escuro do Aslam: cards do
+   painel principal e tabela com edição na linha, como no WMS.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+    .esc { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 11px; padding: 13px 15px; overflow: hidden; }
+    .esc .app-head { margin: -13px -15px 0; }
+    .esc-filtros { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; flex: none; }
+    .esc-sel { width: auto; min-width: 190px; padding-right: 4px; }
+    .esc-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; }
+    .esc-kpis { flex: none; }
+    .esc-valor { cursor: default; }
+    .esc-valor .stat-value { font-size: 19px; }
+
+    .esc-tabela-card { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 11px 14px 8px; overflow: hidden; }
+    .esc-tabela-top { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--color-line); margin-bottom: 2px; }
+    .esc-table { min-width: 2050px; }
+    .esc-table tbody td { padding: 5px 6px; }
+    .esc-table tbody.esc-item:hover > tr.esc-linha > td { background: rgba(255,255,255,.015); }
+    .esc-table tr.esc-linha > td:first-child { box-shadow: inset 3px 0 0 var(--tone, transparent); }
+    .esc-table tr.sit-em_transito { --tone: #22D3EE; }
+    .esc-table tr.sit-no_cliente { --tone: #3B82F6; }
+    .esc-table tr.sit-estacionamento { --tone: #F59E0B; }
+    .esc-table tr.sit-finalizada { --tone: #00E676; }
+    .esc-table tr.sit-cancelada { --tone: #EF4444; }
+    .esc-table tr.sit-cancelada > td:not(:first-child):not(:nth-child(2)) { opacity: .55; }
+    .esc-table tr.sit-reservada { --tone: #5B6878; }
+
+    .esc-cel { margin: 0; }
+    .esc-in { font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; color: #fff; height: 26px; padding: 0 7px; width: 100%; min-width: 0;
+        border-radius: 6px; background: rgba(255,255,255,.03); border: 1px solid var(--color-line); transition: border-color .12s, background .12s; }
+    .esc-in:hover { border-color: var(--color-line-strong); }
+    .esc-in:focus { outline: none; border-color: var(--color-accent); background: var(--color-panel); }
+    .esc-in::placeholder { color: var(--color-muted); }
+    .esc-in-n { width: 62px; text-align: right; }
+    .esc-in-ae { width: 104px; font-family: var(--font-mono); text-transform: uppercase; }
+    .esc-in-data { width: 98px; }
+    .esc-in-hora { width: 58px; }
+    .esc-in-mot { width: 210px; }
+    .esc-in-placa { width: 140px; font-family: var(--font-mono); text-transform: uppercase; }
+    .esc-in-cli { width: 300px; }
+    .esc-in-m { width: 150px; }
+    .esc-in-valor { width: 92px; text-align: right; }
+    .esc-in-obs { width: 200px; }
+    .esc-ro { display: inline-block; font-size: 11.5px; color: var(--color-ink-soft); padding: 0 2px; }
+
+    /* Situação: o seletor leva a cor da situação. */
+    select.esc-sit { width: 150px; padding-right: 2px; font-weight: 600; color: var(--tone); border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+        background: color-mix(in srgb, var(--tone) 12%, transparent); }
+    select.esc-sit option { color: var(--color-ink); background: var(--color-panel); }
+
+    .esc-slc, .esc-viagem, .esc-entregas { display: flex; align-items: center; gap: 5px; }
+    .esc-rep { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; color: #0A0E14; background: var(--color-warn); cursor: help; }
+    .esc-feitas { font-size: 10.5px; color: var(--color-label); white-space: nowrap; }
+    .esc-docs-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+        font-variant-numeric: tabular-nums; color: var(--color-ink-soft); background: var(--color-panel); border: 1px solid var(--color-line-strong); white-space: nowrap; }
+    .esc-docs-btn svg { width: 12px; height: 12px; stroke-width: 2; }
+    .esc-docs-btn:hover, .esc-docs-btn[aria-expanded="true"] { color: #fff; border-color: var(--color-accent); }
+    .esc-docs-btn.ok { color: #7CF5B4; border-color: rgba(0,230,118,.45); }
+    .esc-docs-btn.vazio { color: var(--color-warn); border-color: rgba(245,158,11,.45); }
+
+    /* Documentos da viagem (abaixo da linha) */
+    .esc-table tr.esc-docs > td { padding: 4px 10px 12px 34px; background: rgba(255,255,255,.012); white-space: normal; }
+    /* Fica à vista na esquerda mesmo com a tabela rolada para o lado. */
+    .esc-docs-box { position: sticky; left: 34px; width: max-content; max-width: calc(100vw - 110px); overflow-x: auto; }
+    .esc-docs-cab { font-size: 11px; color: var(--color-label); margin: 2px 0 6px; }
+    .esc-docs-cab b, .esc-docs-vazio b { color: #fff; }
+    .esc-docs-vazio { font-size: 11.5px; color: var(--color-warn); padding: 6px 0; }
+    .esc-docs-t { border-collapse: collapse; font-size: 11.5px; min-width: 900px; }
+    .esc-docs-t th { text-align: left; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-label); padding: 4px 10px; border-bottom: 1px solid var(--color-line); }
+    .esc-docs-t td { padding: 5px 10px; color: var(--color-ink-soft); border-bottom: 1px solid rgba(31,42,55,.6); white-space: nowrap; }
+    .esc-docs-t td.mono { font-family: var(--font-mono); color: #fff; }
+    .esc-docs-t tr.ok td { color: #7CF5B4; }
+    .esc-entregue { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: var(--color-ink-soft); }
+    .esc-entregue input { width: 15px; height: 15px; accent-color: #00E676; cursor: pointer; }
+    .esc-quando { display: block; font-size: 10px; color: var(--color-label); margin-top: 1px; }
+
+    @media (max-width: 640px) { .esc-kpis .esc-valor { grid-column: 1 / -1; } }
+    @media (max-width: 900px) {
+        .esc { overflow: auto; }
+        .esc-corpo { flex: none; }
+        .esc-tabela-card { flex: none; max-height: 75vh; }
+    }
+}
