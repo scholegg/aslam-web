@@ -88,7 +88,7 @@
     .wms-st b { font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--t) 22%, transparent); }
 
     /* Edição na linha */
-    .wms-table { min-width: 2350px; }
+    .wms-table { min-width: 2720px; }
     .wms-table thead th.wms-th-h { min-width: 0; text-align: center; padding-left: 4px; padding-right: 4px; box-shadow: inset 0 -2px 0 var(--sc); }
     .wms-table tbody td { padding: 5px 6px; }
     .wms-c-data { width: 128px; }
@@ -111,10 +111,14 @@
     .wms-in-m { width: 130px; }
     .wms-in-g { width: 170px; }
     .wms-in-p { width: 96px; }
+    .wms-in-vol { width: 110px; text-align: right; }
+    .wms-in-obs { width: 240px; }
     .wms-in-hora { width: 130px; }
     .wms-ro { display: inline-block; font-size: 11.5px; color: var(--color-ink-soft); padding: 0 2px; }
     .wms-ro.wms-in-placa { width: auto; font-family: var(--font-mono); color: #fff; }
     .wms-ro.wms-in-mot { display: block; width: auto; }
+    .wms-ro.wms-in-obs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+    .wms-ro.wms-in-vol { text-align: right; }
     /* X e Y: notas da AE (banco fiscal) e CTe do frete por nota */
     .wms-nf { font-family: var(--font-mono); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; width: auto; }
     .wms-nf.vazio { font-family: inherit; color: var(--color-muted); }

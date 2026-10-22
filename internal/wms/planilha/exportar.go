@@ -141,6 +141,10 @@ func Exportar(cargas []*wms.Carga, metas wms.Metas) ([]byte, error) {
 					f.SetCellInt(Aba, cel, n)
 					f.SetCellStyle(Aba, cel, cel, stInt)
 				}
+			case cp.Tipo == wms.TipoDecimal:
+				if n, err := strconv.ParseFloat(v, 64); err == nil {
+					f.SetCellFloat(Aba, cel, n, -1, 64)
+				}
 			default:
 				f.SetCellStr(Aba, cel, v)
 			}

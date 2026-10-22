@@ -81,7 +81,7 @@
         <table class="ptable wms-table">
             <thead><tr>
                 <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th>Romaneio</th><th class="wms-c-vei">Veículo</th>
-                <th>Motorista</th><th>Container</th><th>Transportador</th>
+                <th>Motorista</th><th>Container</th><th>Transportador</th><th class="text-right">Volume previsto (kg)</th><th>Observações</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
                 <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
@@ -89,7 +89,7 @@
             <tbody>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="20"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="22"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>
@@ -115,11 +115,11 @@
         {{if and $f.Orig (not (contains $f.Opcoes $f.Orig))}}<option value="{{$f.Orig}}" selected>{{$f.Orig}}</option>{{end}}
     </select>
     {{else}}
-    <input name="valor" class="wms-in{{with .cls}} {{.}}{{end}}" type="{{$f.Input}}" value="{{$f.Editar}}" placeholder="{{if .ph}}{{.ph}}{{else}}—{{end}}" aria-label="{{$f.Rotulo}}" title="{{$f.Rotulo}}" autocomplete="off"{{if eq $f.Tipo 2}} maxlength="8"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}}>
+    <input name="valor" class="wms-in{{with .cls}} {{.}}{{end}}" type="{{$f.Input}}" value="{{$f.Editar}}" placeholder="{{if .ph}}{{.ph}}{{else}}—{{end}}" aria-label="{{$f.Rotulo}}" title="{{$f.Rotulo}}{{if eq $f.Tipo 10}}{{with $f.Valor}}: {{.}}{{end}}{{end}}" autocomplete="off"{{if eq $f.Tipo 2}} maxlength="8"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}}{{if eq $f.Tipo 9}} inputmode="decimal"{{end}}>
     {{end}}
 </form>
 {{else}}
-<span class="wms-ro{{with .cls}} {{.}}{{end}}" title="{{$f.Rotulo}}{{with $f.Motivo}} · {{.}}{{end}}">{{if $f.Valor}}{{$f.Valor}}{{else}}<span class="text-ink-faint">—</span>{{end}}</span>
+<span class="wms-ro{{with .cls}} {{.}}{{end}}" title="{{$f.Rotulo}}{{if eq $f.Tipo 10}}{{with $f.Valor}}: {{.}}{{end}}{{end}}{{with $f.Motivo}} · {{.}}{{end}}">{{if $f.Valor}}{{$f.Valor}}{{else}}<span class="text-ink-faint">—</span>{{end}}</span>
 {{end}}
 {{end}}
 
@@ -162,6 +162,8 @@
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "motorista") "cls" "wms-in-mot" "ph" "motorista")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-m")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "volume_previsto") "cls" "wms-in-vol" "ph" "kg")}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "observacoes") "cls" "wms-in-obs")}}</td>
     {{range $l.Horas}}
     <td class="wms-hc s-{{.Secao}}">
         {{if .Hora}}

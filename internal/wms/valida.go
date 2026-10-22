@@ -3,6 +3,7 @@ package wms
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,6 +34,12 @@ var DataMinima = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 var rePlaca = regexp.MustCompile(`^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$`)
 
 const maxTexto = 120
+
+// maxObservacao: tamanho das observações (texto livre).
+const maxObservacao = 500
+
+// maxVolume: teto do volume previsto, em kg (acima disso é digitação errada).
+const maxVolume = 1e7
 
 // Contexto para validar: listas do cadastro e referências de data.
 type Contexto struct {
@@ -99,6 +106,21 @@ func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
 			return "", Errof("%s deve ser a partir de 01/01/2024.", c.Rotulo)
 		}
 		return t.Format(LayoutData), nil
+
+	case TipoObservacao:
+		if len([]rune(s)) > maxObservacao {
+			return "", Errof("%s: no máximo %d caracteres.", c.Rotulo, maxObservacao)
+		}
+		return s, nil
+
+	case TipoDecimal:
+		// "24.500,5", "24500.5" ou "24.500 kg": só número (e a unidade kg).
+		d := strings.TrimSpace(strings.TrimSuffix(strings.ToLower(s), "kg"))
+		n, ok := domain.ParseDecimalInput(d)
+		if strings.IndexFunc(d, unicode.IsLetter) >= 0 || !ok || n < 0 || n > maxVolume {
+			return "", Errof("%s: informe o peso em kg, só com números (ex.: 24.500,5).", c.Rotulo)
+		}
+		return strconv.FormatFloat(math.Round(n*1000)/1000, 'f', -1, 64), nil
 
 	case TipoInteiro:
 		d := strings.NewReplacer(".", "", " ", "").Replace(s)
@@ -169,6 +191,14 @@ func Exibir(c Campo, v string) string {
 	case TipoInteiro:
 		if n, err := strconv.ParseFloat(v, 64); err == nil {
 			return domain.FormatNumberBR(n, 0)
+		}
+	case TipoDecimal:
+		if n, err := strconv.ParseFloat(v, 64); err == nil {
+			casas := 0
+			if i := strings.IndexByte(v, '.'); i >= 0 {
+				casas = min(len(v)-i-1, 3)
+			}
+			return domain.FormatNumberBR(n, casas)
 		}
 	}
 	if c.Chave == "permanencia" {

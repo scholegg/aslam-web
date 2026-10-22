@@ -14,7 +14,7 @@
             {{if and $f.Orig (not (contains $f.Opcoes $f.Orig))}}<option value="{{$f.Orig}}" selected>{{$f.Orig}} (fora da lista)</option>{{end}}
         </select>
         {{else}}
-        <input name="valor" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}} autocomplete="off">
+        <input name="valor" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}}{{if eq $f.Tipo 9}} inputmode="decimal"{{end}} autocomplete="off">
         {{end}}
         <button type="submit" class="btn btn-sm" title="Gravar {{$f.Rotulo}}">{{icon "ok"}}</button>
     </form>
@@ -151,7 +151,7 @@
                     {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Editar}} selected{{end}}>{{.}}</option>{{end}}
                 </select>
                 {{else}}
-                <input name="{{$f.Chave}}" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $i 0}} autofocus{{end}}{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}} autocomplete="off">
+                <input name="{{$f.Chave}}" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $i 0}} autofocus{{end}}{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 9}} inputmode="decimal"{{end}} autocomplete="off">
                 {{end}}
             </label>
             {{end}}

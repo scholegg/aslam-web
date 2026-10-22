@@ -56,7 +56,8 @@ var secoesDetalhe = []struct {
 	titulo string
 	chaves []string
 }{
-	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "container", "transportador"}},
+	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "container", "transportador",
+		"volume_previsto", "observacoes"}},
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas da AE, no bloco próprio
 }

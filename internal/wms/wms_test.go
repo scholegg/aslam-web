@@ -17,8 +17,8 @@ func hora(d, hm string) string {
 }
 
 func TestCatalogo(t *testing.T) {
-	if len(Campos) != 29 || Campos[0].Coluna != "A" || Campos[len(Campos)-1].Coluna != "AC" {
-		t.Fatalf("catálogo A:AC: %d campos", len(Campos))
+	if len(Campos) != 31 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AE" {
+		t.Fatalf("catálogo A:AE: %d campos", len(Campos))
 	}
 	if len(Horas()) != 12 || Horas()[0].Chave != "h_chegada" || Horas()[11].Chave != "h_saida" {
 		t.Errorf("12 carimbos K..V: %v", Horas())
@@ -225,5 +225,33 @@ func TestNormalizarRecusaInvisiveisELongos(t *testing.T) {
 	}
 	if v, err := Normalizar(c, "  rom  123 ", Contexto{}); err != nil || v != "ROM 123" {
 		t.Errorf("valor normal: %q %v", v, err)
+	}
+}
+
+// Volume previsto (kg, decimal) e observações (texto livre): AD e AE.
+func TestVolumeEObservacoes(t *testing.T) {
+	vol, _ := CampoPorChave("volume_previsto")
+	obs, _ := CampoPorChave("observacoes")
+	if vol.Coluna != "AD" || obs.Coluna != "AE" || !vol.Editavel() || !obs.Editavel() {
+		t.Fatalf("campos novos: %+v %+v", vol, obs)
+	}
+	for in, quer := range map[string]string{"24.500,5": "24500.5", "24500.5": "24500.5", "24.500 kg": "24500", "1.250": "1250", "0,125": "0.125", "": ""} {
+		if got, err := Normalizar(vol, in, Contexto{}); err != nil || got != quer {
+			t.Errorf("volume %q: %q %v (quer %q)", in, got, err, quer)
+		}
+	}
+	for _, in := range []string{"abc", "12 caixas", "-5", "99999999"} {
+		if _, err := Normalizar(vol, in, Contexto{}); err == nil {
+			t.Errorf("volume %q aceito", in)
+		}
+	}
+	if Exibir(vol, "24500.5") != "24.500,5" || Exibir(vol, "24500") != "24.500" || ParaEditar(vol, "0.125") != "0,125" {
+		t.Errorf("exibir volume: %q %q %q", Exibir(vol, "24500.5"), Exibir(vol, "24500"), ParaEditar(vol, "0.125"))
+	}
+	if got, _ := Normalizar(obs, "  Cliente pediu  descarga às 8h ", Contexto{}); got != "Cliente pediu descarga às 8h" {
+		t.Errorf("observação mantém o texto: %q", got)
+	}
+	if _, err := Normalizar(obs, strings.Repeat("a", 501), Contexto{}); err == nil {
+		t.Error("observação com mais de 500 caracteres")
 	}
 }

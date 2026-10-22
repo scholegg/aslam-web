@@ -9,15 +9,17 @@ package wms
 type Tipo int
 
 const (
-	TipoTexto     Tipo = iota // texto livre (romaneio, container, AE)
-	TipoLista                 // texto restrito à lista do cadastro (_LISTAS)
-	TipoPlaca                 // 7 caracteres, maiúsculas, sem hífen
-	TipoData                  // dia (AAAA-MM-DD), a partir de 01/01/2024
-	TipoHora                  // carimbo de data e hora (AAAA-MM-DDTHH:MM:SS)
-	TipoInteiro               // número inteiro ≥ 0 (NF, CTe)
-	TipoCalculado             // status e permanência: nunca editados
-	TipoAuditoria             // alterado por / em: postos pelo sistema
-	TipoVinculado             // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
+	TipoTexto      Tipo = iota // texto livre (romaneio, container, AE)
+	TipoLista                  // texto restrito à lista do cadastro (_LISTAS)
+	TipoPlaca                  // 7 caracteres, maiúsculas, sem hífen
+	TipoData                   // dia (AAAA-MM-DD), a partir de 01/01/2024
+	TipoHora                   // carimbo de data e hora (AAAA-MM-DDTHH:MM:SS)
+	TipoInteiro                // número inteiro ≥ 0 (NF, CTe)
+	TipoCalculado              // status e permanência: nunca editados
+	TipoAuditoria              // alterado por / em: postos pelo sistema
+	TipoVinculado              // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
+	TipoDecimal                // número ≥ 0 com até 3 casas (volume previsto, em kg)
+	TipoObservacao             // texto livre, como digitado (observações), até 500 caracteres
 )
 
 // Secao é a cor do cabeçalho na planilha: qual setor preenche o campo.
@@ -68,8 +70,9 @@ var ListasNomes = map[string]string{
 // ListasOrdem: ordem das listas na administração.
 var ListasOrdem = []string{ListaUnidades, ListaTransportadores, ListaMotoristas}
 
-// Campos: as 29 colunas A:AC, na ordem da planilha. NÃO reordenar: a
-// exportação .xlsx e a matriz de permissões usam as letras.
+// Campos: as 29 colunas A:AC da planilha, na ordem dela, e as que vieram
+// depois (AD, AE). NÃO reordenar: a exportação .xlsx e a matriz de
+// permissões usam as letras. A ordem da tela é a do template.
 var Campos = []Campo{
 	{Chave: "id", Coluna: "A", Rotulo: "ID", Tipo: TipoCalculado, Secao: SecaoCalculada},
 	{Chave: "unidade", Coluna: "B", Rotulo: "Unidade", Tipo: TipoLista, Secao: SecaoLogistica, Lista: ListaUnidades},
@@ -104,6 +107,10 @@ var Campos = []Campo{
 	{Chave: "permanencia", Coluna: "AA", Rotulo: "Permanência (h)", Tipo: TipoCalculado, Secao: SecaoCalculada},
 	{Chave: "alterado_por", Coluna: "AB", Rotulo: "Alterado Por", Tipo: TipoAuditoria, Secao: SecaoCalculada},
 	{Chave: "alterado_em", Coluna: "AC", Rotulo: "Alterado Em", Tipo: TipoAuditoria, Secao: SecaoCalculada},
+	// Depois da planilha original (22/10/2026): na tela, logo após o
+	// Transportador; preenchidas pela Logística.
+	{Chave: "volume_previsto", Coluna: "AD", Rotulo: "Volume Previsto", Tipo: TipoDecimal, Secao: SecaoLogistica},
+	{Chave: "observacoes", Coluna: "AE", Rotulo: "Observações", Tipo: TipoObservacao, Secao: SecaoLogistica},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {
