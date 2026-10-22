@@ -132,6 +132,10 @@ var PanelEditable = map[string]bool{
 	"revisada":        true,
 }
 
+// SoLeituraNaTabela: colunas que vêm da importação (CSV do roteamento ou
+// planilha) e que Administração → Dados completos mostra sem editar.
+var SoLeituraNaTabela = map[string]bool{"previsaoInicio": true, "inicioViagem": true}
+
 // BlankCheckKeys define "linha vazia" (BUSINESS_BLANK_CHECK_KEYS).
 var BlankCheckKeys = []string{
 	"cidadeOrigem", "autEmbarque", "situacao", "situacaoTempoEntregaTratativa",

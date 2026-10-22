@@ -12,7 +12,8 @@ import (
 )
 
 // Dados completos: só Previsão de Entrega, Chegada no Cliente e Saída do
-// Cliente levam a máscara de data e hora no cabeçalho (o editor lê dali).
+// Cliente levam a máscara de data e hora no cabeçalho (o editor lê dali);
+// Previsão de Início e Início da Viagem aparecem sem edição.
 func TestDadosMascaraDataHora(t *testing.T) {
 	a := novoAmbiente(t, Config{})
 	ctx := context.Background()
@@ -36,5 +37,13 @@ func TestDadosMascaraDataHora(t *testing.T) {
 	sort.Strings(com)
 	if got := strings.Join(com, ","); got != "chegadaCliente,previsaoEntrega,saidaCliente" {
 		t.Errorf("colunas com máscara: %q", got)
+	}
+	// Previsão de Início e Início da Viagem: só leitura (cabeçalho e célula).
+	var ro []string
+	for _, m := range regexp.MustCompile(`<th data-key="(\w+)"[^>]*class="ro" data-ro`).FindAllStringSubmatch(rec.Body.String(), -1) {
+		ro = append(ro, m[1])
+	}
+	if got := strings.Join(ro, ","); got != "previsaoInicio,inicioViagem" || strings.Count(rec.Body.String(), `<td class="ro">`) != 2 {
+		t.Errorf("colunas só leitura: %q, células: %d", got, strings.Count(rec.Body.String(), `<td class="ro">`))
 	}
 }

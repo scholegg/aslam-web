@@ -99,6 +99,22 @@ func TestGravarTabela(t *testing.T) {
 	if _, err := GravarTabela(ctx, s, actor, TabelaGravacao{Comp: c, Edicoes: []TabelaEdicao{{ID: a.ID, Campo: "valorAutorizado", Valor: "1", Orig: ""}}}); err == nil {
 		t.Error("coluna calculada não pode ser editada")
 	}
+	// Previsão de Início e Início da Viagem vêm da importação: nem na
+	// edição nem em linha nova.
+	_, err = GravarTabela(ctx, s, actor, TabelaGravacao{Comp: c,
+		Edicoes: []TabelaEdicao{
+			{ID: a.ID, Campo: "previsaoInicio", Valor: "06/10/2026 08:00:00", Orig: "05/10/2026 08:00:00"},
+			{ID: b.ID, Campo: "inicioViagem", Valor: "06/10/2026 09:00:00", Orig: ""},
+		},
+		Novas: []TabelaNova{{Tmp: "n9", Valores: map[string]string{"documento": "999", "inicioViagem": "06/10/2026"}}},
+	})
+	erros = nil
+	if !errors.As(err, &erros) || len(erros) != 3 || !strings.Contains(erros[0].Msg, "importação") {
+		t.Errorf("Previsão de Início/Início da Viagem editáveis na tabela: %v %+v", err, erros)
+	}
+	if got, _ := s.Trip(ctx, a.ID); !got.PrevisaoInicio.Equal(*a.PrevisaoInicio) {
+		t.Error("Previsão de Início mudou pela tabela")
+	}
 
 	// Linhas: no início, duplicada abaixo da original, no fim; exclusão.
 	b2, _ := s.Trip(ctx, b.ID)
@@ -106,7 +122,7 @@ func TestGravarTabela(t *testing.T) {
 		Novas: []TabelaNova{
 			{Tmp: "n1", Apos: 0, Valores: map[string]string{"documento": "090"}},
 			{Tmp: "n2", Apos: a.ID, Origem: a.ID, Valores: map[string]string{"documento": "100", "autEmbarque": "AE1", "semanaEntrega": "7"}},
-			{Tmp: "n3", Apos: cc.ID, Valores: map[string]string{"autEmbarque": "AE3", "previsaoInicio": "20/10/2026 10:00"}},
+			{Tmp: "n3", Apos: cc.ID, Valores: map[string]string{"autEmbarque": "AE3", "previsaoEntrega": "20/10/2026 10:00"}},
 		},
 		Exclusoes: []TabelaExclusao{{ID: b.ID, Versao: b2.Versao}},
 	})
@@ -123,6 +139,10 @@ func TestGravarTabela(t *testing.T) {
 	dup := agora[2]
 	if dup.SemanaEntrega == nil || *dup.SemanaEntrega != 7 {
 		t.Errorf("semana digitada na duplicada deveria prevalecer: %v", dup.SemanaEntrega)
+	}
+	// Previsão de Início (que a tela não edita) vem da linha duplicada.
+	if dup.PrevisaoInicio == nil || !dup.PrevisaoInicio.Equal(*a.PrevisaoInicio) || dup.InicioViagem != nil {
+		t.Errorf("duplicada sem as datas de início da original: %v %v", dup.PrevisaoInicio, dup.InicioViagem)
 	}
 	// Sem semana digitada, a de embarque vem da menor Previsão de Início da AE1.
 	if dup.SemanaEmbarque == nil || *dup.SemanaEmbarque != *domain.IsoWeek(a.PrevisaoInicio) {

@@ -137,6 +137,9 @@ func campoEditavel(key string) (*domain.Field, string) {
 	if f.Formula {
 		return nil, "A coluna " + f.Header + " é calculada e não pode ser editada."
 	}
+	if domain.SoLeituraNaTabela[key] {
+		return nil, "A coluna " + f.Header + " vem da importação e não é editada em Dados completos."
+	}
 	return f, ""
 }
 
@@ -299,9 +302,17 @@ func GravarTabela(ctx context.Context, s *store.Store, actor store.Actor, g Tabe
 				continue
 			}
 			if n.Origem != 0 {
-				// Duplicada: peso e autorização vêm nota a nota da original.
-				if _, ok := porID[n.Origem]; ok {
+				// Duplicada: peso e autorização vêm nota a nota da original;
+				// Previsão de Início e Início da Viagem (que a tela não edita)
+				// são copiados dela.
+				if o, ok := porID[n.Origem]; ok {
 					t.Peso, t.DataHoraNfe = nil, nil
+					if o.PrevisaoInicio != nil {
+						t.PrevisaoInicio = domain.TimePtr(*o.PrevisaoInicio)
+					}
+					if o.InicioViagem != nil {
+						t.InicioViagem = domain.TimePtr(*o.InicioViagem)
+					}
 				}
 			} else if (t.Peso != nil || t.DataHoraNfe != nil) && len(domain.NotasDaLinha(t.Documento)) != 1 {
 				campo := "peso"

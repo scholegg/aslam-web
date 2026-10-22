@@ -33,6 +33,7 @@ type dadosColuna struct {
 	Key, Header, Letra, Dica string
 	Tipo                     string // data, num ou texto: ordem dos valores no filtro
 	Calc                     bool
+	SoLeitura                bool   // vem da importação: aparece, mas não se edita aqui
 	Ext                      bool   // coluna de um módulo (horários do WMS), ligada pela AE
 	Mascara                  string // "datahora": o editor põe / espaço e : sozinho (00/00/0000 00:00:00)
 	Largura                  int    // px
@@ -112,7 +113,8 @@ func (s *Server) dadosColunas() ([]dadosColuna, int, map[string]FonteExterna) {
 		case domain.KNumber, domain.KInt:
 			tipo = "num"
 		}
-		c := dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula, Largura: w}
+		c := dadosColuna{Key: f.Key, Header: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(f), Tipo: tipo, Calc: f.Formula,
+			SoLeitura: domain.SoLeituraNaTabela[f.Key], Largura: w}
 		if mascaraDataHora[f.Key] {
 			c.Mascara = "datahora"
 		}
