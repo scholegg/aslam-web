@@ -131,7 +131,7 @@ func (ri *resumoImportacao) texto(novos int, ja []string, pendentes int) string 
 	if len(ja) > 0 {
 		j := fmt.Sprintf("%d já cadastrado(s): %s", len(ja), listaCNPJs(ja))
 		if pendentes > 0 {
-			j += fmt.Sprintf(" (%d sem dados)", pendentes)
+			j += fmt.Sprintf(" (%d sem dados: complete em Editar)", pendentes)
 		}
 		p = append(p, j)
 	}
@@ -190,11 +190,11 @@ func listaCNPJs(cnpjs []string) string {
 }
 
 // handleClientesImportar lê as DANFEs (PDF), separa os CNPJs dos
-// destinatários das vendas no Brasil (pelo CFOP), grava os novos no
-// cadastro (sem dados) e abre a janela para o vendedor, o representante e
-// a descarga dos novos e dos que ainda estão sem dados. Na venda com
-// remessa por conta e ordem, o cliente é quem recebe a mercadoria (o
-// destinatário da remessa), não quem comprou (o da venda).
+// destinatários das vendas no Brasil (pelo CFOP), verifica quais já estão
+// no cadastro, grava os novos (sem dados) e abre a janela para o vendedor,
+// o representante e a descarga só deles; os já cadastrados vão no aviso.
+// Na venda com remessa por conta e ordem, o cliente é quem recebe a
+// mercadoria (o destinatário da remessa), não quem comprou (o da venda).
 func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) {
 	if s.semClientes(w, r) {
 		return
@@ -289,28 +289,30 @@ func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) 
 	for _, c := range novos {
 		eNovo[c] = true
 	}
+	// A verificação vem antes da janela: só os CNPJs que não existiam vão
+	// para ela; os já cadastrados ficam no aviso (os sem dados se completam
+	// em Editar, na tabela).
 	var itens []clienteJanela
+	var ja []string
 	pendentes := 0
 	for _, c := range ri.ordem {
 		cl := cad[c]
-		if cl == nil || (!eNovo[c] && !cl.Pendente()) {
+		if !eNovo[c] {
+			ja = append(ja, c)
+			if cl != nil && cl.Pendente() {
+				pendentes++
+			}
 			continue
 		}
-		if !eNovo[c] {
-			pendentes++
+		if cl == nil {
+			continue
 		}
 		ns := ri.porCNPJ[c]
 		sort.Slice(ns, func(i, j int) bool { return len(ns[i]) < len(ns[j]) || len(ns[i]) == len(ns[j]) && ns[i] < ns[j] })
 		if len(ns) > 6 {
 			ns = append(ns[:5:5], fmt.Sprintf("+%d", len(ns)-5))
 		}
-		itens = append(itens, clienteJanela{Cliente: cl, Novo: eNovo[c], Notas: strings.Join(ns, ", ")})
-	}
-	var ja []string
-	for _, c := range ri.ordem {
-		if !eNovo[c] {
-			ja = append(ja, c)
-		}
+		itens = append(itens, clienteJanela{Cliente: cl, Novo: true, Notas: strings.Join(ns, ", ")})
 	}
 	msg := ri.texto(len(novos), ja, pendentes)
 	t := triggers{"toast": toastOK(msg), "clientes-changed": true}
@@ -322,9 +324,9 @@ func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	trigger(w, t)
-	sub := fmt.Sprintf("%d CNPJ(s) novo(s)", len(novos))
-	if pendentes > 0 {
-		sub += fmt.Sprintf(" e %d já no cadastro sem dados", pendentes)
+	sub := fmt.Sprintf("%d CNPJ(s) novo(s)", len(itens))
+	if len(ja) > 0 {
+		sub += " · já cadastrado(s), fora da janela: " + listaCNPJs(ja)
 	}
 	s.fragment(w, r, "modal_clientes", janelaClientesView{Itens: itens, Titulo: "Clientes das DANFEs", Sub: sub})
 }

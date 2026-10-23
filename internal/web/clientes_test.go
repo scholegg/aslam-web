@@ -162,8 +162,17 @@ func TestClientes(t *testing.T) {
 	trig = rec.Header().Get("HX-Trigger")
 	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `name="v_`+soRemessa+`"`) || !strings.Contains(b, "NF 90861") ||
 		strings.Contains(b, `name="v_01060735000416"`) || !strings.Contains(trig, "1 novo(s), 1 j\\u00e1 cadastrado(s): 01.060.735/0004-16.") ||
-		strings.Contains(trig, "Nenhum CNPJ novo") || !strings.Contains(trig, `"success"`) {
+		strings.Contains(trig, "Nenhum CNPJ novo") || !strings.Contains(trig, `"success"`) || !strings.Contains(b, "já cadastrado(s), fora da janela: 01.060.735/0004-16") {
 		t.Errorf("só a remessa: %d %s\n%s", rec.Code, trig, b)
+	}
+
+	// A mesma remessa de novo, com o CNPJ ainda sem dados: a verificação vem
+	// antes da janela, que não abre; o aviso diz que ele já está cadastrado.
+	rec = a.importarClientes(&adm, map[string][]byte{"r.pdf": pdfDanfe("000.090.861", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "22.333.444/0001-81")})
+	trig = rec.Header().Get("HX-Trigger")
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "clientesOverlay") || !strings.Contains(trig, "Nenhum CNPJ novo") ||
+		!strings.Contains(trig, "1 j\\u00e1 cadastrado(s): 22.333.444/0001-81 (1 sem dados: complete em Editar).") || !strings.Contains(trig, `"warning"`) {
+		t.Errorf("já cadastrado sem dados: %d %s", rec.Code, trig)
 	}
 
 	// Tabela: o filtro em cada coluna e o Editar em cada linha.
