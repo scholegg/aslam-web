@@ -145,17 +145,25 @@ func TestClientes(t *testing.T) {
 		t.Error("editar sem os dados")
 	}
 
-	// De novo a mesma DANFE: o CNPJ já tem os dados, não abre janela.
+	// De novo a mesma DANFE: o CNPJ já tem os dados, não abre janela, e o
+	// aviso (amarelo) diz que ele já está cadastrado.
 	rec = a.importarClientes(&adm, map[string][]byte{"a.pdf": pdfDanfe("000.090.783", "6101 VENDAS", "01.060.735/0004-16")})
-	if rec.Code != 200 || rec.Header().Get("HX-Reswap") != "none" || strings.Contains(rec.Body.String(), "clientesOverlay") {
-		t.Errorf("reimportar: %d %q", rec.Code, rec.Header().Get("HX-Reswap"))
+	trig = rec.Header().Get("HX-Trigger")
+	if rec.Code != 200 || rec.Header().Get("HX-Reswap") != "none" || strings.Contains(rec.Body.String(), "clientesOverlay") ||
+		!strings.Contains(trig, "Nenhum CNPJ novo") || !strings.Contains(trig, "1 j\\u00e1 cadastrado(s): 01.060.735/0004-16.") || !strings.Contains(trig, `"warning"`) {
+		t.Errorf("reimportar: %d %q %s", rec.Code, rec.Header().Get("HX-Reswap"), trig)
 	}
 
-	// Só a remessa (6923), sem a venda: entra quem recebe.
+	// Só a remessa (6923), sem a venda: entra quem recebe. Junto, uma nota
+	// de um CNPJ já cadastrado: o aviso traz o novo e o já cadastrado.
 	const soRemessa = "22333444000181"
-	rec = a.importarClientes(&adm, map[string][]byte{"r.pdf": pdfDanfe("000.090.861", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "22.333.444/0001-81")})
-	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `name="v_`+soRemessa+`"`) || !strings.Contains(b, "NF 90861") {
-		t.Errorf("só a remessa: %d %s", rec.Code, b)
+	rec = a.importarClientes(&adm, map[string][]byte{"r.pdf": pdfDanfe("000.090.861", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "22.333.444/0001-81"),
+		"a.pdf": pdfDanfe("000.090.783", "6101 VENDAS", "01.060.735/0004-16")})
+	trig = rec.Header().Get("HX-Trigger")
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `name="v_`+soRemessa+`"`) || !strings.Contains(b, "NF 90861") ||
+		strings.Contains(b, `name="v_01060735000416"`) || !strings.Contains(trig, "1 novo(s), 1 j\\u00e1 cadastrado(s): 01.060.735/0004-16.") ||
+		strings.Contains(trig, "Nenhum CNPJ novo") || !strings.Contains(trig, `"success"`) {
+		t.Errorf("só a remessa: %d %s\n%s", rec.Code, trig, b)
 	}
 
 	// Tabela: o filtro em cada coluna e o Editar em cada linha.

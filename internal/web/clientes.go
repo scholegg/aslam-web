@@ -121,13 +121,19 @@ type resumoImportacao struct {
 	ordem                                                                                   []string
 }
 
-func (ri *resumoImportacao) texto(novos, pendentes int) string {
+// texto: o resumo da importação. ja: os CNPJs das notas que já estavam no
+// cadastro (pendentes: quantos deles ainda sem dados).
+func (ri *resumoImportacao) texto(novos int, ja []string, pendentes int) string {
 	p := []string{fmt.Sprintf("%d nota(s) lida(s), %d CNPJ(s) de clientes", ri.notas, len(ri.ordem))}
 	if novos > 0 {
 		p = append(p, fmt.Sprintf("%d novo(s)", novos))
 	}
-	if pendentes > 0 {
-		p = append(p, fmt.Sprintf("%d sem dados", pendentes))
+	if len(ja) > 0 {
+		j := fmt.Sprintf("%d já cadastrado(s): %s", len(ja), listaCNPJs(ja))
+		if pendentes > 0 {
+			j += fmt.Sprintf(" (%d sem dados)", pendentes)
+		}
+		p = append(p, j)
 	}
 	var fora []string
 	if ri.exportacao > 0 {
@@ -155,10 +161,32 @@ func (ri *resumoImportacao) texto(novos, pendentes int) string {
 		fora = append(fora, fmt.Sprintf("%d arquivo(s) ilegível(is)", ri.arquivosErro))
 	}
 	t := strings.Join(p, ", ") + "."
+	if novos == 0 && len(ja) > 0 {
+		t = "Nenhum CNPJ novo. " + t
+	}
 	if len(fora) > 0 {
 		t += " Fora: " + strings.Join(fora, ", ") + "."
 	}
 	return t
+}
+
+// listaCNPJs: "A, B e C" (até 5; depois, "e mais N").
+func listaCNPJs(cnpjs []string) string {
+	const max = 5
+	var fs []string
+	for _, c := range cnpjs {
+		if len(fs) == max {
+			break
+		}
+		fs = append(fs, domain.FmtCNPJ(c))
+	}
+	if n := len(cnpjs) - len(fs); n > 0 {
+		return strings.Join(fs, ", ") + fmt.Sprintf(" e mais %d", n)
+	}
+	if len(fs) == 1 {
+		return fs[0]
+	}
+	return strings.Join(fs[:len(fs)-1], ", ") + " e " + fs[len(fs)-1]
 }
 
 // handleClientesImportar lê as DANFEs (PDF), separa os CNPJs dos
@@ -278,9 +306,15 @@ func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) 
 		}
 		itens = append(itens, clienteJanela{Cliente: cl, Novo: eNovo[c], Notas: strings.Join(ns, ", ")})
 	}
-	msg := ri.texto(len(novos), pendentes)
+	var ja []string
+	for _, c := range ri.ordem {
+		if !eNovo[c] {
+			ja = append(ja, c)
+		}
+	}
+	msg := ri.texto(len(novos), ja, pendentes)
 	t := triggers{"toast": toastOK(msg), "clientes-changed": true}
-	if len(ri.ordem) == 0 {
+	if len(novos) == 0 {
 		t["toast"] = toastWarn(msg)
 	}
 	if len(itens) == 0 {
