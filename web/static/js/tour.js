@@ -325,7 +325,7 @@
         admin_clientes: [
             boasVindas('admin_clientes', 'Clientes', 'O cadastro de clientes de vendas do mercado interno: cada CNPJ com o vendedor, o representante e a descarga por tonelada.'),
             { alvo: '#cliImportar', titulo: 'Importar notas fiscais',
-                texto: 'O botão abre a escolha das DANFEs em PDF, e a importação começa assim que você confirma. Os CNPJs dos destinatários das vendas no Brasil entram no cadastro (na venda com remessa importada junto com a nota de remessa, o de quem recebe a mercadoria), e abre a janela para o vendedor, o representante e a descarga dos novos.' },
+                texto: 'O botão abre a escolha das DANFEs em PDF, e a importação começa assim que você confirma. Os CNPJs dos destinatários das vendas no Brasil entram no cadastro (na venda com remessa, o de quem recebe a mercadoria), e abre a janela para o vendedor, o representante e a descarga dos novos.' },
             { alvo: '#cliTabela', titulo: 'Cadastro',
                 texto: () => 'Os CNPJs com vendedor, representante e descarga (R$ por tonelada). A marca amarela indica os que ainda estão sem dados.' +
                     (nivel('admin_clientes') >= 3 ? ' "Editar" abre a janela de um CNPJ.' : '') },

@@ -18,13 +18,11 @@ import (
 
 // pdfDanfe: um PDF com uma página de DANFE (texto simples, sem acento), na
 // ordem do texto das notas da Vale Grande: o CNPJ/CPF do destinatário (doc;
-// vazio na exportação) colado à data da emissão, antes do título do bloco;
-// info: as informações complementares, no fim.
-func pdfDanfe(nf, natureza, doc string, info ...string) []byte {
+// vazio na exportação) colado à data da emissão, antes do título do bloco.
+func pdfDanfe(nf, natureza, doc string) []byte {
 	linhas := []string{"NATUREZA DA OPERACAO", "CHAVE DE ACESSO", "NO " + nf, natureza, "136084842 06.088.741/0005-86", "DANFE",
 		"NOME/RAZAO SOCIAL CNPJ/CPF DATA DA EMISSAO", "CLIENTE", strings.TrimSpace(doc + " 23/10/2026"), "DESTINATARIO/REMETENTE",
 		"CALCULO DO IMPOSTO", "TRANSPORTADOR/VOLUMES TRANSPORTADOS", "TRANSPORTES TESTE LTDA 07.520.949/0001-61"}
-	linhas = append(linhas, info...)
 	var content strings.Builder
 	content.WriteString("BT /F1 11 Tf 14 TL 50 760 Td\n")
 	for _, l := range linhas {
@@ -99,10 +97,9 @@ func TestClientes(t *testing.T) {
 	}
 
 	// Venda para Krolow (duas notas), pessoa física, transferência e venda
-	// para a própria empresa, exportação e duas vendas com remessa: da que
-	// veio com a nota de remessa entra quem recebe, não quem comprou; da que
-	// veio sem ela, quem comprou.
-	const recebe, comprou, comprouSo = "11222333000181", "11444777000161", "22333444000181"
+	// para a própria empresa, exportação e a venda com remessa: dela entra
+	// quem recebe (o destinatário da remessa), não quem comprou.
+	const recebe, comprou = "11222333000181", "11444777000161"
 	rec := a.importarClientes(&adm, map[string][]byte{
 		"a.pdf": pdfDanfe("000.090.783", "6101 VENDAS", "01.060.735/0004-16"),
 		"b.pdf": pdfDanfe("000.090.784", "6101 VENDAS", "01.060.735/0004-16"),
@@ -110,29 +107,28 @@ func TestClientes(t *testing.T) {
 		"d.pdf": pdfDanfe("000.090.789", "5151 TRANSF.PRODUCAO ESTABELEC.", "06.088.741/0004-03"),
 		"e.pdf": pdfDanfe("000.090.790", "6101 VENDAS", "06.088.741/0004-03"),
 		"f.pdf": pdfDanfe("000.090.810", "7101 VENDA EXPORTACAO", ""),
-		"h.pdf": pdfDanfe("000.090.853", "6118 VENDA C/REM.P/CONTA E ORDEM TERC.", "11.444.777/0001-61", "VENDA A ORDEM REFERENTE A NFE DE REMESSA No 90854"),
-		"i.pdf": pdfDanfe("000.090.854", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "11.222.333/0001-81", "REMESSA POR CONTA E ORDEM REFERENTE A NFE DE VENDA A ORDEM No 90853"),
-		"j.pdf": pdfDanfe("000.090.860", "6118 VENDA C/REM.P/CONTA E ORDEM TERC.", "22.333.444/0001-81", "VENDA A ORDEM REFERENTE A NFE DE REMESSA No 90861"),
+		"h.pdf": pdfDanfe("000.090.853", "6118 VENDA C/REM.P/CONTA E ORDEM TERC.", "11.444.777/0001-61"),
+		"i.pdf": pdfDanfe("000.090.854", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "11.222.333/0001-81"),
 		"g.pdf": []byte("não é pdf"),
 	})
 	b = rec.Body.String()
 	trig := rec.Header().Get("HX-Trigger")
 	if rec.Code != 200 || !strings.Contains(b, `data-modal="clientesOverlay"`) || !strings.Contains(b, `name="v_01060735000416"`) ||
 		!strings.Contains(b, "01.060.735/0004-16") || !strings.Contains(b, "NF 90783, 90784") || !strings.Contains(b, `name="v_`+recebe+`"`) ||
-		!strings.Contains(b, "NF 90854") || strings.Contains(b, comprou) || !strings.Contains(b, `name="v_`+comprouSo+`"`) || !strings.Contains(b, "NF 90860") ||
-		strings.Contains(b, "06088741000403") || !strings.Contains(trig, "clientes-changed") || !strings.Contains(trig, "3 novo") || !strings.Contains(trig, "pessoa f") ||
+		!strings.Contains(b, "NF 90854") || strings.Contains(b, comprou) || strings.Contains(b, "06088741000403") ||
+		!strings.Contains(trig, "clientes-changed") || !strings.Contains(trig, "2 novo") || !strings.Contains(trig, "pessoa f") ||
 		!strings.Contains(trig, "pr\\u00f3pria empresa") || !strings.Contains(trig, "1 n\\u00e3o \\u00e9 venda") || !strings.Contains(trig, "1 exporta") ||
 		!strings.Contains(trig, "1 venda com remessa") || !strings.Contains(trig, "1 arquivo(s) ileg") {
 		t.Fatalf("importar: %d %s\n%s", rec.Code, trig, b)
 	}
-	if cs, _ := cb.PorCNPJ(context.Background(), []string{"01060735000416", recebe, comprou, comprouSo}); len(cs) != 3 || cs[recebe] == nil || cs[comprouSo] == nil || !cs[recebe].Pendente() ||
+	if cs, _ := cb.PorCNPJ(context.Background(), []string{"01060735000416", recebe, comprou}); len(cs) != 2 || cs[recebe] == nil || !cs[recebe].Pendente() ||
 		cs["01060735000416"] == nil || !cs["01060735000416"].Pendente() {
 		t.Fatalf("cadastro depois de importar: %+v", cs)
 	}
 
 	// A janela grava vendedor, representante e descarga.
-	v := url.Values{"cnpj": {"01060735000416", recebe, comprouSo}, "v_01060735000416": {"João"}, "r_01060735000416": {"Rep Sul"}, "d_01060735000416": {"12,50"},
-		"v_" + recebe: {"Maria"}, "r_" + recebe: {"Rep Norte"}, "d_" + recebe: {"8"}, "v_" + comprouSo: {"Pedro"}, "r_" + comprouSo: {"Rep Leste"}, "d_" + comprouSo: {"9,75"}}
+	v := url.Values{"cnpj": {"01060735000416", recebe}, "v_01060735000416": {"João"}, "r_01060735000416": {"Rep Sul"}, "d_01060735000416": {"12,50"},
+		"v_" + recebe: {"Maria"}, "r_" + recebe: {"Rep Norte"}, "d_" + recebe: {"8"}}
 	rec = a.req(&adm, "POST", "/admin/clientes/gravar", v.Encode(), hx)
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "clientesOverlay") {
 		t.Fatalf("gravar: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

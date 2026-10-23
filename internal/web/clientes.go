@@ -116,7 +116,7 @@ func (ri *resumoImportacao) texto(novos, pendentes int) string {
 		fora = append(fora, fmt.Sprintf("%d exportação", ri.exportacao))
 	}
 	if ri.aOrdem > 0 {
-		fora = append(fora, fmt.Sprintf("%d venda com remessa na mesma importação (entra quem recebe, pela nota de remessa)", ri.aOrdem))
+		fora = append(fora, fmt.Sprintf("%d venda com remessa (entra quem recebe, pela nota de remessa)", ri.aOrdem))
 	}
 	if ri.outras > 0 {
 		fora = append(fora, fmt.Sprintf("%d não é venda", ri.outras))
@@ -143,36 +143,12 @@ func (ri *resumoImportacao) texto(novos, pendentes int) string {
 	return t
 }
 
-// vendasComRemessa: as vendas com remessa por conta e ordem cuja nota de
-// remessa (5923/6923) veio na mesma importação, ligadas pela referência
-// impressa numa das duas ("NFe de remessa No ...", "NFe de venda a ordem No
-// ...") e pela mesma unidade emitente, quando lida nas duas.
-func vendasComRemessa(notas []*danfe.Record) map[*danfe.Record]bool {
-	com := map[*danfe.Record]bool{}
-	for _, v := range notas {
-		if !v.IsVendaAOrdem() {
-			continue
-		}
-		for _, x := range notas {
-			if !x.IsRemessa() || (v.Unidade != "" && x.Unidade != "" && v.Unidade != x.Unidade) {
-				continue
-			}
-			if (v.RefRemessa != "" && x.NumeroNf == v.RefRemessa) || (x.RefVenda != "" && x.RefVenda == v.NumeroNf) {
-				com[v] = true
-				break
-			}
-		}
-	}
-	return com
-}
-
 // handleClientesImportar lê as DANFEs (PDF), separa os CNPJs dos
 // destinatários das vendas no Brasil (pelo CFOP), grava os novos no
 // cadastro (sem dados) e abre a janela para o vendedor, o representante e
 // a descarga dos novos e dos que ainda estão sem dados. Na venda com
-// remessa por conta e ordem com a nota de remessa na mesma importação, o
-// cliente é quem recebe a mercadoria (o destinatário da remessa), não quem
-// comprou; a venda sem a remessa traz o comprador.
+// remessa por conta e ordem, o cliente é quem recebe a mercadoria (o
+// destinatário da remessa), não quem comprou (o da venda).
 func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) {
 	if s.semClientes(w, r) {
 		return
@@ -227,14 +203,13 @@ func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ri.notas = len(notas)
-	comRemessa := vendasComRemessa(notas)
 	for _, n := range notas {
 		switch {
 		case n.Cfop == "":
 			ri.semCFOP++
 		case !n.MercadoInterno():
 			ri.exportacao++
-		case comRemessa[n]:
+		case n.IsVendaAOrdem():
 			ri.aOrdem++
 		case !n.EhVenda() && !n.IsRemessa():
 			ri.outras++
