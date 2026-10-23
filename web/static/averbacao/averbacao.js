@@ -65,9 +65,17 @@
             if (inp) { inp.focus(); inp.select(); }
         }
     });
-    // Novo arquivo escolhido: limpa a escolha anterior do botão.
+    // Campo com arquivo escolhido fica em verde; depois de conferir, os
+    // campos voltam vazios.
     const envio = $('#avbEnvio');
-    if (envio) envio.addEventListener('htmx:afterRequest', e => {
-        if (e.detail.successful) { $('#avbArquivo').value = ''; $('#avbATM').value = ''; }
+    const marcarCampos = () => $$('input[type=file]', envio).forEach(i => {
+        const campo = i.closest('.avb-campo');
+        if (campo) campo.classList.toggle('tem-arquivo', i.files && i.files.length > 0);
     });
+    if (envio) {
+        envio.addEventListener('change', marcarCampos);
+        envio.addEventListener('htmx:afterRequest', e => {
+            if (e.detail.successful) { $('#avbArquivo').value = ''; $('#avbATM').value = ''; marcarCampos(); }
+        });
+    }
 })();

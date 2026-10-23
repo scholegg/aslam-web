@@ -9,8 +9,23 @@
 
     .avb-envio { flex: none; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 12px 14px; }
     .avb-envio-txt { display: flex; flex-direction: column; gap: 3px; flex: 1 1 380px; min-width: 0; }
-    .avb-arquivo { font-size: 12px; color: var(--color-ink-soft); max-width: 100%; }
-    .avb-campo { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; }
+    /* Campos de arquivo em destaque (bloco ciano, como a etiqueta ATM); verde
+       quando o arquivo já foi escolhido. O Conferir segue vermelho. */
+    .avb-campo { flex: 0 1 300px; display: flex; flex-direction: column; gap: 7px; min-width: 0; max-width: 100%; padding: 9px 12px 10px;
+        border-radius: 10px; cursor: pointer; border: 1px dashed rgba(34,211,238,.55); background: rgba(34,211,238,.07);
+        transition: border-color .12s, background .12s, box-shadow .12s; }
+    .avb-campo:hover { border-color: #22D3EE; background: rgba(34,211,238,.12); }
+    .avb-campo:focus-within { border-style: solid; border-color: #22D3EE; box-shadow: 0 0 0 3px rgba(34,211,238,.18); }
+    .avb-campo.tem-arquivo { border-style: solid; border-color: rgba(0,230,118,.65); background: rgba(0,230,118,.08); }
+    .avb-campo-tit { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #fff; }
+    .avb-campo-tit svg { width: 14px; height: 14px; flex: none; stroke-width: 2; color: #22D3EE; }
+    .avb-campo.tem-arquivo .avb-campo-tit svg { color: #00E676; }
+    .avb-campo-tit small { font-size: 10.5px; font-weight: 400; color: var(--color-ink-faint); }
+    .avb-arquivo { font-size: 12px; color: var(--color-ink-soft); max-width: 100%; cursor: pointer; }
+    .avb-campo.tem-arquivo .avb-arquivo { color: #fff; }
+    .avb-arquivo::file-selector-button { margin-right: 10px; height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid #22D3EE;
+        background: rgba(34,211,238,.18); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .12s; }
+    .avb-campo:hover .avb-arquivo::file-selector-button { background: rgba(34,211,238,.32); }
     .avb-ocioso { display: inline-flex; align-items: center; gap: 6px; }
     .avb-ocupado { display: none; }
     .avb-envio.htmx-request .avb-ocioso { display: none; }
