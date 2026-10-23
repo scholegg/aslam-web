@@ -16,11 +16,13 @@ import (
 	"aslam/internal/store"
 )
 
-// pdfDanfe: um PDF com uma página de DANFE (texto simples, sem acento).
-func pdfDanfe(nf, natureza, destinatario string) []byte {
-	linhas := []string{"DANFE", "NO " + nf, "NATUREZA DA OPERACAO", natureza, "CNPJ 06.088.741/0005-86", "DESTINATARIO / REMETENTE",
-		"NOME / RAZAO SOCIAL", "CLIENTE", "CNPJ / CPF", destinatario, "FATURA / DUPLICATA", "TRANSPORTADOR / VOLUMES TRANSPORTADOS",
-		"CNPJ / CPF 07.520.949/0001-61"}
+// pdfDanfe: um PDF com uma página de DANFE (texto simples, sem acento), na
+// ordem do texto das notas da Vale Grande: o CNPJ/CPF do destinatário (doc;
+// vazio na exportação) colado à data da emissão, antes do título do bloco.
+func pdfDanfe(nf, natureza, doc string) []byte {
+	linhas := []string{"NATUREZA DA OPERACAO", "CHAVE DE ACESSO", "NO " + nf, natureza, "136084842 06.088.741/0005-86", "DANFE",
+		"NOME/RAZAO SOCIAL CNPJ/CPF DATA DA EMISSAO", "CLIENTE", strings.TrimSpace(doc + " 23/10/2026"), "DESTINATARIO/REMETENTE",
+		"CALCULO DO IMPOSTO", "TRANSPORTADOR/VOLUMES TRANSPORTADOS", "TRANSPORTES TESTE LTDA 07.520.949/0001-61"}
 	var content strings.Builder
 	content.WriteString("BT /F1 11 Tf 14 TL 50 760 Td\n")
 	for _, l := range linhas {
@@ -94,31 +96,39 @@ func TestClientes(t *testing.T) {
 		t.Fatal("tela de clientes sem o importar, sem a seção no menu ou com clientes")
 	}
 
-	// Venda para Krolow (duas notas), pessoa física, transferência para a
-	// própria empresa, remessa e exportação: só Krolow entra.
+	// Venda para Krolow (duas notas), pessoa física, transferência e venda
+	// para a própria empresa, exportação e a venda com remessa: dela entra
+	// quem recebe (o destinatário da remessa), não quem comprou.
+	const recebe, comprou = "11222333000181", "11444777000161"
 	rec := a.importarClientes(&adm, map[string][]byte{
-		"a.pdf": pdfDanfe("000.090.783", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "01.060.735/0004-16"),
-		"b.pdf": pdfDanfe("000.090.784", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "01.060.735/0004-16"),
-		"c.pdf": pdfDanfe("000.090.829", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "015.298.931-51"),
-		"d.pdf": pdfDanfe("000.090.789", "TRANSFERENCIA DE PRODUCAO DO ESTABELECIMENTO", "06.088.741/0004-03"),
-		"e.pdf": pdfDanfe("000.090.790", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "06.088.741/0004-03"),
-		"f.pdf": pdfDanfe("000.090.810", "VENDA DE PRODUCAO DO ESTABELECIMENTO PARA O EXTERIOR", "EXTERIOR"),
+		"a.pdf": pdfDanfe("000.090.783", "6101 VENDAS", "01.060.735/0004-16"),
+		"b.pdf": pdfDanfe("000.090.784", "6101 VENDAS", "01.060.735/0004-16"),
+		"c.pdf": pdfDanfe("000.090.829", "6101 VENDAS", "015.298.931-51"),
+		"d.pdf": pdfDanfe("000.090.789", "5151 TRANSF.PRODUCAO ESTABELEC.", "06.088.741/0004-03"),
+		"e.pdf": pdfDanfe("000.090.790", "6101 VENDAS", "06.088.741/0004-03"),
+		"f.pdf": pdfDanfe("000.090.810", "7101 VENDA EXPORTACAO", ""),
+		"h.pdf": pdfDanfe("000.090.853", "6118 VENDA C/REM.P/CONTA E ORDEM TERC.", "11.444.777/0001-61"),
+		"i.pdf": pdfDanfe("000.090.854", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "11.222.333/0001-81"),
 		"g.pdf": []byte("não é pdf"),
 	})
 	b = rec.Body.String()
 	trig := rec.Header().Get("HX-Trigger")
 	if rec.Code != 200 || !strings.Contains(b, `data-modal="clientesOverlay"`) || !strings.Contains(b, `name="v_01060735000416"`) ||
-		!strings.Contains(b, "01.060.735/0004-16") || !strings.Contains(b, "NF 90783, 90784") || strings.Contains(b, "06088741000403") ||
-		!strings.Contains(trig, "clientes-changed") || !strings.Contains(trig, "1 novo") || !strings.Contains(trig, "pessoa f") ||
-		!strings.Contains(trig, "pr\\u00f3pria empresa") || !strings.Contains(trig, "1 arquivo(s) ileg") {
+		!strings.Contains(b, "01.060.735/0004-16") || !strings.Contains(b, "NF 90783, 90784") || !strings.Contains(b, `name="v_`+recebe+`"`) ||
+		!strings.Contains(b, "NF 90854") || strings.Contains(b, comprou) || strings.Contains(b, "06088741000403") ||
+		!strings.Contains(trig, "clientes-changed") || !strings.Contains(trig, "2 novo") || !strings.Contains(trig, "pessoa f") ||
+		!strings.Contains(trig, "pr\\u00f3pria empresa") || !strings.Contains(trig, "1 n\\u00e3o \\u00e9 venda") || !strings.Contains(trig, "1 exporta") ||
+		!strings.Contains(trig, "1 venda com remessa") || !strings.Contains(trig, "1 arquivo(s) ileg") {
 		t.Fatalf("importar: %d %s\n%s", rec.Code, trig, b)
 	}
-	if cs, _ := cb.Lista(context.Background()); len(cs) != 1 || cs[0].CNPJ != "01060735000416" || !cs[0].Pendente() {
+	if cs, _ := cb.PorCNPJ(context.Background(), []string{"01060735000416", recebe, comprou}); len(cs) != 2 || cs[recebe] == nil || !cs[recebe].Pendente() ||
+		cs["01060735000416"] == nil || !cs["01060735000416"].Pendente() {
 		t.Fatalf("cadastro depois de importar: %+v", cs)
 	}
 
 	// A janela grava vendedor, representante e descarga.
-	v := url.Values{"cnpj": {"01060735000416"}, "v_01060735000416": {"João"}, "r_01060735000416": {"Rep Sul"}, "d_01060735000416": {"12,50"}}
+	v := url.Values{"cnpj": {"01060735000416", recebe}, "v_01060735000416": {"João"}, "r_01060735000416": {"Rep Sul"}, "d_01060735000416": {"12,50"},
+		"v_" + recebe: {"Maria"}, "r_" + recebe: {"Rep Norte"}, "d_" + recebe: {"8"}}
 	rec = a.req(&adm, "POST", "/admin/clientes/gravar", v.Encode(), hx)
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "clientesOverlay") {
 		t.Fatalf("gravar: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
@@ -136,7 +146,7 @@ func TestClientes(t *testing.T) {
 	}
 
 	// De novo a mesma DANFE: o CNPJ já tem os dados, não abre janela.
-	rec = a.importarClientes(&adm, map[string][]byte{"a.pdf": pdfDanfe("000.090.783", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "01.060.735/0004-16")})
+	rec = a.importarClientes(&adm, map[string][]byte{"a.pdf": pdfDanfe("000.090.783", "6101 VENDAS", "01.060.735/0004-16")})
 	if rec.Code != 200 || rec.Header().Get("HX-Reswap") != "none" || strings.Contains(rec.Body.String(), "clientesOverlay") {
 		t.Errorf("reimportar: %d %q", rec.Code, rec.Header().Get("HX-Reswap"))
 	}
@@ -152,7 +162,7 @@ func TestClientes(t *testing.T) {
 	if rec := a.req(&op, "POST", "/admin/clientes/gravar", v.Encode(), hx); rec.Code != http.StatusForbidden {
 		t.Errorf("visualização gravando: %d", rec.Code)
 	}
-	if rec := a.importarClientes(&op, map[string][]byte{"a.pdf": pdfDanfe("1", "VENDA", "01.060.735/0004-16")}); rec.Code != http.StatusForbidden {
+	if rec := a.importarClientes(&op, map[string][]byte{"a.pdf": pdfDanfe("1", "6101 VENDAS", "01.060.735/0004-16")}); rec.Code != http.StatusForbidden {
 		t.Errorf("visualização importando: %d", rec.Code)
 	}
 	// Sem a tela na grade: nem vê.

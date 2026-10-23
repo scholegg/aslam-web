@@ -99,60 +99,68 @@ func TestParseDocumentoCellLimites(t *testing.T) {
 	}
 }
 
-// paginaDestinatario: uma DANFE com o CNPJ do emitente antes do bloco do
-// destinatário e os do transportador e do local de entrega depois.
-func paginaDestinatario(natureza, destinatario string) string {
-	return "RECEBEMOS DE VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A OS PRODUTOS CONSTANTES DA NOTA FISCAL\r\n" +
-		"DANFE\r\nNº 000.090.783\r\nSÉRIE 3\r\nCHAVE DE ACESSO\r\n5126 1006 0887 4100 0586 5500 3000 0907 8317 1457 7942\r\n" +
-		"VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A\r\nROD BR 163 KM 820 SINOP - MT\r\n" +
-		"NATUREZA DA OPERAÇÃO\r\n" + natureza + "\r\nPROTOCOLO DE AUTORIZAÇÃO DE USO\r\n151260000123456 - 22/10/2026 09:30:00\r\n" +
-		"INSCRIÇÃO ESTADUAL\r\n136084842\r\nCNPJ\r\n06.088.741/0005-86\r\n" +
-		"DESTINATÁRIO / REMETENTE\r\n" + destinatario + "\r\n" +
-		"INFORMAÇÕES DO LOCAL DE ENTREGA\r\nCNPJ 59.296.275/0004-00\r\n" +
-		"FATURA / DUPLICATA\r\n001 22/11/2026 218.227,19\r\n" +
-		"TRANSPORTADOR / VOLUMES TRANSPORTADOS\r\nCNPJ / CPF 07.520.949/0001-61\r\n"
+// paginaDestinatario: uma DANFE na ordem em que o PDFium tira o texto das
+// notas da Vale Grande: os rótulos, depois os valores (o CNPJ do emitente
+// colado à inscrição estadual; o do destinatário colado à data da emissão),
+// e só então o título DESTINATÁRIO/REMETENTE; o transportador com o CNPJ
+// depois do nome. doc vazio: sem CNPJ/CPF (exportação).
+func paginaDestinatario(natureza, nome, doc string) string {
+	return "NATUREZA DA OPERAÇÃO\r\nINSCRIÇÃO ESTADUAL INSCRIÇÃO ESTADUAL SUB. TRIBUTARIA CNPJ\r\nCHAVE DE ACESSO\r\n" +
+		"Nº \r\nSÉRIE :\r\n3\r\n000.090.783\r\n" + natureza + "\r\n136084842 06.088.741/0005-86\r\n" +
+		"BAIRRO DE CHACARAS SINOP 5126 1006 0887 4100 0586 5500 3000 0907 8317 1457 7942\r\nSinop \r\nMT \r\n" +
+		"VALE GRANDE INDUSTRIA E\r\nCOMERCIO DE ALIMENTOS S/A\r\nDANFE\r\nPROTOCOLO DE AUTORIZAÇÃO DE USO\r\n151260000123456 - 23/10/2026 10:58:03\r\n" +
+		"NOME/RAZÃO SOCIAL CNPJ/CPF DATA DA EMISSÃO\r\nCEP DATA DE SAÍDA/ENTRADA\r\n" + nome + "\r\n" +
+		strings.TrimSpace(doc+" 23/10/2026") + "\r\n23/10/2026\r\nDESTINATÁRIO/REMETENTE\r\nCÁLCULO DO IMPOSTO\r\n" +
+		"TRANSPORTADOR/VOLUMES TRANSPORTADOS\r\nRAZÃO SOCIAL FRETE POR CONTA CÓDIGO ANTT PLACA DO VEÍCULO UF CNPJ/CPF\r\n" +
+		"TRANSPORTES TESTE LTDA 07.520.949/0001-61\r\nQUANTIDADE ESPÉCIE MARCA NUMERAÇÃO PESO BRUTO PESO LIQUIDO\r\n" +
+		"9007 02013000 0 90 6923 KG 301,8270\r\n"
 }
 
-// O CNPJ é o do bloco do destinatário (não o do emitente, do local de
-// entrega ou do transportador), com os dígitos verificadores certos; e a
-// natureza diz se é venda.
+// O CNPJ é o do destinatário (o colado à data da emissão, não o do
+// emitente nem o do transportador), com os dígitos verificadores certos; o
+// CFOP da natureza diz se é venda, se é no Brasil e se é a venda com
+// remessa (o cliente é quem recebe, na nota de remessa).
 func TestDestinatarioENatureza(t *testing.T) {
-	krolow := "NOME / RAZÃO SOCIAL\r\nMACRO ATACADO KROLOW LTDA\r\nCNPJ / CPF\r\n01.060.735/0004-16\r\nDATA DA EMISSÃO\r\n22/10/2026\r\nMUNICÍPIO\r\nPELOTAS\r\nUF\r\nRS"
+	const cliente, armazem = "01060735000416", "11222333000181"
 	for _, c := range []struct {
-		nome, natureza, dest string
-		cnpj                 string
-		cpf                  bool
-		tipo                 string
+		nome, natureza, doc string
+		cnpj, cfop          string
+		cpf                 bool
+		interno, venda      bool
+		aOrdem, remessa     bool
 	}{
-		{"venda", "VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow, "01060735000416", false, "VENDA"},
-		{"CFOP antes da natureza", "6118 VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow, "01060735000416", false, "VENDA"},
-		{"rótulos e valores em linhas separadas", "", "NOME / RAZÃO SOCIAL CNPJ / CPF DATA DA EMISSÃO\r\nMACRO ATACADO KROLOW LTDA 01.060.735/0004-16 22/10/2026", "01060735000416", false, ""},
-		{"CNPJ sem pontuação", "VENDA", "MACRO ATACADO KROLOW LTDA\r\n01060735000416\r\nIE 0170132811", "01060735000416", false, "VENDA"},
-		{"pessoa física", "VENDA", "EDIMILSON MACHADO\r\nCNPJ / CPF\r\n015.298.931-51", "", true, "VENDA"},
-		{"exportação (sem CNPJ)", "VENDA DE PRODUÇÃO DO ESTABELECIMENTO PARA O EXTERIOR", "LLC STRONG\r\nCNPJ / CPF\r\n\r\nMUNICÍPIO EXTERIOR UF EX", "", false, "VENDA"},
-		{"CNPJ com dígito errado", "VENDA", "CLIENTE\r\n01.060.735/0004-17", "", false, "VENDA"},
-		{"remessa por conta e ordem", "6923 REMESSA POR CONTA E ORDEM DE TERCEIROS, EM VENDA À ORDEM", krolow, "01060735000416", false, "REMESSA"},
-		{"devolução", "DEVOLUÇÃO DE COMPRA PARA COMERCIALIZAÇÃO", krolow, "01060735000416", false, "DEVOLUCAO"},
-		{"transferência", "TRANSFERÊNCIA DE PRODUÇÃO DO ESTABELECIMENTO", "VALE GRANDE\r\n06.088.741/0004-03", "06088741000403", false, "TRANSFERENCIA"},
+		{"venda", "6101 VENDAS", "01.060.735/0004-16", cliente, "6101", false, true, true, false, false},
+		{"venda no estado com ST", "5405 VENDA MERC.ADQ.SUBST.TRIBUTARIA", "01.060.735/0004-16", cliente, "5405", false, true, true, false, false},
+		{"venda com remessa (quem comprou)", "6118 VENDA C/REM.P/CONTA E ORDEM TERC.", "01.060.735/0004-16", cliente, "6118", false, true, true, true, false},
+		{"remessa (quem recebe)", "6923 REMESSA P/CONTA E ORDEM DE TERC.", "11.222.333/0001-81", armazem, "6923", false, true, false, false, true},
+		{"exportação (sem CNPJ)", "7101 VENDA EXPORTACAO", "", "", "7101", false, false, true, false, false},
+		{"transferência", "5151 TRANSF.PRODUCAO ESTABELEC.", "06.088.741/0004-03", "06088741000403", "5151", false, true, false, false, false},
+		{"devolução", "5202 DEVOLUCAO DE COMPRA P/COMERCIALIZACAO", "01.060.735/0004-16", cliente, "5202", false, true, false, false, false},
+		{"pessoa física", "6101 VENDAS", "015.298.931-51", "", "6101", true, true, true, false, false},
+		{"CNPJ com dígito errado", "6101 VENDAS", "01.060.735/0004-17", "", "6101", false, true, true, false, false},
+		{"natureza sem CFOP", "VENDA DE PRODUÇÃO DO ESTABELECIMENTO", "01.060.735/0004-16", cliente, "", false, false, false, false, false},
 	} {
-		flat := Flatten(paginaDestinatario(c.natureza, c.dest), " ")
-		cnpj, cpf := ExtractDestinatario(flat)
-		if cnpj != c.cnpj || cpf != c.cpf {
-			t.Errorf("%s: CNPJ %q cpf=%v", c.nome, cnpj, cpf)
+		notas, _ := ParseFile("a.pdf", []string{paginaDestinatario(c.natureza, "CLIENTE DE TESTE LTDA", c.doc)}, nil, nil)
+		if len(notas) != 1 || notas[0].NumeroNf != "90783" {
+			t.Fatalf("%s: notas %+v", c.nome, notas)
 		}
-		if c.tipo != "" {
-			if got := ExtractNatureza(flat); got != c.tipo {
-				t.Errorf("%s: natureza %q", c.nome, got)
-			}
+		n := notas[0]
+		if n.DestCNPJ != c.cnpj || n.DestCPF != c.cpf || n.Cfop != c.cfop {
+			t.Errorf("%s: CNPJ %q cpf=%v CFOP %q", c.nome, n.DestCNPJ, n.DestCPF, n.Cfop)
+		}
+		if n.MercadoInterno() != c.interno || n.EhVenda() != c.venda || n.IsVendaAOrdem() != c.aOrdem || n.IsRemessa() != c.remessa {
+			t.Errorf("%s: interno=%v venda=%v à ordem=%v remessa=%v", c.nome, n.MercadoInterno(), n.EhVenda(), n.IsVendaAOrdem(), n.IsRemessa())
 		}
 	}
-	// Sem o bloco do destinatário: nada (o CNPJ do emitente não vale).
-	if cnpj, cpf := ExtractDestinatario(Flatten("EMITENTE CNPJ 06.088.741/0005-86", " ")); cnpj != "" || cpf {
-		t.Errorf("sem bloco: %q", cnpj)
+	// Sem a data ao lado, o CNPJ do bloco DESTINATÁRIO / REMETENTE quando os
+	// valores vêm depois do título (até o bloco seguinte).
+	depois := "DESTINATÁRIO / REMETENTE\r\nNOME / RAZÃO SOCIAL\r\nCLIENTE\r\nCNPJ / CPF\r\n01.060.735/0004-16\r\n" +
+		"FATURA / DUPLICATA\r\nTRANSPORTADOR / VOLUMES TRANSPORTADOS\r\nCNPJ / CPF 07.520.949/0001-61"
+	if cnpj, cpf := ExtractDestinatario(Flatten(depois, " ")); cnpj != cliente || cpf {
+		t.Errorf("valores depois do título: %q", cnpj)
 	}
-	// Na leitura da página: o registro leva o destinatário e a natureza.
-	notas, _ := ParseFile("a.pdf", []string{paginaDestinatario("VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow)}, nil, nil)
-	if len(notas) != 1 || notas[0].DestCNPJ != "01060735000416" || !notas[0].EhVenda() || notas[0].NumeroNf != "90783" {
-		t.Errorf("ParseFile: %+v", notas)
+	// Só o emitente e o transportador: nada.
+	if cnpj, cpf := ExtractDestinatario(Flatten("136084842 06.088.741/0005-86\r\nTRANSPORTES TESTE LTDA 07.520.949/0001-61", " ")); cnpj != "" || cpf {
+		t.Errorf("sem destinatário: %q", cnpj)
 	}
 }

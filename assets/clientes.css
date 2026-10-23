@@ -1,30 +1,15 @@
 /* ─────────────────────────────────────────────────────────────
-   ADMINISTRAÇÃO → CLIENTES (/admin/clientes): o envio das DANFEs (o campo
-   de arquivo em destaque, como na Conferência da Averbação), a tabela do
-   cadastro e a janela de vendedor, representante e descarga.
+   ADMINISTRAÇÃO → CLIENTES (/admin/clientes): o botão que importa as
+   DANFEs (abre a escolha dos PDFs e envia na hora), a tabela do cadastro e
+   a janela de vendedor, representante e descarga.
    ───────────────────────────────────────────────────────────── */
 @layer components {
     .cli-importar { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 12px 14px; }
+    .cli-botao { flex: none; }
     .cli-ocioso { display: inline-flex; align-items: center; gap: 6px; }
     .cli-ocupado { display: none; }
     .cli-importar.htmx-request .cli-ocioso { display: none; }
     .cli-importar.htmx-request .cli-ocupado { display: inline; }
-
-    .cli-campo { flex: 0 1 340px; display: flex; flex-direction: column; gap: 7px; min-width: 0; max-width: 100%; padding: 9px 12px 10px;
-        border-radius: 10px; cursor: pointer; border: 1px dashed rgba(34,211,238,.55); background: rgba(34,211,238,.07);
-        transition: border-color .12s, background .12s, box-shadow .12s; }
-    .cli-campo:hover { border-color: #22D3EE; background: rgba(34,211,238,.12); }
-    .cli-campo:focus-within { border-style: solid; border-color: #22D3EE; box-shadow: 0 0 0 3px rgba(34,211,238,.18); }
-    .cli-campo.tem-arquivo { border-style: solid; border-color: rgba(0,230,118,.65); background: rgba(0,230,118,.08); }
-    .cli-campo-tit { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #fff; }
-    .cli-campo-tit svg { width: 14px; height: 14px; flex: none; stroke-width: 2; color: #22D3EE; }
-    .cli-campo.tem-arquivo .cli-campo-tit svg { color: #00E676; }
-    .cli-campo-tit small { font-size: 10.5px; font-weight: 400; color: var(--color-ink-faint); }
-    .cli-arquivo { font-size: 12px; color: var(--color-ink-soft); max-width: 100%; cursor: pointer; }
-    .cli-campo.tem-arquivo .cli-arquivo { color: #fff; }
-    .cli-arquivo::file-selector-button { margin-right: 10px; height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid #22D3EE;
-        background: rgba(34,211,238,.18); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .12s; }
-    .cli-campo:hover .cli-arquivo::file-selector-button { background: rgba(34,211,238,.32); }
 
     .cli-tabela td { vertical-align: middle; }
     .cli-tabela tr.cli-pendente > td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }

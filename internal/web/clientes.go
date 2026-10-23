@@ -98,9 +98,9 @@ func (s *Server) handleClientesTabela(w http.ResponseWriter, r *http.Request) {
 
 // resumoImportacao: o que as DANFEs trouxeram.
 type resumoImportacao struct {
-	notas, vendas, cpf, semCNPJ, outras, propria, arquivosErro int
-	porCNPJ                                                    map[string][]string // CNPJ -> notas
-	ordem                                                      []string
+	notas, vendas, semCFOP, exportacao, aOrdem, outras, cpf, semCNPJ, propria, arquivosErro int
+	porCNPJ                                                                                 map[string][]string // CNPJ -> notas
+	ordem                                                                                   []string
 }
 
 func (ri *resumoImportacao) texto(novos, pendentes int) string {
@@ -112,11 +112,20 @@ func (ri *resumoImportacao) texto(novos, pendentes int) string {
 		p = append(p, fmt.Sprintf("%d sem dados", pendentes))
 	}
 	var fora []string
+	if ri.exportacao > 0 {
+		fora = append(fora, fmt.Sprintf("%d exportação", ri.exportacao))
+	}
+	if ri.aOrdem > 0 {
+		fora = append(fora, fmt.Sprintf("%d venda com remessa (entra quem recebe, pela nota de remessa)", ri.aOrdem))
+	}
 	if ri.outras > 0 {
 		fora = append(fora, fmt.Sprintf("%d não é venda", ri.outras))
 	}
+	if ri.semCFOP > 0 {
+		fora = append(fora, fmt.Sprintf("%d sem a natureza da operação (CFOP)", ri.semCFOP))
+	}
 	if ri.semCNPJ > 0 {
-		fora = append(fora, fmt.Sprintf("%d sem CNPJ do destinatário (exportação ou não lido)", ri.semCNPJ))
+		fora = append(fora, fmt.Sprintf("%d sem CNPJ do destinatário", ri.semCNPJ))
 	}
 	if ri.cpf > 0 {
 		fora = append(fora, fmt.Sprintf("%d para pessoa física", ri.cpf))
@@ -135,9 +144,11 @@ func (ri *resumoImportacao) texto(novos, pendentes int) string {
 }
 
 // handleClientesImportar lê as DANFEs (PDF), separa os CNPJs dos
-// destinatários das vendas no Brasil, grava os novos no cadastro (sem
-// dados) e abre a janela para o vendedor, o representante e a descarga dos
-// novos e dos que ainda estão sem dados.
+// destinatários das vendas no Brasil (pelo CFOP), grava os novos no
+// cadastro (sem dados) e abre a janela para o vendedor, o representante e
+// a descarga dos novos e dos que ainda estão sem dados. Na venda com
+// remessa por conta e ordem, o cliente é quem recebe a mercadoria (o
+// destinatário da remessa), não quem comprou (o da venda).
 func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) {
 	if s.semClientes(w, r) {
 		return
@@ -194,7 +205,13 @@ func (s *Server) handleClientesImportar(w http.ResponseWriter, r *http.Request) 
 	ri.notas = len(notas)
 	for _, n := range notas {
 		switch {
-		case !n.EhVenda():
+		case n.Cfop == "":
+			ri.semCFOP++
+		case !n.MercadoInterno():
+			ri.exportacao++
+		case n.IsVendaAOrdem():
+			ri.aOrdem++
+		case !n.EhVenda() && !n.IsRemessa():
 			ri.outras++
 		case n.DestCPF:
 			ri.cpf++

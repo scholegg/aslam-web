@@ -32,8 +32,10 @@ var (
 	rxNroPedido = regexp.MustCompile(`NRO\s*PEDIDO\s*[:\-]?\s*(\d+)`)
 	// "Nº 000.088.607" (exige milhar: descarta "No 88608" das inf. complementares).
 	rxNumeroNfImpresso = regexp.MustCompile(`N[º°O]\s*(\d{1,3}(?:\.\d{3})+)(?:\D|$)`)
-	// Natureza: "6118 VENDA...", "6923 REMESSA...".
-	rxCfopNatureza = regexp.MustCompile(`\b([56]\d{3})\s+(VENDA|REMESSA)`)
+	// Natureza: o CFOP de saída (5 no estado, 6 outro estado, 7 exterior) e
+	// a descrição: "6118 VENDA...", "6923 REMESSA...", "5151 TRANSF.PRODUCAO",
+	// "7101 VENDA EXPORTACAO".
+	rxCfopNatureza = regexp.MustCompile(`\b([567]\d{3})\s+(VENDA|REMESSA|TRANSF|DEVOL|RETORNO|BONIF|OUTRA|SIMPLES|ANULA|INDUSTRIAL|DOACAO|AMOSTRA|COMPLEMENT|ESTORNO|LANCAMENTO)`)
 	// Referências cruzadas do par (no texto 'glued').
 	rxRefRemessa = regexp.MustCompile(`NFE\s+DE\s+REMESSA\s+N[O°º]?\s*(\d+)`)
 	rxRefVenda   = regexp.MustCompile(`NFE\s+DE\s+VENDA(?:\s+A\s+ORDEM)?\s+N[O°º]?\s*(\d+)`)
@@ -58,15 +60,36 @@ type Record struct {
 	RefRemessa   string
 	RefVenda     string
 	Placas       map[string]bool
-	// Destinatário (cadastro de clientes): o CNPJ, ou a marca de pessoa
-	// física, e a natureza da operação (VENDA, REMESSA, DEVOLUCAO...).
+	// Destinatário (cadastro de clientes): o CNPJ, ou a marca de pessoa física.
 	DestCNPJ string
 	DestCPF  bool
-	Natureza string
 }
 
-// EhVenda: a natureza da operação é venda.
-func (r *Record) EhVenda() bool { return r.Natureza == "VENDA" }
+// MercadoInterno: CFOP de saída para o Brasil (5 no estado, 6 outro
+// estado); 7 é exportação.
+func (r *Record) MercadoInterno() bool { return r.Cfop != "" && (r.Cfop[0] == '5' || r.Cfop[0] == '6') }
+
+// EhVenda: CFOP de venda (x101 a x125; x401 a x405, com substituição
+// tributária). Remessa, transferência, devolução e as outras não são.
+func (r *Record) EhVenda() bool {
+	c, err := strconv.Atoi(r.Cfop)
+	if err != nil {
+		return false
+	}
+	c %= 1000
+	return c >= 101 && c <= 125 || c >= 401 && c <= 405
+}
+
+// IsVendaAOrdem: 5118/5119/6118/6119, venda entregue a outro destinatário
+// por conta e ordem do comprador; a mercadoria vai na nota de remessa
+// (5923/6923), para quem a recebe.
+func (r *Record) IsVendaAOrdem() bool {
+	switch r.Cfop {
+	case "5118", "5119", "6118", "6119":
+		return true
+	}
+	return false
+}
 
 // IsVendaTriangular: 5118/6118, venda com remessa por conta e ordem.
 func (r *Record) IsVendaTriangular() bool { return r.Cfop == "6118" || r.Cfop == "5118" }
@@ -107,23 +130,36 @@ var (
 )
 
 var (
+	// O CNPJ/CPF do destinatário seguido da data da emissão: na DANFE, a
+	// linha do destinatário é "CNPJ/CPF · DATA DA EMISSÃO", e no texto do
+	// PDF os dois vêm colados ("04.932.284/0001-05 23/10/2026"), muitas vezes
+	// antes do título do bloco. O CNPJ do emitente (depois da inscrição
+	// estadual) e o do transportador (depois do nome) não têm data ao lado.
+	rxDestComData = regexp.MustCompile(`(?:^|\D)(\d{2}\.\d{3}\.\d{3}\s?/\s?\d{4}\s?-\s?\d{2}|\d{3}\.\d{3}\.\d{3}\s?-\s?\d{2})\s+\d{2}/\d{2}/\d{4}`)
 	// Fim do bloco do destinatário: o bloco seguinte da DANFE.
 	rxFimDestinatario = regexp.MustCompile(`FATURA|DUPLICATA|CALCULO DO IMPOSTO|TRANSPORTADOR|DADOS DOS? PRODUTOS?|LOCAL DE (?:ENTREGA|RETIRADA)`)
 	rxCNPJFormatado   = regexp.MustCompile(`(?:^|\D)(\d{2}\.\d{3}\.\d{3}\s?/\s?\d{4}\s?-\s?\d{2})(?:\D|$)`)
 	rxCPFFormatado    = regexp.MustCompile(`(?:^|\D)\d{3}\.\d{3}\.\d{3}\s?-\s?\d{2}(?:\D|$)`)
-	rxNatureza        = regexp.MustCompile(`NATUREZA\s+DA\s+OPERACAO`)
-	// O que a natureza diz primeiro (depois do rótulo, os valores podem vir
-	// depois de outros rótulos, conforme a ordem do texto no PDF).
-	rxTipoNatureza = regexp.MustCompile(`\b(VENDA|REMESSA|DEVOLUCAO|TRANSFERENCIA|RETORNO|BONIFICACAO|OUTRAS|OUTRA|SIMPLES FATURAMENTO|ANULACAO|INDUSTRIALIZACAO|DOACAO|AMOSTRA|COMPLEMENT)`)
 )
 
-// ExtractDestinatario: o CNPJ (14 algarismos, com os dígitos verificadores
-// certos) no bloco DESTINATÁRIO / REMETENTE, que vai até o bloco seguinte;
-// assim não se confunde com o do emitente (antes) nem com o do
-// transportador ou do local de entrega (depois). cpf: o destinatário é
-// pessoa física. Vazio quando o bloco não aparece ou não traz CNPJ
-// (exportação).
+// ExtractDestinatario: o CNPJ do destinatário (14 algarismos, com os
+// dígitos verificadores certos); cpf: o destinatário é pessoa física. Vale
+// o primeiro CNPJ/CPF seguido da data da emissão. Sem nenhum assim, o
+// primeiro CNPJ no bloco DESTINATÁRIO / REMETENTE, quando os valores vêm
+// depois do título (até o bloco seguinte; assim não se confunde com o do
+// emitente nem com o do transportador ou do local de entrega). Vazio na
+// exportação (sem CNPJ) e quando não há o que ler.
 func ExtractDestinatario(flat string) (cnpj string, cpf bool) {
+	if m := rxDestComData.FindStringSubmatch(flat); m != nil {
+		d := domain.SoDigitos(m[1])
+		if len(d) == 11 {
+			return "", true
+		}
+		if domain.CNPJValido(d) {
+			return d, false
+		}
+		return "", false
+	}
 	loc := rxDestinatario.FindStringIndex(flat)
 	if loc == nil {
 		return "", false
@@ -155,24 +191,6 @@ func ExtractDestinatario(flat string) (cnpj string, cpf bool) {
 		i = j
 	}
 	return "", rxCPFFormatado.MatchString(janela)
-}
-
-// ExtractNatureza: o tipo da natureza da operação ("VENDA", "REMESSA",
-// "DEVOLUCAO"...), o primeiro que aparece depois do rótulo; vazio se não há.
-func ExtractNatureza(flat string) string {
-	loc := rxNatureza.FindStringIndex(flat)
-	if loc == nil {
-		return ""
-	}
-	janela := flat[loc[1]:]
-	if len(janela) > 400 {
-		janela = janela[:400]
-	}
-	m := rxTipoNatureza.FindStringSubmatch(janela)
-	if m == nil {
-		return ""
-	}
-	return m[1]
 }
 
 // ExtractUnidade: a unidade emitente, pela cidade no bloco do emitente
@@ -406,9 +424,6 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 		}
 		if nota.DestCNPJ == "" && !nota.DestCPF {
 			nota.DestCNPJ, nota.DestCPF = ExtractDestinatario(flat)
-		}
-		if nota.Natureza == "" {
-			nota.Natureza = ExtractNatureza(flat)
 		}
 		if nota.Cfop == "" {
 			if m := rxCfopNatureza.FindStringSubmatch(flat); m != nil {

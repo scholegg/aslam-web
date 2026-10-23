@@ -4,20 +4,20 @@
     {{template "admin_top" .}}
     <div class="meta-box">
         Clientes de vendas do mercado interno: cada CNPJ (sem o nome) com o vendedor, o representante e o valor da descarga por tonelada.
-        Os CNPJs vêm das DANFEs importadas aqui: entram as notas de <b>venda</b> com destinatário no Brasil (pessoa jurídica); exportação,
-        pessoa física, outras operações e a própria empresa ficam de fora.
+        Os CNPJs vêm das DANFEs importadas aqui: entram as notas de <b>venda</b> com destinatário no Brasil (pessoa jurídica), pelo CFOP da
+        natureza da operação. Na <b>venda com remessa</b> por conta e ordem, entra quem recebe a mercadoria (o destinatário da nota de remessa),
+        não quem comprou. Exportação, pessoa física, transferências e outras operações e a própria empresa ficam de fora.
     </div>
 
     {{if $v.PodeEditar}}
     <form id="cliImportar" class="glass cli-importar" hx-post="/admin/clientes/importar" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend"
-        hx-disabled-elt="find button[type=submit]" hx-indicator="#cliImportar">
+        hx-sync="this:drop" hx-disabled-elt="#cliBotao" hx-indicator="#cliImportar">
         <div class="min-w-0 flex-1">
             <div class="text-[12.5px] font-semibold">Importar notas fiscais</div>
-            <div class="text-[11px] text-ink-faint">Escolha as DANFEs (PDF). Os CNPJs novos entram no cadastro e abre a janela para o vendedor, o representante e a descarga por tonelada.</div>
+            <div class="text-[11px] text-ink-faint">Escolha as DANFEs (PDF, várias de uma vez): a importação começa assim que você confirma. Os CNPJs novos entram no cadastro e abre a janela para o vendedor, o representante e a descarga por tonelada.</div>
         </div>
-        <label class="cli-campo"><span class="cli-campo-tit">{{icon "upload"}}DANFEs <small>.pdf, várias de uma vez</small></span>
-            <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple required class="cli-arquivo" id="cliArquivos" aria-label="DANFEs em PDF"></label>
-        <button type="submit" class="btn btn-accent btn-sm"><span class="cli-ocioso">{{icon "upload"}}Importar</span><span class="cli-ocupado">Lendo as DANFEs…</span></button>
+        <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple hidden id="cliArquivos" aria-label="DANFEs em PDF">
+        <button type="button" id="cliBotao" class="btn btn-accent cli-botao"><span class="cli-ocioso">{{icon "upload"}}Importar notas fiscais</span><span class="cli-ocupado">Lendo as DANFEs…</span></button>
     </form>
     {{end}}
 
