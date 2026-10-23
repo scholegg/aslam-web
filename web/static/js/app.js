@@ -1702,21 +1702,20 @@
     //  ADMINISTRAÇÃO → CLIENTES: o campo das DANFEs fica verde com
     //  arquivo escolhido e volta vazio depois de importar.
     // ─────────────────────────────────────────────────────────
-    // Um botão só: abre a escolha das DANFEs e importa assim que escolhidas.
+    // O campo das DANFEs importa assim que elas são escolhidas (sem outro
+    // botão); verde enquanto lê, vazio de novo no fim.
     function initClientes() {
         const form = $('#cliImportar');
         const inp = form && $('#cliArquivos', form);
-        const btn = form && $('#cliBotao', form);
-        if (!inp || !btn) return;
-        btn.addEventListener('click', () => {
-            if (form.classList.contains('htmx-request')) return;
-            inp.value = '';
-            inp.click();
-        });
+        if (!inp) return;
+        const campo = inp.closest('.cli-campo');
+        const marcar = () => campo.classList.toggle('tem-arquivo', !!(inp.files && inp.files.length));
+        inp.addEventListener('click', e => { if (form.classList.contains('htmx-request')) e.preventDefault(); });
         inp.addEventListener('change', () => {
+            marcar();
             if (inp.files && inp.files.length) window.htmx.trigger(form, 'submit');
         });
-        form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
+        form.addEventListener('htmx:afterRequest', () => { inp.value = ''; marcar(); });
     }
 
     // ─────────────────────────────────────────────────────────

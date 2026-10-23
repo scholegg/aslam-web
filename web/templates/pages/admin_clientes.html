@@ -11,13 +11,13 @@
 
     {{if $v.PodeEditar}}
     <form id="cliImportar" class="glass cli-importar" hx-post="/admin/clientes/importar" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend"
-        hx-sync="this:drop" hx-disabled-elt="#cliBotao" hx-indicator="#cliImportar">
+        hx-sync="this:drop" hx-indicator="#cliImportar">
         <div class="min-w-0 flex-1">
             <div class="text-[12.5px] font-semibold">Importar notas fiscais</div>
             <div class="text-[11px] text-ink-faint">Escolha as DANFEs (PDF, várias de uma vez): a importação começa assim que você confirma. Os CNPJs novos entram no cadastro e abre a janela para o vendedor, o representante e a descarga por tonelada.</div>
         </div>
-        <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple hidden id="cliArquivos" aria-label="DANFEs em PDF">
-        <button type="button" id="cliBotao" class="btn btn-accent cli-botao"><span class="cli-ocioso">{{icon "upload"}}Importar notas fiscais</span><span class="cli-ocupado">Lendo as DANFEs…</span></button>
+        <label class="cli-campo"><span class="cli-campo-tit">{{icon "upload"}}<span class="cli-ocioso">DANFEs <small>.pdf, várias de uma vez</small></span><span class="cli-ocupado">Lendo as DANFEs…</span></span>
+            <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple class="cli-arquivo" id="cliArquivos" aria-label="DANFEs em PDF"></label>
     </form>
     {{end}}
 
