@@ -272,14 +272,14 @@ func docATM(num, emissao, embarque string, original, mercadoria, container float
 // dá a diferença do dia. Sem o ATM (Matupá), vale o averbado informado.
 func TestConferenciaComATM(t *testing.T) {
 	erp := planilha(t, [][]any{
-		linhaNF(2, 3, 100, 22, 65, "Venda", "RJ", "Transmitida", 1, 1000),           // averbada no dia
-		linhaNF(2, 3, 101, 22, 65, "Venda", "SP", "Transmitida", 1, 2000),           // não averbada (a averbação foi cancelada)
-		linhaNF(2, 3, 102, 22, 90, "Outras Operações", "PR", "Transmitida", 1, 500), // fora das categorias, averbada como DDR
-		linhaNF(2, 3, 103, 22, 65, "Venda", "GO", "Transmitida", 1, 3000),           // embarque no dia seguinte
-		linhaNF(2, 3, 104, 22, 67, "Venda", "EX", "Transmitida", 1, 4000),           // averbada por 3.900, com contêiner
-		linhaNF(2, 3, 105, 23, 65, "Venda", "RJ", "Transmitida", 1, 700),            // averbada duas vezes
-		linhaNF(2, 3, 106, 22, 65, "Venda", "SP", "Cancelada", 1, 900),              // não transmitida e averbada
-		linhaNF(3, 1, 200, 22, 65, "Venda", "SP", "Transmitida", 1, 5000),           // Matupá: sem ATM
+		linhaNF(2, 3, 100, 22, 65, "Venda", "RJ", "Transmitida", 1, 1000),            // averbada no dia
+		linhaNF(2, 3, 101, 22, 65, "Venda", "SP", "Transmitida", 1, 2000),            // não averbada (a averbação foi cancelada)
+		linhaNF(2, 3, 102, 22, 136, "Outras Operações", "PR", "Transmitida", 1, 500), // fora das categorias, averbada como DDR
+		linhaNF(2, 3, 103, 22, 65, "Venda", "GO", "Transmitida", 1, 3000),            // embarque no dia seguinte
+		linhaNF(2, 3, 104, 22, 67, "Venda", "EX", "Transmitida", 1, 4000),            // averbada por 3.900, com contêiner
+		linhaNF(2, 3, 105, 23, 65, "Venda", "RJ", "Transmitida", 1, 700),             // averbada duas vezes
+		linhaNF(2, 3, 106, 22, 65, "Venda", "SP", "Cancelada", 1, 900),               // não transmitida e averbada
+		linhaNF(3, 1, 200, 22, 65, "Venda", "SP", "Transmitida", 1, 5000),            // Matupá: sem ATM
 	}, [][]any{{"MATUPÁ", serial(22, 10, 2026), "out", nil, nil, nil, nil, nil, nil, 5000, 5000}})
 	atm := atmTeste(t, [][]any{
 		docATM("100", "22/10/2026", "22/10/2026", 1000, 1000, 0),

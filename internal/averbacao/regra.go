@@ -93,7 +93,8 @@ func unidadePeloNome(s string) (Unidade, bool) {
 // Regra do faturamento a averbar (verificável): as NF-e transmitidas das
 // unidades, nos itens destas categorias, com destino fora de MT (a
 // exportação entra).
-var Categorias = []int{65, 67, 517, 520, 650, 651, 660}
+var Categorias = []int{65, 67, 90, 91, 205, 326, 327, 336, 340, 344, 350, 356, 363, 376, 377, 396, 397, 399, 469, 508, 517, 520, 521, 544,
+	558, 562, 566, 622, 639, 650, 651, 656, 657, 658, 660}
 
 // UFForaDaAverbacao: o destino que não entra (a origem das unidades).
 const UFForaDaAverbacao = "MT"
@@ -110,7 +111,7 @@ func categoriaEntra(c int) bool {
 	return false
 }
 
-// CategoriasTexto: "65, 67, 517, 520, 650, 651 e 660".
+// CategoriasTexto: "65, 67, 90, …, 658 e 660".
 func CategoriasTexto() string {
 	cs := append([]int(nil), Categorias...)
 	sort.Ints(cs)
