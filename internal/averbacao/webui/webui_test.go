@@ -77,7 +77,7 @@ func relatorio(t *testing.T, averbado float64) []byte {
 	d := domain.ToExcelSerial(time.Date(2026, 10, 9, 0, 0, 0, 0, domain.Loc))
 	f.SetSheetRow("DADOS", "A2", &[]any{2, 3, 90100, d, "", 65, "Venda", "Transmitida", "CLIENTE <b>RJ</b>", "RJ", 1000.5})
 	f.SetSheetRow("DADOS", "A3", &[]any{2, 3, 90101, d, "", 67, "Venda", "Transmitida", "IMPORTADOR", "EX", 2000})
-	f.SetSheetRow("DADOS", "A4", &[]any{2, 3, 90102, d, "", 357, "Transferência", "Transmitida", "FILIAL", "MT", 300})
+	f.SetSheetRow("DADOS", "A4", &[]any{2, 3, 90102, d, "", 385, "Transferência", "Transmitida", "FILIAL", "MT", 300}) // fora das categorias
 	f.NewSheet("PLANILHA INFORMAÇÃO")
 	f.SetSheetRow("PLANILHA INFORMAÇÃO", "A1", &[]any{"UNIDADE", "DATA", "AVERBADO TOTAL DO DIA"})
 	f.SetSheetRow("PLANILHA INFORMAÇÃO", "A2", &[]any{"SINOP", d, averbado})
@@ -141,7 +141,7 @@ func TestConferenciaDaAverbacao(t *testing.T) {
 	// Conferir: o averbado da aba de controle tem a transferência a mais.
 	rec := ver.enviar(relatorio(t, 3300.5))
 	b := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(b, `id="avbConf"`) || !strings.Contains(b, ">Averbado a mais<") || !strings.Contains(b, "Categoria 357 · Transferência") ||
+	if rec.Code != 200 || !strings.Contains(b, `id="avbConf"`) || !strings.Contains(b, ">Averbado a mais<") || !strings.Contains(b, "Categoria 385 · Transferência") ||
 		strings.Contains(b, "<b>RJ</b>") || !strings.Contains(rec.Header().Get("HX-Trigger"), "toast") {
 		t.Fatalf("conferir: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}

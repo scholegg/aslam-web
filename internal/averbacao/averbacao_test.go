@@ -65,7 +65,7 @@ func relatorioTeste(t *testing.T) *bytes.Buffer {
 		linhaNF(2, 3, 100, 10, 65, "Venda", "RJ", "Transmitida", 1, 600),
 		linhaNF(2, 3, 100, 10, 65, "Venda", "RJ", "Transmitida", 2, 400),
 		linhaNF(2, 3, 101, 10, 65, "Venda", "MT", "Transmitida", 1, 7000),
-		linhaNF(2, 3, 102, 10, 357, "Transferência", "MT", "Transmitida", 1, 300),
+		linhaNF(2, 3, 102, 10, 385, "Transferência", "MT", "Transmitida", 1, 300),
 		linhaNF(2, 3, 103, 10, 67, "Venda", "EX", "Transmitida", 1, 500),
 		linhaNF(2, 3, 104, 10, 65, "Venda", "SP", "Cancelada", 1, 0),
 		// Matupá (empresa 3): 200 colada duas vezes; 201 é venda em MT; 202 exportação.
@@ -102,7 +102,7 @@ func TestLerEConferir(t *testing.T) {
 			n102 = n
 		}
 	}
-	if n101.Fora != 7000 || n101.Verificavel != 0 || n101.MotivoFora() != "Categoria 65 com destino MT" || n102.MotivoFora() != "Categoria 357 · Transferência" {
+	if n101.Fora != 7000 || n101.Verificavel != 0 || n101.MotivoFora() != "Categoria 65 com destino MT" || n102.MotivoFora() != "Categoria 385 · Transferência" {
 		t.Errorf("notas fora da regra: %+v %+v", n101, n102)
 	}
 
@@ -120,7 +120,7 @@ func TestLerEConferir(t *testing.T) {
 	if nc.Situacao != AMais || nc.Explicada || len(c.SemExplicacao) != 1 || c.SemExplicacao[0] != nc {
 		t.Errorf("Nova Canaã (sobra sem notas): %+v", nc)
 	}
-	if c.TotalAverbadasFora != 300 || c.TotalNaoAverb != 450 || len(c.PorMotivo) != 1 || c.PorMotivo[0].Rotulo != "Categoria 357 · Transferência" ||
+	if c.TotalAverbadasFora != 300 || c.TotalNaoAverb != 450 || len(c.PorMotivo) != 1 || c.PorMotivo[0].Rotulo != "Categoria 385 · Transferência" ||
 		c.Conferido != 2250 || c.Averbado != 3099 || c.Diferenca != 849 || c.Contagem[AMais] != 2 || c.Contagem[AMenos] != 1 {
 		t.Errorf("totais: %+v", c)
 	}
@@ -153,7 +153,7 @@ func TestLerEConferir(t *testing.T) {
 	}
 }
 
-// Destino MT fica fora da regra, menos nas categorias 205, 327, 376 e 622
+// Destino MT fica fora da regra, menos nas categorias 205, 327, 357, 376 e 622
 // quando o destinatário é a Vale Grande (com ou sem acento e pontuação).
 func TestCategoriasTambemMT(t *testing.T) {
 	const vg, outro = "VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A", "RIO VERDE INDUSTRIA DE GORDURAS E PROTEINAS LTDA"
@@ -165,7 +165,8 @@ func TestCategoriasTambemMT(t *testing.T) {
 	}{{65, "SP", outro, true}, {65, "MT", outro, false}, {65, "MT", vg, false}, {90, "PR", outro, true}, {90, "MT", vg, false},
 		{205, "MT", outro, false}, {205, "MT", vg, true}, {327, "MT", " Vale  Grande Indústria e Comércio de Alimentos S.A. ", true},
 		{376, "MT", outro, false}, {376, "MT", vg, true}, {622, "MT", outro, false}, {622, "MT", vg, true}, {622, "GO", outro, true},
-		{205, "MT", "VALE GRANDE TRANSPORTES LTDA", false}, {357, "MT", vg, false}, {357, "SP", outro, false}} {
+		{205, "MT", "VALE GRANDE TRANSPORTES LTDA", false}, {357, "MT", vg, true}, {357, "MT", outro, false}, {357, "SP", outro, true},
+		{385, "MT", vg, false}} {
 		if got := entraNaRegra(c.cat, c.uf, c.dest); got != c.entra {
 			t.Errorf("categoria %d para %s (%s): %v", c.cat, c.uf, c.dest, got)
 		}
@@ -176,7 +177,7 @@ func TestCategoriasTambemMT(t *testing.T) {
 	if n := (Nota{Categoria: 205, UF: "MT", Destinatario: outro}); n.MotivoFora() != "Categoria 205 com destino MT (outro destinatário)" {
 		t.Errorf("motivo: %s", n.MotivoFora())
 	}
-	if !strings.Contains(RegraTexto(), "nas categorias 205, 327, 376 e 622, o destino MT entra quando o destinatário é a VALE GRANDE") {
+	if !strings.Contains(RegraTexto(), "nas categorias 205, 327, 357, 376 e 622, o destino MT entra quando o destinatário é a VALE GRANDE") {
 		t.Errorf("regra: %s", RegraTexto())
 	}
 	// Na leitura do relatório: a mesma categoria para MT, uma para a Vale

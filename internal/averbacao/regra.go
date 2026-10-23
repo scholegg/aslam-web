@@ -94,12 +94,12 @@ func unidadePeloNome(s string) (Unidade, bool) {
 // unidades, nos itens destas categorias, com destino fora de MT (a
 // exportação entra); nas de CategoriasTambemMT, o destino MT entra quando
 // o destinatário é a DestinatarioMT.
-var Categorias = []int{65, 67, 90, 91, 205, 326, 327, 336, 340, 344, 350, 356, 363, 376, 377, 396, 397, 399, 469, 508, 517, 520, 521, 544,
-	558, 562, 566, 622, 639, 650, 651, 656, 657, 658, 660}
+var Categorias = []int{65, 67, 90, 91, 205, 326, 327, 336, 340, 344, 350, 356, 357, 363, 376, 377, 396, 397, 399, 469, 508, 517, 520, 521,
+	544, 558, 562, 566, 622, 639, 650, 651, 656, 657, 658, 660}
 
 // CategoriasTambemMT: as categorias que entram também com destino MT, para
 // a DestinatarioMT.
-var CategoriasTambemMT = []int{205, 327, 376, 622}
+var CategoriasTambemMT = []int{205, 327, 357, 376, 622}
 
 // DestinatarioMT: a razão social das notas para MT que entram.
 const DestinatarioMT = "VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A"
