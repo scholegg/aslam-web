@@ -39,6 +39,15 @@ dbs:
       endpoint: ${AWS_ENDPOINT_URL_S3}
       region: auto
 
+  # Clientes (Administração → Clientes): banco próprio, réplica própria.
+  - path: /data/clientes.db
+    replica:
+      type: s3
+      bucket: ${BUCKET_NAME}
+      path: clientes.db
+      endpoint: ${AWS_ENDPOINT_URL_S3}
+      region: auto
+
   # Banco fiscal (peso e autorização das NFs, CTe, descarga): anexado ao
   # aslam.db pelo Aslam, réplica própria. Restaure os dois juntos.
   - path: /data/fiscal.db

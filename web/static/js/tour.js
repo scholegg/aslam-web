@@ -322,6 +322,16 @@
             passoFim,
         ],
 
+        admin_clientes: [
+            boasVindas('admin_clientes', 'Clientes', 'O cadastro de clientes de vendas do mercado interno: cada CNPJ com o vendedor, o representante e a descarga por tonelada.'),
+            { alvo: '#cliImportar', titulo: 'Importar notas fiscais',
+                texto: 'Escolha as DANFEs em PDF. Os CNPJs dos destinatários das vendas no Brasil entram no cadastro, e abre a janela para o vendedor, o representante e a descarga dos novos.' },
+            { alvo: '#cliTabela', titulo: 'Cadastro',
+                texto: () => 'Os CNPJs com vendedor, representante e descarga (R$ por tonelada). A marca amarela indica os que ainda estão sem dados.' +
+                    (nivel('admin_clientes') >= 3 ? ' "Editar" abre a janela de um CNPJ.' : '') },
+            passoFim,
+        ],
+
         admin_migracao: [
             boasVindas('admin_migracao', 'Importar planilha', 'Traz viagens de uma planilha .xlsx, do sistema antigo ou parecida.'),
             { alvo: 'form[action^="/admin/migracao"] input[type="file"]', titulo: 'Planilha', texto: 'Escolha o arquivo .xlsx.' },

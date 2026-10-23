@@ -1699,10 +1699,26 @@
     }
 
     // ─────────────────────────────────────────────────────────
+    //  ADMINISTRAÇÃO → CLIENTES: o campo das DANFEs fica verde com
+    //  arquivo escolhido e volta vazio depois de importar.
+    // ─────────────────────────────────────────────────────────
+    function initClientes() {
+        const form = $('#cliImportar');
+        const inp = form && $('#cliArquivos', form);
+        if (!inp) return;
+        const marcar = () => inp.closest('.cli-campo').classList.toggle('tem-arquivo', !!(inp.files && inp.files.length));
+        inp.addEventListener('change', marcar);
+        form.addEventListener('htmx:afterRequest', e => {
+            if (e.detail.successful) { inp.value = ''; marcar(); }
+        });
+    }
+
+    // ─────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'painel') initPainel();
         if (page === 'relatorios') initDashboard();
         if (page === 'admin_dados' || page === 'admin_fiscais') initDados();
+        if (page === 'admin_clientes') initClientes();
         if (page === 'mapa') initMapa();
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });

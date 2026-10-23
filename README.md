@@ -76,6 +76,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 | `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
 | `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
+| `internal/clientes`, `internal/web/clientes.go`, `assets/clientes.css` | Administração → Clientes, com banco próprio; veja abaixo |
 | `internal/averbacao`, `internal/relpdf`, `internal/xls`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Conferência da Averbação (/averbacao), sem banco; veja abaixo |
 
 ## Testes
@@ -107,6 +108,14 @@ As escoltas solicitadas para as entregas no Rio de Janeiro, mês a mês (uma aba
 - **Colunas:** Cliente e Entregas saíram da tela e do banco (migração 002): os documentos e as entregas vêm da viagem no painel.
 - **Acesso:** tela "Controle de Escoltas" na grade de Administração → Usuários (Visualização consulta; Edição grava; Acesso total também reserva nº SLC). Nenhum modelo libera a tela: cada usuário é liberado na grade.
 - **Importação:** `aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]`. A situação vem do que a planilha escreve no valor ("CHEGANDO", "FAZENDO ENTREGA" com o progresso "01°/05", "VAZIO", "CANCELADO" com o motivo). Backup: `aslam escoltas backup -destino X.db`.
+
+## Clientes (Administração → Clientes)
+
+O cadastro de clientes de vendas do mercado interno, num banco próprio: `clientes.db` (`ASLAM_CLIENTES_DB`; no Fly, `/data/clientes.db`, com réplica no Litestream e backup diário `clientes-AAAAMMDD-HHMMSS.db`; manual: `aslam clientes backup -destino X.db`). Cada CNPJ, sem o nome do cliente, com o **vendedor**, o **representante** e o **valor da descarga por tonelada**; cada alteração vai para o histórico do banco.
+
+- **Importar notas fiscais:** as DANFEs em PDF (o mesmo leitor da importação de DANFE do painel, um lote por vez). O CNPJ é lido no bloco DESTINATÁRIO / REMETENTE (até o bloco seguinte, para não pegar o do emitente, do transportador ou do local de entrega) e só vale com os dígitos verificadores certos. Entram as notas de **venda** (pela natureza da operação) para pessoa jurídica no Brasil; ficam de fora a exportação (sem CNPJ), a pessoa física, as outras operações e a própria empresa (raiz 06.088.741).
+- **Janela de cadastro:** os CNPJs novos (e os do cadastro ainda sem dados) abrem numa janela para o vendedor, o representante e a descarga (R$/t). O que ficar em branco é completado depois, em Editar.
+- **Acesso:** tela "Clientes" na grade de Administração → Usuários. Visualização consulta; Acesso total importa e cadastra. O modelo Administrador e quem tinha acesso total a Usuários (migração 009) recebem acesso total.
 
 ## Conferência da Averbação (/averbacao)
 

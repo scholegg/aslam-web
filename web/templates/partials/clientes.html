@@ -1,0 +1,58 @@
+{{/* Administração → Clientes: a tabela do cadastro (recarregada depois de
+     importar ou gravar) e a janela de vendedor, representante e descarga. */}}
+{{define "clientes_tabela"}}{{$v := .Data}}
+<div class="flex items-baseline gap-3 flex-wrap mb-3">
+    <h2 class="text-[15px] font-semibold">Clientes</h2>
+    <span class="text-[12px] text-ink-faint">{{len $v.Lista}} CNPJ(s){{with $v.Pendentes}} · <b class="text-[#FCD34D]">{{.}} sem dados completos</b>{{end}}</span>
+</div>
+{{if $v.Lista}}
+<div class="tscroll"><table class="data-table cli-tabela">
+    <thead><tr><th>CNPJ</th><th>Vendedor</th><th>Representante</th><th class="text-right">Descarga (R$/t)</th><th>Atualizado</th>{{if $v.PodeEditar}}<th></th>{{end}}</tr></thead>
+    <tbody>
+    {{range $v.Lista}}
+    <tr{{if .Pendente}} class="cli-pendente"{{end}}>
+        <td class="font-mono whitespace-nowrap">{{.CNPJFmt}}</td>
+        <td>{{orDash .Vendedor}}</td>
+        <td>{{orDash .Representante}}</td>
+        <td class="text-right font-mono">{{orDash .DescargaTexto}}</td>
+        <td class="text-ink-faint whitespace-nowrap">{{.AtualizadoPor}} · {{dateHM .AtualizadoEm}}</td>
+        {{if $v.PodeEditar}}<td class="text-right"><button type="button" class="btn btn-sm" hx-get="/admin/clientes/editar?cnpj={{.CNPJ}}" hx-target="#modais" hx-swap="beforeend"
+            title="Vendedor, representante e descarga">{{icon "editar"}}Editar</button></td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+</table></div>
+{{else}}
+<p class="text-[12px] text-ink-faint">Nenhum cliente ainda.{{if $v.PodeEditar}} Importe as DANFEs para trazer os CNPJs.{{end}}</p>
+{{end}}
+{{end}}
+
+{{define "modal_clientes"}}{{$v := .Data}}
+<div class="overlay" data-modal="clientesOverlay" data-lock role="dialog" aria-modal="true" aria-label="{{$v.Titulo}}">
+    <form class="panel wide cli-janela" hx-post="/admin/clientes/gravar" hx-swap="none" hx-sync="this:drop" autocomplete="off">
+        {{template "modal_head" (dict "title" $v.Titulo "sub" $v.Sub)}}
+        <div class="panel-body">
+            <p class="text-[11.5px] text-ink-faint">Preencha o vendedor, o representante e o valor da descarga por tonelada (em reais). O que ficar em branco pode ser completado depois, em Editar.</p>
+            <div class="tscroll"><table class="data-table cli-form">
+                <thead><tr><th>CNPJ</th><th>Vendedor</th><th>Representante</th><th class="text-right">Descarga (R$/t)</th></tr></thead>
+                <tbody>
+                {{range $i, $c := $v.Itens}}
+                <tr>
+                    <td class="whitespace-nowrap"><input type="hidden" name="cnpj" value="{{$c.CNPJ}}"><span class="font-mono text-white">{{$c.CNPJFmt}}</span>
+                        {{if $c.Novo}}<span class="pill tone-info">novo</span>{{end}}
+                        {{with $c.Notas}}<div class="text-[10.5px] text-ink-faint">NF {{.}}</div>{{end}}</td>
+                    <td><input name="v_{{$c.CNPJ}}" class="edit-input" maxlength="120" value="{{$c.Vendedor}}" aria-label="Vendedor de {{$c.CNPJFmt}}"{{if eq $i 0}} autofocus{{end}}></td>
+                    <td><input name="r_{{$c.CNPJ}}" class="edit-input" maxlength="120" value="{{$c.Representante}}" aria-label="Representante de {{$c.CNPJFmt}}"></td>
+                    <td><input name="d_{{$c.CNPJ}}" class="edit-input text-right font-mono cli-descarga" inputmode="decimal" placeholder="0,00" value="{{$c.DescargaTexto}}" aria-label="Descarga por tonelada de {{$c.CNPJFmt}}"></td>
+                </tr>
+                {{end}}
+                </tbody>
+            </table></div>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Fechar</button>
+            <button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar</button>
+        </div>
+    </form>
+</div>
+{{end}}

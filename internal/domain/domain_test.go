@@ -267,3 +267,22 @@ func TestDocumentKey(t *testing.T) {
 		t.Error("nome de mês")
 	}
 }
+
+// CNPJ: dígitos verificadores (os das unidades e de clientes do relatório
+// do ERP), formatação e os inválidos.
+func TestCNPJ(t *testing.T) {
+	for _, s := range []string{"06.088.741/0005-86", "06088741000403", "06.088.741/0008-29", "01.060.735/0004-16", "28.744.298/0001-63",
+		"59.296.275/0004-00", "07.520.949/0001-61"} {
+		if !CNPJValido(SoDigitos(s)) {
+			t.Errorf("%s deveria ser válido", s)
+		}
+	}
+	for _, s := range []string{"06.088.741/0005-87", "11111111111111", "00000000000000", "0608874100058", "060887410005860", "011.517.642-05"} {
+		if CNPJValido(SoDigitos(s)) {
+			t.Errorf("%s deveria ser inválido", s)
+		}
+	}
+	if FmtCNPJ("06088741000586") != "06.088.741/0005-86" || FmtCNPJ("123") != "123" {
+		t.Error("FmtCNPJ")
+	}
+}

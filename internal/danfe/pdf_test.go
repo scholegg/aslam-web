@@ -109,3 +109,25 @@ func TestExtractorPDFHostil(t *testing.T) {
 		t.Errorf("DANFE depois do PDF hostil: %v", err)
 	}
 }
+
+// Do PDF ao cadastro: o texto que o PDFium tira da página traz o CNPJ do
+// destinatário (não o do emitente nem o do transportador) e a natureza.
+func TestExtractorDestinatario(t *testing.T) {
+	if testing.Short() {
+		t.Skip("PDFium WASM: pulado em -short")
+	}
+	ex := NewExtractor()
+	defer ex.Close()
+	pdf := minimalPDF("DANFE", "CHAVE DE ACESSO", "5126 1006 0887 4100 0586 5500 3000 0907 8317 1457 7942",
+		"NATUREZA DA OPERACAO", "VENDA DE PRODUCAO DO ESTABELECIMENTO", "CNPJ 06.088.741/0005-86",
+		"DESTINATARIO / REMETENTE", "NOME / RAZAO SOCIAL", "MACRO ATACADO KROLOW LTDA", "CNPJ / CPF", "01.060.735/0004-16",
+		"FATURA / DUPLICATA", "TRANSPORTADOR / VOLUMES TRANSPORTADOS", "CNPJ / CPF 07.520.949/0001-61")
+	pages, err := ex.Pages(context.Background(), pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notas, _ := ParseFile("venda.pdf", pages, nil, nil)
+	if len(notas) != 1 || notas[0].DestCNPJ != "01060735000416" || !notas[0].EhVenda() {
+		t.Fatalf("nota lida do PDF: %+v (texto %q)", notas, pages)
+	}
+}

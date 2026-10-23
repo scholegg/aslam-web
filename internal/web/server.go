@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"aslam/internal/clientes"
 	"aslam/internal/danfe"
 	"aslam/internal/store"
 )
@@ -49,6 +50,7 @@ type Server struct {
 	assetV  string
 	log     *log.Logger
 	modulos []Modulo
+	cli     *clientes.Banco // Administração → Clientes (clientes.db)
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
 	danfeMu      sync.Mutex      // um lote de DANFEs por vez
@@ -76,7 +78,7 @@ func New(cfg Config, st *store.Store, webFS fs.FS, logger *log.Logger) (*Server,
 		uploads: newUploadCache(30 * time.Minute),
 		limiter: newLoginLimiter(),
 		rotasArquivo: map[string]bool{
-			"/importar/csv": true, "/importar/danfe": true, "/admin/migracao": true,
+			"/importar/csv": true, "/importar/danfe": true, "/admin/migracao": true, "/admin/clientes/importar": true,
 		},
 		static: staticFS,
 		assetV: assetVersion(staticFS),
@@ -162,6 +164,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/dados/gravar", s.tela("admin_dados", editar, s.handleDadosGravar))
 	mux.HandleFunc("GET /admin/fiscais", s.tela("admin_fiscais", ver, s.handleFiscais))
 	mux.HandleFunc("POST /admin/fiscais/gravar", s.tela("admin_fiscais", editar, s.handleFiscaisGravar))
+	mux.HandleFunc("GET /admin/clientes", s.tela("admin_clientes", ver, s.handleClientes))
+	mux.HandleFunc("GET /admin/clientes/tabela", s.tela("admin_clientes", ver, s.handleClientesTabela))
+	mux.HandleFunc("POST /admin/clientes/importar", s.tela("admin_clientes", total, s.handleClientesImportar))
+	mux.HandleFunc("GET /admin/clientes/editar", s.tela("admin_clientes", total, s.handleClientesEditar))
+	mux.HandleFunc("POST /admin/clientes/gravar", s.tela("admin_clientes", total, s.handleClientesGravar))
 	mux.HandleFunc("GET /admin/migracao", s.tela("admin_migracao", ver, s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.tela("admin_migracao", total, s.handleMigracaoEnviar))
 	mux.HandleFunc("POST /admin/backup", s.tela("admin_backup", total, s.handleBackup)) // POST: com CSRF, nenhum site de fora dispara a cópia

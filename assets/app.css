@@ -5,6 +5,8 @@
 @import "./escoltas.css";
 /* Controle de Averbação (/averbacao): idem. */
 @import "./averbacao.css";
+/* Administração → Clientes (/admin/clientes): idem. */
+@import "./clientes.css";
 
 /* Classes usadas nos templates, no JS e nas strings HTML geradas em Go. */
 @source "../web/templates";

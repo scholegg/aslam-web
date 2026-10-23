@@ -65,6 +65,8 @@ var Telas = []Tela{
 		"Visualização: consulta e exporta. Edição: corrige células. Acesso total: também inclui, duplica e exclui linhas."},
 	{"admin_fiscais", "Dados Fiscais", "Administração", "/admin/fiscais", []int{0, 1, 2},
 		"Visualização: consulta. Edição: corrige notas, pesos, emissão e CTe."},
+	{"admin_clientes", "Clientes", "Administração", "/admin/clientes", []int{0, 1, 3},
+		"Visualização: consulta os clientes. Acesso total: importa as DANFEs e cadastra vendedor, representante e descarga por tonelada."},
 	{"admin_migracao", "Importar planilha", "Administração", "/admin/migracao", []int{0, 1, 3},
 		"Visualização: vê a tela. Acesso total: importa a planilha .xlsx."},
 	{"admin_backup", "Backup", "Administração", "", []int{0, 3}, "Acesso total: baixa as cópias dos bancos."},
@@ -97,7 +99,7 @@ func (t Tela) NivelValido(n int) bool {
 // Modelos: a grade de cada perfil antigo, como cada um funcionava.
 var Modelos = map[string]map[string]int{
 	PerfilAdmin: {"painel": 3, "mapa": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
-		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_migracao": 3, "admin_backup": 3},
+		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_clientes": 3, "admin_migracao": 3, "admin_backup": 3},
 	PerfilOperador:               {"painel": 3, "relatorios": 1},
 	PerfilVisualizacao:           {"mapa": 1},
 	PerfilVisualizacaoRelatorios: {"mapa": 1, "relatorios": 1},

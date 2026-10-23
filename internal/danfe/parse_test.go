@@ -98,3 +98,61 @@ func TestParseDocumentoCellLimites(t *testing.T) {
 		t.Errorf("célula normal: %v", got)
 	}
 }
+
+// paginaDestinatario: uma DANFE com o CNPJ do emitente antes do bloco do
+// destinatário e os do transportador e do local de entrega depois.
+func paginaDestinatario(natureza, destinatario string) string {
+	return "RECEBEMOS DE VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A OS PRODUTOS CONSTANTES DA NOTA FISCAL\r\n" +
+		"DANFE\r\nNº 000.090.783\r\nSÉRIE 3\r\nCHAVE DE ACESSO\r\n5126 1006 0887 4100 0586 5500 3000 0907 8317 1457 7942\r\n" +
+		"VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A\r\nROD BR 163 KM 820 SINOP - MT\r\n" +
+		"NATUREZA DA OPERAÇÃO\r\n" + natureza + "\r\nPROTOCOLO DE AUTORIZAÇÃO DE USO\r\n151260000123456 - 22/10/2026 09:30:00\r\n" +
+		"INSCRIÇÃO ESTADUAL\r\n136084842\r\nCNPJ\r\n06.088.741/0005-86\r\n" +
+		"DESTINATÁRIO / REMETENTE\r\n" + destinatario + "\r\n" +
+		"INFORMAÇÕES DO LOCAL DE ENTREGA\r\nCNPJ 59.296.275/0004-00\r\n" +
+		"FATURA / DUPLICATA\r\n001 22/11/2026 218.227,19\r\n" +
+		"TRANSPORTADOR / VOLUMES TRANSPORTADOS\r\nCNPJ / CPF 07.520.949/0001-61\r\n"
+}
+
+// O CNPJ é o do bloco do destinatário (não o do emitente, do local de
+// entrega ou do transportador), com os dígitos verificadores certos; e a
+// natureza diz se é venda.
+func TestDestinatarioENatureza(t *testing.T) {
+	krolow := "NOME / RAZÃO SOCIAL\r\nMACRO ATACADO KROLOW LTDA\r\nCNPJ / CPF\r\n01.060.735/0004-16\r\nDATA DA EMISSÃO\r\n22/10/2026\r\nMUNICÍPIO\r\nPELOTAS\r\nUF\r\nRS"
+	for _, c := range []struct {
+		nome, natureza, dest string
+		cnpj                 string
+		cpf                  bool
+		tipo                 string
+	}{
+		{"venda", "VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow, "01060735000416", false, "VENDA"},
+		{"CFOP antes da natureza", "6118 VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow, "01060735000416", false, "VENDA"},
+		{"rótulos e valores em linhas separadas", "", "NOME / RAZÃO SOCIAL CNPJ / CPF DATA DA EMISSÃO\r\nMACRO ATACADO KROLOW LTDA 01.060.735/0004-16 22/10/2026", "01060735000416", false, ""},
+		{"CNPJ sem pontuação", "VENDA", "MACRO ATACADO KROLOW LTDA\r\n01060735000416\r\nIE 0170132811", "01060735000416", false, "VENDA"},
+		{"pessoa física", "VENDA", "EDIMILSON MACHADO\r\nCNPJ / CPF\r\n015.298.931-51", "", true, "VENDA"},
+		{"exportação (sem CNPJ)", "VENDA DE PRODUÇÃO DO ESTABELECIMENTO PARA O EXTERIOR", "LLC STRONG\r\nCNPJ / CPF\r\n\r\nMUNICÍPIO EXTERIOR UF EX", "", false, "VENDA"},
+		{"CNPJ com dígito errado", "VENDA", "CLIENTE\r\n01.060.735/0004-17", "", false, "VENDA"},
+		{"remessa por conta e ordem", "6923 REMESSA POR CONTA E ORDEM DE TERCEIROS, EM VENDA À ORDEM", krolow, "01060735000416", false, "REMESSA"},
+		{"devolução", "DEVOLUÇÃO DE COMPRA PARA COMERCIALIZAÇÃO", krolow, "01060735000416", false, "DEVOLUCAO"},
+		{"transferência", "TRANSFERÊNCIA DE PRODUÇÃO DO ESTABELECIMENTO", "VALE GRANDE\r\n06.088.741/0004-03", "06088741000403", false, "TRANSFERENCIA"},
+	} {
+		flat := Flatten(paginaDestinatario(c.natureza, c.dest), " ")
+		cnpj, cpf := ExtractDestinatario(flat)
+		if cnpj != c.cnpj || cpf != c.cpf {
+			t.Errorf("%s: CNPJ %q cpf=%v", c.nome, cnpj, cpf)
+		}
+		if c.tipo != "" {
+			if got := ExtractNatureza(flat); got != c.tipo {
+				t.Errorf("%s: natureza %q", c.nome, got)
+			}
+		}
+	}
+	// Sem o bloco do destinatário: nada (o CNPJ do emitente não vale).
+	if cnpj, cpf := ExtractDestinatario(Flatten("EMITENTE CNPJ 06.088.741/0005-86", " ")); cnpj != "" || cpf {
+		t.Errorf("sem bloco: %q", cnpj)
+	}
+	// Na leitura da página: o registro leva o destinatário e a natureza.
+	notas, _ := ParseFile("a.pdf", []string{paginaDestinatario("VENDA DE PRODUÇÃO DO ESTABELECIMENTO", krolow)}, nil, nil)
+	if len(notas) != 1 || notas[0].DestCNPJ != "01060735000416" || !notas[0].EhVenda() || notas[0].NumeroNf != "90783" {
+		t.Errorf("ParseFile: %+v", notas)
+	}
+}

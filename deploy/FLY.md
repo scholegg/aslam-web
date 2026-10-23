@@ -114,6 +114,11 @@ Importação da planilha (só com o banco vazio, ou com `-substituir`): envie o
 arquivo para `/data` e rode `aslam escoltas importar-planilha -arquivo /data/X.xlsx -simular`
 e, conferido o relatório, sem `-simular`.
 
+O cadastro de clientes (Administração → Clientes) tem banco próprio,
+`/data/clientes.db`, com réplica no mesmo bucket (caminho `clientes.db`) e
+backup diário (`clientes-AAAAMMDD-HHMMSS.db`). Backup manual:
+`fly ssh console -C "aslam clientes backup -destino /data/backups/clientes-manual.db"`.
+
 O banco fiscal (peso e autorização de cada NF, CTe, descarga e diferença),
 `/data/fiscal.db`, também tem réplica própria (caminho `fiscal.db`) e backup
 diário (`fiscal-AAAAMMDD-HHMMSS.db`). Ele é anexado ao `aslam.db` pelo Aslam:

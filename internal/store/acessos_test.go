@@ -13,7 +13,8 @@ import (
 )
 
 // A migração 007 dá a cada usuário a grade do perfil que ele tinha, igual
-// aos modelos do código (os dois precisam andar juntos).
+// aos modelos do código (os dois precisam andar juntos); a 009 acrescenta
+// Clientes ao administrador.
 func TestMigracaoAcessos(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "aslam.db")
 	bancoV5(t, path, nil)

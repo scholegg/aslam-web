@@ -58,7 +58,15 @@ type Record struct {
 	RefRemessa   string
 	RefVenda     string
 	Placas       map[string]bool
+	// Destinatário (cadastro de clientes): o CNPJ, ou a marca de pessoa
+	// física, e a natureza da operação (VENDA, REMESSA, DEVOLUCAO...).
+	DestCNPJ string
+	DestCPF  bool
+	Natureza string
 }
+
+// EhVenda: a natureza da operação é venda.
+func (r *Record) EhVenda() bool { return r.Natureza == "VENDA" }
 
 // IsVendaTriangular: 5118/6118, venda com remessa por conta e ordem.
 func (r *Record) IsVendaTriangular() bool { return r.Cfop == "6118" || r.Cfop == "5118" }
@@ -97,6 +105,75 @@ var (
 	// Início do bloco do destinatário: a cidade dele não é a do emitente.
 	rxDestinatario = regexp.MustCompile(`DESTINATARIO\s*/?\s*REMETENTE`)
 )
+
+var (
+	// Fim do bloco do destinatário: o bloco seguinte da DANFE.
+	rxFimDestinatario = regexp.MustCompile(`FATURA|DUPLICATA|CALCULO DO IMPOSTO|TRANSPORTADOR|DADOS DOS? PRODUTOS?|LOCAL DE (?:ENTREGA|RETIRADA)`)
+	rxCNPJFormatado   = regexp.MustCompile(`(?:^|\D)(\d{2}\.\d{3}\.\d{3}\s?/\s?\d{4}\s?-\s?\d{2})(?:\D|$)`)
+	rxCPFFormatado    = regexp.MustCompile(`(?:^|\D)\d{3}\.\d{3}\.\d{3}\s?-\s?\d{2}(?:\D|$)`)
+	rxNatureza        = regexp.MustCompile(`NATUREZA\s+DA\s+OPERACAO`)
+	// O que a natureza diz primeiro (depois do rótulo, os valores podem vir
+	// depois de outros rótulos, conforme a ordem do texto no PDF).
+	rxTipoNatureza = regexp.MustCompile(`\b(VENDA|REMESSA|DEVOLUCAO|TRANSFERENCIA|RETORNO|BONIFICACAO|OUTRAS|OUTRA|SIMPLES FATURAMENTO|ANULACAO|INDUSTRIALIZACAO|DOACAO|AMOSTRA|COMPLEMENT)`)
+)
+
+// ExtractDestinatario: o CNPJ (14 algarismos, com os dígitos verificadores
+// certos) no bloco DESTINATÁRIO / REMETENTE, que vai até o bloco seguinte;
+// assim não se confunde com o do emitente (antes) nem com o do
+// transportador ou do local de entrega (depois). cpf: o destinatário é
+// pessoa física. Vazio quando o bloco não aparece ou não traz CNPJ
+// (exportação).
+func ExtractDestinatario(flat string) (cnpj string, cpf bool) {
+	loc := rxDestinatario.FindStringIndex(flat)
+	if loc == nil {
+		return "", false
+	}
+	janela := flat[loc[1]:]
+	if fim := rxFimDestinatario.FindStringIndex(janela); fim != nil {
+		janela = janela[:fim[0]]
+	}
+	if len(janela) > 1500 {
+		janela = janela[:1500]
+	}
+	for _, m := range rxCNPJFormatado.FindAllStringSubmatch(janela, -1) {
+		if d := domain.SoDigitos(m[1]); domain.CNPJValido(d) {
+			return d, false
+		}
+	}
+	// Sem a pontuação: 14 algarismos isolados, com os dígitos certos.
+	for i := 0; i+14 <= len(janela); i++ {
+		if !isDigit(janela[i]) || (i > 0 && isDigit(janela[i-1])) {
+			continue
+		}
+		j := i
+		for j < len(janela) && isDigit(janela[j]) {
+			j++
+		}
+		if j-i == 14 && domain.CNPJValido(janela[i:j]) {
+			return janela[i:j], false
+		}
+		i = j
+	}
+	return "", rxCPFFormatado.MatchString(janela)
+}
+
+// ExtractNatureza: o tipo da natureza da operação ("VENDA", "REMESSA",
+// "DEVOLUCAO"...), o primeiro que aparece depois do rótulo; vazio se não há.
+func ExtractNatureza(flat string) string {
+	loc := rxNatureza.FindStringIndex(flat)
+	if loc == nil {
+		return ""
+	}
+	janela := flat[loc[1]:]
+	if len(janela) > 400 {
+		janela = janela[:400]
+	}
+	m := rxTipoNatureza.FindStringSubmatch(janela)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
 
 // ExtractUnidade: a unidade emitente, pela cidade no bloco do emitente
 // (tudo antes do destinatário). Vazio quando não há cidade conhecida ou
@@ -326,6 +403,12 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 
 		if nota.Unidade == "" {
 			nota.Unidade = ExtractUnidade(flat)
+		}
+		if nota.DestCNPJ == "" && !nota.DestCPF {
+			nota.DestCNPJ, nota.DestCPF = ExtractDestinatario(flat)
+		}
+		if nota.Natureza == "" {
+			nota.Natureza = ExtractNatureza(flat)
 		}
 		if nota.Cfop == "" {
 			if m := rxCfopNatureza.FindStringSubmatch(flat); m != nil {

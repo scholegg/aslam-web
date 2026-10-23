@@ -1,0 +1,31 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1300px] mx-auto">
+    {{template "admin_top" .}}
+    <div class="meta-box">
+        Clientes de vendas do mercado interno: cada CNPJ (sem o nome) com o vendedor, o representante e o valor da descarga por tonelada.
+        Os CNPJs vêm das DANFEs importadas aqui: entram as notas de <b>venda</b> com destinatário no Brasil (pessoa jurídica); exportação,
+        pessoa física, outras operações e a própria empresa ficam de fora.
+    </div>
+
+    {{if $v.PodeEditar}}
+    <form id="cliImportar" class="glass cli-importar" hx-post="/admin/clientes/importar" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend"
+        hx-disabled-elt="find button[type=submit]" hx-indicator="#cliImportar">
+        <div class="min-w-0 flex-1">
+            <div class="text-[12.5px] font-semibold">Importar notas fiscais</div>
+            <div class="text-[11px] text-ink-faint">Escolha as DANFEs (PDF). Os CNPJs novos entram no cadastro e abre a janela para o vendedor, o representante e a descarga por tonelada.</div>
+        </div>
+        <label class="cli-campo"><span class="cli-campo-tit">{{icon "upload"}}DANFEs <small>.pdf, várias de uma vez</small></span>
+            <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple required class="cli-arquivo" id="cliArquivos" aria-label="DANFEs em PDF"></label>
+        <button type="submit" class="btn btn-accent btn-sm"><span class="cli-ocioso">{{icon "upload"}}Importar</span><span class="cli-ocupado">Lendo as DANFEs…</span></button>
+    </form>
+    {{end}}
+
+    <section class="card-plain p-5">
+        <div id="cliTabela" hx-get="/admin/clientes/tabela" hx-trigger="clientes-changed from:body" hx-swap="innerHTML">{{template "clientes_tabela" .}}</div>
+    </section>
+</div>
+</div>
+</div>
+<div id="modais"></div>
+{{end}}

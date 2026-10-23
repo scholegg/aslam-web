@@ -9,6 +9,7 @@
 //	aslam wms importar-planilha -arquivo X.xlsx [-simular]
 //	aslam escoltas backup -destino arquivo.db
 //	aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
+//	aslam clientes backup -destino arquivo.db
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -32,6 +33,7 @@ import (
 	_ "time/tzdata" // fuso embutido: o VPS pode não ter /usr/share/zoneinfo
 
 	averbacaoui "aslam/internal/averbacao/webui"
+	"aslam/internal/clientes"
 	"aslam/internal/domain"
 	"aslam/internal/escoltas"
 	escoltasui "aslam/internal/escoltas/webui"
@@ -92,10 +94,12 @@ Uso:
   aslam escoltas backup -destino arquivo.db cópia consistente do banco do Controle de Escoltas
   aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
                                             importa as abas mensais da planilha de escoltas do RJ
+  aslam clientes backup -destino arquivo.db cópia consistente do banco de clientes (Administração → Clientes)
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
 O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
+E o cadastro de clientes (Administração → Clientes): ASLAM_CLIENTES_DB (padrão dados/clientes.db).
 Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
 ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
 
@@ -130,6 +134,8 @@ func main() {
 		err = cmdWMS(os.Args[2:])
 	case "escoltas":
 		err = cmdEscoltas(os.Args[2:])
+	case "clientes":
+		err = cmdClientes(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -179,6 +185,7 @@ func cmdServe(args []string) error {
 	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
 	escoltasDB := fs.String("escoltas-db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas (separado do aslam.db)")
+	clientesDB := fs.String("clientes-db", env("ASLAM_CLIENTES_DB", "dados/clientes.db"), "arquivo do banco de clientes (Administração → Clientes)")
 	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
 
@@ -204,6 +211,11 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer eb.Fechar()
+	cb, err := clientes.Abrir(*clientesDB)
+	if err != nil {
+		return err
+	}
+	defer cb.Fechar()
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
@@ -213,6 +225,7 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer srv.Close()
+	srv.UsarClientes(cb)
 	modWMS := webui.Novo(wmsops.Novo(wb), st, wmsassets.FS, *backupDir)
 	srv.AdicionarModulo(modWMS)
 	defer modWMS.Encerrar()
@@ -225,6 +238,7 @@ func cmdServe(args []string) error {
 		st.ScheduleBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		wb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		cb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
@@ -556,5 +570,29 @@ func cmdEscoltas(args []string) error {
 		usage()
 		return fmt.Errorf("subcomando desconhecido: %s", args[0])
 	}
+	return nil
+}
+
+func cmdClientes(args []string) error {
+	if len(args) == 0 || args[0] != "backup" {
+		usage()
+		return errors.New("informe backup")
+	}
+	fs := flag.NewFlagSet("clientes", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_CLIENTES_DB", "dados/clientes.db"), "arquivo do banco de clientes")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	fs.Parse(args[1:])
+	if *dest == "" {
+		return errors.New("informe -destino")
+	}
+	cb, err := clientes.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer cb.Fechar()
+	if err := cb.Backup(context.Background(), *dest); err != nil {
+		return err
+	}
+	fmt.Println("Backup dos clientes gravado em", *dest)
 	return nil
 }
