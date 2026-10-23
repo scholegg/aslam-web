@@ -81,13 +81,10 @@ type Escolta struct {
 	DataSolicitacao *time.Time
 	Motorista       string
 	Placas          string
-	Cliente         string
 	PontoEncontro   string
 	Unidade         string
 	DataAgendamento *time.Time
 	Hora            string
-	QtdEntregas     *int64
-	EntregasFeitas  *int64
 	Valor           *float64
 	DataFinalizacao *time.Time
 	QtdACL          *int64
@@ -110,12 +107,10 @@ var Campos = []Campo{
 	{"data_solicitacao", "data_solicitacao", "Data de solicitação", "data", 0},
 	{"motorista", "motorista", "Motorista", "texto", 120},
 	{"placas", "placas", "Placas", "texto", 60},
-	{"cliente", "cliente", "Cliente", "texto", 200},
 	{"ponto_encontro", "ponto_encontro", "Ponto de encontro", "texto", 120},
 	{"unidade", "unidade", "Unidade", "texto", 80},
 	{"data_agendamento", "data_agendamento", "Data de agendamento", "data", 0},
 	{"hora", "hora", "Hora", "hora", 0},
-	{"qtd_entregas", "qtd_entregas", "Quant. entregas", "inteiro", 0},
 	{"valor", "valor", "Valor da operação", "dinheiro", 0},
 	{"data_finalizacao", "data_finalizacao", "Data de finalização", "data", 0},
 	{"qtd_acl", "qtd_acl", "Qtd. ACL", "inteiro", 0},
@@ -178,8 +173,6 @@ func (e *Escolta) Texto(chave string) string {
 		return e.Motorista
 	case "placas":
 		return e.Placas
-	case "cliente":
-		return e.Cliente
 	case "ponto_encontro":
 		return e.PontoEncontro
 	case "unidade":
@@ -188,8 +181,6 @@ func (e *Escolta) Texto(chave string) string {
 		return fmtData(e.DataAgendamento)
 	case "hora":
 		return e.Hora
-	case "qtd_entregas":
-		return fmtInt(e.QtdEntregas)
 	case "valor":
 		if e.Valor == nil {
 			return ""
@@ -307,7 +298,7 @@ func fmtData(t *time.Time) string {
 
 // Busca: o texto em que a busca da tela procura.
 func (e *Escolta) Busca() string {
-	return chave(strings.Join([]string{fmtInt(e.SLC), e.Viagem, e.Motorista, e.Placas, e.Cliente, e.Unidade, e.PontoEncontro,
+	return chave(strings.Join([]string{fmtInt(e.SLC), e.Viagem, e.Motorista, e.Placas, e.Unidade, e.PontoEncontro,
 		e.Observacao, e.Situacao.Nome()}, " | "))
 }
 

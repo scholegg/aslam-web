@@ -9,7 +9,7 @@
             {{if $v.S}}<button type="button" class="btn-clear-filters show" data-esc-limpar>{{icon "x"}}Limpar filtro</button>{{end}}
             <button type="button" class="btn-clear-filters" data-esc-limpar-colunas title="Tira os filtros dos cabeçalhos das colunas">{{icon "filtro"}}Limpar filtros das colunas</button>
         </div>
-        <span class="text-[10.5px] text-ink-faint">{{if $v.PodeEditar}}Edite direto na linha: grava ao sair do campo ou com Enter. Informe a Viagem (AE do painel) para ver os documentos e marcar cada entrega.{{else}}Consulta: o seu acesso não permite alterar.{{end}}</span>
+        <span class="text-[10.5px] text-ink-faint">{{if $v.PodeEditar}}Edite direto na linha: grava ao sair do campo ou com Enter. Informe a Viagem (AE do painel) para ver os documentos e marcar cada entrega. As viagens do painel com entrega no RJ (início previsto a partir de 22/10/2026) entram sozinhas, Em trânsito e com o próximo nº SLC.{{else}}Consulta: o seu acesso não permite alterar.{{end}}</span>
     </div>
     <div class="tscroll">
         <table class="ptable esc-table">
@@ -20,12 +20,10 @@
                 <th data-key="data_solicitacao" data-tipo="data">Solicitação<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Solicitação" aria-label="Filtrar Solicitação">{{icon "filtro"}}</button></th>
                 <th data-key="motorista" data-tipo="texto">Motorista<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Motorista" aria-label="Filtrar Motorista">{{icon "filtro"}}</button></th>
                 <th data-key="placas" data-tipo="texto">Placas<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Placas" aria-label="Filtrar Placas">{{icon "filtro"}}</button></th>
-                <th data-key="cliente" data-tipo="texto">Cliente<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Cliente" aria-label="Filtrar Cliente">{{icon "filtro"}}</button></th>
                 <th data-key="ponto_encontro" data-tipo="texto">Ponto de encontro<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Ponto de encontro" aria-label="Filtrar Ponto de encontro">{{icon "filtro"}}</button></th>
                 <th data-key="unidade" data-tipo="texto">Unidade<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Unidade" aria-label="Filtrar Unidade">{{icon "filtro"}}</button></th>
                 <th data-key="data_agendamento" data-tipo="data">Agendamento<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Agendamento" aria-label="Filtrar Agendamento">{{icon "filtro"}}</button></th>
                 <th data-key="hora" data-tipo="texto">Hora<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Hora" aria-label="Filtrar Hora">{{icon "filtro"}}</button></th>
-                <th data-key="qtd_entregas" data-tipo="num">Entregas<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Entregas" aria-label="Filtrar Entregas">{{icon "filtro"}}</button></th>
                 <th data-key="valor" data-tipo="num">Valor<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Valor" aria-label="Filtrar Valor">{{icon "filtro"}}</button></th>
                 <th data-key="data_finalizacao" data-tipo="data">Finalização<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Finalização" aria-label="Filtrar Finalização">{{icon "filtro"}}</button></th>
                 <th data-key="qtd_acl" data-tipo="num">Qtd. ACL<button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar Qtd. ACL" aria-label="Filtrar Qtd. ACL">{{icon "filtro"}}</button></th>
@@ -33,7 +31,7 @@
             </tr></thead>
             {{range $v.Linhas}}{{template "esc_item" (dict "L" . "V" $v)}}
             {{else}}
-            <tbody><tr><td colspan="16"><div class="empty-state">Nenhuma escolta{{if or $v.Q $v.S}} com este filtro{{else}} em {{$v.CompRotulo}}{{end}}.
+            <tbody><tr><td colspan="14"><div class="empty-state">Nenhuma escolta{{if or $v.Q $v.S}} com este filtro{{else}} em {{$v.CompRotulo}}{{end}}.
                 <div class="es-sub">{{if or $v.Q $v.S}}Limpe a busca ou o filtro de situação.{{else}}Escolha outro mês.{{end}}</div></div></td></tr></tbody>
             {{end}}
         </table>
@@ -98,12 +96,10 @@
     <td>{{template "esc_cel" (dict "l" $l "k" "data_solicitacao" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "motorista" "cls" "esc-in-mot")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "placas" "cls" "esc-in-placa")}}</td>
-    <td>{{template "esc_cel" (dict "l" $l "k" "cliente" "cls" "esc-in-cli")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "ponto_encontro" "cls" "esc-in-m")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "unidade" "cls" "esc-in-m" "list" "escUnidades")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "data_agendamento" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "hora" "cls" "esc-in-hora" "ph" "hh:mm")}}</td>
-    <td><div class="esc-entregas">{{template "esc_cel" (dict "l" $l "k" "qtd_entregas" "cls" "esc-in-n")}}{{with $e.EntregasFeitas}}<span class="esc-feitas" title="Entregas feitas">{{.}} feita(s)</span>{{end}}</div></td>
     <td>{{template "esc_cel" (dict "l" $l "k" "valor" "cls" "esc-in-valor" "ph" "R$")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "data_finalizacao" "cls" "esc-in-data" "ph" "dd/mm/aaaa")}}</td>
     <td>{{template "esc_cel" (dict "l" $l "k" "qtd_acl" "cls" "esc-in-n")}}</td>
@@ -111,7 +107,7 @@
 </tr>
 {{if $e.Viagem}}
 <tr class="esc-docs" data-esc-docs-de="{{$id}}" hidden>
-    <td colspan="16"><div class="esc-docs-box">
+    <td colspan="14"><div class="esc-docs-box">
         {{if $l.SemLinhas}}
         <div class="esc-docs-vazio">Nenhuma linha no painel com a AE <b>{{$e.Viagem}}</b>. Confira o número da viagem.</div>
         {{else}}

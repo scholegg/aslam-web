@@ -40,12 +40,13 @@ var errSimulacao = errors.New("simulação")
 
 var anoRe = regexp.MustCompile(`20\d\d`)
 var progressoRe = regexp.MustCompile(`^(\d+)\s*[°ºo]?\s*/\s*(\d+)$`)
-var digitosRe = regexp.MustCompile(`\d+`)
 
 // Importar lê a planilha de escoltas (uma aba por mês, JANEIRO..DEZEMBRO,
 // com o cabeçalho DATA DE SOLICITAÇÃO, MOTORISTA, PLACAS, CLIENTE, PONTO DE
 // ENCONTRO, Nº SLC, UNIDADE, DATA DE AGENDAMENTO, HORA, QUANT. ENTREGA,
-// VALOR DA OPERAÇÃO e, quando houver, DATA FINALIZAÇÃO e QTD. ACL).
+// VALOR DA OPERAÇÃO e, quando houver, DATA FINALIZAÇÃO e QTD. ACL). Cliente
+// e quantidade de entregas não são gravados (os documentos vêm da viagem
+// no painel): o cliente só ajuda a achar o cabeçalho e as reservadas.
 //
 // A situação vem do que a planilha escreve no valor: número, "VAZIO" ou
 // data de finalização = Finalizada; "CHEGANDO" = Em trânsito (sem motorista,
@@ -135,11 +136,11 @@ func Importar(ctx context.Context, b *Banco, autor Autor, r io.Reader, nome stri
 }
 
 // colunasDaAba: a posição de cada coluna pelo nome do cabeçalho.
-type colunasDaAba struct{ sol, mot, placas, cliente, ponto, slc, unidade, ag, hora, qtd, valor, fim, acl int }
+type colunasDaAba struct{ sol, mot, placas, cliente, ponto, slc, unidade, ag, hora, valor, fim, acl int }
 
 func acharCabecalho(linhas [][]string) (int, colunasDaAba, bool) {
 	for i := 0; i < len(linhas) && i < 15; i++ {
-		c := colunasDaAba{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}
+		c := colunasDaAba{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}
 		for j, v := range linhas[i] {
 			k := chave(v)
 			switch {
@@ -161,8 +162,6 @@ func acharCabecalho(linhas [][]string) (int, colunasDaAba, bool) {
 				c.ag = j
 			case k == "HORA":
 				c.hora = j
-			case strings.Contains(k, "QUANT") && strings.Contains(k, "ENTREGA"):
-				c.qtd = j
 			case strings.Contains(k, "VALOR"):
 				c.valor = j
 			case strings.Contains(k, "FINALIZA"):
@@ -202,7 +201,7 @@ func lerAba(linhas [][]string, ano, mes int) []*Escolta {
 		if slcTxt == "" && mot == "" && cliente == "" {
 			continue // linha vazia ou de totais
 		}
-		e := &Escolta{Ano: ano, Mes: mes, Motorista: strings.ToUpper(mot), Cliente: cliente, Placas: strings.ToUpper(strings.ReplaceAll(placas, " ", "")),
+		e := &Escolta{Ano: ano, Mes: mes, Motorista: strings.ToUpper(mot), Placas: strings.ToUpper(strings.ReplaceAll(placas, " ", "")),
 			PontoEncontro: cel(l, c.ponto), Unidade: NormalizarUnidade(cel(l, c.unidade))}
 		if n, ok := inteiro(slcTxt); ok {
 			e.SLC = &n
@@ -210,11 +209,6 @@ func lerAba(linhas [][]string, ano, mes int) []*Escolta {
 		e.DataSolicitacao = dataCelula(cel(l, c.sol))
 		e.DataAgendamento = dataCelula(cel(l, c.ag))
 		e.Hora = horaCelula(cel(l, c.hora))
-		if m := digitosRe.FindString(cel(l, c.qtd)); m != "" {
-			if n, ok := inteiro(m); ok {
-				e.QtdEntregas = &n
-			}
-		}
 		if n, ok := inteiro(cel(l, c.acl)); ok {
 			e.QtdACL = &n
 		}
@@ -223,13 +217,7 @@ func lerAba(linhas [][]string, ano, mes int) []*Escolta {
 		progresso := false
 		if t := dataCelula(fim); t != nil {
 			e.DataFinalizacao = t
-		} else if m := progressoRe.FindStringSubmatch(fim); m != nil {
-			feitas, _ := inteiro(m[1])
-			total, _ := inteiro(m[2])
-			e.EntregasFeitas = &feitas
-			if e.QtdEntregas == nil {
-				e.QtdEntregas = &total
-			}
+		} else if progressoRe.MatchString(fim) {
 			progresso = true
 		} else if fim != "" {
 			e.Observacao = fim

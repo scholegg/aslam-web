@@ -86,6 +86,7 @@ func competencia(s string) (ano, mes int, ok bool) {
 
 func (m *Modulo) montar(q *req) (*telaView, error) {
 	ctx := q.r.Context()
+	m.sincronizar(ctx)
 	meses, err := m.b.Meses(ctx)
 	if err != nil {
 		return nil, err

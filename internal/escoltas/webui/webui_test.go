@@ -179,4 +179,44 @@ func TestControleDeEscoltas(t *testing.T) {
 	if b := total.do("GET", "/escoltas/tabela?c=2026-10&q=ae7", nil).Body.String(); strings.Count(b, `class="esc-item"`) != 1 {
 		t.Errorf("busca pela viagem: %d", strings.Count(b, `class="esc-item"`))
 	}
+	// Sem as colunas Cliente e Entregas.
+	if b := ver.do("GET", "/escoltas", nil).Body.String(); strings.Contains(b, `data-key="cliente"`) || strings.Contains(b, `data-key="qtd_entregas"`) {
+		t.Error("colunas Cliente/Entregas ainda na tela")
+	}
+
+	// Viagens do painel com entrega no RJ e início a partir de 22/10/2026
+	// entram sozinhas (mesmo para quem só consulta): AE20 entra; AE21
+	// (início em 21/10) e AE22 (SP) não.
+	inicio := func(d int) *time.Time { x := time.Date(2026, 10, d, 8, 0, 0, 0, domain.Loc); return &x }
+	if err := st.Write(ctx, ator, func(tx *store.Tx) error {
+		for i, l := range []domain.Trip{
+			{AutEmbarque: "AE20", Documento: "700", EstadoDestinatario: "SP", PrevisaoInicio: inicio(23)},
+			{AutEmbarque: "ae20", Documento: "701", EstadoDestinatario: " rj ", PrevisaoInicio: inicio(23), Motorista: "LUIZ", PlacaVeiculo: "RJA1B23", CidadeOrigem: "SINOP"},
+			{AutEmbarque: "AE21", Documento: "702", EstadoDestinatario: "RJ", PrevisaoInicio: inicio(21)},
+			{AutEmbarque: "AE22", Documento: "703", EstadoDestinatario: "SP", PrevisaoInicio: inicio(24)},
+		} {
+			l.Ano, l.Mes, l.Ordem = 2026, 10, int64(10+i)
+			if err := tx.InsertTrip(&l, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b = ver.do("GET", "/escoltas/tabela?c=2026-10&q=ae20", nil).Body.String()
+	antes, _ := eb.Total(ctx)
+	if strings.Count(b, `class="esc-item"`) != 1 || !strings.Contains(b, "LUIZ") || !strings.Contains(b, "RJA1B23") || !strings.Contains(b, "Sinop - MT") ||
+		!strings.Contains(b, "0/2") {
+		t.Errorf("AE20 do painel: %d", strings.Count(b, `class="esc-item"`))
+	}
+	ver.do("GET", "/escoltas", nil)
+	if depois, _ := eb.Total(ctx); depois != antes {
+		t.Errorf("a viagem entrou de novo: %d → %d", antes, depois)
+	}
+	for _, ae := range []string{"ae21", "ae22"} {
+		if b := ver.do("GET", "/escoltas/tabela?c=2026-10&q="+ae, nil).Body.String(); strings.Contains(b, `class="esc-item"`) {
+			t.Errorf("%s não devia entrar", ae)
+		}
+	}
 }

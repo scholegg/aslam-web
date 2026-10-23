@@ -66,7 +66,7 @@ func (tx *Tx) mudarSituacao(e *Escolta, nova Situacao) error {
 
 // GravarCampo altera um campo da escolta. orig é o valor que a tela
 // mostrava: se outra pessoa mudou antes, nada é gravado. A reservada que
-// ganha motorista, placas ou cliente passa a Em trânsito.
+// ganha motorista ou placas passa a Em trânsito.
 func (b *Banco) GravarCampo(ctx context.Context, autor Autor, id int64, chave, valor, orig string) (*Escolta, error) {
 	c, ok := CampoPorChave(chave)
 	if !ok {
@@ -95,7 +95,7 @@ func (b *Banco) GravarCampo(ctx context.Context, autor Autor, id int64, chave, v
 		if err := tx.Historico(e, chave, antes, depois.Texto(chave)); err != nil {
 			return err
 		}
-		if depois.Situacao == Reservada && (depois.Motorista != "" || depois.Placas != "" || depois.Cliente != "") {
+		if depois.Situacao == Reservada && (depois.Motorista != "" || depois.Placas != "") {
 			return tx.mudarSituacao(depois, EmTransito)
 		}
 		return nil
@@ -166,7 +166,7 @@ func (b *Banco) MarcarEntregue(ctx context.Context, autor Autor, id int64, docum
 			return err
 		}
 		// Entregas feitas: os documentos da viagem que estão marcados.
-		feitas := int64(0)
+		feitas := 0
 		rows, err := tx.QueryContext(ctx, "SELECT documento FROM documentos_entregues WHERE escolta_id = ?", id)
 		if err != nil {
 			return err
@@ -186,11 +186,8 @@ func (b *Banco) MarcarEntregue(ctx context.Context, autor Autor, id int64, docum
 				feitas++
 			}
 		}
-		if err := tx.atualizar(e, "entregas_feitas = ?", feitas); err != nil {
-			return err
-		}
 		switch {
-		case feitas == int64(len(documentos)):
+		case feitas == len(documentos):
 			return tx.mudarSituacao(e, Finalizada)
 		case entregue && (e.Situacao == EmTransito || e.Situacao == Estacionamento || e.Situacao == Reservada):
 			return tx.mudarSituacao(e, NoCliente)
@@ -251,13 +248,16 @@ func (tx *Tx) inserir(e *Escolta) error {
 		}
 		return *n
 	}
-	_, err := tx.ExecContext(tx.ctx, `INSERT INTO escoltas (ano, mes, slc, situacao, viagem, data_solicitacao, motorista, placas, cliente,
-		ponto_encontro, unidade, data_agendamento, hora, qtd_entregas, entregas_feitas, valor, data_finalizacao, qtd_acl, observacao,
-		criado_em, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	res, err := tx.ExecContext(tx.ctx, `INSERT INTO escoltas (ano, mes, slc, situacao, viagem, data_solicitacao, motorista, placas,
+		ponto_encontro, unidade, data_agendamento, hora, valor, data_finalizacao, qtd_acl, observacao,
+		criado_em, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.Ano, e.Mes, ptr(e.SLC), string(e.Situacao), e.Viagem, dataDB(e.DataSolicitacao), e.Motorista, e.Placas,
-		e.Cliente, e.PontoEncontro, e.Unidade, dataDB(e.DataAgendamento), e.Hora, ptr(e.QtdEntregas),
-		ptr(e.EntregasFeitas), valor, dataDB(e.DataFinalizacao), ptr(e.QtdACL), e.Observacao,
+		e.PontoEncontro, e.Unidade, dataDB(e.DataAgendamento), e.Hora, valor, dataDB(e.DataFinalizacao), ptr(e.QtdACL), e.Observacao,
 		fmtHora(tx.agora), fmtHora(tx.agora), tx.autor.Nome)
+	if err != nil {
+		return err
+	}
+	e.ID, err = res.LastInsertId()
 	return err
 }
 

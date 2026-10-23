@@ -881,6 +881,13 @@ func (s *Store) LinhasDasAEs(ctx context.Context, aes []string) (map[string][]*d
 	return out, nil
 }
 
+// LinhasComEntregaNoEstado: as linhas com AE, Estado destinatário uf e
+// Previsão de Início a partir de desde (Controle de Escoltas: RJ).
+func (s *Store) LinhasComEntregaNoEstado(ctx context.Context, uf string, desde time.Time) ([]*domain.Trip, error) {
+	return s.queryTrips(ctx, s.r, "WHERE UPPER(TRIM(estado_destinatario)) = ? AND previsao_inicio >= ? AND TRIM(aut_embarque) <> '' ORDER BY previsao_inicio, id",
+		strings.ToUpper(strings.TrimSpace(uf)), desde.In(domain.Loc).Format(domain.DBTimeLayout))
+}
+
 // AEsDasViagens: a AE (normalizada) de cada linha informada.
 func (s *Store) AEsDasViagens(ctx context.Context, ids []int64) (map[int64]string, error) {
 	out := map[int64]string{}

@@ -9,8 +9,8 @@ import (
 	"aslam/internal/domain"
 )
 
-const colunas = `id, ano, mes, slc, situacao, viagem, data_solicitacao, motorista, placas, cliente, ponto_encontro, unidade,
-	data_agendamento, hora, qtd_entregas, entregas_feitas, valor, data_finalizacao, qtd_acl, observacao, versao, atualizado_em, atualizado_por`
+const colunas = `id, ano, mes, slc, situacao, viagem, data_solicitacao, motorista, placas, ponto_encontro, unidade,
+	data_agendamento, hora, valor, data_finalizacao, qtd_acl, observacao, versao, atualizado_em, atualizado_por`
 
 type leitor interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -25,16 +25,16 @@ func ler(ctx context.Context, db leitor, onde string, args ...any) ([]*Escolta, 
 	var out []*Escolta
 	for rows.Next() {
 		e := &Escolta{}
-		var slc, qtd, feitas, acl sql.NullInt64
+		var slc, acl sql.NullInt64
 		var valor sql.NullFloat64
 		var dSol, dAg, dFim sql.NullString
 		var situacao, em string
-		if err := rows.Scan(&e.ID, &e.Ano, &e.Mes, &slc, &situacao, &e.Viagem, &dSol, &e.Motorista, &e.Placas, &e.Cliente, &e.PontoEncontro,
-			&e.Unidade, &dAg, &e.Hora, &qtd, &feitas, &valor, &dFim, &acl, &e.Observacao, &e.Versao, &em, &e.AtualizadoPor); err != nil {
+		if err := rows.Scan(&e.ID, &e.Ano, &e.Mes, &slc, &situacao, &e.Viagem, &dSol, &e.Motorista, &e.Placas, &e.PontoEncontro,
+			&e.Unidade, &dAg, &e.Hora, &valor, &dFim, &acl, &e.Observacao, &e.Versao, &em, &e.AtualizadoPor); err != nil {
 			return nil, err
 		}
 		e.Situacao = Situacao(situacao)
-		e.SLC, e.QtdEntregas, e.EntregasFeitas, e.QtdACL = intPtr(slc), intPtr(qtd), intPtr(feitas), intPtr(acl)
+		e.SLC, e.QtdACL = intPtr(slc), intPtr(acl)
 		if valor.Valid {
 			v := valor.Float64
 			e.Valor = &v

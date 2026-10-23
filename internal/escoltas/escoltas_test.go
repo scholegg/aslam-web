@@ -105,8 +105,7 @@ func TestImportarPlanilha(t *testing.T) {
 	}
 	jan := porSLC(t, b, 2026, 1)
 	if e := jan[663]; e == nil || e.Situacao != Finalizada || e.Valor == nil || *e.Valor != 340 || e.Motorista != "EMERSON VIANA" ||
-		e.Placas != "RAW9A30/QCJ5703" || e.Unidade != "Ji-Paraná - RO" || e.Texto("data_agendamento") != "23/12/2025" || e.Hora != "05:00" ||
-		e.QtdEntregas == nil || *e.QtdEntregas != 1 {
+		e.Placas != "RAW9A30/QCJ5703" || e.Unidade != "Ji-Paraná - RO" || e.Texto("data_agendamento") != "23/12/2025" || e.Hora != "05:00" {
 		t.Errorf("finalizada de janeiro: %+v", e)
 	}
 	if e := jan[685]; e == nil || e.Situacao != Cancelada || e.Observacao != "AUTO FOI SOZINHO" || e.Unidade != "Matupá - MT" {
@@ -119,7 +118,7 @@ func TestImportarPlanilha(t *testing.T) {
 	if e := out[1175]; e == nil || e.Situacao != Finalizada || e.Valor != nil {
 		t.Errorf("VAZIO = finalizada sem valor: %+v", e)
 	}
-	if e := out[1220]; e == nil || e.Situacao != NoCliente || e.EntregasFeitas == nil || *e.EntregasFeitas != 1 || *e.QtdEntregas != 5 {
+	if e := out[1220]; e == nil || e.Situacao != NoCliente || e.Observacao != "" {
 		t.Errorf("fazendo entrega 01°/05: %+v", e)
 	}
 	if e := out[1230]; e == nil || e.Situacao != EmTransito || e.Unidade != "Nova Canaã do Norte - MT" {
@@ -167,7 +166,7 @@ func TestGravacoes(t *testing.T) {
 		t.Errorf("conflito não detectado: %v", err)
 	}
 	// Validações e normalizações.
-	for _, c := range []struct{ campo, valor string }{{"data_agendamento", "32/13/2026"}, {"hora", "25:00"}, {"valor", "abc"}, {"qtd_entregas", "-1"}, {"inventado", "x"}} {
+	for _, c := range []struct{ campo, valor string }{{"data_agendamento", "32/13/2026"}, {"hora", "25:00"}, {"valor", "abc"}, {"qtd_acl", "-1"}, {"cliente", "x"}, {"qtd_entregas", "2"}, {"inventado", "x"}} {
 		if _, err := b.GravarCampo(ctx, ana, res.ID, c.campo, c.valor, ""); err == nil {
 			t.Errorf("aceitou %s = %q", c.campo, c.valor)
 		}
@@ -196,12 +195,12 @@ func TestGravacoes(t *testing.T) {
 		t.Error("documento de fora da viagem")
 	}
 	e, err = b.MarcarEntregue(ctx, ana, res.ID, "502", true, docs)
-	if err != nil || e.Situacao != NoCliente || e.EntregasFeitas == nil || *e.EntregasFeitas != 1 {
+	if err != nil || e.Situacao != NoCliente {
 		t.Fatalf("primeira entrega: %v %+v", err, e)
 	}
 	e, _ = b.MarcarEntregue(ctx, ana, res.ID, "502", true, docs) // de novo: nada muda
 	e, err = b.MarcarEntregue(ctx, ana, res.ID, "500-501", true, docs)
-	if err != nil || e.Situacao != Finalizada || e.DataFinalizacao == nil || *e.EntregasFeitas != 2 {
+	if err != nil || e.Situacao != Finalizada || e.DataFinalizacao == nil {
 		t.Fatalf("todas entregues: %v %+v", err, e)
 	}
 	ent, _ := b.Entregues(ctx, []int64{res.ID})
@@ -209,7 +208,7 @@ func TestGravacoes(t *testing.T) {
 		t.Errorf("entregues gravadas: %+v", ent)
 	}
 	e, _ = b.MarcarEntregue(ctx, ana, res.ID, "502", false, docs)
-	if e.Situacao != NoCliente || *e.EntregasFeitas != 1 {
+	if ent, _ := b.Entregues(ctx, []int64{res.ID}); e.Situacao != NoCliente || len(ent[res.ID]) != 1 {
 		t.Errorf("desmarcar volta para No cliente: %+v", e)
 	}
 

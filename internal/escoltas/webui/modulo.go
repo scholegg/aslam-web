@@ -218,6 +218,19 @@ func idDaRota(q *req) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
+// sincronizar: as viagens do painel com entrega no RJ entram sozinhas no
+// controle, a cada abertura e recarga da tela. Uma falha aqui fica no log e
+// não impede a tela.
+func (m *Modulo) sincronizar(ctx context.Context) {
+	linhas, err := m.aslam.LinhasComEntregaNoEstado(ctx, escoltas.UFPainel, escoltas.InicioPainel)
+	if err == nil {
+		_, err = m.b.IncluirViagens(ctx, escoltas.ViagensDoPainel(linhas))
+	}
+	if err != nil {
+		m.host.Logf("Controle de Escoltas: viagens do painel: %v", err)
+	}
+}
+
 // documentosDe: as linhas do painel de cada viagem (AE) informada.
 func (m *Modulo) documentosDe(ctx context.Context, viagens []string) (map[string][]docPainel, error) {
 	linhas, err := m.aslam.LinhasDasAEs(ctx, viagens)

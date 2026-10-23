@@ -102,6 +102,8 @@ As escoltas solicitadas para as entregas no Rio de Janeiro, mês a mês (uma aba
 
 - **Situações:** Em trânsito → No cliente ⇄ No estacionamento (entre uma entrega e outra) → Finalizada; Reservada (nº SLC guardado sem dados) e Cancelada. Os indicadores contam as escoltas do mês por situação e somam o valor.
 - **Viagem:** a AE do painel. Com ela, a tela mostra os documentos da viagem (linhas do painel) e um "Entregue" para cada um; com todos entregues, a escolta fica Finalizada (a data de finalização é a do dia, se estava vazia).
+- **Viagens do painel:** a cada abertura (e recarga) da tela, as viagens (AE) do painel com alguma entrega com Estado destinatário RJ e Previsão de Início a partir de 22/10/2026 entram sozinhas: Em trânsito, com o próximo nº SLC, na competência da previsão de início, com motorista, placas (veículo/carreta) e unidade (cidade de origem). A viagem que já tem escolta só completa o que estiver vazio; cada viagem entra uma vez (tabela `viagens_painel`), mesmo que a escolta mude de viagem depois. O histórico assina "Painel (automático)".
+- **Colunas:** Cliente e Entregas saíram da tela e do banco (migração 002): os documentos e as entregas vêm da viagem no painel.
 - **Acesso:** tela "Controle de Escoltas" na grade de Administração → Usuários (Visualização consulta; Edição grava; Acesso total também reserva nº SLC). Nenhum modelo libera a tela: cada usuário é liberado na grade.
 - **Importação:** `aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]`. A situação vem do que a planilha escreve no valor ("CHEGANDO", "FAZENDO ENTREGA" com o progresso "01°/05", "VAZIO", "CANCELADO" com o motivo). Backup: `aslam escoltas backup -destino X.db`.
 
