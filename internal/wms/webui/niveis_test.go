@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"aslam/internal/domain"
 	"aslam/internal/store"
 	"aslam/internal/web"
 	"aslam/internal/wms"
@@ -102,7 +103,8 @@ func TestNiveisDoWMS(t *testing.T) {
 		return &cliente{t: t, h: h, tok: tok, csrf: sess.CSRF}
 	}
 	adm := entrar("admin")
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}); rec.Code != 200 {
+	// Carregamento hoje: carga com mais de 2 dias é só leitura para quem não administra.
+	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {domain.Now().Format("02/01/2006")}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d", rec.Code)
 	}
 	apontar := func(c *cliente) int {
