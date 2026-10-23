@@ -76,7 +76,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 | `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
 | `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
-| `internal/averbacao`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Controle de Averbação (/averbacao), com banco próprio; veja abaixo |
+| `internal/averbacao`, `internal/relpdf`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Conferência da Averbação (/averbacao), sem banco; veja abaixo |
 
 ## Testes
 
@@ -108,15 +108,15 @@ As escoltas solicitadas para as entregas no Rio de Janeiro, mês a mês (uma aba
 - **Acesso:** tela "Controle de Escoltas" na grade de Administração → Usuários (Visualização consulta; Edição grava; Acesso total também reserva nº SLC). Nenhum modelo libera a tela: cada usuário é liberado na grade.
 - **Importação:** `aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]`. A situação vem do que a planilha escreve no valor ("CHEGANDO", "FAZENDO ENTREGA" com o progresso "01°/05", "VAZIO", "CANCELADO" com o motivo). Backup: `aslam escoltas backup -destino X.db`.
 
-## Controle de Averbação (/averbacao)
+## Conferência da Averbação (/averbacao)
 
-A planilha de averbação virada tela: confere, dia a dia e por unidade, o faturamento a averbar (das notas fiscais de saída do ERP) com o que foi averbado no seguro de transporte. Banco próprio: `averbacao.db` (`ASLAM_AVERBACAO_DB`; no Fly, `/data/averbacao.db`, com réplica no Litestream e backup diário `averbacao-AAAAMMDD-HHMMSS.db`).
+A planilha de averbação virada tela, **sem banco de dados**: confere se tudo o que foi faturado nas categorias foi averbado no seguro de transporte. O relatório enviado é lido e conferido na hora; os dados lidos vão e voltam assinados (HMAC) na própria página para recalcular e gerar o PDF, e somem ao sair da tela (a assinatura vale até o servidor reiniciar).
 
-- **Faturamento a averbar:** NF-e transmitidas das empresas 2 (Sinop), 3 (Matupá) e 6 (Nova Canaã), itens das categorias 65, 67, 517, 520, 650, 651 e 660, com destino (UF) fora de MT (exportação entra), pela data de emissão. A regra fica em `internal/averbacao/regra.go` e vale na hora para todas as notas já importadas.
-- **Importação:** o relatório de notas de saída do ERP (o da aba DADOS), pela tela (acesso total) ou `aslam averbacao importar -arquivo X.xlsx [-controle] [-simular]`. Cada nota (pela chave de acesso) substitui a que já estava; a nota colada mais de uma vez no arquivo conta uma vez; outras empresas ficam de fora. Com `-controle` (na tela, a caixa de seleção), traz também o averbado, o casco e as ocorrências da aba PLANILHA INFORMAÇÃO, só nos dias ainda sem lançamento.
-- **Lançamento:** por unidade e dia, o averbado (e o casco, só informativo: não entra na conta). Diferença = averbado − faturamento. Status: Averbado (bate), Com ocorrência (diferença com ocorrência registrada), Divergente (diferença sem ocorrência), Pendente (falta o averbado), Sem movimento.
-- **Ocorrências:** mercado (MI/ME), nota(s), valor, motivo e data de averbação; incluídas, corrigidas e excluídas na linha do dia, que também mostra as notas do faturamento.
-- **Acesso:** tela "Controle de Averbação" na grade de Administração → Usuários (Visualização consulta; Edição lança e registra ocorrências; Acesso total também importa). Nenhum modelo libera a tela: cada usuário é liberado na grade. Backup: `aslam averbacao backup -destino X.db`.
+- **Faturamento das categorias:** NF-e transmitidas das empresas 2 (Sinop), 3 (Matupá) e 6 (Nova Canaã), itens das categorias 65, 67, 517, 520, 650, 651 e 660, com destino (UF) fora de MT (exportação entra), pela data de emissão. A regra fica em `internal/averbacao/regra.go`. A nota colada mais de uma vez no relatório conta uma vez; outras empresas ficam de fora.
+- **Averbado:** o total de cada dia por unidade. Vem da aba PLANILHA INFORMAÇÃO quando o arquivo a tem (coluna AVERBADO TOTAL DO DIA); senão, é digitado na tabela (e pode ser corrigido: a conferência recalcula).
+- **Conferência:** por unidade e dia, averbado − faturamento. Na sobra (averbado a mais), a tela procura as notas fora das categorias do dia cuja soma é exatamente a sobra (prováveis averbações indevidas); na falta, as notas das categorias que somam a falta (prováveis não averbadas). Sem combinação exata, o dia vai para "diferenças sem notas que as expliquem".
+- **Relatório:** indicadores, gráficos (faturamento × averbado por unidade; averbado fora das categorias por categoria), as listas de notas e a conferência por dia, na tela e em PDF (gerado no servidor por `internal/relpdf`, sem dependências).
+- **Acesso:** tela "Conferência da Averbação" na grade de Administração → Usuários (Visualização faz tudo: não há o que gravar). Nenhum modelo libera a tela: cada usuário é liberado na grade.
 
 ## WMS de Expedição (/wms)
 

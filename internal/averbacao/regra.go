@@ -1,6 +1,11 @@
+// Package averbacao é a conferência da averbação: o faturamento de cada
+// unidade por dia (notas fiscais de saída do relatório do ERP) comparado
+// com o total averbado no seguro de transporte. Tudo em memória: o arquivo
+// é lido, conferido e esquecido; nada vai para banco.
 package averbacao
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -9,6 +14,13 @@ import (
 
 	"aslam/internal/domain"
 )
+
+// Erro: mensagem pronta para a tela.
+type Erro struct{ Msg string }
+
+func (e *Erro) Error() string { return e.Msg }
+
+func erro(format string, a ...any) error { return &Erro{fmt.Sprintf(format, a...)} }
 
 // Unidade: uma unidade (frigorífico) e o código da empresa dela no ERP.
 type Unidade struct {
@@ -56,8 +68,9 @@ func unidadePeloNome(s string) (Unidade, bool) {
 	return Unidade{}, false
 }
 
-// Regra do faturamento a averbar: as NF-e transmitidas das unidades com
-// itens destas categorias e destino fora de MT (exportação entra).
+// Regra do faturamento a averbar (verificável): as NF-e transmitidas das
+// unidades, nos itens destas categorias, com destino fora de MT (a
+// exportação entra).
 var Categorias = []int{65, 67, 517, 520, 650, 651, 660}
 
 // UFForaDaAverbacao: o destino que não entra (a origem das unidades).
@@ -89,74 +102,14 @@ func CategoriasTexto() string {
 	return strings.Join(s[:len(s)-1], ", ") + " e " + s[len(s)-1]
 }
 
-// Status do dia de uma unidade.
-type Status string
-
-const (
-	SemMovimento Status = "sem_movimento" // sem faturamento e sem averbado lançado
-	Pendente     Status = "pendente"      // tem faturamento, falta o averbado
-	Averbado     Status = "averbado"      // averbado = faturamento
-	Justificado  Status = "justificado"   // diferença com ocorrência que a explica
-	Divergente   Status = "divergente"    // diferença sem ocorrência
-)
-
-// StatusCards: os status com indicador, na ordem da tela.
-var StatusCards = []Status{Averbado, Justificado, Divergente, Pendente}
-
-// Nome do status nas telas.
-func (s Status) Nome() string {
-	switch s {
-	case SemMovimento:
-		return "Sem movimento"
-	case Pendente:
-		return "Pendente"
-	case Averbado:
-		return "Averbado"
-	case Justificado:
-		return "Com ocorrência"
-	case Divergente:
-		return "Divergente"
+// RegraTexto: a regra por extenso (tela e PDF).
+func RegraTexto() string {
+	var es []string
+	for _, u := range Unidades {
+		es = append(es, fmt.Sprintf("%d (%s)", u.Empresa, u.Nome))
 	}
-	return string(s)
-}
-
-// Tom: a cor do status (classes tone-* do Aslam).
-func (s Status) Tom() string {
-	switch s {
-	case Averbado:
-		return "pos"
-	case Justificado:
-		return "warn"
-	case Divergente:
-		return "crit"
-	case Pendente:
-		return "info"
-	}
-	return "muted"
-}
-
-// Valido: o status existe.
-func (s Status) Valido() bool {
-	switch s {
-	case SemMovimento, Pendente, Averbado, Justificado, Divergente:
-		return true
-	}
-	return false
-}
-
-// StatusDoDia: averbado nil = não lançado.
-func StatusDoDia(faturamento float64, averbado *float64, ocorrencias int) Status {
-	switch {
-	case averbado == nil && centavos(faturamento) == 0:
-		return SemMovimento
-	case averbado == nil:
-		return Pendente
-	case centavos(*averbado-faturamento) == 0:
-		return Averbado
-	case ocorrencias > 0:
-		return Justificado
-	}
-	return Divergente
+	return fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra), pela data de emissão.",
+		strings.Join(es[:len(es)-1], ", ")+" e "+es[len(es)-1], CategoriasTexto(), UFForaDaAverbacao)
 }
 
 // centavos: o valor arredondado em centavos (somas de float).
@@ -174,8 +127,8 @@ func chave(s string) string {
 		"ú", "u", "Ú", "U", "ç", "c", "Ç", "C").Replace(limpar(s)))
 }
 
-// lerDinheiro: "1.234,56", "1234.56", "R$ 1.234,56"; vazio = nil.
-func lerDinheiro(rotulo, s string) (*float64, error) {
+// LerDinheiro: "1.234,56", "1234.56", "R$ 1.234,56"; vazio = nil.
+func LerDinheiro(rotulo, s string) (*float64, error) {
 	s = limpar(s)
 	if s == "" {
 		return nil, nil

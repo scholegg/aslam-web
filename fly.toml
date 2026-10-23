@@ -17,7 +17,6 @@ swap_size_mb = 512
   ASLAM_WMS_DB = "/data/wms.db"
   ASLAM_FISCAL_DB = "/data/fiscal.db"
   ASLAM_ESCOLTAS_DB = "/data/escoltas.db"
-  ASLAM_AVERBACAO_DB = "/data/averbacao.db"
   ASLAM_BACKUP_DIR = "/data/backups"
   ASLAM_BACKUP_KEEP = "7"
   ASLAM_BACKUP_HOUR = "2"

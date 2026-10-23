@@ -114,13 +114,6 @@ Importação da planilha (só com o banco vazio, ou com `-substituir`): envie o
 arquivo para `/data` e rode `aslam escoltas importar-planilha -arquivo /data/X.xlsx -simular`
 e, conferido o relatório, sem `-simular`.
 
-O Controle de Averbação (/averbacao) também tem banco próprio, `/data/averbacao.db`,
-com réplica no mesmo bucket (caminho `averbacao.db`) e backup diário
-(`averbacao-AAAAMMDD-HHMMSS.db`). Backup manual:
-`fly ssh console -C "aslam averbacao backup -destino /data/backups/averbacao-manual.db"`.
-O relatório de notas do ERP é importado pela própria tela (acesso total), ou
-com `aslam averbacao importar -arquivo /data/X.xlsx [-controle] -simular`.
-
 O banco fiscal (peso e autorização de cada NF, CTe, descarga e diferença),
 `/data/fiscal.db`, também tem réplica própria (caminho `fiscal.db`) e backup
 diário (`fiscal-AAAAMMDD-HHMMSS.db`). Ele é anexado ao `aslam.db` pelo Aslam:

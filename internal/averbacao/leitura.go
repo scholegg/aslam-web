@@ -1,9 +1,6 @@
 package averbacao
 
 import (
-	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -17,70 +14,68 @@ import (
 	"aslam/internal/domain"
 )
 
-// DiferencaControle: dia em que o faturamento da planilha de controle não
-// bate com o calculado pelas notas.
-type DiferencaControle struct {
-	Unidade, Data       string
-	Planilha, Calculado float64
+// Nota: uma NF de saída de uma unidade, com o valor que entra na regra
+// (verificável) e o que fica fora dela (outra categoria ou destino MT).
+type Nota struct {
+	Unidade      string  `json:"u"`
+	Data         string  `json:"d"` // emissão, aaaa-mm-dd
+	Serie        string  `json:"s,omitempty"`
+	Numero       string  `json:"n"`
+	Destinatario string  `json:"r,omitempty"`
+	UF           string  `json:"uf,omitempty"`
+	Categoria    int     `json:"c,omitempty"` // a do maior item fora da regra (ou a do maior item)
+	Operacao     string  `json:"o,omitempty"`
+	Verificavel  float64 `json:"v,omitempty"`
+	Fora         float64 `json:"f,omitempty"`
 }
 
-// Relatorio da importação.
-type Relatorio struct {
-	Arquivo          string
-	Simulacao        bool
-	Linhas           int            // linhas de notas das unidades
-	Notas            int            // notas das unidades no arquivo
-	NotasNovas       int            // ainda não estavam no banco
-	NotasAtualizadas int            // já estavam: trocadas pelas do arquivo
-	NotasEmDobro     int            // coladas mais de uma vez no arquivo (contadas uma vez)
-	PorUnidade       map[string]int // notas por unidade
-	Ignoradas        map[int]int    // linhas de outras empresas, por código
-	De, Ate          string         // período de emissão (aaaa-mm-dd)
-	// Lançamentos da aba de controle (PLANILHA INFORMAÇÃO), se pedidos.
-	DiasControle        int
-	OcorrenciasControle int
-	DiasJaLancados      int // ficaram como estavam no banco
-	Diferencas          []DiferencaControle
+// MotivoFora: por que a nota (ou parte dela) não entra na regra.
+func (n Nota) MotivoFora() string {
+	if n.UF == UFForaDaAverbacao && categoriaEntra(n.Categoria) {
+		return fmt.Sprintf("Categoria %d com destino %s", n.Categoria, UFForaDaAverbacao)
+	}
+	if n.Operacao != "" {
+		return fmt.Sprintf("Categoria %d · %s", n.Categoria, n.Operacao)
+	}
+	return fmt.Sprintf("Categoria %d", n.Categoria)
 }
 
-var errSimulacao = errors.New("simulação")
+// Arquivo: o que foi lido do relatório (vai e volta assinado na tela, para
+// recalcular sem guardar nada).
+type Arquivo struct {
+	Nome         string      `json:"a"`
+	Notas        []Nota      `json:"ns"`
+	Linhas       int         `json:"l"`            // linhas de notas das unidades
+	NotasEmDobro int         `json:"dd,omitempty"` // coladas mais de uma vez (contadas uma vez)
+	Canceladas   int         `json:"cc,omitempty"` // não transmitidas: fora da conferência
+	Ignoradas    map[int]int `json:"ig,omitempty"` // linhas de outras empresas, por código
+	De           string      `json:"de"`
+	Ate          string      `json:"ate"`
+	// O averbado de cada dia, da aba de controle (só para começar a tela).
+	Averbados map[string]float64 `json:"-"`
+}
+
+// ChaveDia: "sinop|2026-10-09".
+func ChaveDia(unidade, data string) string { return unidade + "|" + data }
 
 // item: uma linha do relatório (um produto da nota).
 type item struct {
-	categoria                          *int64
+	categoria                          int
 	operacao, cfop, produto, descricao string
-	quantidade                         *float64
-	medida                             string
+	quantidade                         string
 	valor                              float64
 }
 
 func (it item) assinatura() string {
-	q := ""
-	if it.quantidade != nil {
-		q = strconv.FormatFloat(*it.quantidade, 'f', -1, 64)
-	}
-	c := ""
-	if it.categoria != nil {
-		c = strconv.FormatInt(*it.categoria, 10)
-	}
-	return strings.Join([]string{c, it.cfop, it.produto, it.descricao, q, strconv.FormatFloat(it.valor, 'f', -1, 64)}, "\x1f")
+	return strings.Join([]string{strconv.Itoa(it.categoria), it.cfop, it.produto, it.descricao, it.quantidade,
+		strconv.FormatFloat(it.valor, 'f', -1, 64)}, "\x1f")
 }
 
-// nota: uma nota fiscal do relatório, com os itens.
-type nota struct {
-	chave, unidade, serie, numero, emissao, situacao, uf, destinatario string
-	empresa                                                            int
-	itens                                                              []item
-}
-
-// linhaControle: uma linha da aba de controle da planilha.
-type linhaControle struct {
-	unidade, data             string
-	averbado, casco, fat      *float64
-	mercado, notas, motivo    string
-	valor                     *float64
-	dataAverbacao             string
-	temOcorrencia, temValores bool
+// nota lida, com os itens.
+type notaLida struct {
+	Nota
+	situacao string
+	itens    []item
 }
 
 // colunas pelo nome do cabeçalho (maiúsculas, sem acento).
@@ -110,24 +105,21 @@ func (c colunas) cel(l []string, nome string) string {
 	return limpar(l[j])
 }
 
-// Importar lê o relatório de notas fiscais de saída do ERP (o da aba DADOS:
+// Ler lê o relatório de notas fiscais de saída do ERP (o da aba DADOS:
 // Código Empresa, Série, Documento, Data Emissão, Chave de Acesso,
-// Categoria, Situação NFe, UF, Valor Total...) e grava as notas das
-// unidades. Cada nota do arquivo substitui a que já estava no banco; a nota
-// colada mais de uma vez no arquivo conta uma vez só. Com controle, também
-// grava o averbado, o casco e as ocorrências da aba de controle (PLANILHA
-// INFORMAÇÃO), só nos dias que ainda não têm lançamento.
-func Importar(ctx context.Context, b *Banco, autor Autor, r io.Reader, nome string, controle, simular bool) (*Relatorio, error) {
+// Categoria, Situação NFe, UF, Valor Total...) e, se houver, o averbado de
+// cada dia da aba de controle (PLANILHA INFORMAÇÃO). A nota colada mais de
+// uma vez no arquivo conta uma vez; outras empresas ficam de fora.
+func Ler(r io.Reader, nome string) (*Arquivo, error) {
 	f, err := excelize.OpenReader(r)
 	if err != nil {
-		return nil, fmt.Errorf("não foi possível abrir a planilha: %w", err)
+		return nil, erro("Não foi possível abrir o arquivo: envie o relatório .xlsx.")
 	}
 	defer f.Close()
-	rel := &Relatorio{Arquivo: nome, Simulacao: simular, PorUnidade: map[string]int{}, Ignoradas: map[int]int{}}
-	notas := map[string]*nota{}
+	a := &Arquivo{Nome: nome, Ignoradas: map[int]int{}, Averbados: map[string]float64{}}
+	notas := map[string]*notaLida{}
 	var ordem []string
-	var ctrl []linhaControle
-	achouNotas := false
+	achou := false
 	for _, aba := range f.GetSheetList() {
 		rows, err := f.Rows(aba)
 		if err != nil {
@@ -141,128 +133,99 @@ func Importar(ctx context.Context, b *Banco, autor Autor, r io.Reader, nome stri
 				rows.Close()
 				return nil, fmt.Errorf("aba %s: %w", aba, err)
 			}
-			switch tipo {
-			case "":
+			if tipo == "" {
 				if i >= 12 {
 					break
 				}
 				if c, ok := lerCabecalho(l, "CODIGO EMPRESA", "DOCUMENTO", "DATA EMISSAO", "CATEGORIA", "UF", "VALOR TOTAL"); ok {
-					cab, tipo, achouNotas = c, "notas", true
-				} else if c, ok := lerCabecalho(l, "UNIDADE", "DATA", "CASCO", "AVERBADO TOTAL DO DIA"); ok && controle {
+					cab, tipo, achou = c, "notas", true
+				} else if c, ok := lerCabecalho(l, "UNIDADE", "DATA", "AVERBADO TOTAL DO DIA"); ok {
 					cab, tipo = c, "controle"
 				}
 				continue
-			case "notas":
-				lerLinhaNota(cab, l, rel, notas, &ordem)
-			case "controle":
-				if lc, ok := lerLinhaControle(cab, l); ok {
-					ctrl = append(ctrl, lc)
-				}
 			}
-			if tipo == "" && i >= 12 {
-				break
+			if tipo == "notas" {
+				lerLinhaNota(cab, l, a, notas, &ordem)
+			} else {
+				lerLinhaControle(cab, l, a)
 			}
 		}
 		rows.Close()
 	}
-	if !achouNotas {
-		return nil, erro("Nenhuma aba com o relatório de notas (cabeçalho com Código Empresa, Documento, Data Emissão, Categoria, UF e Valor Total).")
+	if !achou {
+		return nil, erro("O arquivo não tem o relatório de notas (cabeçalho com Código Empresa, Documento, Data Emissão, Categoria, UF e Valor Total).")
 	}
-	// Nota colada mais de uma vez: todos os itens repetidos o mesmo número
-	// de vezes; fica uma cópia (itens iguais de verdade continuam).
 	for _, k := range ordem {
 		n := notas[k]
-		if g := tirarDobras(n); g > 1 {
-			rel.NotasEmDobro++
+		if tirarDobras(n) > 1 {
+			a.NotasEmDobro++
 		}
-		rel.Notas++
-		rel.PorUnidade[n.unidade]++
-		if rel.De == "" || n.emissao < rel.De {
-			rel.De = n.emissao
+		if n.situacao != SituacaoQueEntra {
+			a.Canceladas++
+			continue
 		}
-		if n.emissao > rel.Ate {
-			rel.Ate = n.emissao
+		somar(n)
+		a.Notas = append(a.Notas, n.Nota)
+		if a.De == "" || n.Data < a.De {
+			a.De = n.Data
+		}
+		if n.Data > a.Ate {
+			a.Ate = n.Data
 		}
 	}
-	if rel.Notas == 0 {
-		return nil, erro("O relatório não tem notas das unidades (empresas %s).", empresasTexto())
+	if len(a.Notas) == 0 {
+		return nil, erro("O relatório não tem notas transmitidas das unidades (empresas %d, %d e %d).", Unidades[0].Empresa, Unidades[1].Empresa, Unidades[2].Empresa)
 	}
-
-	err = b.Escrever(ctx, autor, func(tx *Tx) error {
-		res, err := tx.ExecContext(ctx, "INSERT INTO importacoes (em, usuario, arquivo, de, ate) VALUES (?, ?, ?, ?, ?)",
-			fmtHora(tx.agora), autor.Nome, nome, rel.De, rel.Ate)
-		if err != nil {
-			return err
+	sort.SliceStable(a.Notas, func(i, j int) bool {
+		x, y := a.Notas[i], a.Notas[j]
+		if x.Data != y.Data {
+			return x.Data < y.Data
 		}
-		imp, _ := res.LastInsertId()
-		for _, k := range ordem {
-			n := notas[k]
-			var id int64
-			err := tx.QueryRowContext(ctx, "SELECT id FROM notas WHERE chave = ?", n.chave).Scan(&id)
-			switch {
-			case err == sql.ErrNoRows:
-				res, err := tx.ExecContext(ctx, `INSERT INTO notas (chave, empresa, unidade, serie, numero, emissao, situacao, uf, destinatario, importacao_id)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, n.chave, n.empresa, n.unidade, n.serie, n.numero, n.emissao, n.situacao, n.uf, n.destinatario, imp)
-				if err != nil {
-					return err
-				}
-				id, _ = res.LastInsertId()
-				rel.NotasNovas++
-			case err != nil:
-				return err
-			default:
-				if _, err := tx.ExecContext(ctx, `UPDATE notas SET empresa = ?, unidade = ?, serie = ?, numero = ?, emissao = ?, situacao = ?, uf = ?,
-					destinatario = ?, importacao_id = ? WHERE id = ?`, n.empresa, n.unidade, n.serie, n.numero, n.emissao, n.situacao, n.uf, n.destinatario, imp, id); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, "DELETE FROM itens WHERE nota_id = ?", id); err != nil {
-					return err
-				}
-				rel.NotasAtualizadas++
-			}
-			for s, it := range n.itens {
-				var cat, qtd any
-				if it.categoria != nil {
-					cat = *it.categoria
-				}
-				if it.quantidade != nil {
-					qtd = *it.quantidade
-				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO itens (nota_id, seq, categoria, operacao, cfop, produto, descricao, quantidade, medida, valor)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, s+1, cat, it.operacao, it.cfop, it.produto, it.descricao, qtd, it.medida, it.valor); err != nil {
-					return err
-				}
-			}
+		if x.Unidade != y.Unidade {
+			return x.Unidade < y.Unidade
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE importacoes SET notas_novas = ?, notas_atualizadas = ? WHERE id = ?", rel.NotasNovas, rel.NotasAtualizadas, imp); err != nil {
-			return err
-		}
-		if err := tx.Historico("", "", "importar", "", fmt.Sprintf("%d nota(s) de %s (%d nova(s))", rel.Notas, nome, rel.NotasNovas)); err != nil {
-			return err
-		}
-		if err := importarControle(tx, ctrl, rel); err != nil {
-			return err
-		}
-		if simular {
-			return errSimulacao
-		}
-		return nil
+		return numeroMenor(x.Numero, y.Numero)
 	})
-	if err != nil && !errors.Is(err, errSimulacao) {
-		return nil, err
-	}
-	return rel, nil
+	return a, nil
 }
 
-func empresasTexto() string {
-	var s []string
-	for _, u := range Unidades {
-		s = append(s, fmt.Sprintf("%d %s", u.Empresa, u.Nome))
+func numeroMenor(a, b string) bool {
+	x, e1 := strconv.Atoi(a)
+	y, e2 := strconv.Atoi(b)
+	if e1 == nil && e2 == nil {
+		return x < y
 	}
-	return strings.Join(s, ", ")
+	return a < b
 }
 
-func lerLinhaNota(c colunas, l []string, rel *Relatorio, notas map[string]*nota, ordem *[]string) {
+// somar: o valor que entra na regra e o que fica fora; a categoria e a
+// operação que aparecem são as do maior item fora (ou do maior item).
+func somar(n *notaLida) {
+	var maior, maiorFora *item
+	for i := range n.itens {
+		it := &n.itens[i]
+		if categoriaEntra(it.categoria) && n.UF != UFForaDaAverbacao {
+			n.Verificavel += it.valor
+		} else {
+			n.Fora += it.valor
+			if maiorFora == nil || it.valor > maiorFora.valor {
+				maiorFora = it
+			}
+		}
+		if maior == nil || it.valor > maior.valor {
+			maior = it
+		}
+	}
+	n.Verificavel, n.Fora = arred(n.Verificavel), arred(n.Fora)
+	if maiorFora != nil {
+		maior = maiorFora
+	}
+	if maior != nil {
+		n.Categoria, n.Operacao = maior.categoria, maior.operacao
+	}
+}
+
+func lerLinhaNota(c colunas, l []string, a *Arquivo, notas map[string]*notaLida, ordem *[]string) {
 	empTxt := c.cel(l, "CODIGO EMPRESA")
 	if empTxt == "" {
 		return // linha vazia ou de totais
@@ -273,14 +236,14 @@ func lerLinhaNota(c colunas, l []string, rel *Relatorio, notas map[string]*nota,
 	}
 	u, ok := unidadeDaEmpresa(int(emp))
 	if !ok {
-		rel.Ignoradas[int(emp)]++
+		a.Ignoradas[int(emp)]++
 		return
 	}
-	emissao := dataCelula(c.cel(l, "DATA EMISSAO"))
-	if emissao == "" {
+	data := dataCelula(c.cel(l, "DATA EMISSAO"))
+	if data == "" {
 		return
 	}
-	rel.Linhas++
+	a.Linhas++
 	serie, num := textoNumero(c.cel(l, "SERIE")), textoNumero(c.cel(l, "DOCUMENTO"))
 	k := strings.ReplaceAll(c.cel(l, "CHAVE DE ACESSO"), " ", "")
 	if len(k) < 20 {
@@ -288,26 +251,26 @@ func lerLinhaNota(c colunas, l []string, rel *Relatorio, notas map[string]*nota,
 	}
 	n := notas[k]
 	if n == nil {
-		n = &nota{chave: k, unidade: u.Key, empresa: int(emp), serie: serie, numero: num, emissao: emissao,
-			situacao: c.cel(l, "SITUACAO NFE"), uf: strings.ToUpper(c.cel(l, "UF")), destinatario: c.cel(l, "RAZAO SOCIAL")}
+		n = &notaLida{Nota: Nota{Unidade: u.Key, Data: data, Serie: serie, Numero: num, Destinatario: c.cel(l, "RAZAO SOCIAL"),
+			UF: strings.ToUpper(c.cel(l, "UF"))}, situacao: c.cel(l, "SITUACAO NFE")}
 		notas[k] = n
 		*ordem = append(*ordem, k)
 	}
-	it := item{operacao: c.cel(l, "OPERACAO"), cfop: textoNumero(c.cel(l, "CFOP")), produto: textoNumero(c.cel(l, "PRODUTO")),
-		descricao: c.cel(l, "DESCRICAO"), medida: c.cel(l, "UNIDADE")}
-	if cat, ok := inteiro(c.cel(l, "CATEGORIA")); ok {
-		it.categoria = &cat
+	if strings.TrimSpace(n.Numero) == "" {
+		n.Numero = num
 	}
-	if q, ok := numero(c.cel(l, "QUANTIDADE")); ok {
-		it.quantidade = &q
+	it := item{operacao: c.cel(l, "OPERACAO"), cfop: textoNumero(c.cel(l, "CFOP")), produto: textoNumero(c.cel(l, "PRODUTO")),
+		descricao: c.cel(l, "DESCRICAO"), quantidade: c.cel(l, "QUANTIDADE")}
+	if cat, ok := inteiro(c.cel(l, "CATEGORIA")); ok {
+		it.categoria = int(cat)
 	}
 	it.valor, _ = numero(c.cel(l, "VALOR TOTAL"))
 	n.itens = append(n.itens, it)
 }
 
 // tirarDobras: com todos os itens repetidos k vezes (a nota colada k vezes),
-// deixa uma cópia; devolve k.
-func tirarDobras(n *nota) int {
+// deixa uma cópia; devolve k. Itens iguais de verdade continuam.
+func tirarDobras(n *notaLida) int {
 	cont := map[string]int{}
 	for _, it := range n.itens {
 		cont[it.assinatura()]++
@@ -322,11 +285,11 @@ func tirarDobras(n *nota) int {
 	vistos := map[string]int{}
 	var itens []item
 	for _, it := range n.itens {
-		a := it.assinatura()
-		if vistos[a] < cont[a]/g {
+		s := it.assinatura()
+		if vistos[s] < cont[s]/g {
 			itens = append(itens, it)
 		}
-		vistos[a]++
+		vistos[s]++
 	}
 	n.itens = itens
 	return g
@@ -339,107 +302,19 @@ func mdc(a, b int) int {
 	return a
 }
 
-func lerLinhaControle(c colunas, l []string) (linhaControle, bool) {
+// lerLinhaControle: o averbado do dia da unidade, da aba de controle.
+func lerLinhaControle(c colunas, l []string, a *Arquivo) {
 	u, ok := unidadePeloNome(c.cel(l, "UNIDADE"))
 	if !ok {
-		return linhaControle{}, false
+		return
 	}
 	data := dataCelula(c.cel(l, "DATA"))
 	if data == "" {
-		return linhaControle{}, false
+		return
 	}
-	lc := linhaControle{unidade: u.Key, data: data, mercado: strings.ToUpper(c.cel(l, "MERCADO")),
-		notas: textoNumero(c.cel(l, "NOTA FISCAL")), motivo: c.cel(l, "MOTIVO"), dataAverbacao: dataCelula(c.cel(l, "DATA DE AVERBACAO"))}
-	if lc.mercado != "MI" && lc.mercado != "ME" {
-		lc.mercado = ""
+	if v, ok := numero(c.cel(l, "AVERBADO TOTAL DO DIA")); ok && v >= 0 {
+		a.Averbados[ChaveDia(u.Key, data)] = arred(v)
 	}
-	if v, ok := numero(c.cel(l, "AVERBADO TOTAL DO DIA")); ok {
-		v = arred(v)
-		lc.averbado = &v
-	}
-	if v, ok := numero(c.cel(l, "CASCO")); ok {
-		v = arred(v)
-		lc.casco = &v
-	}
-	if v, ok := numero(c.cel(l, "FATURAMENTO TOTAL DO DIA")); ok {
-		v = arred(v)
-		lc.fat = &v
-	}
-	if v, ok := numero(c.cel(l, "VALOR NF")); ok {
-		v = arred(v)
-		lc.valor = &v
-	}
-	lc.temOcorrencia = lc.notas != "" || lc.valor != nil || lc.motivo != ""
-	lc.temValores = lc.averbado != nil || lc.casco != nil
-	return lc, lc.temOcorrencia || lc.temValores
-}
-
-// importarControle grava os lançamentos da aba de controle nos dias que
-// ainda não têm nada (averbado, casco ou ocorrência) no banco.
-func importarControle(tx *Tx, ls []linhaControle, rel *Relatorio) error {
-	if len(ls) == 0 {
-		return nil
-	}
-	de, ate := ls[0].data, ls[0].data
-	for _, l := range ls {
-		de, ate = min(de, l.data), max(ate, l.data)
-	}
-	fats, err := faturamentos(tx.ctx, tx, de, ate)
-	if err != nil {
-		return err
-	}
-	for _, l := range ls {
-		var n int
-		if err := tx.QueryRowContext(tx.ctx, "SELECT (SELECT COUNT(*) FROM dias WHERE unidade = ? AND data = ?) + (SELECT COUNT(*) FROM ocorrencias WHERE unidade = ? AND data = ?)",
-			l.unidade, l.data, l.unidade, l.data).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			rel.DiasJaLancados++
-			continue
-		}
-		if l.temValores {
-			if _, err := tx.ExecContext(tx.ctx, "INSERT INTO dias (unidade, data, averbado, casco, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?)",
-				l.unidade, l.data, ptr(l.averbado), ptr(l.casco), fmtHora(tx.agora), tx.autor.Nome); err != nil {
-				return err
-			}
-			rel.DiasControle++
-		}
-		if l.temOcorrencia {
-			var dataAv any
-			if l.dataAverbacao != "" {
-				dataAv = l.dataAverbacao
-			}
-			if _, err := tx.ExecContext(tx.ctx, `INSERT INTO ocorrencias (unidade, data, mercado, notas, valor, motivo, data_averbacao, criado_em, atualizado_em, atualizado_por)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, l.unidade, l.data, l.mercado, l.notas, ptr(l.valor), l.motivo, dataAv,
-				fmtHora(tx.agora), fmtHora(tx.agora), tx.autor.Nome); err != nil {
-				return err
-			}
-			rel.OcorrenciasControle++
-		}
-		if err := tx.Historico(l.unidade, l.data, "importar controle", "", "averbado "+FmtValor(l.averbado)); err != nil {
-			return err
-		}
-		if l.fat != nil {
-			if calc := fats[diaKey{l.unidade, l.data}].Valor; centavos(calc-*l.fat) != 0 {
-				rel.Diferencas = append(rel.Diferencas, DiferencaControle{Unidade: l.unidade, Data: l.data, Planilha: *l.fat, Calculado: calc})
-			}
-		}
-	}
-	sort.Slice(rel.Diferencas, func(i, j int) bool {
-		if rel.Diferencas[i].Data != rel.Diferencas[j].Data {
-			return rel.Diferencas[i].Data < rel.Diferencas[j].Data
-		}
-		return rel.Diferencas[i].Unidade < rel.Diferencas[j].Unidade
-	})
-	return nil
-}
-
-func ptr(v *float64) any {
-	if v == nil {
-		return nil
-	}
-	return *v
 }
 
 // numero: o valor bruto da célula (ponto decimal) ou texto "1.234,56".
@@ -465,8 +340,7 @@ func inteiro(s string) (int64, bool) {
 	return int64(f), true
 }
 
-// textoNumero: "90180" (e não "90180.0" ou "9.018E4") para número; o texto
-// como está.
+// textoNumero: "90180" (e não "90180.0") para número; o texto como está.
 func textoNumero(s string) string {
 	if n, ok := inteiro(s); ok && !strings.ContainsAny(s, "-/") {
 		return strconv.FormatInt(n, 10)

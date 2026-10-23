@@ -1,94 +1,53 @@
 package webui
 
 import (
-	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
-	"strconv"
+	"sort"
 	"strings"
 	"time"
 
 	"aslam/internal/averbacao"
 	"aslam/internal/domain"
-	"aslam/internal/store"
 	"aslam/internal/web"
 )
 
-type mesOpt struct {
-	Valor, Rotulo string
-	Dias          int
-	On            bool
+// barra: uma barra dos gráficos (largura em % do maior valor).
+type barra struct {
+	Rotulo string
+	Valor  float64
+	Pct    float64
+	Notas  int
 }
 
-// card: um status com a quantidade de dias (unidade × dia) nele.
-type card struct {
-	S, Nome, Tom, Icone string
-	N                   int
-	On                  bool
+// grupo: faturamento × averbado de uma unidade.
+type grupo struct {
+	U        averbacao.Unidade
+	Fat, Av  barra
+	Dif      float64
+	DifTom   string // zero, falta, sobra
+	SemAverb float64
 }
 
-// resumoUnidade: o mês de uma unidade (como o GRÁFICO FATURAMENTO).
-type resumoUnidade struct {
-	U                                        averbacao.Unidade
-	Faturamento, Averbado, Diferenca, Ocorr  float64
-	Dias, Lancados, Divergentes, Ocorrencias int
+// sit: um filtro de situação com a quantidade de dias nela.
+type sit struct {
+	S, Nome, Tom string
+	N            int
 }
 
-// linha: um dia de uma unidade na tabela.
-type linha struct {
-	D    *averbacao.Dia
-	ID   string // avb-sinop-20261009
-	Pode bool
-}
-
-// telaView: a tela inteira (ou só o corpo, nas recargas).
+// telaView: a página (sem conferência) ou o resultado de uma.
 type telaView struct {
-	Meses        []mesOpt
-	Comp         string // "2026-10"
-	CompRotulo   string // "OUTUBRO/2026"
-	U, S         string
-	Unidades     []averbacao.Unidade
-	Cards        []card
-	Faturamento  float64
-	Averbado     float64
-	Diferenca    float64
-	APendente    float64 // faturamento dos dias sem averbado lançado
-	Resumo       []resumoUnidade
-	Linhas       []linha
-	Total        int // dias (unidade × dia) do mês, na unidade escolhida
-	PodeEditar   bool
-	PodeImportar bool
-	Motivos      []string
-	Regra        string
-	Importacao   *averbacao.Importacao
-	Ok, Erro     string
-}
-
-var icones = map[averbacao.Status]string{
-	averbacao.Averbado: "entregue", averbacao.Justificado: "lista", averbacao.Divergente: "alerta", averbacao.Pendente: "relogio",
-}
-
-// competencia lida de "2026-10"; ok=false quando vazia ou inválida.
-func competencia(s string) (ano, mes int, ok bool) {
-	a, m, achou := strings.Cut(strings.TrimSpace(s), "-")
-	if !achou {
-		return 0, 0, false
-	}
-	ano, e1 := strconv.Atoi(a)
-	mes, e2 := strconv.Atoi(m)
-	return ano, mes, e1 == nil && e2 == nil && mes >= 1 && mes <= 12 && ano >= 2000 && ano <= 2100
-}
-
-func pad2(n int) string {
-	if n < 10 {
-		return "0" + strconv.Itoa(n)
-	}
-	return strconv.Itoa(n)
-}
-
-func idLinha(d *averbacao.Dia) string {
-	return "avb-" + d.Unidade.Key + "-" + strings.ReplaceAll(d.Data, "-", "")
+	Sits     []sit
+	C        *averbacao.Conferencia
+	Dados    string            // o arquivo lido, assinado (vai e volta)
+	Valores  map[string]string // averbado digitado, por "unidade|data"
+	Erros    map[string]string // averbado inválido, por "unidade|data"
+	Grupos   []grupo
+	Motivos  []barra
+	Regra    string
+	Unidades []averbacao.Unidade
 }
 
 var semana = []string{"dom", "seg", "ter", "qua", "qui", "sex", "sáb"}
@@ -101,278 +60,158 @@ func diaSemana(iso string) string {
 	return semana[t.Weekday()]
 }
 
-// montar: a competência pedida (c) ou, sem ela, a atual (se tem dados) ou a
-// última; u filtra a unidade e s o status.
-func (m *Modulo) montar(q *req, c string) (*telaView, error) {
-	ctx := q.r.Context()
-	meses, err := m.b.Meses(ctx)
-	if err != nil {
-		return nil, err
+func tomDif(v float64) string {
+	switch c := math.Round(v * 100); {
+	case c == 0:
+		return "zero"
+	case c < 0:
+		return "falta"
 	}
-	v := &telaView{U: q.r.FormValue("u"), S: q.r.FormValue("s"), Unidades: averbacao.Unidades, PodeEditar: q.nivel >= store.Edicao,
-		PodeImportar: q.nivel >= store.AcessoTotal, Motivos: averbacao.Motivos,
-		Regra: fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra).",
-			empresas(), averbacao.CategoriasTexto(), averbacao.UFForaDaAverbacao)}
-	if _, ok := averbacao.UnidadePorKey(v.U); !ok {
-		v.U = ""
-	}
-	if !averbacao.Status(v.S).Valido() {
-		v.S = ""
-	}
-	ano, mes, ok := competencia(c)
-	if !ok {
-		agora := domain.Now()
-		ano, mes = agora.Year(), int(agora.Month())
-		tem := false
-		for _, x := range meses {
-			tem = tem || (x.Ano == ano && x.Mes == mes)
-		}
-		if !tem && len(meses) > 0 {
-			ano, mes = meses[len(meses)-1].Ano, meses[len(meses)-1].Mes
-		}
-	}
-	v.Comp = strconv.Itoa(ano) + "-" + pad2(mes)
-	v.CompRotulo = strings.ToUpper(domain.MonthName(mes)) + "/" + strconv.Itoa(ano)
-	for i := len(meses) - 1; i >= 0; i-- {
-		x := meses[i]
-		v.Meses = append(v.Meses, mesOpt{Valor: strconv.Itoa(x.Ano) + "-" + pad2(x.Mes), Rotulo: domain.MonthName(x.Mes) + "/" + strconv.Itoa(x.Ano),
-			Dias: x.Dias, On: x.Ano == ano && x.Mes == mes})
-	}
-	ds, err := m.b.DiasDoMes(ctx, ano, mes)
-	if err != nil {
-		return nil, err
-	}
-	n := map[averbacao.Status]int{}
-	resumo := map[string]*resumoUnidade{}
-	for _, u := range averbacao.Unidades {
-		resumo[u.Key] = &resumoUnidade{U: u}
-	}
-	for _, d := range ds {
-		r := resumo[d.Unidade.Key]
-		r.Faturamento += d.Faturamento
-		if d.Status != averbacao.SemMovimento {
-			r.Dias++
-		}
-		if d.Averbado != nil {
-			r.Averbado += *d.Averbado
-			r.Diferenca += *d.Diferenca()
-			r.Lancados++
-		}
-		if d.Status == averbacao.Divergente {
-			r.Divergentes++
-		}
-		r.Ocorrencias += len(d.Ocorrencias)
-		r.Ocorr += d.ValorOcorrencias()
-		if v.U != "" && d.Unidade.Key != v.U {
-			continue
-		}
-		v.Total++
-		n[d.Status]++
-		v.Faturamento += d.Faturamento
-		if d.Averbado != nil {
-			v.Averbado += *d.Averbado
-			v.Diferenca += *d.Diferenca()
-		} else {
-			v.APendente += d.Faturamento
-		}
-		if v.S != "" && string(d.Status) != v.S {
-			continue
-		}
-		v.Linhas = append(v.Linhas, linha{D: d, ID: idLinha(d), Pode: v.PodeEditar})
-	}
-	for _, s := range averbacao.StatusCards {
-		v.Cards = append(v.Cards, card{S: string(s), Nome: s.Nome(), Tom: s.Tom(), Icone: icones[s], N: n[s], On: v.S == string(s)})
-	}
-	for _, u := range averbacao.Unidades {
-		v.Resumo = append(v.Resumo, *resumo[u.Key])
-	}
-	v.Importacao, err = m.b.UltimaImportacao(ctx)
-	return v, err
+	return "sobra"
 }
 
-func empresas() string {
-	var s []string
-	for _, u := range averbacao.Unidades {
-		s = append(s, fmt.Sprintf("%d (%s)", u.Empresa, u.Nome))
+func pct(v, max float64) float64 {
+	if max <= 0 || v <= 0 {
+		return 0
 	}
-	return strings.Join(s[:len(s)-1], ", ") + " e " + s[len(s)-1]
+	return math.Max(0.6, math.Round(v/max*1000)/10)
+}
+
+// montar: a página com a conferência c (nil: só o envio).
+func montar(c *averbacao.Conferencia, dados string, valores, erros map[string]string) *telaView {
+	v := &telaView{C: c, Dados: dados, Valores: valores, Erros: erros, Regra: averbacao.RegraTexto(), Unidades: averbacao.Unidades}
+	if c == nil {
+		return v
+	}
+	for _, s := range averbacao.Situacoes {
+		v.Sits = append(v.Sits, sit{S: string(s), Nome: s.Nome(), Tom: s.Tom(), N: c.Contagem[s]})
+	}
+	max := 0.0
+	for _, t := range c.PorUnidade {
+		max = math.Max(max, math.Max(t.Faturamento, t.Averbado))
+	}
+	for _, t := range c.PorUnidade {
+		v.Grupos = append(v.Grupos, grupo{U: t.U, Fat: barra{Valor: t.Faturamento, Pct: pct(t.Faturamento, max)},
+			Av: barra{Valor: t.Averbado, Pct: pct(t.Averbado, max)}, Dif: t.Diferenca, DifTom: tomDif(t.Diferenca), SemAverb: t.SemAverbado})
+	}
+	maxM := 0.0
+	for _, b := range c.PorMotivo {
+		maxM = math.Max(maxM, b.Valor)
+	}
+	for _, b := range c.PorMotivo {
+		v.Motivos = append(v.Motivos, barra{Rotulo: b.Rotulo, Valor: b.Valor, Pct: pct(b.Valor, maxM), Notas: b.Notas})
+	}
+	return v
 }
 
 // ── Telas ──
 
 func (m *Modulo) tela(q *req) {
-	v, err := m.montar(q, q.r.FormValue("c"))
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	v.Ok, v.Erro = m.host.LerAviso(q.w, q.r)
-	m.pagina(q, "averbacao", "Controle de Averbação", v)
+	m.pagina(q, "averbacao", "Conferência da Averbação", montar(nil, "", nil, nil))
 }
 
-func (m *Modulo) tabela(q *req) {
-	v, err := m.montar(q, q.r.FormValue("c"))
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	m.fragmento(q, "avb_tabela_resposta", v)
-}
-
-// notas: as notas do faturamento do dia (abre na linha).
-func (m *Modulo) notas(q *req) {
-	unidade, data := q.r.FormValue("u"), q.r.FormValue("d")
-	if _, ok := averbacao.UnidadePorKey(unidade); !ok {
-		m.falha(q, fmt.Errorf("unidade inválida: %q", unidade))
-		return
-	}
-	ns, err := m.b.NotasDoDia(q.r.Context(), unidade, data)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	total := 0.0
-	for _, n := range ns {
-		total += n.Valor
-	}
-	m.fragmento(q, "avb_notas", map[string]any{"Notas": ns, "Total": total})
-}
-
-// item responde a uma gravação: o dia (tbody) atualizado, os indicadores e
-// o resumo do mês (fora da posição). msg: aviso de erro (o campo volta ao
-// valor gravado).
-func (m *Modulo) item(q *req, unidade, data, msg string) {
-	v, err := m.montar(q, data[:min(7, len(data))])
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	d, err := m.b.Dia(q.r.Context(), unidade, data)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	v.Linhas = []linha{{D: d, ID: idLinha(d), Pode: v.PodeEditar}}
-	if msg != "" {
-		m.host.Avisos(q.w, map[string]any{"toast": web.Toast(msg, "danger")})
-	}
-	m.fragmento(q, "avb_item_resposta", v)
-}
-
-// gravou: erro de validação ou conflito volta o dia com o aviso.
-func (m *Modulo) gravou(q *req, unidade, data string, err error) {
-	var e *averbacao.Erro
-	switch {
-	case err == nil:
-		m.item(q, unidade, data, "")
-	case errors.As(err, &e) && unidade != "" && len(data) == 10:
-		m.item(q, unidade, data, e.Msg)
-	default:
-		m.falha(q, err)
-	}
-}
-
-func (m *Modulo) dia(q *req) {
-	unidade, data := q.r.FormValue("unidade"), q.r.FormValue("data")
-	err := m.b.GravarDia(q.r.Context(), q.autor(), unidade, data, q.r.FormValue("campo"), q.r.FormValue("valor"), q.r.FormValue("orig"))
-	if err != nil && !diaOk(unidade, data) {
-		m.falha(q, err)
-		return
-	}
-	m.gravou(q, unidade, data, err)
-}
-
-func diaOk(unidade, data string) bool {
-	_, ok := averbacao.UnidadePorKey(unidade)
-	_, err := time.Parse("2006-01-02", data)
-	return ok && err == nil
-}
-
-func (m *Modulo) incluirOcorrencia(q *req) {
-	unidade, data := q.r.FormValue("unidade"), q.r.FormValue("data")
-	campos := map[string]string{}
-	for _, c := range averbacao.CamposOcorrencia {
-		campos[c.Chave] = q.r.FormValue(c.Chave)
-	}
-	_, err := m.b.IncluirOcorrencia(q.r.Context(), q.autor(), unidade, data, campos)
-	if err != nil && !diaOk(unidade, data) {
-		m.falha(q, err)
-		return
-	}
-	m.gravou(q, unidade, data, err)
-}
-
-func (m *Modulo) campoOcorrencia(q *req) {
-	id, ok := idDaRota(q)
-	if !ok {
-		m.falha(q, averbacao.ErrNaoEncontrada)
-		return
-	}
-	o, err := m.b.Ocorrencia(q.r.Context(), id)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	_, err = m.b.GravarOcorrencia(q.r.Context(), q.autor(), id, q.r.FormValue("campo"), q.r.FormValue("valor"), q.r.FormValue("orig"))
-	m.gravou(q, o.Unidade, o.Data, err)
-}
-
-func (m *Modulo) excluirOcorrencia(q *req) {
-	id, ok := idDaRota(q)
-	if !ok {
-		m.falha(q, averbacao.ErrNaoEncontrada)
-		return
-	}
-	o, err := m.b.ExcluirOcorrencia(q.r.Context(), q.autor(), id)
-	if err != nil {
-		m.falha(q, err)
-		return
-	}
-	m.item(q, o.Unidade, o.Data, "")
-}
-
-// importar: o relatório de notas do ERP (acesso total). Volta para a tela
-// do mês importado, com o resumo.
-func (m *Modulo) importar(q *req) {
-	destino := "/averbacao"
-	if c := q.r.URL.Query().Get("c"); c != "" {
-		if _, _, ok := competencia(c); ok {
-			destino += "?c=" + c
-		}
-	}
+// conferir: o relatório enviado, conferido na hora (nada é gravado).
+func (m *Modulo) conferir(q *req) {
 	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 40<<20)
 	if err := q.r.ParseMultipartForm(8 << 20); err != nil {
-		m.voltar(q, destino, "", &averbacao.Erro{Msg: "Arquivo grande demais (máximo 40 MB) ou envio interrompido."})
+		m.falha(q, &averbacao.Erro{Msg: "Arquivo grande demais (máximo 40 MB) ou envio interrompido."})
 		return
 	}
+	defer q.r.MultipartForm.RemoveAll()
 	file, hdr, err := q.r.FormFile("arquivo")
 	if err != nil {
-		m.voltar(q, destino, "", &averbacao.Erro{Msg: "Escolha o relatório .xlsx."})
+		m.falha(q, &averbacao.Erro{Msg: "Escolha o relatório .xlsx."})
 		return
 	}
 	defer file.Close()
-	rel, err := averbacao.Importar(q.r.Context(), m.b, q.autor(), file, filepath.Base(hdr.Filename), q.r.FormValue("controle") == "1", false)
+	a, err := averbacao.Ler(file, filepath.Base(hdr.Filename))
 	if err != nil {
-		m.voltar(q, destino, "", err)
+		m.falha(q, err)
 		return
 	}
-	msg := fmt.Sprintf("Relatório importado: %d nota(s) das unidades, emitidas de %s a %s (%d nova(s), %d atualizada(s)).",
-		rel.Notas, averbacao.FmtData(rel.De), averbacao.FmtData(rel.Ate), rel.NotasNovas, rel.NotasAtualizadas)
-	if rel.NotasEmDobro > 0 {
-		msg += fmt.Sprintf(" %d nota(s) estavam coladas em dobro e contaram uma vez.", rel.NotasEmDobro)
+	dados, err := a.Codificar(m.segredo)
+	if err != nil {
+		m.falha(q, err)
+		return
 	}
-	if q.r.FormValue("controle") == "1" {
-		msg += fmt.Sprintf(" Controle da planilha: %d dia(s) com averbado ou casco e %d ocorrência(s) gravados", rel.DiasControle, rel.OcorrenciasControle)
-		if rel.DiasJaLancados > 0 {
-			msg += fmt.Sprintf("; %d dia(s) já lançados ficaram como estavam", rel.DiasJaLancados)
+	valores := map[string]string{}
+	for k, v := range a.Averbados {
+		valores[k] = domain.FormatNumberBR(v, 2)
+	}
+	c := averbacao.Conferir(a, a.Averbados)
+	msg := fmt.Sprintf("Relatório conferido: %d nota(s) de %s a %s.", len(a.Notas), averbacao.FmtData(a.De), averbacao.FmtData(a.Ate))
+	if len(a.Averbados) > 0 {
+		msg += fmt.Sprintf(" O averbado de %d dia(s) veio da aba de controle.", len(a.Averbados))
+	}
+	m.host.Avisos(q.w, map[string]any{"toast": web.Toast(msg, "success")})
+	m.fragmento(q, "avb_resultado", montar(c, dados, valores, nil))
+}
+
+// lerAverbados: os campos "av:unidade|data" do formulário.
+func lerAverbados(r *http.Request) (map[string]float64, map[string]string, map[string]string) {
+	av, valores, erros := map[string]float64{}, map[string]string{}, map[string]string{}
+	for k, vs := range r.PostForm {
+		chave, ok := strings.CutPrefix(k, "av:")
+		if !ok || len(vs) == 0 {
+			continue
 		}
-		msg += "."
-		if len(rel.Diferencas) > 0 {
-			msg += fmt.Sprintf(" Em %d dia(s) o faturamento da planilha não bate com o das notas: confira na tabela.", len(rel.Diferencas))
+		valores[chave] = strings.TrimSpace(vs[0])
+		v, err := averbacao.LerDinheiro("Averbado", vs[0])
+		switch {
+		case err != nil:
+			erros[chave] = err.Error()
+		case v != nil:
+			av[chave] = *v
 		}
 	}
-	if len(rel.De) >= 7 {
-		destino = "/averbacao?c=" + rel.Ate[:7]
+	return av, valores, erros
+}
+
+// dadosDoFormulario: o arquivo assinado e os averbados digitados.
+func (m *Modulo) dadosDoFormulario(q *req) (*averbacao.Conferencia, map[string]string, map[string]string, error) {
+	if err := q.r.ParseForm(); err != nil {
+		return nil, nil, nil, &averbacao.Erro{Msg: "Formulário inválido. Envie o relatório de novo."}
 	}
-	m.voltar(q, destino, msg, nil)
+	a, err := averbacao.Decodificar(q.r.PostFormValue("dados"), m.segredo)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	av, valores, erros := lerAverbados(q.r)
+	return averbacao.Conferir(a, av), valores, erros, nil
+}
+
+// recalcular: a conferência de novo, com os averbados como estão na tela.
+func (m *Modulo) recalcular(q *req) {
+	c, valores, erros, err := m.dadosDoFormulario(q)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	if len(erros) > 0 {
+		var ks []string
+		for k := range erros {
+			ks = append(ks, k)
+		}
+		sort.Strings(ks)
+		unidade, data, _ := strings.Cut(ks[0], "|")
+		u, _ := averbacao.UnidadePorKey(unidade)
+		m.host.Avisos(q.w, map[string]any{"toast": web.Toast(fmt.Sprintf("%s de %s em %s: digite um valor em reais (ex.: 1.234.567,89).",
+			"Averbado", u.Nome, averbacao.FmtData(data)), "danger")})
+	}
+	m.fragmento(q, "avb_resultado", montar(c, q.r.PostFormValue("dados"), valores, erros))
+}
+
+// pdf: o relatório da conferência para baixar.
+func (m *Modulo) pdf(q *req) {
+	c, _, _, err := m.dadosDoFormulario(q)
+	if err != nil {
+		m.host.Falha(q.w, q.r, web.MsgUsuario(err.Error()), http.StatusUnprocessableEntity)
+		return
+	}
+	b := c.PDF(q.u.Nome, domain.Now())
+	nome := fmt.Sprintf("conferencia-averbacao-%s-a-%s.pdf", c.Arquivo.De, c.Arquivo.Ate)
+	q.w.Header().Set("Content-Type", "application/pdf")
+	q.w.Header().Set("Content-Disposition", `attachment; filename="`+nome+`"`)
+	q.w.Header().Set("Cache-Control", "no-store")
+	q.w.Write(b)
 }
