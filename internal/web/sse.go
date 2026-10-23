@@ -16,18 +16,43 @@ import (
 // faria a tela de outro ignorar uma alteração.
 type Hub struct {
 	mu   sync.Mutex
-	subs map[chan []byte]string // canal → ID da aba
+	subs map[chan sseMsg]string // canal → ID da aba
 }
 
-func NewHub() *Hub { return &Hub{subs: map[chan []byte]string{}} }
+func NewHub() *Hub { return &Hub{subs: map[chan sseMsg]string{}} }
 
 type sseEvent struct {
 	Kind    string   `json:"kind"`
 	Comps   []string `json:"comps"`
-	IDs     []int64  `json:"ids"`
-	By      string   `json:"by"`
-	At      string   `json:"at"`
+	IDs     []int64  `json:"ids,omitempty"`
+	By      string   `json:"by,omitempty"`
+	At      string   `json:"at,omitempty"`
 	Propria bool     `json:"propria,omitempty"`
+}
+
+// sseMsg: o mesmo evento nas duas formas; cada conexão manda a do seu
+// alcance (alcanceSSE).
+type sseMsg struct{ completo, recarga []byte }
+
+// Alcance de uma conexão de tempo real nas alterações do painel.
+const (
+	semAvisos     = iota // telas que não mostram o painel: nada
+	soRecarga            // só o tipo e os meses, para a tela recarregar
+	avisoCompleto        // também quem alterou, quando e quais linhas
+)
+
+// alcanceSSE: Painel, Dados completos e Dados Fiscais mostram quem alterou e
+// marcam as linhas (aviso completo); o Mapa e os Relatórios só recarregam;
+// quem não tem nenhuma dessas telas (só Escoltas, Averbação, Usuários...)
+// não recebe as alterações do painel.
+func alcanceSSE(u *store.User) int {
+	switch {
+	case u.Pode("painel", store.Visualizacao) || u.Pode("admin_dados", store.Visualizacao) || u.Pode("admin_fiscais", store.Visualizacao):
+		return avisoCompleto
+	case u.Pode("mapa", store.Visualizacao) || u.Pode("relatorios", store.Visualizacao):
+		return soRecarga
+	}
+	return semAvisos
 }
 
 // Publish recebe o evento do store (após o commit).
@@ -41,12 +66,16 @@ func (h *Hub) Publish(ev store.ChangeEvent) {
 		ids = nil // importação grande: o cliente recarrega tudo
 	}
 	e := sseEvent{Kind: ev.Kind, Comps: comps, IDs: ids, By: ev.By, At: ev.At.Format("15:04")}
-	b, _ := json.Marshal(e)
-	e.Propria = true
-	propria, _ := json.Marshal(e)
+	r := sseEvent{Kind: ev.Kind, Comps: comps}
+	var outra, propria sseMsg
+	outra.completo, _ = json.Marshal(e)
+	outra.recarga, _ = json.Marshal(r)
+	e.Propria, r.Propria = true, true
+	propria.completo, _ = json.Marshal(e)
+	propria.recarga, _ = json.Marshal(r)
 	h.mu.Lock()
 	for ch, aba := range h.subs {
-		msg := b
+		msg := outra
 		if aba != "" && aba == ev.Origin {
 			msg = propria
 		}
@@ -58,15 +87,15 @@ func (h *Hub) Publish(ev store.ChangeEvent) {
 	h.mu.Unlock()
 }
 
-func (h *Hub) subscribe(aba string) chan []byte {
-	ch := make(chan []byte, 16)
+func (h *Hub) subscribe(aba string) chan sseMsg {
+	ch := make(chan sseMsg, 16)
 	h.mu.Lock()
 	h.subs[ch] = aba
 	h.mu.Unlock()
 	return ch
 }
 
-func (h *Hub) unsubscribe(ch chan []byte) {
+func (h *Hub) unsubscribe(ch chan sseMsg) {
 	h.mu.Lock()
 	if _, ok := h.subs[ch]; ok {
 		delete(h.subs, ch)
@@ -190,24 +219,35 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 
 	ch := s.hub.subscribe(AbaValida(r.URL.Query().Get("aba")))
 	defer s.hub.unsubscribe(ch)
+	alcance := alcanceSSE(userOf(r))
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case b, ok := <-ch:
+		case m, ok := <-ch:
 			if !ok {
 				return
+			}
+			b := m.completo
+			switch alcance {
+			case soRecarga:
+				b = m.recarga
+			case semAvisos:
+				continue
 			}
 			fmt.Fprintf(w, "event: mudanca\ndata: %s\n\n", b)
 			fl.Flush()
 		case <-ping.C:
 			// Sessão encerrada (sair, senha trocada, usuário desativado ou
-			// vencida): a conexão aberta também para de receber eventos.
-			if s.usuarioAtual(r) == nil {
+			// vencida): a conexão aberta também para de receber eventos. O
+			// acesso pode ter mudado com a conexão aberta: o alcance também.
+			u := s.usuarioAtual(r)
+			if u == nil {
 				return
 			}
+			alcance = alcanceSSE(u)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

@@ -541,13 +541,122 @@ func TestEventosSemIDDeAba(t *testing.T) {
 	h := NewHub()
 	minha, outra := h.subscribe("aba-1"), h.subscribe("aba-2")
 	h.Publish(store.ChangeEvent{Kind: "viagens", By: "Op", At: time.Now(), Origin: "aba-1"})
-	m, o := string(<-minha), string(<-outra)
-	if strings.Contains(m+o, "aba-1") || strings.Contains(m+o, "origin") {
-		t.Errorf("ID da aba no evento: %s | %s", m, o)
+	mm, oo := <-minha, <-outra
+	for _, par := range [][2]string{{string(mm.completo), string(oo.completo)}, {string(mm.recarga), string(oo.recarga)}} {
+		m, o := par[0], par[1]
+		if strings.Contains(m+o, "aba-1") || strings.Contains(m+o, "origin") {
+			t.Errorf("ID da aba no evento: %s | %s", m, o)
+		}
+		if !strings.Contains(m, `"propria":true`) || strings.Contains(o, "propria") {
+			t.Errorf("propria: %s | %s", m, o)
+		}
 	}
-	if !strings.Contains(m, `"propria":true`) || strings.Contains(o, "propria") {
-		t.Errorf("propria: %s | %s", m, o)
+}
+
+// As alterações do painel só chegam a quem tem acesso a ele: Painel, Dados
+// completos e Dados Fiscais recebem o aviso inteiro (quem, quando, quais
+// linhas); Mapa e Relatórios, só o bastante para recarregar; as demais
+// telas, nada. O acesso mudado com a conexão aberta vale no próximo ping.
+func TestEventosPorAcesso(t *testing.T) {
+	velho := intervaloPing
+	intervaloPing = 50 * time.Millisecond
+	defer func() { intervaloPing = velho }()
+
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	ts := httptest.NewServer(a.h)
+	t.Cleanup(ts.Close)
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)         // painel e relatórios
+	mapa := a.usuario("mapa", "senha-de-teste-1", store.PerfilVisualizacao) // só o mapa
+	esc := a.usuario("esc", "senha-de-teste-1", store.PerfilOperador)
+	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, esc.u.ID, "esc", store.PerfilOperador, true, map[string]int{"escoltas": 1}); err != nil {
+		t.Fatal(err)
 	}
+
+	abrir := func(s sessaoTeste) <-chan string {
+		req, _ := http.NewRequest("GET", ts.URL+"/eventos?tela=escoltas", nil)
+		req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: s.tok})
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		if resp.StatusCode != 200 {
+			t.Fatalf("eventos de %s: %d", s.u.Login, resp.StatusCode)
+		}
+		out := make(chan string, 16)
+		go func() {
+			sc := bufio.NewScanner(resp.Body)
+			for sc.Scan() {
+				if d, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+					out <- d
+				}
+			}
+		}()
+		return out
+	}
+	chOp, chMapa, chEsc := abrir(op), abrir(mapa), abrir(esc)
+	for prazo := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		a.srv.hub.mu.Lock()
+		n := len(a.srv.hub.subs)
+		a.srv.hub.mu.Unlock()
+		if n == 3 {
+			break
+		}
+		if time.Now().After(prazo) {
+			t.Fatalf("conexões abertas: %d", n)
+		}
+	}
+
+	publicar := func() {
+		a.srv.hub.Publish(store.ChangeEvent{Kind: "viagens", Comps: []store.Comp{{Ano: 2026, Mes: 10}}, TripIDs: []int64{7},
+			By: "Fulano de Tal", At: time.Now()})
+	}
+	receber := func(ch <-chan string, quem string) string {
+		select {
+		case d := <-ch:
+			return d
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s não recebeu o evento", quem)
+		}
+		return ""
+	}
+	nada := func(ch <-chan string, quem string) {
+		select {
+		case d := <-ch:
+			t.Errorf("%s recebeu a alteração do painel: %s", quem, d)
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	completo := func(d, quem string) {
+		if !strings.Contains(d, "Fulano de Tal") || !strings.Contains(d, `"ids":[7]`) || !strings.Contains(d, `"comps":["2026-10"]`) {
+			t.Errorf("%s: aviso incompleto: %s", quem, d)
+		}
+	}
+	recarga := func(d, quem string) {
+		if strings.Contains(d, "Fulano") || strings.Contains(d, "ids") || strings.Contains(d, `"at"`) || !strings.Contains(d, `"comps":["2026-10"]`) {
+			t.Errorf("%s: aviso de recarga com mais do que o tipo e o mês: %s", quem, d)
+		}
+	}
+
+	publicar()
+	completo(receber(chOp, "painel"), "painel")
+	recarga(receber(chMapa, "mapa"), "mapa")
+	nada(chEsc, "só escoltas")
+
+	// Acesso mudado com a conexão aberta: o painel sai do operador (fica
+	// com os relatórios) e entra para o das escoltas.
+	if err := a.st.DefinirNivel(ctx, store.Actor{Nome: "t"}, op.u.ID, "painel", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.st.DefinirNivel(ctx, store.Actor{Nome: "t"}, esc.u.ID, "painel", store.Visualizacao); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * intervaloPing)
+	publicar()
+	recarga(receber(chOp, "operador sem o painel"), "operador sem o painel")
+	completo(receber(chEsc, "escoltas com o painel"), "escoltas com o painel")
+	recarga(receber(chMapa, "mapa"), "mapa")
 }
 
 // Upload grande vai para arquivo temporário; ele é apagado ao fim da
