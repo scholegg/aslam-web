@@ -34,6 +34,7 @@ type clientesView struct {
 	Lista      []*clientes.Cliente
 	Pendentes  int
 	PodeEditar bool
+	Editando   bool // modo edição: vendedor, representante e descarga na própria tabela
 }
 
 // clienteJanela: um CNPJ na janela de cadastro, com as notas em que veio.
@@ -49,6 +50,24 @@ type janelaClientesView struct {
 	Sub    string
 }
 
+// colunaCliente: um cabeçalho da tabela, com o filtro (Tipo "num" ordena a
+// lista do filtro pelo valor).
+type colunaCliente struct {
+	Key, Nome, Tipo string
+	Direita         bool
+}
+
+var colunasClientes = []colunaCliente{
+	{Key: "cnpj", Nome: "CNPJ"},
+	{Key: "vendedor", Nome: "Vendedor"},
+	{Key: "representante", Nome: "Representante"},
+	{Key: "descarga", Nome: "Descarga (R$/t)", Tipo: "num", Direita: true},
+	{Key: "atualizado", Nome: "Atualizado"},
+}
+
+// Colunas: os cabeçalhos da tabela de clientes.
+func (clientesView) Colunas() []colunaCliente { return colunasClientes }
+
 func (s *Server) semClientes(w http.ResponseWriter, r *http.Request) bool {
 	if s.cli != nil {
 		return false
@@ -63,6 +82,7 @@ func (s *Server) viewClientes(r *http.Request) (*clientesView, error) {
 		return nil, err
 	}
 	v := &clientesView{Lista: lista, PodeEditar: userOf(r).Pode("admin_clientes", store.AcessoTotal)}
+	v.Editando = v.PodeEditar && r.URL.Query().Get("editar") == "1"
 	for _, c := range lista {
 		if c.Pendente() {
 			v.Pendentes++
@@ -83,7 +103,8 @@ func (s *Server) handleClientes(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, "admin_clientes", "Clientes", v)
 }
 
-// handleClientesTabela: a tabela, recarregada depois de importar ou gravar.
+// handleClientesTabela: a tabela, recarregada depois de importar ou gravar
+// (editar=1: continua no modo edição).
 func (s *Server) handleClientesTabela(w http.ResponseWriter, r *http.Request) {
 	if s.semClientes(w, r) {
 		return

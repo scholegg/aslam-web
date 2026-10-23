@@ -329,6 +329,10 @@
             { alvo: '#cliTabela', titulo: 'Cadastro',
                 texto: () => 'Os CNPJs com vendedor, representante e descarga (R$ por tonelada). A marca amarela indica os que ainda estão sem dados.' +
                     (nivel('admin_clientes') >= 3 ? ' "Editar" abre a janela de um CNPJ.' : '') },
+            { alvo: '.cli-tabela thead .dados-filtro', destaque: 'th', titulo: 'Filtro da coluna',
+                texto: 'Cada cabeçalho tem um filtro, como no Excel: marque os valores que quer ver e aplique; dá para combinar várias colunas. "(Vazias)" mostra os CNPJs sem o dado. "Limpar filtros" tira todos.' },
+            { alvo: '[data-cli="editar"]', titulo: 'Habilitar edição',
+                texto: 'Libera o vendedor, o representante e a descarga na própria tabela. [Enter] desce para a linha de baixo e [Tab] vai para o campo seguinte; as células alteradas ficam em amarelo. Nada vai para o banco até você clicar em "Gravar alterações"; "Descartar" desfaz tudo.' },
             passoFim,
         ],
 

@@ -1703,19 +1703,307 @@
     //  arquivo escolhido e volta vazio depois de importar.
     // ─────────────────────────────────────────────────────────
     // O campo das DANFEs importa assim que elas são escolhidas (sem outro
-    // botão); verde enquanto lê, vazio de novo no fim.
+    // botão); verde enquanto lê, vazio de novo no fim. Com alteração não
+    // gravada na tabela, não importa (a tabela recarregada a perderia).
     function initClientes() {
+        const caixa = $('#cliTabela');
+        const mudancas = () => (caixa ? $$('td.mudou', caixa).length : 0);
         const form = $('#cliImportar');
         const inp = form && $('#cliArquivos', form);
-        if (!inp) return;
-        const campo = inp.closest('.cli-campo');
-        const marcar = () => campo.classList.toggle('tem-arquivo', !!(inp.files && inp.files.length));
-        inp.addEventListener('click', e => { if (form.classList.contains('htmx-request')) e.preventDefault(); });
-        inp.addEventListener('change', () => {
-            marcar();
-            if (inp.files && inp.files.length) window.htmx.trigger(form, 'submit');
+        if (inp) {
+            const campo = inp.closest('.cli-campo');
+            const marcar = () => campo.classList.toggle('tem-arquivo', !!(inp.files && inp.files.length));
+            inp.addEventListener('click', e => {
+                if (form.classList.contains('htmx-request')) { e.preventDefault(); return; }
+                if (mudancas()) { e.preventDefault(); showToast('Grave ou descarte as alterações da tabela antes de importar.', 'warning'); }
+            });
+            inp.addEventListener('change', () => {
+                marcar();
+                if (inp.files && inp.files.length) window.htmx.trigger(form, 'submit');
+            });
+            form.addEventListener('htmx:afterRequest', () => { inp.value = ''; marcar(); });
+        }
+        if (caixa) initClientesTabela(caixa, mudancas);
+    }
+
+    // A tabela de clientes: o filtro em cada coluna (como em Dados
+    // completos) e o modo edição (vendedor, representante e descarga na
+    // própria tabela, gravados juntos em Gravar alterações). A tabela é
+    // trocada inteira depois de gravar ou importar: os filtros e o modo
+    // edição ficam aqui e voltam na tabela nova.
+    function initClientesTabela(caixa, mudancas) {
+        let editando = !!$('[data-cli-painel].editando', caixa);
+        const filtros = new Map(); // coluna (data-key) → Set dos valores aceitos
+        const CHAVE = 'aslam-clientes-filtros';
+        const MAX_ITENS = 1500;
+        const coll = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+        const semAcento = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+        let painel = null;
+
+        const ths = () => $$('.cli-tabela thead th[data-key]', caixa);
+        const linhas = () => $$('.cli-tabela tbody tr[data-cnpj]', caixa);
+
+        // ── Modo edição ──
+        function contar() {
+            const n = mudancas();
+            const b = $('[data-cli="gravar"]', caixa), p = $('[data-cli-alteracoes]', caixa);
+            if (b) b.disabled = n === 0;
+            if (p) p.textContent = n ? n + ' alteração(ões) pendente(s)' : 'Nenhuma alteração pendente';
+        }
+        // Só os CNPJs com alteração vão na gravação (o campo "cnpj" da linha).
+        function marcar(inp) {
+            const td = inp.closest('td'), tr = td.parentElement;
+            td.classList.toggle('mudou', inp.value !== inp.defaultValue);
+            const h = $('input[name="cnpj"]', tr);
+            if (h) h.disabled = !$('td.mudou', tr);
+            contar();
+        }
+        function descartar() {
+            $$('.cli-in', caixa).forEach(i => { i.value = i.defaultValue; });
+            $$('td.mudou', caixa).forEach(td => td.classList.remove('mudou'));
+            $$('input[name="cnpj"]', caixa).forEach(h => { h.disabled = true; });
+            contar();
+        }
+        function setEditando(on) {
+            if (!on && mudancas() && !window.confirm('Há alterações não gravadas. Sair da edição e descartá-las?')) return;
+            if (!on) descartar();
+            fecharFiltro();
+            editando = on;
+            const pn = $('[data-cli-painel]', caixa);
+            if (pn) pn.classList.toggle('editando', on);
+            const b = $('[data-cli="editar"]', caixa);
+            if (b) {
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                $('span', b).textContent = on ? 'Sair da edição' : 'Habilitar edição';
+            }
+            contar();
+            if (on) {
+                const primeiro = $('.cli-tabela tbody tr:not(.filtrada) .cli-in', caixa);
+                if (primeiro) primeiro.focus({ preventScroll: true });
+            }
+        }
+
+        caixa.addEventListener('click', e => {
+            const fb = e.target.closest('[data-filtro]');
+            if (fb) { abrirFiltro(fb.closest('th')); return; }
+            const b = e.target.closest('[data-cli]');
+            if (!b) return;
+            const acao = b.dataset.cli;
+            if (acao === 'editar') setEditando(!editando);
+            else if (acao === 'descartar') { if (!mudancas() || window.confirm('Descartar as alterações pendentes?')) descartar(); }
+            else if (acao === 'limpar-filtros') { filtros.clear(); fecharFiltro(); aplicarFiltros(); }
         });
-        form.addEventListener('htmx:afterRequest', () => { inp.value = ''; marcar(); });
+        caixa.addEventListener('input', e => { if (e.target.classList.contains('cli-in')) marcar(e.target); });
+        // Enter não envia a tabela: desce para o mesmo campo da linha de baixo.
+        caixa.addEventListener('keydown', e => {
+            const inp = e.target;
+            if (e.key !== 'Enter' || !inp.classList.contains('cli-in')) return;
+            e.preventDefault();
+            const td = inp.closest('td');
+            let tr = td.parentElement.nextElementSibling;
+            while (tr && tr.classList.contains('filtrada')) tr = tr.nextElementSibling;
+            const alvo = tr && tr.cells[td.cellIndex] && $('.cli-in', tr.cells[td.cellIndex]);
+            if (alvo) { alvo.focus(); alvo.select(); }
+        });
+        // A tabela recarregada (depois de gravar) continua no modo edição.
+        caixa.addEventListener('htmx:configRequest', e => {
+            if (e.detail.elt === caixa && editando) e.detail.parameters.editar = '1';
+        });
+        caixa.addEventListener('htmx:afterSwap', e => {
+            if (e.detail.target !== caixa) return;
+            fecharFiltro();
+            editando = !!$('[data-cli-painel].editando', caixa);
+            aplicarFiltros();
+            contar();
+        });
+        window.addEventListener('beforeunload', e => {
+            if (mudancas()) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        // ── Filtro por coluna, como em Dados completos ──
+        // Só esconde linhas na tela; vale na hora em que é aplicado (uma
+        // linha editada depois não some). Os filtros ficam na aba do navegador.
+        function indices() {
+            const m = new Map();
+            ths().forEach((th, i) => m.set(th.dataset.key, i));
+            return m;
+        }
+        // O valor da célula como está na tela: o campo, no modo edição.
+        function valorCelula(tr, i) {
+            const td = tr.cells[i];
+            if (!td) return '';
+            const inp = editando ? $('.cli-in', td) : null;
+            return (inp ? inp.value : (td.dataset.v || '')).trim();
+        }
+        function passa(tr, idx, ignorar) {
+            for (const [key, aceitos] of filtros) {
+                if (key !== ignorar && idx.has(key) && !aceitos.has(valorCelula(tr, idx.get(key)))) return false;
+            }
+            return true;
+        }
+        function aplicarFiltros() {
+            const idx = indices(), todas = linhas();
+            let visiveis = 0;
+            todas.forEach(tr => {
+                const ok = passa(tr, idx, null);
+                tr.classList.toggle('filtrada', !ok);
+                if (ok) visiveis++;
+            });
+            ths().forEach(th => th.classList.toggle('filtrado', filtros.has(th.dataset.key)));
+            const cont = $('[data-cli-contagem]', caixa);
+            if (cont) cont.textContent = (filtros.size ? visiveis + ' de ' : '') + todas.length + ' CNPJ(s)';
+            const lim = $('[data-cli="limpar-filtros"]', caixa);
+            if (lim) lim.hidden = !filtros.size;
+            try {
+                if (filtros.size) {
+                    const salvo = {};
+                    filtros.forEach((aceitos, k) => { salvo[k] = Array.from(aceitos); });
+                    sessionStorage.setItem(CHAVE, JSON.stringify(salvo));
+                } else sessionStorage.removeItem(CHAVE);
+            } catch (err) { /* sem sessionStorage: o filtro só não volta depois de recarregar */ }
+        }
+        // Ordem na lista: números pelo valor, o resto em ordem alfabética;
+        // as vazias por último.
+        function ordenar(valores, tipo) {
+            const num = v => {
+                if (tipo !== 'num') return null;
+                const n = parseFloat(v.replace(/\./g, '').replace(',', '.'));
+                return isNaN(n) ? null : n;
+            };
+            return valores.sort((a, b) => {
+                if (a === '' || b === '') return a === '' ? (b === '' ? 0 : 1) : -1;
+                const ka = num(a), kb = num(b);
+                if (ka !== null && kb !== null) return ka - kb;
+                return coll.compare(a, b);
+            });
+        }
+        function fecharFiltro() {
+            if (!painel) return;
+            painel.el.remove();
+            if (painel.btn.isConnected) painel.btn.setAttribute('aria-expanded', 'false');
+            painel = null;
+        }
+        function abrirFiltro(th) {
+            const key = th.dataset.key;
+            if (painel && painel.key === key) { fecharFiltro(); return; }
+            fecharFiltro();
+            const btn = $('[data-filtro]', th);
+            const nome = th.lastChild ? th.lastChild.textContent.trim() : key;
+            // A lista traz os valores das linhas que passam nos OUTROS filtros.
+            const idx = indices(), i = idx.get(key), qtd = new Map();
+            linhas().forEach(tr => {
+                if (!passa(tr, idx, key)) return;
+                const v = valorCelula(tr, i);
+                qtd.set(v, (qtd.get(v) || 0) + 1);
+            });
+            const valores = ordenar(Array.from(qtd.keys()), th.dataset.tipo);
+            const atuais = filtros.get(key);
+            const marcado = new Map(valores.map(v => [v, atuais ? atuais.has(v) : true]));
+
+            const el = document.createElement('div');
+            el.className = 'dados-filtro-painel';
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-label', 'Filtrar ' + nome);
+            el.innerHTML = '<div class="dfp-tit"></div>' +
+                '<input type="search" class="edit-input dfp-busca" placeholder="Pesquisar" aria-label="Pesquisar valores">' +
+                '<label class="dfp-item dfp-todos"><input type="checkbox"><span>(Selecionar tudo)</span></label>' +
+                '<div class="dfp-lista"></div><div class="dfp-nota"></div>' +
+                '<div class="dfp-acoes"><button type="button" class="btn btn-sm" data-f="limpar">Limpar</button><span class="dfp-esp"></span>' +
+                '<button type="button" class="btn btn-sm" data-f="cancelar">Cancelar</button>' +
+                '<button type="button" class="btn btn-sm btn-accent" data-f="aplicar">Aplicar</button></div>';
+            $('.dfp-tit', el).textContent = nome;
+            const busca = $('.dfp-busca', el), lista = $('.dfp-lista', el), nota = $('.dfp-nota', el);
+            const todos = $('.dfp-todos input', el), btnAplicar = $('[data-f="aplicar"]', el);
+
+            const naBusca = () => {
+                const q = semAcento(busca.value.trim());
+                return q ? valores.filter(v => semAcento(v === '' ? '(vazias)' : v).indexOf(q) >= 0) : valores;
+            };
+            function marcarTodos() {
+                const vs = naBusca();
+                const n = vs.filter(v => marcado.get(v)).length;
+                todos.checked = vs.length > 0 && n === vs.length;
+                todos.indeterminate = n > 0 && n < vs.length;
+                btnAplicar.disabled = n === 0;
+            }
+            function desenhar() {
+                const vs = naBusca();
+                const frag = document.createDocumentFragment();
+                vs.slice(0, MAX_ITENS).forEach(v => {
+                    const lb = document.createElement('label');
+                    lb.className = 'dfp-item';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = marcado.get(v);
+                    cb.addEventListener('change', () => { marcado.set(v, cb.checked); marcarTodos(); });
+                    const tx = document.createElement('span');
+                    tx.textContent = v === '' ? '(Vazias)' : v;
+                    tx.title = tx.textContent;
+                    if (v === '') tx.className = 'dfp-vazio';
+                    const n = document.createElement('em');
+                    n.textContent = qtd.get(v);
+                    lb.append(cb, tx, n);
+                    frag.appendChild(lb);
+                });
+                lista.textContent = '';
+                lista.appendChild(frag);
+                nota.textContent = vs.length > MAX_ITENS ? 'Mostrando ' + MAX_ITENS + ' de ' + vs.length + ' valores: pesquise para refinar.' :
+                    (vs.length ? '' : 'Nenhum valor encontrado.');
+                marcarTodos();
+            }
+            function aplicar() {
+                const q = busca.value.trim();
+                // Com busca, valem só os itens encontrados e marcados (como no Excel).
+                const aceitos = new Set((q ? naBusca() : valores).filter(v => marcado.get(v)));
+                if (!aceitos.size) return;
+                if (!q && aceitos.size === valores.length) filtros.delete(key);
+                else filtros.set(key, aceitos);
+                fecharFiltro();
+                aplicarFiltros();
+            }
+            todos.addEventListener('change', () => { naBusca().forEach(v => marcado.set(v, todos.checked)); desenhar(); });
+            busca.addEventListener('input', debounce(desenhar, 120));
+            el.addEventListener('click', e => {
+                const b = e.target.closest('[data-f]');
+                if (!b) return;
+                if (b.dataset.f === 'aplicar') aplicar();
+                else if (b.dataset.f === 'cancelar') { fecharFiltro(); btn.focus(); }
+                else if (b.dataset.f === 'limpar') { filtros.delete(key); fecharFiltro(); aplicarFiltros(); btn.focus(); }
+            });
+            el.addEventListener('keydown', e => {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharFiltro(); btn.focus(); }
+                else if (e.key === 'Enter' && e.target === busca) { e.preventDefault(); aplicar(); }
+            });
+
+            painel = { el, btn, key };
+            btn.setAttribute('aria-expanded', 'true');
+            document.body.appendChild(el);
+            desenhar();
+            posicionarFiltro();
+            busca.focus();
+        }
+        // O painel acompanha o funil quando a tela rola.
+        function posicionarFiltro() {
+            if (!painel) return;
+            if (!painel.btn.isConnected) { fecharFiltro(); return; }
+            const r = painel.btn.getBoundingClientRect(), el = painel.el, w = el.offsetWidth, h = el.offsetHeight;
+            el.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+            el.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - h - 8)) + 'px';
+        }
+        document.addEventListener('mousedown', e => {
+            if (painel && !painel.el.contains(e.target) && !e.target.closest('[data-filtro]')) fecharFiltro();
+        });
+        document.addEventListener('scroll', posicionarFiltro, { passive: true, capture: true });
+        window.addEventListener('resize', posicionarFiltro);
+
+        try {
+            const salvo = JSON.parse(sessionStorage.getItem(CHAVE) || 'null');
+            if (salvo && typeof salvo === 'object') Object.keys(salvo).forEach(k => {
+                if (Array.isArray(salvo[k])) filtros.set(k, new Set(salvo[k].map(String)));
+            });
+        } catch (err) { /* sessionStorage indisponível ou corrompido: começa sem filtro */ }
+        if (filtros.size) aplicarFiltros();
+        contar();
     }
 
     // ─────────────────────────────────────────────────────────
