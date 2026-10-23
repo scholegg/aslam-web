@@ -6,7 +6,8 @@
 : "${ASLAM_WMS_DB:=/data/wms.db}"
 : "${ASLAM_FISCAL_DB:=/data/fiscal.db}"
 : "${ASLAM_ESCOLTAS_DB:=/data/escoltas.db}"
-export ASLAM_DB ASLAM_WMS_DB ASLAM_FISCAL_DB ASLAM_ESCOLTAS_DB
+: "${ASLAM_AVERBACAO_DB:=/data/averbacao.db}"
+export ASLAM_DB ASLAM_WMS_DB ASLAM_FISCAL_DB ASLAM_ESCOLTAS_DB ASLAM_AVERBACAO_DB
 if [ "$(id -u)" = 0 ]; then
     exec su-exec aslam /app/aslam "$@"
 fi

@@ -1,0 +1,60 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full">
+<div id="avb" class="avb">
+
+    <header class="app-head relative z-30 flex-none">
+        <div class="head-ic">{{icon "averbacao"}}</div>
+        <div class="min-w-0">
+            <h1>Controle de Averbação</h1>
+            <p>Faturamento × averbado · <span id="avbComp">{{$v.CompRotulo}}</span></p>
+        </div>
+        <div class="head-right">
+            {{if .User.Pode "painel" 1}}<a class="icon-btn" href="/" title="Controle de Viagens" aria-label="Controle de Viagens">{{icon "truck"}}</a>{{end}}
+            {{if .User.Pode "mapa" 1}}<a class="icon-btn" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
+            {{template "usermenu" .}}
+        </div>
+    </header>
+
+    <form id="avbEstado" class="avb-filtros" hx-get="/averbacao/tabela" hx-target="#avbCorpo" hx-swap="innerHTML" hx-trigger="recarregar" hx-sync="this:replace" autocomplete="off">
+        <input type="hidden" name="s" value="{{$v.S}}">
+        <label class="flex items-center gap-[7px]">
+            <span class="filter-label">Mês</span>
+            <select name="c" class="filter-input avb-sel" id="avbMes">
+                {{range $v.Meses}}<option value="{{.Valor}}"{{if .On}} selected{{end}}>{{.Rotulo}} ({{.Dias}} dias)</option>{{else}}<option value="{{$v.Comp}}">{{$v.CompRotulo}}</option>{{end}}
+            </select>
+        </label>
+        <label class="flex items-center gap-[7px]">
+            <span class="filter-label">Unidade</span>
+            <select name="u" class="filter-input avb-sel" id="avbUnidade">
+                <option value="">Todas</option>
+                {{range $v.Unidades}}<option value="{{.Key}}"{{if eq .Key $v.U}} selected{{end}}>{{.Nome}}</option>{{end}}
+            </select>
+        </label>
+        <span class="avb-imp-info text-[11px] text-ink-faint" id="avbUltima">{{with $v.Importacao}}Notas importadas até {{dataBR .Ate}} · {{dateHM .Em}} por {{.Usuario}}{{else}}Nenhum relatório de notas importado ainda.{{end}}</span>
+        {{if $v.PodeImportar}}
+        <div class="ml-auto flex items-center gap-[7px]">
+            <button type="button" class="btn btn-accent btn-sm" id="avbImportarBtn" aria-expanded="false" aria-controls="avbImportar">{{icon "upload"}}Importar notas do ERP</button>
+        </div>
+        {{end}}
+    </form>
+
+    {{if $v.PodeImportar}}
+    <form id="avbImportar" class="glass avb-importar" method="post" action="/averbacao/importar?c={{$v.Comp}}&csrf={{.CSRF}}" data-csrf="{{.CSRF}}" enctype="multipart/form-data" hidden>
+        <div class="flex flex-col gap-1.5 min-w-0">
+            <span class="text-[12.5px] font-semibold">Relatório de notas fiscais de saída do ERP (.xlsx)</span>
+            <span class="text-[11px] text-ink-faint">O mesmo da aba DADOS da planilha de averbação. Cada nota substitui a que já estava; nota colada em dobro conta uma vez. Outras empresas ficam de fora.</span>
+        </div>
+        <input type="file" name="arquivo" accept=".xlsx" required class="avb-arquivo" aria-label="Relatório .xlsx">
+        <label class="check"><input type="checkbox" name="controle" value="1"><span>Trazer também o averbado, o casco e as ocorrências da aba de controle (PLANILHA INFORMAÇÃO), só nos dias ainda sem lançamento</span></label>
+        <div class="flex gap-2"><button type="submit" class="btn btn-accent btn-sm">{{icon "upload"}}Importar</button><button type="button" class="btn btn-sm" data-avb-importar-fechar>Cancelar</button></div>
+    </form>
+    {{end}}
+
+    {{if $v.Ok}}<div class="alert-ok avb-aviso">{{$v.Ok}}</div>{{end}}
+    {{if $v.Erro}}<div class="alert-err avb-aviso" role="alert">{{$v.Erro}}</div>{{end}}
+
+    <div id="avbCorpo" class="avb-corpo">{{template "avb_corpo" .}}</div>
+</div>
+</div>
+<div id="modais"></div>
+{{end}}

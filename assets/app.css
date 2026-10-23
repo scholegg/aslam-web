@@ -3,6 +3,8 @@
 @import "./wms.css";
 /* Controle de Escoltas (/escoltas): idem. */
 @import "./escoltas.css";
+/* Controle de Averbação (/averbacao): idem. */
+@import "./averbacao.css";
 
 /* Classes usadas nos templates, no JS e nas strings HTML geradas em Go. */
 @source "../web/templates";
@@ -13,6 +15,8 @@
 @source "../internal/wms";
 @source "../web/escoltas/templates";
 @source "../web/static/escoltas";
+@source "../web/averbacao/templates";
+@source "../web/static/averbacao";
 
 /* ─────────────────────────────────────────────────────────────
    TEMA PADRÃO — a linguagem visual do dashboard: fundo azul-escuro,

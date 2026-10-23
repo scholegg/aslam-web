@@ -9,6 +9,8 @@
 //	aslam wms importar-planilha -arquivo X.xlsx [-simular]
 //	aslam escoltas backup -destino arquivo.db
 //	aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
+//	aslam averbacao backup -destino arquivo.db
+//	aslam averbacao importar -arquivo X.xlsx [-controle] [-simular]
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -25,12 +27,15 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // fuso embutido: o VPS pode não ter /usr/share/zoneinfo
 
+	"aslam/internal/averbacao"
+	averbacaoui "aslam/internal/averbacao/webui"
 	"aslam/internal/domain"
 	"aslam/internal/escoltas"
 	escoltasui "aslam/internal/escoltas/webui"
@@ -42,6 +47,7 @@ import (
 	wmsplanilha "aslam/internal/wms/planilha"
 	"aslam/internal/wms/webui"
 	webassets "aslam/web"
+	averbacaoassets "aslam/web/averbacao"
 	escoltasassets "aslam/web/escoltas"
 	wmsassets "aslam/web/wms"
 
@@ -90,10 +96,15 @@ Uso:
   aslam escoltas backup -destino arquivo.db cópia consistente do banco do Controle de Escoltas
   aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
                                             importa as abas mensais da planilha de escoltas do RJ
+  aslam averbacao backup -destino arquivo.db cópia consistente do banco do Controle de Averbação
+  aslam averbacao importar -arquivo X.xlsx [-controle] [-simular]
+                                            importa o relatório de notas de saída do ERP (com -controle,
+                                            também o averbado, o casco e as ocorrências da planilha)
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
 O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
+E o Controle de Averbação (/averbacao): ASLAM_AVERBACAO_DB (padrão dados/averbacao.db).
 Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
 ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
 
@@ -128,6 +139,8 @@ func main() {
 		err = cmdWMS(os.Args[2:])
 	case "escoltas":
 		err = cmdEscoltas(os.Args[2:])
+	case "averbacao":
+		err = cmdAverbacao(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -177,6 +190,7 @@ func cmdServe(args []string) error {
 	upload := fs.Int("upload-mb", envInt("ASLAM_UPLOAD_MB", 50), "tamanho máximo de upload, em MB")
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
 	escoltasDB := fs.String("escoltas-db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas (separado do aslam.db)")
+	averbacaoDB := fs.String("averbacao-db", env("ASLAM_AVERBACAO_DB", "dados/averbacao.db"), "arquivo do banco do Controle de Averbação (separado do aslam.db)")
 	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
 
@@ -202,6 +216,11 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer eb.Fechar()
+	ab, err := averbacao.Abrir(*averbacaoDB)
+	if err != nil {
+		return err
+	}
+	defer ab.Fechar()
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
@@ -215,6 +234,7 @@ func cmdServe(args []string) error {
 	srv.AdicionarModulo(modWMS)
 	defer modWMS.Encerrar()
 	srv.AdicionarModulo(escoltasui.Novo(eb, st, escoltasassets.FS))
+	srv.AdicionarModulo(averbacaoui.Novo(ab, averbacaoassets.FS))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -222,6 +242,7 @@ func cmdServe(args []string) error {
 		st.ScheduleBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		wb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		ab.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
@@ -548,6 +569,78 @@ func cmdEscoltas(args []string) error {
 		}
 		if len(rel.Ignoradas) > 0 {
 			fmt.Println("Abas ignoradas (não são de mês):", strings.Join(rel.Ignoradas, ", "))
+		}
+	default:
+		usage()
+		return fmt.Errorf("subcomando desconhecido: %s", args[0])
+	}
+	return nil
+}
+
+func cmdAverbacao(args []string) error {
+	if len(args) == 0 {
+		usage()
+		return errors.New("informe backup ou importar")
+	}
+	fs := flag.NewFlagSet("averbacao", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_AVERBACAO_DB", "dados/averbacao.db"), "arquivo do banco do Controle de Averbação")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	arquivo := fs.String("arquivo", "", "relatório .xlsx de notas de saída do ERP (importar)")
+	controle := fs.Bool("controle", false, "também importa o averbado, o casco e as ocorrências da aba de controle da planilha")
+	simular := fs.Bool("simular", false, "só mostra o relatório, sem gravar")
+	fs.Parse(args[1:])
+	ab, err := averbacao.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer ab.Fechar()
+	ctx := context.Background()
+	switch args[0] {
+	case "backup":
+		if *dest == "" {
+			return errors.New("informe -destino")
+		}
+		if err := ab.Backup(ctx, *dest); err != nil {
+			return err
+		}
+		fmt.Println("Backup da averbação gravado em", *dest)
+	case "importar":
+		if *arquivo == "" {
+			return errors.New("informe -arquivo")
+		}
+		f, err := os.Open(*arquivo)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		rel, err := averbacao.Importar(ctx, ab, averbacao.Autor{Login: "linha de comando", Nome: "linha de comando"}, f, filepath.Base(*arquivo), *controle, *simular)
+		if err != nil {
+			return err
+		}
+		if rel.Simulacao {
+			fmt.Println("SIMULAÇÃO — nada foi gravado.")
+		}
+		fmt.Printf("%s · emissão de %s a %s · %d nota(s) em %d linha(s): %d nova(s), %d atualizada(s), %d colada(s) em dobro\n",
+			rel.Arquivo, averbacao.FmtData(rel.De), averbacao.FmtData(rel.Ate), rel.Notas, rel.Linhas, rel.NotasNovas, rel.NotasAtualizadas, rel.NotasEmDobro)
+		for _, u := range averbacao.Unidades {
+			fmt.Printf("  %-12s %4d nota(s)\n", u.Nome, rel.PorUnidade[u.Key])
+		}
+		if len(rel.Ignoradas) > 0 {
+			var es []string
+			for e, n := range rel.Ignoradas {
+				es = append(es, fmt.Sprintf("%d (%d linhas)", e, n))
+			}
+			sort.Strings(es)
+			fmt.Println("Outras empresas (ignoradas):", strings.Join(es, ", "))
+		}
+		if *controle {
+			fmt.Printf("Controle: %d dia(s) com averbado/casco, %d ocorrência(s); %d dia(s) já lançados ficaram como estavam\n",
+				rel.DiasControle, rel.OcorrenciasControle, rel.DiasJaLancados)
+			for _, d := range rel.Diferencas {
+				u, _ := averbacao.UnidadePorKey(d.Unidade)
+				fmt.Printf("  faturamento diferente da planilha: %s %-12s planilha %s · calculado %s\n", averbacao.FmtData(d.Data), u.Nome,
+					domain.FormatNumberBR(d.Planilha, 2), domain.FormatNumberBR(d.Calculado, 2))
+			}
 		}
 	default:
 		usage()

@@ -1,0 +1,190 @@
+{{/* Corpo da tela: indicadores, resumo por unidade e a tabela dos dias. É o
+     que /averbacao/tabela devolve a cada filtro (mês, unidade, status). */}}
+{{define "avb_corpo"}}{{$v := .Data}}
+<div id="avbCards">{{template "avb_cards" .}}</div>
+<div id="avbResumo">{{template "avb_resumo" .}}</div>
+<section class="glass avb-tabela-card">
+    <div class="avb-tabela-top">
+        <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Dias de {{$v.CompRotulo}}
+            <span class="pill tone-accent" id="avbQtd">{{len $v.Linhas}}{{if ne (len $v.Linhas) $v.Total}} de {{$v.Total}}{{end}}</span>
+            {{if $v.S}}<button type="button" class="btn-clear-filters show" data-avb-limpar>{{icon "x"}}Limpar filtro</button>{{end}}
+        </div>
+        <span class="text-[10.5px] text-ink-faint">Faturamento a averbar: {{$v.Regra}} {{if $v.PodeEditar}}Lance o averbado do dia (grava ao sair do campo ou com Enter) e registre as ocorrências que explicam as diferenças.{{else}}Consulta: o seu acesso não permite alterar.{{end}}</span>
+    </div>
+    <div class="tscroll">
+        <table class="ptable avb-table">
+            <thead><tr>
+                <th>Data</th><th>Unidade</th><th class="text-right">Faturamento</th><th class="text-right">Averbado</th>
+                <th class="text-right">Diferença</th><th>Status</th><th>Ocorrências</th><th class="text-right" title="Informativo: não entra na conta da diferença">Casco</th><th>Lançado por</th>
+            </tr></thead>
+            {{range $v.Linhas}}{{template "avb_item" (dict "L" . "V" $v)}}
+            {{else}}
+            <tbody><tr><td colspan="9"><div class="empty-state">Nenhum dia{{if or $v.S $v.U}} com este filtro{{else}} em {{$v.CompRotulo}}{{end}}.
+                <div class="es-sub">{{if or $v.S $v.U}}Limpe o filtro de status ou escolha outra unidade.{{else if $v.PodeImportar}}Importe o relatório de notas do ERP.{{else}}Escolha outro mês.{{end}}</div></div></td></tr></tbody>
+            {{end}}
+        </table>
+    </div>
+</section>
+<datalist id="avbMotivos">{{range $v.Motivos}}<option value="{{.}}">{{end}}</datalist>
+{{end}}
+
+{{/* Recarga do corpo (filtros): o corpo e o mês do cabeçalho. */}}
+{{define "avb_tabela_resposta"}}{{$v := .Data}}
+{{template "avb_corpo" .}}
+<span id="avbComp" hx-swap-oob="true">{{$v.CompRotulo}}</span>
+{{end}}
+
+{{/* Indicadores: valores do mês e um card por status (clique filtra). */}}
+{{define "avb_cards"}}{{$v := .Data}}
+<div class="kpi-row avb-kpis">
+    <div class="stat-card avb-valor" title="Notas da regra emitidas no mês{{if $v.U}} na unidade escolhida{{end}}">
+        <span class="stat-label">Faturamento a averbar</span>
+        <span class="stat-value">{{moeda $v.Faturamento}}</span>
+        <span class="stat-icon tone-info">{{icon "dinheiro"}}</span>
+    </div>
+    <div class="stat-card avb-valor" title="Soma do averbado lançado{{with $v.APendente}} · faltam lançar os dias com {{moeda .}} de faturamento{{end}}">
+        <span class="stat-label">Averbado</span>
+        <span class="stat-value">{{moeda $v.Averbado}}</span>
+        <span class="stat-icon tone-pos">{{icon "averbacao"}}</span>
+    </div>
+    <div class="stat-card avb-valor" title="Averbado − faturamento, só nos dias com averbado lançado">
+        <span class="stat-label">Diferença</span>
+        <span class="stat-value avb-dif-{{if eq (num $v.Diferenca) "0,00"}}zero{{else if lt $v.Diferenca 0.0}}falta{{else}}sobra{{end}}">{{moeda $v.Diferenca}}</span>
+        <span class="stat-icon tone-warn">{{icon "tendencia"}}</span>
+    </div>
+    {{range $v.Cards}}
+    <button type="button" class="stat-card{{if .On}} filter-on{{end}}" data-avb-s="{{.S}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" title="Clique para mostrar só os dias {{.Nome}}">
+        <span class="stat-label">{{.Nome}}</span>
+        <span class="stat-value">{{.N}}</span>
+        <span class="stat-icon tone-{{.Tom}}">{{icon .Icone}}</span>
+    </button>
+    {{end}}
+</div>
+{{end}}
+
+{{/* Resumo do mês por unidade (como o GRÁFICO FATURAMENTO da planilha).
+     Em grade, não em <table>: vai junto (fora da posição) na resposta de
+     cada gravação, que é um <tbody>, e uma tabela dentro dela se desmancha. */}}
+{{define "avb_resumo"}}{{$v := .Data}}
+<section class="glass avb-resumo">
+    <div class="avb-resumo-g" role="table" aria-label="Resumo do mês por unidade">
+        <div class="avb-rg-l avb-rg-cab" role="row"><span role="columnheader">Unidade</span><span role="columnheader">Faturamento</span><span role="columnheader">Averbado</span>
+            <span role="columnheader">Diferença</span><span role="columnheader">Dias lançados</span><span role="columnheader">Divergentes</span><span role="columnheader">Ocorrências</span></div>
+        {{range $v.Resumo}}
+        <div class="avb-rg-l{{if eq .U.Key $v.U}} on{{end}}" role="row">
+            <span role="cell"><button type="button" class="avb-un" data-avb-u="{{.U.Key}}" title="Mostrar só {{.U.Nome}}">{{.U.Nome}}</button></span>
+            <span role="cell" class="mono">{{num .Faturamento}}</span><span role="cell" class="mono">{{num .Averbado}}</span>
+            <span role="cell" class="mono avb-dif-{{if eq (num .Diferenca) "0,00"}}zero{{else if lt .Diferenca 0.0}}falta{{else}}sobra{{end}}">{{num .Diferenca}}</span>
+            <span role="cell">{{.Lancados}} de {{.Dias}}</span>
+            <span role="cell"{{if .Divergentes}} class="avb-dif-falta"{{end}}>{{.Divergentes}}</span>
+            <span role="cell">{{.Ocorrencias}}{{if .Ocorrencias}} · {{num .Ocorr}}{{end}}</span>
+        </div>
+        {{end}}
+    </div>
+</section>
+{{end}}
+
+{{/* Resposta de cada gravação: o dia, os indicadores e o resumo do mês. */}}
+{{define "avb_item_resposta"}}{{$v := .Data}}
+{{range $v.Linhas}}{{template "avb_item" (dict "L" . "V" $v)}}{{end}}
+<div id="avbCards" hx-swap-oob="true">{{template "avb_cards" .}}</div>
+<div id="avbResumo" hx-swap-oob="true">{{template "avb_resumo" .}}</div>
+{{end}}
+
+{{/* Um dia de uma unidade: a linha e, abaixo, as ocorrências e as notas
+     (abrem nos botões de Faturamento e Ocorrências). */}}
+{{define "avb_item"}}{{$l := .L}}{{$d := $l.D}}{{$id := $l.ID}}
+<tbody class="avb-item" id="{{$id}}" data-id="{{$id}}">
+<tr class="avb-linha st-{{$d.Status}}">
+    <td class="whitespace-nowrap"><span class="mono">{{dataBR $d.Data}}</span> <small class="avb-sem">{{diaSemana $d.Data}}</small></td>
+    <td class="whitespace-nowrap">{{$d.Unidade.Nome}}</td>
+    <td><div class="avb-fat">
+        <span class="mono">{{num $d.Faturamento}}</span>
+        <button type="button" class="avb-btn" data-avb-det="{{$id}}" aria-expanded="false" title="Notas do faturamento do dia">{{icon "lista"}}{{$d.Notas}} NF</button>
+    </div></td>
+    <td class="text-right">{{template "avb_cel_dia" (dict "l" $l "k" "averbado" "rotulo" "Averbado")}}</td>
+    <td class="text-right mono whitespace-nowrap">{{with $d.Diferenca}}<span class="avb-dif-{{$d.DiferencaTom}}">{{valor .}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
+    <td><span class="pill tone-{{$d.Status.Tom}}">{{$d.Status.Nome}}</span></td>
+    <td><button type="button" class="avb-btn{{if $d.Ocorrencias}} tem{{end}}" data-avb-det="{{$id}}" aria-expanded="false" title="Ocorrências do dia">{{icon "alerta"}}{{len $d.Ocorrencias}}{{if $d.Ocorrencias}} · {{num $d.ValorOcorrencias}}{{end}}</button></td>
+    <td class="text-right">{{template "avb_cel_dia" (dict "l" $l "k" "casco" "rotulo" "Casco")}}</td>
+    <td class="whitespace-nowrap text-[11px] text-ink-faint">{{if $d.AtualizadoPor}}{{$d.AtualizadoPor}} · {{dateHM $d.AtualizadoEm}}{{end}}</td>
+</tr>
+<tr class="avb-det" data-avb-det-de="{{$id}}" hidden>
+    <td colspan="9"><div class="avb-det-box">
+        <div class="avb-ocs">
+            <div class="avb-det-tit">Ocorrências do dia{{if $d.Ocorrencias}} · {{len $d.Ocorrencias}} · {{num $d.ValorOcorrencias}}{{end}}</div>
+            {{if $d.Ocorrencias}}
+            <table class="avb-sub-t">
+                <thead><tr><th>Mercado</th><th>Nota(s) fiscal(is)</th><th class="text-right">Valor NF</th><th>Motivo</th><th>Data de averbação</th><th>Lançado por</th>{{if $l.Pode}}<th></th>{{end}}</tr></thead>
+                <tbody>
+                {{range $d.Ocorrencias}}{{$o := .}}
+                <tr>
+                    <td>{{template "avb_cel_oc" (dict "o" $o "k" "mercado" "r" "Mercado" "id" $id "pode" $l.Pode)}}</td>
+                    <td>{{template "avb_cel_oc" (dict "o" $o "k" "notas" "r" "Nota(s) fiscal(is)" "id" $id "pode" $l.Pode "cls" "avb-in-nf")}}</td>
+                    <td class="text-right">{{template "avb_cel_oc" (dict "o" $o "k" "valor" "r" "Valor NF" "id" $id "pode" $l.Pode "cls" "avb-in-valor")}}</td>
+                    <td>{{template "avb_cel_oc" (dict "o" $o "k" "motivo" "r" "Motivo" "id" $id "pode" $l.Pode "cls" "avb-in-motivo" "list" "avbMotivos")}}</td>
+                    <td>{{template "avb_cel_oc" (dict "o" $o "k" "data_averbacao" "r" "Data de averbação" "id" $id "pode" $l.Pode "cls" "avb-in-data" "ph" "dd/mm/aaaa")}}</td>
+                    <td class="text-[11px] text-ink-faint whitespace-nowrap">{{$o.AtualizadoPor}} · {{dateHM $o.AtualizadoEm}}</td>
+                    {{if $l.Pode}}<td><button type="button" class="avb-del" hx-post="/averbacao/ocorrencias/{{$o.ID}}/excluir" hx-target="#{{$id}}" hx-swap="outerHTML"
+                        hx-include="#avbEstado" hx-confirm="Excluir esta ocorrência?" title="Excluir ocorrência" aria-label="Excluir ocorrência">{{icon "lixeira"}}</button></td>{{end}}
+                </tr>
+                {{end}}
+                </tbody>
+            </table>
+            {{else}}<p class="avb-vazio">Nenhuma ocorrência registrada.</p>{{end}}
+            {{if $l.Pode}}
+            <form class="avb-nova" hx-post="/averbacao/ocorrencias" hx-target="#{{$id}}" hx-swap="outerHTML" hx-include="#avbEstado" hx-sync="this:drop" autocomplete="off">
+                <input type="hidden" name="unidade" value="{{$d.Unidade.Key}}"><input type="hidden" name="data" value="{{$d.Data}}">
+                <select name="mercado" class="avb-in avb-in-merc" aria-label="Mercado"><option value="">Mercado</option><option value="MI">MI</option><option value="ME">ME</option></select>
+                <input name="notas" class="avb-in avb-in-nf" placeholder="Nota(s) fiscal(is)" aria-label="Nota(s) fiscal(is)">
+                <input name="valor" class="avb-in avb-in-valor" placeholder="Valor NF" aria-label="Valor NF" inputmode="decimal">
+                <input name="motivo" class="avb-in avb-in-motivo" placeholder="Motivo" aria-label="Motivo" list="avbMotivos">
+                <input name="data_averbacao" class="avb-in avb-in-data" placeholder="Averbada em" aria-label="Data de averbação">
+                <button type="submit" class="btn btn-sm">{{icon "mais"}}Incluir ocorrência</button>
+            </form>
+            {{end}}
+        </div>
+        <div class="avb-nfs" hx-get="/averbacao/notas?u={{$d.Unidade.Key}}&d={{$d.Data}}" hx-trigger="avb-abrir once" hx-swap="innerHTML">
+            <div class="avb-det-tit">Notas do faturamento · carregando…</div>
+        </div>
+    </div></td>
+</tr>
+</tbody>
+{{end}}
+
+{{/* Averbado ou casco do dia: grava ao sair do campo ou com Enter. */}}
+{{define "avb_cel_dia"}}{{$l := .l}}{{$k := .k}}{{$val := $l.D.Texto $k}}
+{{if $l.Pode}}
+<form class="avb-cel" hx-post="/averbacao/dia" hx-target="#{{$l.ID}}" hx-swap="outerHTML" hx-trigger="change" hx-include="#avbEstado" hx-sync="this:drop">
+    <input type="hidden" name="unidade" value="{{$l.D.Unidade.Key}}"><input type="hidden" name="data" value="{{$l.D.Data}}">
+    <input type="hidden" name="campo" value="{{$k}}"><input type="hidden" name="orig" value="{{$val}}">
+    <input name="valor" class="avb-in avb-in-valor" value="{{$val}}" placeholder="—" inputmode="decimal" aria-label="{{.rotulo}} de {{$l.D.Unidade.Nome}} em {{dataBR $l.D.Data}}" title="{{.rotulo}}{{if $val}}: {{$val}}{{end}}" autocomplete="off">
+</form>
+{{else}}<span class="avb-ro mono">{{if $val}}{{$val}}{{else}}—{{end}}</span>{{end}}
+{{end}}
+
+{{/* Campo da ocorrência: grava ao sair do campo (o mercado, ao escolher). */}}
+{{define "avb_cel_oc"}}{{$o := .o}}{{$k := .k}}{{$val := $o.Texto $k}}
+{{if .pode}}
+<form class="avb-cel" hx-post="/averbacao/ocorrencias/{{$o.ID}}/campo" hx-target="#{{.id}}" hx-swap="outerHTML" hx-trigger="change" hx-include="#avbEstado" hx-sync="this:drop">
+    <input type="hidden" name="campo" value="{{$k}}"><input type="hidden" name="orig" value="{{$val}}">
+    {{if eq $k "mercado"}}
+    <select name="valor" class="avb-in avb-in-merc" aria-label="Mercado"><option value=""{{if not $val}} selected{{end}}>—</option><option value="MI"{{if eq $val "MI"}} selected{{end}}>MI</option><option value="ME"{{if eq $val "ME"}} selected{{end}}>ME</option></select>
+    {{else}}
+    <input name="valor" class="avb-in{{with .cls}} {{.}}{{end}}" value="{{$val}}" placeholder="{{if .ph}}{{.ph}}{{else}}—{{end}}" aria-label="{{.r}}" title="{{.r}}{{if $val}}: {{$val}}{{end}}" autocomplete="off"{{with .list}} list="{{.}}"{{end}}>
+    {{end}}
+</form>
+{{else}}<span class="avb-ro">{{if $val}}{{$val}}{{else}}—{{end}}</span>{{end}}
+{{end}}
+
+{{/* Notas do faturamento do dia (carregam ao abrir). */}}
+{{define "avb_notas"}}{{$n := .Data}}
+<div class="avb-det-tit">Notas do faturamento · {{len $n.Notas}} · {{num $n.Total}}</div>
+<table class="avb-sub-t">
+    <thead><tr><th>Nota</th><th>Série</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Valor</th></tr></thead>
+    <tbody>
+    {{range $n.Notas}}<tr><td class="mono">{{.Numero}}</td><td>{{.Serie}}</td><td>{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.Categorias}}</td><td class="text-right mono">{{num .Valor}}</td></tr>
+    {{else}}<tr><td colspan="6" class="avb-vazio">Nenhuma nota da regra emitida neste dia.</td></tr>{{end}}
+    </tbody>
+</table>
+{{end}}

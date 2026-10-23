@@ -57,6 +57,7 @@ var icons = map[string]string{
 	"liberacao":      `<path d="M9 2h6M12 2v3M12 5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 9v4.5l3 2"/>`,
 	"wms":            `<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/>`,
 	"escolta":        `<path d="M12 3l8 3v6c0 4.6-3.4 8-8 9-4.6-1-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>`,
+	"averbacao":      `<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M14 3l5 5v3"/><path d="M17.5 13.5l3.5 1.4v2.6c0 2-1.5 3.4-3.5 4-2-.6-3.5-2-3.5-4v-2.6z"/><path d="M8.5 12h3.5M8.5 15.5h2.5"/>`,
 	"carimbo":        `<path d="M9 3h6l-1 7h3a2 2 0 012 2v3H5v-3a2 2 0 012-2h3z"/><path d="M5 19h14"/>`,
 	"mapa":           `<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>`,
 }
