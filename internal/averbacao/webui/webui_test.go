@@ -3,6 +3,7 @@ package webui
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log"
 	"mime/multipart"
@@ -173,5 +174,109 @@ func TestConferenciaDaAverbacao(t *testing.T) {
 	}
 	if rec := ver.do("POST", "/averbacao/pdf", url.Values{"dados": {dados}}, false); rec.Code != http.StatusForbidden {
 		t.Errorf("pdf sem token: %d", rec.Code)
+	}
+}
+
+// enviarVarios: o relatório do ERP no campo "arquivo" e os do ATM em "atm".
+func (c *cliente) enviarVarios(erp []byte, atms ...[]byte) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("arquivo", "APURAÇÃO.xlsx")
+	fw.Write(erp)
+	for i, a := range atms {
+		fw, _ := mw.CreateFormFile("atm", fmt.Sprintf("ATM_%d.xlsx", i))
+		fw.Write(a)
+	}
+	mw.Close()
+	req := httptest.NewRequest("POST", "/averbacao/conferir", &buf)
+	req.AddCookie(&http.Cookie{Name: "aslam_sessao", Value: c.tok})
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("X-CSRF-Token", c.csrf)
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	return rec
+}
+
+// atmSinop: o relatório do ATM de Sinop em 09/10 com as duas notas das
+// categorias averbadas (a transferência não).
+func atmSinop(t *testing.T) []byte {
+	t.Helper()
+	f := excelize.NewFile()
+	f.SetCellValue("Sheet1", "C3", "Segurado: VALE GRANDE IND[006088741000586]")
+	f.SetCellValue("Sheet1", "C4", "Embarque de 09/10/2026 até 09/10/2026")
+	f.SetCellValue("Sheet1", "A7", "Documentos")
+	f.SetSheetRow("Sheet1", "A8", &[]any{"Filial", "CNPJ Emissor", "Documento", "Série", "Número", "Destino", "Emissão", "Embarque", "Chancela",
+		"Valor Original", "Valor Mercadoria", "Valor Container", "Total"})
+	f.SetSheetRow("Sheet1", "A9", &[]any{nil, "006088741000586", "Nota Fisc", 3, 90100, "RJ", "09/10/2026", "09/10/2026", "09/10/2026 10:00", 1000.5, 1000.5, 0, 1000.5})
+	f.SetSheetRow("Sheet1", "A10", &[]any{nil, "006088741000586", "Nota Fisc", 3, 90101, "EX", "09/10/2026", "09/10/2026", "09/10/2026 11:00", 2000, 2000, 300000, 302000})
+	f.SetSheetRow("Sheet1", "A12", &[]any{"Total Documentos", nil, nil, "Doctos: 2"})
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// Com o relatório do ATM junto, o averbado do dia vem dele (sem campo para
+// digitar), a aba de controle não vale para esse dia e o PDF sai com ele.
+func TestConferenciaComATM(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := web.New(web.Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.AdicionarModulo(Novo(averbacaoassets.FS))
+	h := srv.Handler()
+	u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, "ver", "Nome ver", "senha-de-teste-1", store.PerfilOperador, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.DefinirNivel(ctx, store.Actor{Nome: "t"}, u.ID, "averbacao", store.Visualizacao)
+	tok, _ := st.CreateSession(ctx, u, time.Hour, "", "")
+	sess, _ := st.SessionByToken(ctx, tok)
+	ver := &cliente{h: h, tok: tok, csrf: sess.CSRF}
+
+	// A aba de controle diz 9.999 para o dia; o ATM manda (3.000,50: confere).
+	rec := ver.enviarVarios(relatorio(t, 9999), atmSinop(t))
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `class="avb-tag"`) || strings.Contains(b, `name="av:sinop|2026-10-09"`) || !strings.Contains(b, ">Confere<") ||
+		!strings.Contains(b, "Outras diferenças da averbação") || !strings.Contains(b, "Casco (contêiner)") || !strings.Contains(b, "+ casco 300.000,00") ||
+		!strings.Contains(rec.Header().Get("HX-Trigger"), "ATM de Sinop") {
+		t.Fatalf("conferir com o ATM: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	m := dadosRe.FindStringSubmatch(b)
+	if m == nil {
+		t.Fatal("sem os dados assinados")
+	}
+	dados := strings.ReplaceAll(m[1], "&#43;", "+")
+	// O averbado digitado para um dia com o ATM é ignorado.
+	if b := ver.do("POST", "/averbacao/recalcular", url.Values{"dados": {dados}, "av:sinop|2026-10-09": {"1,00"}}, true).Body.String(); !strings.Contains(b, ">Confere<") {
+		t.Error("recalcular mudou o dia do ATM")
+	}
+	rec = ver.do("POST", "/averbacao/pdf", url.Values{"csrf": {ver.csrf}, "dados": {dados}}, false)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/pdf" {
+		t.Errorf("pdf: %d", rec.Code)
+	}
+	// Só o ATM, sem as notas do ERP: aviso.
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("atm", "ATM.xlsx")
+	fw.Write(atmSinop(t))
+	mw.Close()
+	req := httptest.NewRequest("POST", "/averbacao/conferir", &buf)
+	req.AddCookie(&http.Cookie{Name: "aslam_sessao", Value: ver.tok})
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("X-CSRF-Token", ver.csrf)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnprocessableEntity || !strings.Contains(rr.Header().Get("HX-Trigger"), "Falta o relat") {
+		t.Errorf("só o ATM: %d %s", rr.Code, rr.Header().Get("HX-Trigger"))
 	}
 }

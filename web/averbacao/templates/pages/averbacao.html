@@ -18,10 +18,13 @@
     <form id="avbEnvio" class="glass avb-envio" hx-post="/averbacao/conferir" hx-encoding="multipart/form-data" hx-target="#avbResultado" hx-swap="innerHTML"
         hx-disabled-elt="find button[type=submit]" hx-indicator="#avbEnvio">
         <div class="avb-envio-txt">
-            <span class="text-[12.5px] font-semibold">Relatório de notas fiscais de saída do ERP (.xlsx)</span>
-            <span class="text-[11px] text-ink-faint">O mesmo da aba DADOS da planilha de averbação. Se o arquivo tiver a aba de controle (PLANILHA INFORMAÇÃO), o averbado de cada dia vem dela; senão, digite na tabela. Nada é gravado: a conferência some ao sair da tela.</span>
+            <span class="text-[12.5px] font-semibold">Relatórios para conferir</span>
+            <span class="text-[11px] text-ink-faint">As notas fiscais de saída do ERP (a apuração, .xlsx) e os relatórios do ATM (.xls, um por unidade), com as notas averbadas: a conferência sai nota a nota. Sem o ATM de uma unidade, digite o averbado do dia na tabela. Nada é gravado: a conferência some ao sair da tela.</span>
         </div>
-        <input type="file" name="arquivo" accept=".xlsx" required class="avb-arquivo" id="avbArquivo" aria-label="Relatório .xlsx">
+        <label class="avb-campo"><span class="filter-label">Notas do ERP</span>
+            <input type="file" name="arquivo" accept=".xlsx,.xls" required class="avb-arquivo" id="avbArquivo" aria-label="Relatório de notas do ERP"></label>
+        <label class="avb-campo"><span class="filter-label">ATM · averbadas (um por unidade)</span>
+            <input type="file" name="atm" accept=".xls,.xlsx" multiple class="avb-arquivo" id="avbATM" aria-label="Relatórios do ATM"></label>
         <button type="submit" class="btn btn-accent btn-sm"><span class="avb-ocioso">{{icon "upload"}}Conferir</span><span class="avb-ocupado">Conferindo…</span></button>
     </form>
 

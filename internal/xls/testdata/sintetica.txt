@@ -1,0 +1,405 @@
+Notas é ç|1|Número¦Descrição¦Valor¦Data¦Fórmula¦Lógico
+Notas é ç|2|90001¦Produto 001 — carne bovina congelada açúcar ÇÃÕ x¦1234.57¦46297
+Notas é ç|3|90002¦Produto 002 — carne bovina congelada açúcar ÇÃÕ xx¦2469.14¦46298
+Notas é ç|4|90003¦Produto 003 — carne bovina congelada açúcar ÇÃÕ xxx¦3703.7¦46299
+Notas é ç|5|90004¦Produto 004 — carne bovina congelada açúcar ÇÃÕ xxxx¦4938.27¦46300
+Notas é ç|6|90005¦Produto 005 — carne bovina congelada açúcar ÇÃÕ xxxxx¦6172.84¦46301
+Notas é ç|7|90006¦Produto 006 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦7407.41¦46302
+Notas é ç|8|90007¦Produto 007 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦8641.97¦46303¦Produto 007 — carne bovina congelada açúcar ÇÃÕ xxxxxxx ok
+Notas é ç|9|90008¦Produto 008 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦9876.54¦46304
+Notas é ç|10|90009¦Produto 009 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦11111.11¦46305
+Notas é ç|11|90010¦Produto 010 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦12345.68¦46306
+Notas é ç|12|90011¦Produto 011 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦13580.25¦46307¦¦FALSE
+Notas é ç|13|90012¦Produto 012 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦14814.81¦46308
+Notas é ç|14|90013¦Produto 013 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦16049.38¦46309
+Notas é ç|15|90014¦Produto 014 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦17283.95¦46310¦Produto 014 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx ok
+Notas é ç|16|90015¦Produto 015 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦18518.52¦46311
+Notas é ç|17|90016¦Produto 016 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦19753.08¦46312
+Notas é ç|18|90017¦Produto 017 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦20987.65¦46313
+Notas é ç|19|90018¦Produto 018 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦22222.22¦46314
+Notas é ç|20|90019¦Produto 019 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦23456.79¦46315
+Notas é ç|21|90020¦Produto 020 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦24691.36¦46316
+Notas é ç|22|90021¦Produto 021 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦25925.92¦46317¦Produto 021 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|23|90022¦Produto 022 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦27160.49¦46318¦¦FALSE
+Notas é ç|24|90023¦Produto 023 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦28395.06¦46319
+Notas é ç|25|90024¦Produto 024 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦29629.63¦46320
+Notas é ç|26|90025¦Produto 025 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦30864.19¦46321
+Notas é ç|27|90026¦Produto 026 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦32098.76¦46322
+Notas é ç|28|90027¦Produto 027 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦33333.33¦46323
+Notas é ç|29|90028¦Produto 028 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦34567.9¦46296¦Produto 028 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|30|90029¦Produto 029 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦35802.47¦46297
+Notas é ç|31|90030¦Produto 030 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦37037.03¦46298
+Notas é ç|32|90031¦Produto 031 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦38271.6¦46299
+Notas é ç|33|90032¦Produto 032 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦39506.17¦46300
+Notas é ç|34|90033¦Produto 033 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦40740.74¦46301¦¦TRUE
+Notas é ç|35|90034¦Produto 034 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦41975.31¦46302
+Notas é ç|36|90035¦Produto 035 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦43209.87¦46303¦Produto 035 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|37|90036¦Produto 036 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦44444.44¦46304
+Notas é ç|38|90037¦Produto 037 — carne bovina congelada açúcar ÇÃÕ ¦45679.01¦46305
+Notas é ç|39|90038¦Produto 038 — carne bovina congelada açúcar ÇÃÕ x¦46913.58¦46306
+Notas é ç|40|90039¦Produto 039 — carne bovina congelada açúcar ÇÃÕ xx¦48148.14¦46307
+Notas é ç|41|90040¦Produto 040 — carne bovina congelada açúcar ÇÃÕ xxx¦49382.71¦46308
+Notas é ç|42|90041¦Produto 041 — carne bovina congelada açúcar ÇÃÕ xxxx¦50617.28¦46309
+Notas é ç|43|90042¦Produto 042 — carne bovina congelada açúcar ÇÃÕ xxxxx¦51851.85¦46310¦Produto 042 — carne bovina congelada açúcar ÇÃÕ xxxxx ok
+Notas é ç|44|90043¦Produto 043 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦53086.42¦46311
+Notas é ç|45|90044¦Produto 044 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦54320.98¦46312¦¦FALSE
+Notas é ç|46|90045¦Produto 045 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦55555.55¦46313
+Notas é ç|47|90046¦Produto 046 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦56790.12¦46314
+Notas é ç|48|90047¦Produto 047 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦58024.69¦46315
+Notas é ç|49|90048¦Produto 048 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦59259.25¦46316
+Notas é ç|50|90049¦Produto 049 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦60493.82¦46317¦Produto 049 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx ok
+Notas é ç|51|90050¦Produto 050 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦-61728.39¦46318
+Notas é ç|52|90051¦Produto 051 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦62962.96¦46319
+Notas é ç|53|90052¦Produto 052 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦64197.53¦46320
+Notas é ç|54|90053¦Produto 053 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦65432.09¦46321
+Notas é ç|55|90054¦Produto 054 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦66666.66¦46322
+Notas é ç|56|90055¦Produto 055 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦67901.23¦46323¦¦FALSE
+Notas é ç|57|90056¦Produto 056 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦69135.8¦46296¦Produto 056 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx ok
+Notas é ç|58|90057¦Produto 057 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦70370.36¦46297
+Notas é ç|59|90058¦Produto 058 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦71604.93¦46298
+Notas é ç|60|90059¦Produto 059 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦72839.5¦46299
+Notas é ç|61|90060¦Produto 060 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦74074.07¦46300
+Notas é ç|62|90061¦Produto 061 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦75308.64¦46301
+Notas é ç|63|90062¦Produto 062 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦76543.2¦46302
+Notas é ç|64|90063¦Produto 063 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦77777.77¦46303¦Produto 063 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|65|90064¦Produto 064 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦79012.34¦46304
+Notas é ç|66|90065¦Produto 065 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦80246.91¦46305
+Notas é ç|67|90066¦Produto 066 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦81481.47¦46306¦¦TRUE
+Notas é ç|68|90067¦Produto 067 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦82716.04¦46307
+Notas é ç|69|90068¦Produto 068 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦83950.61¦46308
+Notas é ç|70|90069¦Produto 069 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦85185.18¦46309
+Notas é ç|71|90070¦Produto 070 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦86419.75¦46310¦Produto 070 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|72|90071¦Produto 071 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦87654.31¦46311
+Notas é ç|73|90072¦Produto 072 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦88888.88¦46312
+Notas é ç|74|90073¦Produto 073 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦90123.45¦46313
+Notas é ç|75|90074¦Produto 074 — carne bovina congelada açúcar ÇÃÕ ¦91358.02¦46314
+Notas é ç|76|90075¦Produto 075 — carne bovina congelada açúcar ÇÃÕ x¦92592.59¦46315
+Notas é ç|77|90076¦Produto 076 — carne bovina congelada açúcar ÇÃÕ xx¦93827.15¦46316
+Notas é ç|78|90077¦Produto 077 — carne bovina congelada açúcar ÇÃÕ xxx¦95061.72¦46317¦Produto 077 — carne bovina congelada açúcar ÇÃÕ xxx ok¦FALSE
+Notas é ç|79|90078¦Produto 078 — carne bovina congelada açúcar ÇÃÕ xxxx¦96296.29¦46318
+Notas é ç|80|90079¦Produto 079 — carne bovina congelada açúcar ÇÃÕ xxxxx¦97530.86¦46319
+Notas é ç|81|90080¦Produto 080 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦98765.42¦46320
+Notas é ç|82|90081¦Produto 081 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦99999.99¦46321
+Notas é ç|83|90082¦Produto 082 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦101234.56¦46322
+Notas é ç|84|90083¦Produto 083 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦102469.13¦46323
+Notas é ç|85|90084¦Produto 084 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦103703.7¦46296¦Produto 084 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx ok
+Notas é ç|86|90085¦Produto 085 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦104938.26¦46297
+Notas é ç|87|90086¦Produto 086 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦106172.83¦46298
+Notas é ç|88|90087¦Produto 087 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦107407.4¦46299
+Notas é ç|89|90088¦Produto 088 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦108641.97¦46300¦¦FALSE
+Notas é ç|90|90089¦Produto 089 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦109876.53¦46301
+Notas é ç|91|90090¦Produto 090 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦111111.1¦46302
+Notas é ç|92|90091¦Produto 091 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦112345.67¦46303¦Produto 091 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx ok
+Notas é ç|93|90092¦Produto 092 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦113580.24¦46304
+Notas é ç|94|90093¦Produto 093 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦114814.81¦46305
+Notas é ç|95|90094¦Produto 094 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦116049.37¦46306
+Notas é ç|96|90095¦Produto 095 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦117283.94¦46307
+Notas é ç|97|90096¦Produto 096 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦118518.51¦46308
+Notas é ç|98|90097¦Produto 097 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦119753.08¦46309
+Notas é ç|99|90098¦Produto 098 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦120987.64¦46310¦Produto 098 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|100|90099¦Produto 099 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦122222.21¦46311¦¦TRUE
+Notas é ç|101|90100¦Produto 100 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦-123456.78¦46312
+Notas é ç|102|90101¦Produto 101 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦124691.35¦46313
+Notas é ç|103|90102¦Produto 102 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦125925.92¦46314
+Notas é ç|104|90103¦Produto 103 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦127160.48¦46315
+Notas é ç|105|90104¦Produto 104 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦128395.05¦46316
+Notas é ç|106|90105¦Produto 105 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦129629.62¦46317¦Produto 105 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|107|90106¦Produto 106 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦130864.19¦46318
+Notas é ç|108|90107¦Produto 107 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦132098.75¦46319
+Notas é ç|109|90108¦Produto 108 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦133333.32¦46320
+Notas é ç|110|90109¦Produto 109 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦134567.89¦46321
+Notas é ç|111|90110¦Produto 110 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦135802.46¦46322¦¦FALSE
+Notas é ç|112|90111¦Produto 111 — carne bovina congelada açúcar ÇÃÕ ¦137037.03¦46323
+Notas é ç|113|90112¦Produto 112 — carne bovina congelada açúcar ÇÃÕ x¦138271.59¦46296¦Produto 112 — carne bovina congelada açúcar ÇÃÕ x ok
+Notas é ç|114|90113¦Produto 113 — carne bovina congelada açúcar ÇÃÕ xx¦139506.16¦46297
+Notas é ç|115|90114¦Produto 114 — carne bovina congelada açúcar ÇÃÕ xxx¦140740.73¦46298
+Notas é ç|116|90115¦Produto 115 — carne bovina congelada açúcar ÇÃÕ xxxx¦141975.3¦46299
+Notas é ç|117|90116¦Produto 116 — carne bovina congelada açúcar ÇÃÕ xxxxx¦143209.86¦46300
+Notas é ç|118|90117¦Produto 117 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦144444.43¦46301
+Notas é ç|119|90118¦Produto 118 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦145679¦46302
+Notas é ç|120|90119¦Produto 119 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦146913.57¦46303¦Produto 119 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx ok
+Notas é ç|121|90120¦Produto 120 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦148148.14¦46304
+Notas é ç|122|90121¦Produto 121 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦149382.7¦46305¦¦FALSE
+Notas é ç|123|90122¦Produto 122 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦150617.27¦46306
+Notas é ç|124|90123¦Produto 123 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦151851.84¦46307
+Notas é ç|125|90124¦Produto 124 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦153086.41¦46308
+Notas é ç|126|90125¦Produto 125 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦154320.98¦46309
+Notas é ç|127|90126¦Produto 126 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦155555.54¦46310¦Produto 126 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx ok
+Notas é ç|128|90127¦Produto 127 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦156790.11¦46311
+Notas é ç|129|90128¦Produto 128 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦158024.68¦46312
+Notas é ç|130|90129¦Produto 129 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦159259.25¦46313
+Notas é ç|131|90130¦Produto 130 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦160493.81¦46314
+Notas é ç|132|90131¦Produto 131 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦161728.38¦46315
+Notas é ç|133|90132¦Produto 132 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦162962.95¦46316¦¦TRUE
+Notas é ç|134|90133¦Produto 133 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦164197.52¦46317¦Produto 133 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|135|90134¦Produto 134 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦165432.09¦46318
+Notas é ç|136|90135¦Produto 135 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦166666.65¦46319
+Notas é ç|137|90136¦Produto 136 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦167901.22¦46320
+Notas é ç|138|90137¦Produto 137 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦169135.79¦46321
+Notas é ç|139|90138¦Produto 138 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦170370.36¦46322
+Notas é ç|140|90139¦Produto 139 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦171604.92¦46323
+Notas é ç|141|90140¦Produto 140 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦172839.49¦46296¦Produto 140 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|142|90141¦Produto 141 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦174074.06¦46297
+Notas é ç|143|90142¦Produto 142 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦175308.63¦46298
+Notas é ç|144|90143¦Produto 143 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦176543.2¦46299¦¦FALSE
+Notas é ç|145|90144¦Produto 144 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦177777.76¦46300
+Notas é ç|146|90145¦Produto 145 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦179012.33¦46301
+Notas é ç|147|90146¦Produto 146 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦180246.9¦46302
+Notas é ç|148|90147¦Produto 147 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦181481.47¦46303¦Produto 147 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|149|90148¦Produto 148 — carne bovina congelada açúcar ÇÃÕ ¦182716.03¦46304
+Notas é ç|150|90149¦Produto 149 — carne bovina congelada açúcar ÇÃÕ x¦183950.6¦46305
+Notas é ç|151|90150¦Produto 150 — carne bovina congelada açúcar ÇÃÕ xx¦-185185.17¦46306
+Notas é ç|152|90151¦Produto 151 — carne bovina congelada açúcar ÇÃÕ xxx¦186419.74¦46307
+Notas é ç|153|90152¦Produto 152 — carne bovina congelada açúcar ÇÃÕ xxxx¦187654.31¦46308
+Notas é ç|154|90153¦Produto 153 — carne bovina congelada açúcar ÇÃÕ xxxxx¦188888.87¦46309
+Notas é ç|155|90154¦Produto 154 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦190123.44¦46310¦Produto 154 — carne bovina congelada açúcar ÇÃÕ xxxxxx ok¦FALSE
+Notas é ç|156|90155¦Produto 155 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦191358.01¦46311
+Notas é ç|157|90156¦Produto 156 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦192592.58¦46312
+Notas é ç|158|90157¦Produto 157 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦193827.14¦46313
+Notas é ç|159|90158¦Produto 158 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦195061.71¦46314
+Notas é ç|160|90159¦Produto 159 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦196296.28¦46315
+Notas é ç|161|90160¦Produto 160 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦197530.85¦46316
+Notas é ç|162|90161¦Produto 161 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦198765.42¦46317¦Produto 161 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx ok
+Notas é ç|163|90162¦Produto 162 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦199999.98¦46318
+Notas é ç|164|90163¦Produto 163 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦201234.55¦46319
+Notas é ç|165|90164¦Produto 164 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦202469.12¦46320
+Notas é ç|166|90165¦Produto 165 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦203703.69¦46321¦¦TRUE
+Notas é ç|167|90166¦Produto 166 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦204938.25¦46322
+Notas é ç|168|90167¦Produto 167 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦206172.82¦46323
+Notas é ç|169|90168¦Produto 168 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦207407.39¦46296¦Produto 168 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|170|90169¦Produto 169 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦208641.96¦46297
+Notas é ç|171|90170¦Produto 170 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦209876.53¦46298
+Notas é ç|172|90171¦Produto 171 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦211111.09¦46299
+Notas é ç|173|90172¦Produto 172 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦212345.66¦46300
+Notas é ç|174|90173¦Produto 173 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦213580.23¦46301
+Notas é ç|175|90174¦Produto 174 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦214814.8¦46302
+Notas é ç|176|90175¦Produto 175 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦216049.37¦46303¦Produto 175 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|177|90176¦Produto 176 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦217283.93¦46304¦¦FALSE
+Notas é ç|178|90177¦Produto 177 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦218518.5¦46305
+Notas é ç|179|90178¦Produto 178 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦219753.07¦46306
+Notas é ç|180|90179¦Produto 179 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦220987.64¦46307
+Notas é ç|181|90180¦Produto 180 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦222222.2¦46308
+Notas é ç|182|90181¦Produto 181 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦223456.77¦46309
+Notas é ç|183|90182¦Produto 182 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦224691.34¦46310¦Produto 182 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|184|90183¦Produto 183 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦225925.91¦46311
+Notas é ç|185|90184¦Produto 184 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦227160.48¦46312
+Notas é ç|186|90185¦Produto 185 — carne bovina congelada açúcar ÇÃÕ ¦228395.04¦46313
+Notas é ç|187|90186¦Produto 186 — carne bovina congelada açúcar ÇÃÕ x¦229629.61¦46314
+Notas é ç|188|90187¦Produto 187 — carne bovina congelada açúcar ÇÃÕ xx¦230864.18¦46315¦¦FALSE
+Notas é ç|189|90188¦Produto 188 — carne bovina congelada açúcar ÇÃÕ xxx¦232098.75¦46316
+Notas é ç|190|90189¦Produto 189 — carne bovina congelada açúcar ÇÃÕ xxxx¦233333.31¦46317¦Produto 189 — carne bovina congelada açúcar ÇÃÕ xxxx ok
+Notas é ç|191|90190¦Produto 190 — carne bovina congelada açúcar ÇÃÕ xxxxx¦234567.88¦46318
+Notas é ç|192|90191¦Produto 191 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦235802.45¦46319
+Notas é ç|193|90192¦Produto 192 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦237037.02¦46320
+Notas é ç|194|90193¦Produto 193 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦238271.59¦46321
+Notas é ç|195|90194¦Produto 194 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦239506.15¦46322
+Notas é ç|196|90195¦Produto 195 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦240740.72¦46323
+Notas é ç|197|90196¦Produto 196 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦241975.29¦46296¦Produto 196 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx ok
+Notas é ç|198|90197¦Produto 197 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦243209.86¦46297
+Notas é ç|199|90198¦Produto 198 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦244444.42¦46298¦¦TRUE
+Notas é ç|200|90199¦Produto 199 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦245678.99¦46299
+Notas é ç|201|90200¦Produto 200 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦-246913.56¦46300
+Notas é ç|202|90201¦Produto 201 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦248148.13¦46301
+Notas é ç|203|90202¦Produto 202 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦249382.7¦46302
+Notas é ç|204|90203¦Produto 203 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦250617.26¦46303¦Produto 203 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx ok
+Notas é ç|205|90204¦Produto 204 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦251851.83¦46304
+Notas é ç|206|90205¦Produto 205 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦253086.4¦46305
+Notas é ç|207|90206¦Produto 206 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦254320.97¦46306
+Notas é ç|208|90207¦Produto 207 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦255555.53¦46307
+Notas é ç|209|90208¦Produto 208 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦256790.1¦46308
+Notas é ç|210|90209¦Produto 209 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦258024.67¦46309¦¦FALSE
+Notas é ç|211|90210¦Produto 210 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦259259.24¦46310¦Produto 210 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|212|90211¦Produto 211 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦260493.81¦46311
+Notas é ç|213|90212¦Produto 212 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦261728.37¦46312
+Notas é ç|214|90213¦Produto 213 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦262962.94¦46313
+Notas é ç|215|90214¦Produto 214 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦264197.51¦46314
+Notas é ç|216|90215¦Produto 215 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦265432.08¦46315
+Notas é ç|217|90216¦Produto 216 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦266666.64¦46316
+Notas é ç|218|90217¦Produto 217 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦267901.21¦46317¦Produto 217 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|219|90218¦Produto 218 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦269135.78¦46318
+Notas é ç|220|90219¦Produto 219 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦270370.35¦46319
+Notas é ç|221|90220¦Produto 220 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦271604.92¦46320¦¦FALSE
+Notas é ç|222|90221¦Produto 221 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦272839.48¦46321
+Notas é ç|223|90222¦Produto 222 — carne bovina congelada açúcar ÇÃÕ ¦274074.05¦46322
+Notas é ç|224|90223¦Produto 223 — carne bovina congelada açúcar ÇÃÕ x¦275308.62¦46323
+Notas é ç|225|90224¦Produto 224 — carne bovina congelada açúcar ÇÃÕ xx¦276543.19¦46296¦Produto 224 — carne bovina congelada açúcar ÇÃÕ xx ok
+Notas é ç|226|90225¦Produto 225 — carne bovina congelada açúcar ÇÃÕ xxx¦277777.76¦46297
+Notas é ç|227|90226¦Produto 226 — carne bovina congelada açúcar ÇÃÕ xxxx¦279012.32¦46298
+Notas é ç|228|90227¦Produto 227 — carne bovina congelada açúcar ÇÃÕ xxxxx¦280246.89¦46299
+Notas é ç|229|90228¦Produto 228 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦281481.46¦46300
+Notas é ç|230|90229¦Produto 229 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦282716.03¦46301
+Notas é ç|231|90230¦Produto 230 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦283950.59¦46302
+Notas é ç|232|90231¦Produto 231 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦285185.16¦46303¦Produto 231 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx ok¦TRUE
+Notas é ç|233|90232¦Produto 232 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦286419.73¦46304
+Notas é ç|234|90233¦Produto 233 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦287654.3¦46305
+Notas é ç|235|90234¦Produto 234 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦288888.87¦46306
+Notas é ç|236|90235¦Produto 235 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦290123.43¦46307
+Notas é ç|237|90236¦Produto 236 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦291358¦46308
+Notas é ç|238|90237¦Produto 237 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦292592.57¦46309
+Notas é ç|239|90238¦Produto 238 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦293827.14¦46310¦Produto 238 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx ok
+Notas é ç|240|90239¦Produto 239 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦295061.7¦46311
+Notas é ç|241|90240¦Produto 240 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦296296.27¦46312
+Notas é ç|242|90241¦Produto 241 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦297530.84¦46313
+Notas é ç|243|90242¦Produto 242 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦298765.41¦46314¦¦FALSE
+Notas é ç|244|90243¦Produto 243 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦299999.98¦46315
+Notas é ç|245|90244¦Produto 244 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦301234.54¦46316
+Notas é ç|246|90245¦Produto 245 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦302469.11¦46317¦Produto 245 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|247|90246¦Produto 246 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦303703.68¦46318
+Notas é ç|248|90247¦Produto 247 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦304938.25¦46319
+Notas é ç|249|90248¦Produto 248 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦306172.81¦46320
+Notas é ç|250|90249¦Produto 249 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦307407.38¦46321
+Notas é ç|251|90250¦Produto 250 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦-308641.95¦46322
+Notas é ç|252|90251¦Produto 251 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦309876.52¦46323
+Notas é ç|253|90252¦Produto 252 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦311111.09¦46296¦Produto 252 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|254|90253¦Produto 253 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦312345.65¦46297¦¦FALSE
+Notas é ç|255|90254¦Produto 254 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦313580.22¦46298
+Notas é ç|256|90255¦Produto 255 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦314814.79¦46299
+Notas é ç|257|90256¦Produto 256 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦316049.36¦46300
+Notas é ç|258|90257¦Produto 257 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦317283.92¦46301
+Notas é ç|259|90258¦Produto 258 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦318518.49¦46302
+Notas é ç|260|90259¦Produto 259 — carne bovina congelada açúcar ÇÃÕ ¦319753.06¦46303¦Produto 259 — carne bovina congelada açúcar ÇÃÕ  ok
+Notas é ç|261|90260¦Produto 260 — carne bovina congelada açúcar ÇÃÕ x¦320987.63¦46304
+Notas é ç|262|90261¦Produto 261 — carne bovina congelada açúcar ÇÃÕ xx¦322222.2¦46305
+Notas é ç|263|90262¦Produto 262 — carne bovina congelada açúcar ÇÃÕ xxx¦323456.76¦46306
+Notas é ç|264|90263¦Produto 263 — carne bovina congelada açúcar ÇÃÕ xxxx¦324691.33¦46307
+Notas é ç|265|90264¦Produto 264 — carne bovina congelada açúcar ÇÃÕ xxxxx¦325925.9¦46308¦¦TRUE
+Notas é ç|266|90265¦Produto 265 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦327160.47¦46309
+Notas é ç|267|90266¦Produto 266 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦328395.03¦46310¦Produto 266 — carne bovina congelada açúcar ÇÃÕ xxxxxxx ok
+Notas é ç|268|90267¦Produto 267 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦329629.6¦46311
+Notas é ç|269|90268¦Produto 268 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦330864.17¦46312
+Notas é ç|270|90269¦Produto 269 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦332098.74¦46313
+Notas é ç|271|90270¦Produto 270 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦333333.31¦46314
+Notas é ç|272|90271¦Produto 271 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦334567.87¦46315
+Notas é ç|273|90272¦Produto 272 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦335802.44¦46316
+Notas é ç|274|90273¦Produto 273 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦337037.01¦46317¦Produto 273 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx ok
+Notas é ç|275|90274¦Produto 274 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦338271.58¦46318
+Notas é ç|276|90275¦Produto 275 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦339506.15¦46319¦¦FALSE
+Notas é ç|277|90276¦Produto 276 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦340740.71¦46320
+Notas é ç|278|90277¦Produto 277 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦341975.28¦46321
+Notas é ç|279|90278¦Produto 278 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦343209.85¦46322
+Notas é ç|280|90279¦Produto 279 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦344444.42¦46323
+Notas é ç|281|90280¦Produto 280 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦345678.98¦46296¦Produto 280 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|282|90281¦Produto 281 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦346913.55¦46297
+Notas é ç|283|90282¦Produto 282 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦348148.12¦46298
+Notas é ç|284|90283¦Produto 283 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦349382.69¦46299
+Notas é ç|285|90284¦Produto 284 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦350617.26¦46300
+Notas é ç|286|90285¦Produto 285 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦351851.82¦46301
+Notas é ç|287|90286¦Produto 286 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦353086.39¦46302¦¦FALSE
+Notas é ç|288|90287¦Produto 287 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦354320.96¦46303¦Produto 287 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|289|90288¦Produto 288 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦355555.53¦46304
+Notas é ç|290|90289¦Produto 289 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦356790.09¦46305
+Notas é ç|291|90290¦Produto 290 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦358024.66¦46306
+Notas é ç|292|90291¦Produto 291 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦359259.23¦46307
+Notas é ç|293|90292¦Produto 292 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦360493.8¦46308
+Notas é ç|294|90293¦Produto 293 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦361728.37¦46309
+Notas é ç|295|90294¦Produto 294 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦362962.93¦46310¦Produto 294 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|296|90295¦Produto 295 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦364197.5¦46311
+Notas é ç|297|90296¦Produto 296 — carne bovina congelada açúcar ÇÃÕ ¦365432.07¦46312
+Notas é ç|298|90297¦Produto 297 — carne bovina congelada açúcar ÇÃÕ x¦366666.64¦46313¦¦TRUE
+Notas é ç|299|90298¦Produto 298 — carne bovina congelada açúcar ÇÃÕ xx¦367901.2¦46314
+Notas é ç|300|90299¦Produto 299 — carne bovina congelada açúcar ÇÃÕ xxx¦369135.77¦46315
+Notas é ç|301|90300¦Produto 300 — carne bovina congelada açúcar ÇÃÕ xxxx¦-370370.34¦46316
+Notas é ç|302|90301¦Produto 301 — carne bovina congelada açúcar ÇÃÕ xxxxx¦371604.91¦46317¦Produto 301 — carne bovina congelada açúcar ÇÃÕ xxxxx ok
+Notas é ç|303|90302¦Produto 302 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦372839.48¦46318
+Notas é ç|304|90303¦Produto 303 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦374074.04¦46319
+Notas é ç|305|90304¦Produto 304 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦375308.61¦46320
+Notas é ç|306|90305¦Produto 305 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦376543.18¦46321
+Notas é ç|307|90306¦Produto 306 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦377777.75¦46322
+Notas é ç|308|90307¦Produto 307 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦379012.31¦46323
+Notas é ç|309|90308¦Produto 308 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦380246.88¦46296¦Produto 308 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx ok¦FALSE
+Notas é ç|310|90309¦Produto 309 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦381481.45¦46297
+Notas é ç|311|90310¦Produto 310 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦382716.02¦46298
+Notas é ç|312|90311¦Produto 311 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦383950.59¦46299
+Notas é ç|313|90312¦Produto 312 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦385185.15¦46300
+Notas é ç|314|90313¦Produto 313 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦386419.72¦46301
+Notas é ç|315|90314¦Produto 314 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦387654.29¦46302
+Notas é ç|316|90315¦Produto 315 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦388888.86¦46303¦Produto 315 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx ok
+Notas é ç|317|90316¦Produto 316 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦390123.42¦46304
+Notas é ç|318|90317¦Produto 317 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦391357.99¦46305
+Notas é ç|319|90318¦Produto 318 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦392592.56¦46306
+Notas é ç|320|90319¦Produto 319 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦393827.13¦46307¦¦FALSE
+Notas é ç|321|90320¦Produto 320 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦395061.7¦46308
+Notas é ç|322|90321¦Produto 321 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦396296.26¦46309
+Notas é ç|323|90322¦Produto 322 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦397530.83¦46310¦Produto 322 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|324|90323¦Produto 323 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦398765.4¦46311
+Notas é ç|325|90324¦Produto 324 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦399999.97¦46312
+Notas é ç|326|90325¦Produto 325 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦401234.54¦46313
+Notas é ç|327|90326¦Produto 326 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦402469.1¦46314
+Notas é ç|328|90327¦Produto 327 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦403703.67¦46315
+Notas é ç|329|90328¦Produto 328 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦404938.24¦46316
+Notas é ç|330|90329¦Produto 329 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦406172.81¦46317¦Produto 329 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|331|90330¦Produto 330 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦407407.37¦46318¦¦TRUE
+Notas é ç|332|90331¦Produto 331 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦408641.94¦46319
+Notas é ç|333|90332¦Produto 332 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦409876.51¦46320
+Notas é ç|334|90333¦Produto 333 — carne bovina congelada açúcar ÇÃÕ ¦411111.08¦46321
+Notas é ç|335|90334¦Produto 334 — carne bovina congelada açúcar ÇÃÕ x¦412345.65¦46322
+Notas é ç|336|90335¦Produto 335 — carne bovina congelada açúcar ÇÃÕ xx¦413580.21¦46323
+Notas é ç|337|90336¦Produto 336 — carne bovina congelada açúcar ÇÃÕ xxx¦414814.78¦46296¦Produto 336 — carne bovina congelada açúcar ÇÃÕ xxx ok
+Notas é ç|338|90337¦Produto 337 — carne bovina congelada açúcar ÇÃÕ xxxx¦416049.35¦46297
+Notas é ç|339|90338¦Produto 338 — carne bovina congelada açúcar ÇÃÕ xxxxx¦417283.92¦46298
+Notas é ç|340|90339¦Produto 339 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦418518.48¦46299
+Notas é ç|341|90340¦Produto 340 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦419753.05¦46300
+Notas é ç|342|90341¦Produto 341 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦420987.62¦46301¦¦FALSE
+Notas é ç|343|90342¦Produto 342 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦422222.19¦46302
+Notas é ç|344|90343¦Produto 343 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦423456.76¦46303¦Produto 343 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx ok
+Notas é ç|345|90344¦Produto 344 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦424691.32¦46304
+Notas é ç|346|90345¦Produto 345 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦425925.89¦46305
+Notas é ç|347|90346¦Produto 346 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦427160.46¦46306
+Notas é ç|348|90347¦Produto 347 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦428395.03¦46307
+Notas é ç|349|90348¦Produto 348 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦429629.59¦46308
+Notas é ç|350|90349¦Produto 349 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦430864.16¦46309
+Notas é ç|351|90350¦Produto 350 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦-432098.73¦46310¦Produto 350 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx ok
+Notas é ç|352|90351¦Produto 351 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦433333.3¦46311
+Notas é ç|353|90352¦Produto 352 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦434567.87¦46312¦¦FALSE
+Notas é ç|354|90353¦Produto 353 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦435802.43¦46313
+Notas é ç|355|90354¦Produto 354 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦437037¦46314
+Notas é ç|356|90355¦Produto 355 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦438271.57¦46315
+Notas é ç|357|90356¦Produto 356 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦439506.14¦46316
+Notas é ç|358|90357¦Produto 357 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦440740.7¦46317¦Produto 357 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|359|90358¦Produto 358 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦441975.27¦46318
+Notas é ç|360|90359¦Produto 359 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦443209.84¦46319
+Notas é ç|361|90360¦Produto 360 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦444444.41¦46320
+Notas é ç|362|90361¦Produto 361 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦445678.98¦46321
+Notas é ç|363|90362¦Produto 362 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦446913.54¦46322
+Notas é ç|364|90363¦Produto 363 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦448148.11¦46323¦¦TRUE
+Notas é ç|365|90364¦Produto 364 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦449382.68¦46296¦Produto 364 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|366|90365¦Produto 365 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦450617.25¦46297
+Notas é ç|367|90366¦Produto 366 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦451851.81¦46298
+Notas é ç|368|90367¦Produto 367 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦453086.38¦46299
+Notas é ç|369|90368¦Produto 368 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦454320.95¦46300
+Notas é ç|370|90369¦Produto 369 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦455555.52¦46301
+Notas é ç|371|90370¦Produto 370 — carne bovina congelada açúcar ÇÃÕ ¦456790.09¦46302
+Notas é ç|372|90371¦Produto 371 — carne bovina congelada açúcar ÇÃÕ x¦458024.65¦46303¦Produto 371 — carne bovina congelada açúcar ÇÃÕ x ok
+Notas é ç|373|90372¦Produto 372 — carne bovina congelada açúcar ÇÃÕ xx¦459259.22¦46304
+Notas é ç|374|90373¦Produto 373 — carne bovina congelada açúcar ÇÃÕ xxx¦460493.79¦46305
+Notas é ç|375|90374¦Produto 374 — carne bovina congelada açúcar ÇÃÕ xxxx¦461728.36¦46306¦¦FALSE
+Notas é ç|376|90375¦Produto 375 — carne bovina congelada açúcar ÇÃÕ xxxxx¦462962.92¦46307
+Notas é ç|377|90376¦Produto 376 — carne bovina congelada açúcar ÇÃÕ xxxxxx¦464197.49¦46308
+Notas é ç|378|90377¦Produto 377 — carne bovina congelada açúcar ÇÃÕ xxxxxxx¦465432.06¦46309
+Notas é ç|379|90378¦Produto 378 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx¦466666.63¦46310¦Produto 378 — carne bovina congelada açúcar ÇÃÕ xxxxxxxx ok
+Notas é ç|380|90379¦Produto 379 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxx¦467901.2¦46311
+Notas é ç|381|90380¦Produto 380 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxx¦469135.76¦46312
+Notas é ç|382|90381¦Produto 381 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxx¦470370.33¦46313
+Notas é ç|383|90382¦Produto 382 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxx¦471604.9¦46314
+Notas é ç|384|90383¦Produto 383 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxx¦472839.47¦46315
+Notas é ç|385|90384¦Produto 384 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxx¦474074.04¦46316
+Notas é ç|386|90385¦Produto 385 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx¦475308.6¦46317¦Produto 385 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxx ok¦FALSE
+Notas é ç|387|90386¦Produto 386 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxx¦476543.17¦46318
+Notas é ç|388|90387¦Produto 387 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxx¦477777.74¦46319
+Notas é ç|389|90388¦Produto 388 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxx¦479012.31¦46320
+Notas é ç|390|90389¦Produto 389 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxx¦480246.87¦46321
+Notas é ç|391|90390¦Produto 390 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxx¦481481.44¦46322
+Notas é ç|392|90391¦Produto 391 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxx¦482716.01¦46323
+Notas é ç|393|90392¦Produto 392 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx¦483950.58¦46296¦Produto 392 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|394|90393¦Produto 393 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxx¦485185.15¦46297
+Notas é ç|395|90394¦Produto 394 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxx¦486419.71¦46298
+Notas é ç|396|90395¦Produto 395 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxx¦487654.28¦46299
+Notas é ç|397|90396¦Produto 396 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxx¦488888.85¦46300¦¦TRUE
+Notas é ç|398|90397¦Produto 397 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxx¦490123.42¦46301
+Notas é ç|399|90398¦Produto 398 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxx¦491357.98¦46302
+Notas é ç|400|90399¦Produto 399 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦492592.55¦46303¦Produto 399 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxx ok
+Notas é ç|401|90400¦Produto 400 — carne bovina congelada açúcar ÇÃÕ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx¦-493827.12¦46304
+Notas é ç|500|¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦¦célula distante
+Notas é ç|503|1000000000000000¦0.1¦-7¦€ ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ
+Resumo|2|¦Total¦94567893.5
+Resumo|4|¦Texto longo abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij

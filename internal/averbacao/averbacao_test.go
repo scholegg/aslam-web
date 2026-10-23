@@ -2,7 +2,10 @@ package averbacao
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +197,171 @@ func TestDadosAssinados(t *testing.T) {
 	}
 	if _, err := Decodificar(s, []byte("outro")); !errors.As(err, &e) {
 		t.Error("aceitou outra chave (servidor reiniciado)")
+	}
+}
+
+// textoPDF: o conteúdo (descomprimido) das páginas do PDF.
+func textoPDF(t *testing.T, pdf []byte) string {
+	t.Helper()
+	if !bytes.HasPrefix(pdf, []byte("%PDF")) {
+		t.Fatal("não é PDF")
+	}
+	var sb strings.Builder
+	for resto := pdf; ; {
+		i := bytes.Index(resto, []byte("stream\n"))
+		if i < 0 {
+			break
+		}
+		resto = resto[i+7:]
+		j := bytes.Index(resto, []byte("\nendstream"))
+		if j < 0 {
+			break
+		}
+		if zr, err := zlib.NewReader(bytes.NewReader(resto[:j])); err == nil {
+			b, _ := io.ReadAll(zr)
+			sb.Write(b)
+		}
+		resto = resto[j+len("\nendstream"):]
+	}
+	return sb.String()
+}
+
+// atmTeste: o relatório do ATM no formato do sistema (título, segurado,
+// período, bloco de documentos, bloco de cancelados e totais).
+func atmTeste(t *testing.T, docs, cancelados [][]any) *bytes.Buffer {
+	t.Helper()
+	f := excelize.NewFile()
+	aba := "Relatório analítico geral"
+	f.SetSheetName("Sheet1", aba)
+	f.SetCellValue(aba, "C2", "Relatório Analítico Geral com Valores e Cancelados por data de Embarque")
+	f.SetCellValue(aba, "C3", "Segurado: VALE GRANDE IND[006088741000586]")
+	f.SetCellValue(aba, "C4", "Embarque de 22/10/2026 até 23/10/2026")
+	cab := []any{"Filial", "CNPJ Emissor", "Documento", "Série", "Número", "Ramo", "Origem", "Destino", "País", "Emissão", "Embarque", "Chancela",
+		"Valor Original", "Valor Mercadoria", "Valor Container", "Valor Acessórios", "Valor Impostos", "Valor Lucro", "Valor Frete", "Valor Despesas",
+		"Valor Avarias", "Total"}
+	lin := 7
+	bloco := func(titulo string, ls [][]any) {
+		f.SetCellValue(aba, fmt.Sprintf("A%d", lin), titulo)
+		f.SetSheetRow(aba, fmt.Sprintf("A%d", lin+1), &cab)
+		lin += 2
+		for _, l := range ls {
+			f.SetSheetRow(aba, fmt.Sprintf("A%d", lin), &l)
+			lin++
+		}
+		lin++
+	}
+	bloco("Documentos", docs)
+	bloco("Cancelados", cancelados)
+	f.SetSheetRow(aba, fmt.Sprintf("A%d", lin), &[]any{"Total Documentos", nil, nil, fmt.Sprintf("Doctos: %d", len(docs))})
+	f.SetSheetRow(aba, fmt.Sprintf("A%d", lin+2), &[]any{"Total Cancelados", nil, nil, fmt.Sprintf("Doctos: %d", len(cancelados))})
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	return &buf
+}
+
+// docATM: uma nota averbada (CNPJ de Sinop, série 3).
+func docATM(num, emissao, embarque string, original, mercadoria, container float64) []any {
+	return []any{nil, "006088741000586 ", "Nota Fisc", 3, num, 21, "MT", "SP", nil, emissao, embarque, embarque + " 10:00",
+		original, mercadoria, container, 0, 0, 0, 0, 0, 0, mercadoria + container}
+}
+
+// Com o ATM, a conferência é nota a nota: o averbado do dia é a soma das
+// notas com embarque nele, e cada diferença vira uma ocorrência que, somada,
+// dá a diferença do dia. Sem o ATM (Matupá), vale o averbado informado.
+func TestConferenciaComATM(t *testing.T) {
+	erp := planilha(t, [][]any{
+		linhaNF(2, 3, 100, 22, 65, "Venda", "RJ", "Transmitida", 1, 1000),           // averbada no dia
+		linhaNF(2, 3, 101, 22, 65, "Venda", "SP", "Transmitida", 1, 2000),           // não averbada (a averbação foi cancelada)
+		linhaNF(2, 3, 102, 22, 90, "Outras Operações", "PR", "Transmitida", 1, 500), // fora das categorias, averbada como DDR
+		linhaNF(2, 3, 103, 22, 65, "Venda", "GO", "Transmitida", 1, 3000),           // embarque no dia seguinte
+		linhaNF(2, 3, 104, 22, 67, "Venda", "EX", "Transmitida", 1, 4000),           // averbada por 3.900, com contêiner
+		linhaNF(2, 3, 105, 23, 65, "Venda", "RJ", "Transmitida", 1, 700),            // averbada duas vezes
+		linhaNF(2, 3, 106, 22, 65, "Venda", "SP", "Cancelada", 1, 900),              // não transmitida e averbada
+		linhaNF(3, 1, 200, 22, 65, "Venda", "SP", "Transmitida", 1, 5000),           // Matupá: sem ATM
+	}, [][]any{{"MATUPÁ", serial(22, 10, 2026), "out", nil, nil, nil, nil, nil, nil, 5000, 5000}})
+	atm := atmTeste(t, [][]any{
+		docATM("100", "22/10/2026", "22/10/2026", 1000, 1000, 0),
+		docATM("102", "22/10/2026", "22/10/2026", 500, 0.01, 0),
+		docATM("103", "22/10/2026", "23/10/2026", 3000, 3000, 0),
+		docATM("104", "22/10/2026", "22/10/2026", 4000, 3900, 50000),
+		docATM("105", "23/10/2026", "23/10/2026", 700, 700, 0),
+		docATM("105", "23/10/2026", "23/10/2026", 700, 700, 0),
+		docATM("106", "22/10/2026", "22/10/2026", 900, 900, 0),
+		docATM("90", "20/10/2026", "22/10/2026", 800, 800, 0),
+		docATM("107", "22/10/2026", "22/10/2026", 600, 600, 0),
+	}, [][]any{docATM("101", "22/10/2026", "22/10/2026", 2000, 2000, 0)})
+	a, err := LerArquivos([]Entrada{{"APURAÇÃO.xlsx", erp.Bytes()}, {"ATM_sinop.xlsx", atm.Bytes()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.ATM) != 1 || a.ATM[0].De != "2026-10-22" || a.ATM[0].Ate != "2026-10-23" || a.ATM[0].Lidas != 9 || a.ATM[0].CanceladasLidas != 1 ||
+		len(a.ATM[0].Unidades) != 1 || len(a.Avisos) != 0 || a.Nome != "APURAÇÃO.xlsx" || len(a.NaoTransmitidas) != 1 {
+		t.Fatalf("leitura do ATM: %+v avisos=%v", a.ATM, a.Avisos)
+	}
+	c := Conferir(a, a.Averbados)
+	if len(c.Linhas) != 3 {
+		t.Fatalf("linhas: %d", len(c.Linhas))
+	}
+	s22, m22, s23 := c.Linhas[0], c.Linhas[1], c.Linhas[2]
+	if !s22.ATM || s22.Faturamento != 10000 || *s22.Averbado != 7200.01 || *s22.Diferenca() != -2799.99 || !s22.Explicada || s22.Casco != 50000 {
+		t.Errorf("Sinop 22/10: %+v", s22)
+	}
+	if !s23.ATM || s23.Faturamento != 700 || *s23.Averbado != 4400 || !s23.Explicada || s23.SomaOcorrencias() != 3700 {
+		t.Errorf("Sinop 23/10: %+v", s23)
+	}
+	if m22.ATM || m22.Situacao != Confere || *m22.Averbado != 5000 {
+		t.Errorf("Matupá (sem ATM, averbado da aba de controle): %+v", m22)
+	}
+	tipos := map[string]TipoOcorrencia{}
+	for _, o := range s22.Ocorrencias {
+		tipos[o.Nota.Numero] = o.Tipo
+	}
+	quer := map[string]TipoOcorrencia{"101": NaoAverbada, "102": AverbadaFora, "103": OutroDia, "104": ValorDiferente, "106": NaoTransmitida,
+		"90": ForaDoPeriodo, "107": SemNotaNoERP}
+	for n, tp := range quer {
+		if tipos[n] != tp {
+			t.Errorf("nota %s: %q, queria %q", n, tipos[n], tp)
+		}
+	}
+	if len(tipos) != len(quer) {
+		t.Errorf("ocorrências de 22/10: %v", tipos)
+	}
+	if len(c.NaoAverbadas) != 1 || c.NaoAverbadas[0].Numero != "101" || !c.NaoAverbadas[0].Certa || c.NaoAverbadas[0].Detalhe != "a averbação foi cancelada no ATM" ||
+		len(c.AverbadasFora) != 1 || c.AverbadasFora[0].Valor != 0.01 || !strings.Contains(c.AverbadasFora[0].Detalhe, "DDR") ||
+		len(c.Ocorrencias) != 6 || c.Casco != 50000 || c.TotalNaoAverb != 2000 || c.ComProvaveis() {
+		t.Errorf("listas: não averbadas %+v; fora %+v; outras %d", c.NaoAverbadas, c.AverbadasFora, len(c.Ocorrencias))
+	}
+	if m := s22.Marcas[chaveNota("sinop", "3", "100")]; m.Tom != "pos" || s22.Marcas[chaveNota("sinop", "3", "103")].Texto != "embarque em 23/10" {
+		t.Errorf("marcas: %+v", s22.Marcas)
+	}
+	// O averbado digitado não muda os dias com o ATM.
+	c = Conferir(a, map[string]float64{"sinop|2026-10-22": 1, "matupa|2026-10-22": 4000})
+	if *c.Linhas[0].Averbado != 7200.01 || c.Linhas[1].Situacao != AMenos {
+		t.Errorf("digitado em dia com ATM: %v; Matupá %s", *c.Linhas[0].Averbado, c.Linhas[1].Situacao)
+	}
+	// Os dados assinados levam as averbações (recalcular e PDF).
+	sgn, err := a.Codificar([]byte("k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Decodificar(sgn, []byte("k"))
+	if err != nil || len(b.Averbacoes) != len(a.Averbacoes) || len(b.ATM) != 1 || len(b.NaoTransmitidas) != 1 {
+		t.Fatalf("ida e volta: %v", err)
+	}
+	if txt := textoPDF(t, Conferir(b, nil).PDF("Ana", time.Now())); !strings.Contains(txt, "Outras diferen") || !strings.Contains(txt, "CASCO") {
+		t.Error("PDF com o ATM: sem as outras diferenças ou o casco")
+	}
+	// Só o ATM, sem o relatório do ERP: erro; arquivo que não é nenhum dos dois: erro.
+	var e *Erro
+	if _, err := LerArquivos([]Entrada{{"ATM.xlsx", atm.Bytes()}}); !errors.As(err, &e) || !strings.Contains(e.Msg, "Falta o relatório de notas") {
+		t.Errorf("só o ATM: %v", err)
+	}
+	vazia := excelize.NewFile()
+	var vb bytes.Buffer
+	vazia.Write(&vb)
+	if _, err := LerArquivos([]Entrada{{"APURAÇÃO.xlsx", erp.Bytes()}, {"outra.xlsx", vb.Bytes()}}); !errors.As(err, &e) || !strings.Contains(e.Msg, "outra.xlsx") {
+		t.Errorf("arquivo desconhecido: %v", err)
 	}
 }

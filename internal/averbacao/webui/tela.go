@@ -2,6 +2,7 @@ package webui
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -29,6 +30,7 @@ type grupo struct {
 	Dif      float64
 	DifTom   string // zero, falta, sobra
 	SemAverb float64
+	SemConta bool // nenhum dia da unidade com averbado: não há diferença a mostrar
 }
 
 // sit: um filtro de situação com a quantidade de dias nela.
@@ -92,7 +94,8 @@ func montar(c *averbacao.Conferencia, dados string, valores, erros map[string]st
 	}
 	for _, t := range c.PorUnidade {
 		v.Grupos = append(v.Grupos, grupo{U: t.U, Fat: barra{Valor: t.Faturamento, Pct: pct(t.Faturamento, max)},
-			Av: barra{Valor: t.Averbado, Pct: pct(t.Averbado, max)}, Dif: t.Diferenca, DifTom: tomDif(t.Diferenca), SemAverb: t.SemAverbado})
+			Av: barra{Valor: t.Averbado, Pct: pct(t.Averbado, max)}, Dif: t.Diferenca, DifTom: tomDif(t.Diferenca), SemAverb: t.SemAverbado,
+			SemConta: t.Faturamento == 0 && t.Averbado == 0 && t.SemAverbado > 0})
 	}
 	maxM := 0.0
 	for _, b := range c.PorMotivo {
@@ -110,21 +113,44 @@ func (m *Modulo) tela(q *req) {
 	m.pagina(q, "averbacao", "Conferência da Averbação", montar(nil, "", nil, nil))
 }
 
-// conferir: o relatório enviado, conferido na hora (nada é gravado).
+// maxArquivos: o relatório do ERP e os do ATM (um por unidade) de uma vez.
+const maxArquivos = 10
+
+// conferir: os relatórios enviados (notas do ERP e, se houver, os do ATM),
+// conferidos na hora (nada é gravado).
 func (m *Modulo) conferir(q *req) {
 	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 40<<20)
 	if err := q.r.ParseMultipartForm(8 << 20); err != nil {
-		m.falha(q, &averbacao.Erro{Msg: "Arquivo grande demais (máximo 40 MB) ou envio interrompido."})
+		m.falha(q, &averbacao.Erro{Msg: "Arquivos grandes demais (máximo 40 MB juntos) ou envio interrompido."})
 		return
 	}
 	defer q.r.MultipartForm.RemoveAll()
-	file, hdr, err := q.r.FormFile("arquivo")
-	if err != nil {
-		m.falha(q, &averbacao.Erro{Msg: "Escolha o relatório .xlsx."})
+	var es []averbacao.Entrada
+	for _, campo := range []string{"arquivo", "atm"} {
+		for _, fh := range q.r.MultipartForm.File[campo] {
+			if len(es) == maxArquivos {
+				m.falha(q, &averbacao.Erro{Msg: fmt.Sprintf("Envie no máximo %d arquivos de uma vez.", maxArquivos)})
+				return
+			}
+			f, err := fh.Open()
+			if err != nil {
+				m.falha(q, err)
+				return
+			}
+			b, err := io.ReadAll(f)
+			f.Close()
+			if err != nil {
+				m.falha(q, err)
+				return
+			}
+			es = append(es, averbacao.Entrada{Nome: filepath.Base(fh.Filename), Dados: b})
+		}
+	}
+	if len(es) == 0 {
+		m.falha(q, &averbacao.Erro{Msg: "Escolha o relatório de notas do ERP (.xlsx)."})
 		return
 	}
-	defer file.Close()
-	a, err := averbacao.Ler(file, filepath.Base(hdr.Filename))
+	a, err := averbacao.LerArquivos(es)
 	if err != nil {
 		m.falha(q, err)
 		return
@@ -140,6 +166,9 @@ func (m *Modulo) conferir(q *req) {
 	}
 	c := averbacao.Conferir(a, a.Averbados)
 	msg := fmt.Sprintf("Relatório conferido: %d nota(s) de %s a %s.", len(a.Notas), averbacao.FmtData(a.De), averbacao.FmtData(a.Ate))
+	for _, r := range a.ATM {
+		msg += fmt.Sprintf(" ATM de %s: %d averbação(ões).", r.NomesUnidades(), r.Lidas)
+	}
 	if len(a.Averbados) > 0 {
 		msg += fmt.Sprintf(" O averbado de %d dia(s) veio da aba de controle.", len(a.Averbados))
 	}

@@ -1,6 +1,7 @@
 package averbacao
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -46,6 +47,134 @@ func (s Situacao) Tom() string {
 	return "muted"
 }
 
+// TipoOcorrencia: o que uma nota faz na diferença entre o faturado e o
+// averbado, pelo relatório do ATM (nota a nota).
+type TipoOcorrencia string
+
+const (
+	NaoAverbada    TipoOcorrencia = "nao_averbada"    // das categorias e sem averbação
+	AverbadaFora   TipoOcorrencia = "averbada_fora"   // fora das categorias e averbada
+	OutroDia       TipoOcorrencia = "outro_dia"       // emitida num dia, embarcada (averbada) em outro
+	ForaDoPeriodo  TipoOcorrencia = "fora_do_periodo" // averbada, emitida fora do período do relatório do ERP
+	SemNotaNoERP   TipoOcorrencia = "sem_nota"        // averbada, emitida no período e fora do relatório do ERP
+	NaoTransmitida TipoOcorrencia = "nao_transmitida" // averbada e não transmitida no ERP
+	ValorDiferente TipoOcorrencia = "valor"           // averbada por valor diferente do faturado
+	SoDDR          TipoOcorrencia = "ddr"             // das categorias e averbada só com R$ 0,01 (DDR)
+	EmDobro        TipoOcorrencia = "em_dobro"        // averbada mais de uma vez
+)
+
+// tiposOcorrencia na ordem dos resumos.
+var tiposOcorrencia = []TipoOcorrencia{NaoAverbada, NaoTransmitida, SoDDR, ValorDiferente, AverbadaFora, EmDobro, SemNotaNoERP, OutroDia, ForaDoPeriodo}
+
+// Nome do tipo nas telas.
+func (t TipoOcorrencia) Nome() string {
+	switch t {
+	case NaoAverbada:
+		return "Não averbada"
+	case AverbadaFora:
+		return "Averbada fora das categorias"
+	case OutroDia:
+		return "Averbada em outro dia"
+	case ForaDoPeriodo:
+		return "Emitida fora do período"
+	case SemNotaNoERP:
+		return "Fora do relatório do ERP"
+	case NaoTransmitida:
+		return "Não transmitida no ERP"
+	case ValorDiferente:
+		return "Valor averbado diferente"
+	case SoDDR:
+		return "Averbada como DDR"
+	case EmDobro:
+		return "Averbada mais de uma vez"
+	}
+	return string(t)
+}
+
+// Curto: o tipo no resumo da linha.
+func (t TipoOcorrencia) Curto() string {
+	switch t {
+	case NaoAverbada:
+		return "não averbada"
+	case AverbadaFora:
+		return "fora das categorias"
+	case OutroDia:
+		return "outro dia"
+	case ForaDoPeriodo:
+		return "emitida fora do período"
+	case SemNotaNoERP:
+		return "fora do relatório do ERP"
+	case NaoTransmitida:
+		return "não transmitida"
+	case ValorDiferente:
+		return "valor diferente"
+	case SoDDR:
+		return "DDR"
+	case EmDobro:
+		return "em dobro"
+	}
+	return string(t)
+}
+
+// Sigla: o tipo bem curto (a coluna do PDF).
+func (t TipoOcorrencia) Sigla() string {
+	switch t {
+	case NaoAverbada:
+		return "não averb."
+	case AverbadaFora:
+		return "fora categ."
+	case ForaDoPeriodo:
+		return "fora período"
+	case SemNotaNoERP:
+		return "sem nota ERP"
+	case NaoTransmitida:
+		return "não transm."
+	case ValorDiferente:
+		return "valor dif."
+	}
+	return t.Curto()
+}
+
+// Tom: a cor do tipo.
+func (t TipoOcorrencia) Tom() string {
+	switch t {
+	case NaoAverbada, NaoTransmitida:
+		return "crit"
+	case OutroDia, ForaDoPeriodo:
+		return "info"
+	}
+	return "warn"
+}
+
+// Ocorrencia: uma nota na diferença de um dia (pelo ATM). A soma das
+// ocorrências do dia é a diferença (averbado − faturamento).
+type Ocorrencia struct {
+	Tipo    TipoOcorrencia
+	Nota    Nota    // a do ERP (ou a montada da averbação, quando ela não está no ERP)
+	Data    string  // o dia (linha) em que pesa
+	Valor   float64 // + averbado a mais, − a menos
+	Detalhe string
+	listar  bool // entra na lista geral (cada nota aparece uma vez)
+}
+
+// Marca: a nota no ATM, nas notas do dia.
+type Marca struct{ Texto, Tom string }
+
+// Apontada: uma nota das listas de averbadas fora das categorias e de não
+// averbadas.
+type Apontada struct {
+	Nota
+	Valor   float64 // o averbado (fora das categorias) ou o faturado (não averbada)
+	Certa   bool    // pelo ATM; sem ele, provável (a soma bate com a diferença do dia)
+	Detalhe string
+}
+
+// ResumoTipo: as notas de um tipo numa linha ("fora das categorias: 90787, 90817").
+type ResumoTipo struct {
+	Tipo    TipoOcorrencia
+	Numeros string
+}
+
 // NomeUnidade: o nome da unidade da nota.
 func (n Nota) NomeUnidade() string {
 	if u, ok := UnidadePorKey(n.Unidade); ok {
@@ -63,8 +192,49 @@ type Linha struct {
 	ForaDaRegra  []Nota  // notas (ou parte delas) fora da regra
 	Averbado     *float64
 	Situacao     Situacao
-	Explicam     []Nota // notas cuja soma é exatamente a diferença
+	Explicam     []Nota // notas cuja soma é exatamente a diferença (sem o ATM)
 	Explicada    bool
+	// Pelo relatório do ATM: o averbado vem dele e a diferença, nota a nota.
+	ATM         bool
+	Casco       float64 // contêiner averbado no dia (fica fora do averbado)
+	Ocorrencias []Ocorrencia
+	Marcas      map[string]Marca // por Nota.Chave(): como a nota aparece no ATM
+}
+
+// Resumo: as ocorrências do dia por tipo, com os números das notas.
+func (l *Linha) Resumo() []ResumoTipo {
+	var out []ResumoTipo
+	for _, t := range tiposOcorrencia {
+		var ns []string
+		for _, o := range l.Ocorrencias {
+			if o.Tipo == t {
+				ns = append(ns, o.Nota.Numero)
+			}
+		}
+		if len(ns) > 6 {
+			ns = append(ns[:5], fmt.Sprintf("+%d", len(ns)-5))
+		}
+		if len(ns) > 0 {
+			out = append(out, ResumoTipo{t, strings.Join(ns, ", ")})
+		}
+	}
+	return out
+}
+
+// SomaOcorrencias: deve ser a diferença do dia.
+func (l *Linha) SomaOcorrencias() float64 {
+	s := 0.0
+	for _, o := range l.Ocorrencias {
+		s += o.Valor
+	}
+	return arred(s)
+}
+
+func (l *Linha) marcar(n Nota, texto, tom string) {
+	if l.Marcas == nil {
+		l.Marcas = map[string]Marca{}
+	}
+	l.Marcas[n.Chave()] = Marca{texto, tom}
 }
 
 // ID: "avb-sinop-20261009".
@@ -142,22 +312,41 @@ type Conferencia struct {
 	SemAverbado                       float64 // faturamento dos dias sem averbado
 	Contagem                          map[Situacao]int
 	PorUnidade                        []TotalUnidade
-	AverbadasFora                     []Nota   // fora das categorias e averbadas (prováveis)
-	NaoAverbadas                      []Nota   // das categorias e não averbadas (prováveis)
-	SemExplicacao                     []*Linha // diferença sem combinação exata de notas
-	PorMotivo                         []Barra  // averbadas fora, por categoria
+	AverbadasFora                     []Apontada // fora das categorias e averbadas
+	NaoAverbadas                      []Apontada // das categorias e não averbadas
+	SemExplicacao                     []*Linha   // diferença sem notas que a expliquem
+	PorMotivo                         []Barra    // averbadas fora, por categoria
 	TotalAverbadasFora, TotalNaoAverb float64
+	// Pelo ATM: as demais diferenças nota a nota, o contêiner averbado e as
+	// averbações com embarque fora do período do relatório do ERP.
+	ComATM         bool
+	Ocorrencias    []Ocorrencia
+	Casco          float64
+	ForaDoPeriodoN int
+}
+
+// ComProvaveis: alguma nota das listas veio da soma (sem o ATM).
+func (c *Conferencia) ComProvaveis() bool {
+	for _, x := range append(append([]Apontada(nil), c.AverbadasFora...), c.NaoAverbadas...) {
+		if !x.Certa {
+			return true
+		}
+	}
+	return false
 }
 
 // maxPorMotivo: barras do gráfico de motivos; o resto vira "Outras".
 const maxPorMotivo = 7
 
 // Conferir compara, dia a dia e por unidade, o faturamento das categorias
-// com o averbado informado (chave "unidade|data"). Na diferença, procura as
-// notas que a explicam: sobra (averbado a mais) entre as notas fora da
-// regra do dia; falta (a menos) entre as notas das categorias do dia.
+// com o averbado. Nos dias que um relatório do ATM cobre, o averbado é a
+// soma das notas averbadas com embarque no dia, e a diferença é explicada
+// nota a nota (conferirATM). Nos outros, vale o averbado informado (chave
+// "unidade|data"), e a tela procura as notas cuja soma é a diferença: sobra
+// (averbado a mais) entre as notas fora da regra do dia; falta (a menos)
+// entre as notas das categorias do dia.
 func Conferir(a *Arquivo, averbados map[string]float64) *Conferencia {
-	c := &Conferencia{Arquivo: a, Contagem: map[Situacao]int{}}
+	c := &Conferencia{Arquivo: a, Contagem: map[Situacao]int{}, ComATM: len(a.ATM) > 0}
 	linhas := map[string]*Linha{}
 	pegar := func(unidade, data string) *Linha {
 		k := ChaveDia(unidade, data)
@@ -185,15 +374,37 @@ func Conferir(a *Arquivo, averbados map[string]float64) *Conferencia {
 			l.ForaDaRegra = append(l.ForaDaRegra, n)
 		}
 	}
+	cobre := func(unidade, dia string) bool {
+		for _, r := range a.ATM {
+			if r.Cobre(unidade, dia) {
+				return true
+			}
+		}
+		return false
+	}
+	// O averbado digitado (ou da aba de controle) vale nos dias sem o ATM.
 	for k, v := range averbados {
 		unidade, data, ok := strings.Cut(k, "|")
-		if t, valida := lerData(data); !ok || !valida || t.Format("2006-01-02") != data {
+		if t, valida := lerData(data); !ok || !valida || t.Format("2006-01-02") != data || cobre(unidade, data) {
 			continue
 		}
 		if l := pegar(unidade, data); l != nil {
 			v := arred(v)
 			l.Averbado = &v
 		}
+	}
+	if c.ComATM {
+		c.conferirATM(func(unidade, dia string) *Linha {
+			if dia < a.De || dia > a.Ate || !cobre(unidade, dia) {
+				return nil
+			}
+			l := pegar(unidade, dia)
+			if l != nil && !l.ATM {
+				zero := 0.0
+				l.ATM, l.Averbado = true, &zero
+			}
+			return l
+		}, linhas)
 	}
 	ordemU := map[string]int{}
 	for i, u := range Unidades {
@@ -213,7 +424,6 @@ func Conferir(a *Arquivo, averbados map[string]float64) *Conferencia {
 	for _, u := range Unidades {
 		totais[u.Key] = &TotalUnidade{U: u}
 	}
-	motivos := map[string]*Barra{}
 	for _, l := range c.Linhas {
 		l.Faturamento = arred(l.Faturamento)
 		t := totais[l.Unidade.Key]
@@ -231,28 +441,25 @@ func Conferir(a *Arquivo, averbados map[string]float64) *Conferencia {
 		case *dif > 0:
 			l.Situacao = AMais
 			t.AMais++
-			l.Explicam, l.Explicada = explicar(l.ForaDaRegra, *dif, func(n Nota) float64 { return n.Fora })
-			for _, n := range l.Explicam {
-				c.AverbadasFora = append(c.AverbadasFora, n)
-				c.TotalAverbadasFora += n.Fora
-				t.AverbadoFora += n.Fora
-				b := motivos[n.MotivoFora()]
-				if b == nil {
-					b = &Barra{Rotulo: n.MotivoFora()}
-					motivos[b.Rotulo] = b
+			if !l.ATM {
+				l.Explicam, l.Explicada = explicar(l.ForaDaRegra, *dif, func(n Nota) float64 { return n.Fora })
+				for _, n := range l.Explicam {
+					c.AverbadasFora = append(c.AverbadasFora, Apontada{Nota: n, Valor: n.Fora})
 				}
-				b.Valor += n.Fora
-				b.Notas++
 			}
 		default:
 			l.Situacao = AMenos
 			t.AMenos++
-			l.Explicam, l.Explicada = explicar(l.Verificaveis, -*dif, func(n Nota) float64 { return n.Verificavel })
-			for _, n := range l.Explicam {
-				c.NaoAverbadas = append(c.NaoAverbadas, n)
-				c.TotalNaoAverb += n.Verificavel
-				t.NaoAverbado += n.Verificavel
+			if !l.ATM {
+				l.Explicam, l.Explicada = explicar(l.Verificaveis, -*dif, func(n Nota) float64 { return n.Verificavel })
+				for _, n := range l.Explicam {
+					c.NaoAverbadas = append(c.NaoAverbadas, Apontada{Nota: n, Valor: n.Verificavel})
+				}
 			}
+		}
+		if l.ATM && dif != nil {
+			d := centavos(l.SomaOcorrencias() - *dif)
+			l.Explicada = d >= -1 && d <= 1
 		}
 		if dif != nil {
 			c.Conferido += l.Faturamento
@@ -267,7 +474,36 @@ func Conferir(a *Arquivo, averbados map[string]float64) *Conferencia {
 	}
 	c.Faturamento, c.Conferido, c.Averbado, c.SemAverbado = arred(c.Faturamento), arred(c.Conferido), arred(c.Averbado), arred(c.SemAverbado)
 	c.Diferenca = arred(c.Averbado - c.Conferido)
-	c.TotalAverbadasFora, c.TotalNaoAverb = arred(c.TotalAverbadasFora), arred(c.TotalNaoAverb)
+	ordenar := func(xs []Apontada) {
+		sort.SliceStable(xs, func(i, j int) bool {
+			if xs[i].Data != xs[j].Data {
+				return xs[i].Data < xs[j].Data
+			}
+			if xs[i].Unidade != xs[j].Unidade {
+				return ordemU[xs[i].Unidade] < ordemU[xs[j].Unidade]
+			}
+			return numeroMenor(xs[i].Numero, xs[j].Numero)
+		})
+	}
+	ordenar(c.AverbadasFora)
+	ordenar(c.NaoAverbadas)
+	motivos := map[string]*Barra{}
+	for _, x := range c.AverbadasFora {
+		c.TotalAverbadasFora += x.Valor
+		totais[x.Unidade].AverbadoFora += x.Valor
+		b := motivos[x.MotivoFora()]
+		if b == nil {
+			b = &Barra{Rotulo: x.MotivoFora()}
+			motivos[b.Rotulo] = b
+		}
+		b.Valor += x.Valor
+		b.Notas++
+	}
+	for _, x := range c.NaoAverbadas {
+		c.TotalNaoAverb += x.Valor
+		totais[x.Unidade].NaoAverbado += x.Valor
+	}
+	c.TotalAverbadasFora, c.TotalNaoAverb, c.Casco = arred(c.TotalAverbadasFora), arred(c.TotalNaoAverb), arred(c.Casco)
 	for _, u := range Unidades {
 		t := totais[u.Key]
 		t.Faturamento, t.Averbado, t.SemAverbado = arred(t.Faturamento), arred(t.Averbado), arred(t.SemAverbado)

@@ -144,12 +144,20 @@ func (r *relatorio) cartoes(itens [][2]string, cores []relpdf.Cor) {
 	for i, it := range itens {
 		x := pdfMargem + float64(i)*(w+gap)
 		r.d.Retangulo(x, r.y, w, alt, pdfFundo)
-		r.d.Texto(x+9, r.y+14, 6.8, true, pdfApoio, r.d.Caber(strings.ToUpper(it[0]), w-14, 6.8, true))
+		rot, tr := strings.ToUpper(it[0]), 6.8
+		for tr > 5.6 && r.d.Medida(rot, tr, true) > w-14 {
+			tr -= .2
+		}
+		r.d.Texto(x+9, r.y+14, tr, true, pdfApoio, r.d.Caber(rot, w-14, tr, true))
 		cor := pdfTinta
 		if i < len(cores) {
 			cor = cores[i]
 		}
-		r.d.Texto(x+9, r.y+33, 12, true, cor, r.d.Caber(it[1], w-14, 12, true))
+		tam := 12.0 // o valor inteiro, com a fonte menor se não couber
+		for tam > 8 && r.d.Medida(it[1], tam, true) > w-14 {
+			tam -= .5
+		}
+		r.d.Texto(x+9, r.y+33, tam, true, cor, r.d.Caber(it[1], w-14, tam, true))
 	}
 	r.y += alt + 6
 }
@@ -210,7 +218,11 @@ func (r *relatorio) graficoUnidades(c *Conferencia) {
 		} else if centavos(dif) < 0 {
 			cor = pdfRuim
 		}
-		r.d.TextoCentro(cx, base+21, 7.2, false, cor, "diferença "+moedaBR(dif))
+		if t.Faturamento == 0 && t.Averbado == 0 && t.SemAverbado > 0 {
+			r.d.TextoCentro(cx, base+21, 7.2, false, pdfFraco, "sem averbado")
+		} else {
+			r.d.TextoCentro(cx, base+21, 7.2, false, cor, "diferença "+moedaBR(dif))
+		}
 	}
 	r.d.Linha(pdfMargem+46, base, pdfMargem+pdfLarg, base, .8, pdfApoio)
 	r.y = base + 30
@@ -251,18 +263,60 @@ func niceMax(v float64) float64 {
 	return 10 * p
 }
 
-func notasTabela(ns []Nota, valor func(Nota) float64, motivo bool) ([][]string, []string) {
+func notasTabela(xs []Apontada, motivo bool) ([][]string, []string) {
 	var linhas [][]string
 	soma := 0.0
-	for _, n := range ns {
-		cat := strconv.Itoa(n.Categoria)
+	for _, x := range xs {
+		cat := "Categoria " + strconv.Itoa(x.Categoria)
 		if motivo {
-			cat = n.MotivoFora()
+			cat = x.MotivoFora()
 		}
-		linhas = append(linhas, []string{FmtData(n.Data), n.NomeUnidade(), n.Numero, n.Destinatario, n.UF, cat, domain.FormatNumberBR(valor(n), 2)})
-		soma += valor(n)
+		if x.Detalhe != "" {
+			cat += " · " + x.Detalhe
+		}
+		if !x.Certa {
+			cat += " · provável"
+		}
+		linhas = append(linhas, []string{FmtData(x.Data), x.NomeUnidade(), x.Numero, x.Destinatario, x.UF, cat, domain.FormatNumberBR(x.Valor, 2)})
+		soma += x.Valor
 	}
-	return linhas, []string{"Total", "", fmt.Sprintf("%d nota(s)", len(ns)), "", "", "", domain.FormatNumberBR(soma, 2)}
+	return linhas, []string{"Total", "", fmt.Sprintf("%d nota(s)", len(xs)), "", "", "", domain.FormatNumberBR(soma, 2)}
+}
+
+// ResumoTexto: as ocorrências do dia ("fora das categorias: 90787 · outro dia: 90653").
+func (l *Linha) ResumoTexto() string {
+	var ps []string
+	for _, r := range l.Resumo() {
+		ps = append(ps, r.Tipo.Curto()+": "+r.Numeros)
+	}
+	return strings.Join(ps, " · ")
+}
+
+// ResumoContagem: as ocorrências do dia contadas ("4 fora categ., 2 fora período").
+func (l *Linha) ResumoContagem() string {
+	var ps []string
+	for _, r := range l.Resumo() {
+		n := 0
+		for _, o := range l.Ocorrencias {
+			if o.Tipo == r.Tipo {
+				n++
+			}
+		}
+		ps = append(ps, fmt.Sprintf("%d %s", n, r.Tipo.Sigla()))
+	}
+	return strings.Join(ps, ", ")
+}
+
+// OrigemAverbado: de onde veio o averbado (cabeçalho do PDF e da tela).
+func (a *Arquivo) OrigemAverbado() string {
+	if len(a.ATM) == 0 {
+		return "o total de cada dia, informado na tela"
+	}
+	var ps []string
+	for _, r := range a.ATM {
+		ps = append(ps, fmt.Sprintf("%s (embarque de %s a %s)", r.NomesUnidades(), FmtData(r.De), FmtData(r.Ate)))
+	}
+	return "o relatório do ATM de " + strings.Join(ps, "; ") + ", nota a nota; nos demais dias, o total informado na tela"
 }
 
 // PDF: o relatório da conferência, com os gráficos e as notas.
@@ -274,7 +328,15 @@ func (c *Conferencia) PDF(quem string, quando time.Time) []byte {
 	r.y += 6
 	r.paragrafo(fmt.Sprintf("Emissão de %s a %s · arquivo %s · gerado em %s por %s.", FmtData(a.De), FmtData(a.Ate), a.Nome,
 		quando.In(domain.Loc).Format("02/01/2006 15:04"), quem), 8.5, pdfApoio)
-	r.paragrafo("Faturamento das categorias: "+RegraTexto()+" Comparado com o total averbado de cada dia; as diferenças são explicadas pelas notas cuja soma dá exatamente o valor (sobra: notas fora das categorias; falta: notas das categorias).", 7.6, pdfFraco)
+	r.paragrafo("Faturamento das categorias: "+RegraTexto()+" Averbado: "+a.OrigemAverbado()+" (valor da mercadoria, pelo dia do embarque; o contêiner fica à parte).", 7.6, pdfFraco)
+	if c.ComATM {
+		r.paragrafo("Com o ATM, cada diferença é explicada nota a nota. Sem ele, pelas notas cuja soma dá exatamente a diferença (prováveis).", 7.6, pdfFraco)
+	} else {
+		r.paragrafo("As diferenças são explicadas pelas notas cuja soma dá exatamente o valor (sobra: notas fora das categorias; falta: notas das categorias).", 7.6, pdfFraco)
+	}
+	for _, av := range a.Avisos {
+		r.paragrafo("Atenção: "+av, 7.8, pdfRuim)
+	}
 
 	difCor := pdfBom
 	if centavos(c.Diferenca) > 0 {
@@ -282,12 +344,22 @@ func (c *Conferencia) PDF(quem string, quando time.Time) []byte {
 	} else if centavos(c.Diferenca) < 0 {
 		difCor = pdfRuim
 	}
-	r.cartoes([][2]string{
-		{"Faturamento conferido", moedaBR(c.Conferido)},
+	cartoes := [][2]string{
+		{"Faturado", moedaBR(c.Conferido)},
 		{"Averbado", moedaBR(c.Averbado)},
 		{"Diferença", moedaBR(c.Diferenca)},
-		{"Fora das categorias", moedaBR(c.TotalAverbadasFora)},
-	}, []relpdf.Cor{pdfTinta, pdfTinta, difCor, pdfAlerta})
+		{"Averbado fora", moedaBR(c.TotalAverbadasFora)},
+		{"Não averbado", moedaBR(c.TotalNaoAverb)},
+	}
+	naoCor := pdfBom
+	if centavos(c.TotalNaoAverb) > 0 {
+		naoCor = pdfRuim
+	}
+	cores := []relpdf.Cor{pdfTinta, pdfTinta, difCor, pdfAlerta, naoCor}
+	if c.ComATM {
+		cartoes = append(cartoes, [2]string{"Casco (contêiner)", moedaBR(c.Casco)})
+	}
+	r.cartoes(cartoes, cores)
 	partes := []string{}
 	for _, s := range Situacoes {
 		partes = append(partes, fmt.Sprintf("%s: %d", s.Nome(), c.Contagem[s]))
@@ -303,43 +375,67 @@ func (c *Conferencia) PDF(quem string, quando time.Time) []byte {
 	r.graficoUnidades(c)
 
 	r.titulo("Averbado fora das categorias, por categoria")
-	r.paragrafo("Notas que não entram na regra e cuja soma é exatamente a sobra de averbado do dia: prováveis averbações indevidas.", 7.6, pdfFraco)
+	if c.ComATM {
+		r.paragrafo("Notas averbadas no ATM que não entram na regra (valor averbado).", 7.6, pdfFraco)
+	} else {
+		r.paragrafo("Notas que não entram na regra e cuja soma é exatamente a sobra de averbado do dia: prováveis averbações indevidas.", 7.6, pdfFraco)
+	}
 	r.graficoMotivos(c)
 
-	cols := []coluna{{"Data", 52, false}, {"Unidade", 60, false}, {"Nota", 44, false}, {"Destinatário", 122, false}, {"UF", 22, false},
-		{"Categoria", 140, false}, {"Valor", 75, true}}
-	r.titulo("Notas averbadas fora das categorias (prováveis)")
+	cols := []coluna{{"Data", 50, false}, {"Unidade", 56, false}, {"Nota", 42, false}, {"Destinatário", 110, false}, {"UF", 20, false},
+		{"Categoria", 160, false}, {"Valor", 77, true}}
+	r.titulo("Notas averbadas fora das categorias")
 	if len(c.AverbadasFora) == 0 {
 		r.paragrafo("Nenhuma.", 8.2, pdfApoio)
 	} else {
-		ls, tot := notasTabela(c.AverbadasFora, func(n Nota) float64 { return n.Fora }, true)
+		ls, tot := notasTabela(c.AverbadasFora, true)
 		r.tabela(cols, ls, tot)
 	}
-	r.titulo("Notas das categorias não averbadas (prováveis)")
+	r.titulo("Notas das categorias não averbadas")
 	if len(c.NaoAverbadas) == 0 {
 		r.paragrafo("Nenhuma.", 8.2, pdfApoio)
 	} else {
-		ls, tot := notasTabela(c.NaoAverbadas, func(n Nota) float64 { return n.Verificavel }, false)
+		ls, tot := notasTabela(c.NaoAverbadas, false)
 		r.tabela(cols, ls, tot)
 	}
-	dias := []coluna{{"Data", 50, false}, {"Unidade", 56, false}, {"Faturamento", 74, true}, {"Averbado", 74, true}, {"Diferença", 74, true},
-		{"Situação", 78, false}, {"Notas que explicam", 109, false}}
+	if c.ComATM {
+		r.titulo("Outras diferenças da averbação (ATM)")
+		if len(c.Ocorrencias) == 0 {
+			r.paragrafo("Nenhuma.", 8.2, pdfApoio)
+		} else {
+			r.paragrafo("Valor positivo: averbado a mais no dia; negativo: a menos.", 7.6, pdfFraco)
+			var ls [][]string
+			for _, o := range c.Ocorrencias {
+				ls = append(ls, []string{FmtData(o.Data), o.Nota.NomeUnidade(), o.Nota.Numero, o.Tipo.Nome(), o.Detalhe, domain.FormatNumberBR(o.Valor, 2)})
+			}
+			r.tabela([]coluna{{"Data", 50, false}, {"Unidade", 56, false}, {"Nota", 42, false}, {"Situação", 112, false}, {"Detalhe", 178, false},
+				{"Valor", 77, true}}, ls, nil)
+		}
+	}
+	dias := []coluna{{"Data", 48, false}, {"Unidade", 54, false}, {"Faturamento", 70, true}, {"Averbado", 70, true}, {"Diferença", 66, true},
+		{"Situação", 66, false}, {"Notas que explicam", 141, false}}
 	linhaDia := func(l *Linha) []string {
 		var ns []string
 		for _, n := range l.Explicam {
 			ns = append(ns, n.Numero)
 		}
 		exp := strings.Join(ns, ", ")
+		if l.ATM {
+			exp = l.ResumoContagem()
+		}
 		if l.Situacao == AMais || l.Situacao == AMenos {
 			if !l.Explicada {
 				exp = "sem combinação"
+				if l.ATM {
+					exp = "confira: as notas não somam a diferença"
+				}
 			}
 		}
 		return []string{FmtData(l.Data), l.Unidade.Nome, domain.FormatNumberBR(l.Faturamento, 2), FmtValor(l.Averbado), FmtValor(l.Diferenca()), l.Situacao.Nome(), exp}
 	}
 	if len(c.SemExplicacao) > 0 {
 		r.titulo("Diferenças sem notas que as expliquem")
-		r.paragrafo("Nenhuma combinação de notas do dia soma a diferença: confira (nota de outro dia, averbado digitado errado ou notas faltando no relatório).", 7.6, pdfFraco)
+		r.paragrafo("As notas do dia não somam a diferença: confira (nota de outro dia, averbado digitado errado ou notas faltando no relatório).", 7.6, pdfFraco)
 		var ls [][]string
 		for _, l := range c.SemExplicacao {
 			ls = append(ls, linhaDia(l))

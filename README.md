@@ -76,7 +76,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 | `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
 | `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
-| `internal/averbacao`, `internal/relpdf`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Conferência da Averbação (/averbacao), sem banco; veja abaixo |
+| `internal/averbacao`, `internal/relpdf`, `internal/xls`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Conferência da Averbação (/averbacao), sem banco; veja abaixo |
 
 ## Testes
 
@@ -110,12 +110,15 @@ As escoltas solicitadas para as entregas no Rio de Janeiro, mês a mês (uma aba
 
 ## Conferência da Averbação (/averbacao)
 
-A planilha de averbação virada tela, **sem banco de dados**: confere se tudo o que foi faturado nas categorias foi averbado no seguro de transporte. O relatório enviado é lido e conferido na hora; os dados lidos vão e voltam assinados (HMAC) na própria página para recalcular e gerar o PDF, e somem ao sair da tela (a assinatura vale até o servidor reiniciar).
+A planilha de averbação virada tela, **sem banco de dados**: confere se tudo o que foi faturado nas categorias foi averbado no seguro de transporte. Os relatórios enviados são lidos e conferidos na hora; os dados lidos vão e voltam assinados (HMAC) na própria página para recalcular e gerar o PDF, e somem ao sair da tela (a assinatura vale até o servidor reiniciar).
+
+- **Arquivos (enviados juntos):** a apuração das notas de saída do ERP (.xlsx, o equivalente à aba DADOS) e os relatórios do ATM (.xls, um por unidade: "Relatório Analítico Geral com Valores e Cancelados por data de Embarque"), o equivalente à PLANILHA INFORMAÇÃO. Cada aba é reconhecida pelo cabeçalho; a planilha antiga com a aba de controle continua aceita. O ATM sai no formato do Excel 95 (BIFF5): `internal/xls` lê o .xls (BIFF5 e BIFF8) sem dependências.
 
 - **Faturamento das categorias:** NF-e transmitidas das empresas 2 (Sinop), 3 (Matupá) e 6 (Nova Canaã), itens das categorias 65, 67, 517, 520, 650, 651 e 660, com destino (UF) fora de MT (exportação entra), pela data de emissão. A regra fica em `internal/averbacao/regra.go`. A nota colada mais de uma vez no relatório conta uma vez; outras empresas ficam de fora.
-- **Averbado:** o total de cada dia por unidade. Vem da aba PLANILHA INFORMAÇÃO quando o arquivo a tem (coluna AVERBADO TOTAL DO DIA); senão, é digitado na tabela (e pode ser corrigido: a conferência recalcula).
-- **Conferência:** por unidade e dia, averbado − faturamento. Na sobra (averbado a mais), a tela procura as notas fora das categorias do dia cuja soma é exatamente a sobra (prováveis averbações indevidas); na falta, as notas das categorias que somam a falta (prováveis não averbadas). Sem combinação exata, o dia vai para "diferenças sem notas que as expliquem".
-- **Relatório:** indicadores, gráficos (faturamento × averbado por unidade; averbado fora das categorias por categoria), as listas de notas e a conferência por dia, na tela e em PDF (gerado no servidor por `internal/relpdf`, sem dependências).
+- **Averbado com o ATM:** nos dias e unidades que o relatório cobre (o período "Embarque de … até …" e a unidade pelo CNPJ emissor), o averbado do dia é a soma do Valor Mercadoria das notas com embarque no dia; o Valor Container fica à parte (casco). As canceladas não contam; a leitura é conferida com os totais do próprio relatório ("Total Documentos", "Total Cancelados").
+- **Conferência nota a nota (ATM):** cada nota do ERP é procurada entre as averbadas (unidade, série e número). Saem as notas das categorias **não averbadas**, as **averbadas fora das categorias** e as outras diferenças: averbada em outro dia (pesa na emissão e no embarque), emitida fora do período do relatório do ERP, fora do relatório do ERP, não transmitida no ERP, averbada mais de uma vez, por outro valor ou só com R$ 0,01 (DDR). A soma das ocorrências de um dia é a diferença dele.
+- **Averbado sem o ATM:** o total de cada dia por unidade, digitado na tabela (ou da aba PLANILHA INFORMAÇÃO da planilha antiga). Na sobra (averbado a mais), a tela procura as notas fora das categorias do dia cuja soma é exatamente a sobra (prováveis averbações indevidas); na falta, as notas das categorias que somam a falta (prováveis não averbadas). Sem combinação exata, o dia vai para "diferenças sem notas que as expliquem".
+- **Relatório:** indicadores, gráficos (faturamento × averbado por unidade; averbado fora das categorias por categoria), as listas de notas, as outras diferenças do ATM e a conferência por dia, na tela e em PDF (gerado no servidor por `internal/relpdf`, sem dependências).
 - **Acesso:** tela "Conferência da Averbação" na grade de Administração → Usuários (Visualização faz tudo: não há o que gravar). Nenhum modelo libera a tela: cada usuário é liberado na grade.
 
 ## WMS de Expedição (/wms)

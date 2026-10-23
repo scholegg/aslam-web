@@ -1,6 +1,8 @@
 package averbacao
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -12,6 +14,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"aslam/internal/domain"
+	"aslam/internal/xls"
 )
 
 // Nota: uma NF de saída de uma unidade, com o valor que entra na regra
@@ -27,7 +30,14 @@ type Nota struct {
 	Operacao     string  `json:"o,omitempty"`
 	Verificavel  float64 `json:"v,omitempty"`
 	Fora         float64 `json:"f,omitempty"`
+	Situacao     string  `json:"st,omitempty"` // só nas não transmitidas
 }
+
+// Chave da nota (unidade, série e número), a mesma da averbação no ATM.
+func (n Nota) Chave() string { return chaveNota(n.Unidade, n.Serie, n.Numero) }
+
+// Valor: o valor da nota (o que entra na regra e o que fica fora).
+func (n Nota) Valor() float64 { return arred(n.Verificavel + n.Fora) }
 
 // MotivoFora: por que a nota (ou parte dela) não entra na regra.
 func (n Nota) MotivoFora() string {
@@ -40,10 +50,10 @@ func (n Nota) MotivoFora() string {
 	return fmt.Sprintf("Categoria %d", n.Categoria)
 }
 
-// Arquivo: o que foi lido do relatório (vai e volta assinado na tela, para
+// Arquivo: o que foi lido dos relatórios (vai e volta assinado na tela, para
 // recalcular sem guardar nada).
 type Arquivo struct {
-	Nome         string      `json:"a"`
+	Nome         string      `json:"a"` // o(s) relatório(s) de notas do ERP
 	Notas        []Nota      `json:"ns"`
 	Linhas       int         `json:"l"`            // linhas de notas das unidades
 	NotasEmDobro int         `json:"dd,omitempty"` // coladas mais de uma vez (contadas uma vez)
@@ -51,6 +61,12 @@ type Arquivo struct {
 	Ignoradas    map[int]int `json:"ig,omitempty"` // linhas de outras empresas, por código
 	De           string      `json:"de"`
 	Ate          string      `json:"ate"`
+	// Do ATM: as notas averbadas e os relatórios lidos. As notas não
+	// transmitidas ficam fora da conferência, mas são cruzadas com elas.
+	Averbacoes      []Averbacao    `json:"av,omitempty"`
+	ATM             []RelatorioATM `json:"atm,omitempty"`
+	NaoTransmitidas []Nota         `json:"nt,omitempty"`
+	Avisos          []string       `json:"w,omitempty"`
 	// O averbado de cada dia, da aba de controle (só para começar a tela).
 	Averbados map[string]float64 `json:"-"`
 }
@@ -105,56 +121,150 @@ func (c colunas) cel(l []string, nome string) string {
 	return limpar(l[j])
 }
 
-// Ler lê o relatório de notas fiscais de saída do ERP (o da aba DADOS:
-// Código Empresa, Série, Documento, Data Emissão, Chave de Acesso,
-// Categoria, Situação NFe, UF, Valor Total...) e, se houver, o averbado de
-// cada dia da aba de controle (PLANILHA INFORMAÇÃO). A nota colada mais de
-// uma vez no arquivo conta uma vez; outras empresas ficam de fora.
+// Entrada: um arquivo enviado (nome e conteúdo).
+type Entrada struct {
+	Nome  string
+	Dados []byte
+}
+
+// Ler lê um arquivo só (o relatório de notas, com ou sem as outras abas).
 func Ler(r io.Reader, nome string) (*Arquivo, error) {
-	f, err := excelize.OpenReader(r)
+	b, err := io.ReadAll(r)
 	if err != nil {
-		return nil, erro("Não foi possível abrir o arquivo: envie o relatório .xlsx.")
+		return nil, erro("Não foi possível ler o arquivo enviado.")
+	}
+	return LerArquivos([]Entrada{{nome, b}})
+}
+
+// percorrer chama fn com cada linha de cada aba, em .xlsx ou .xls (as
+// células com o valor bruto: número sem formato). fn devolve false para
+// pular o resto da aba.
+func percorrer(e Entrada, fn func(aba string, i int, l []string) bool) error {
+	if xls.EhXLS(e.Dados) {
+		err := xls.Percorrer(e.Dados, fn)
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, xls.ErrProtegido):
+			return erro("O arquivo %s está protegido por senha: abra no Excel, tire a senha e envie de novo.", e.Nome)
+		case errors.Is(err, xls.ErrFormatoAntigo):
+			return erro("O arquivo %s é de uma versão muito antiga do Excel: abra e salve como .xlsx.", e.Nome)
+		case errors.Is(err, xls.ErrGrande):
+			return erro("O arquivo %s é grande demais.", e.Nome)
+		}
+		return erro("Não foi possível ler o arquivo %s: envie a planilha .xlsx ou .xls.", e.Nome)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(e.Dados))
+	if err != nil {
+		return erro("Não foi possível abrir o arquivo %s: envie a planilha .xlsx ou .xls.", e.Nome)
 	}
 	defer f.Close()
-	a := &Arquivo{Nome: nome, Ignoradas: map[int]int{}, Averbados: map[string]float64{}}
-	notas := map[string]*notaLida{}
-	var ordem []string
-	achou := false
 	for _, aba := range f.GetSheetList() {
 		rows, err := f.Rows(aba)
 		if err != nil {
-			return nil, fmt.Errorf("aba %s: %w", aba, err)
+			return fmt.Errorf("%s, aba %s: %w", e.Nome, aba, err)
 		}
-		var cab colunas
-		tipo := ""
 		for i := 0; rows.Next(); i++ {
 			l, err := rows.Columns(excelize.Options{RawCellValue: true})
 			if err != nil {
 				rows.Close()
-				return nil, fmt.Errorf("aba %s: %w", aba, err)
+				return fmt.Errorf("%s, aba %s: %w", e.Nome, aba, err)
 			}
-			if tipo == "" {
-				if i >= 12 {
-					break
-				}
-				if c, ok := lerCabecalho(l, "CODIGO EMPRESA", "DOCUMENTO", "DATA EMISSAO", "CATEGORIA", "UF", "VALOR TOTAL"); ok {
-					cab, tipo, achou = c, "notas", true
-				} else if c, ok := lerCabecalho(l, "UNIDADE", "DATA", "AVERBADO TOTAL DO DIA"); ok {
-					cab, tipo = c, "controle"
-				}
-				continue
-			}
-			if tipo == "notas" {
-				lerLinhaNota(cab, l, a, notas, &ordem)
-			} else {
-				lerLinhaControle(cab, l, a)
+			if !fn(aba, i, l) {
+				break
 			}
 		}
 		rows.Close()
 	}
-	if !achou {
-		return nil, erro("O arquivo não tem o relatório de notas (cabeçalho com Código Empresa, Documento, Data Emissão, Categoria, UF e Valor Total).")
+	return nil
+}
+
+// Cabeçalhos que identificam cada aba: o relatório de notas do ERP e a aba
+// de controle da planilha antiga (o do ATM é cabecalhoATM).
+var (
+	cabecalhoNotas    = []string{"CODIGO EMPRESA", "DOCUMENTO", "DATA EMISSAO", "CATEGORIA", "UF", "VALOR TOTAL"}
+	cabecalhoControle = []string{"UNIDADE", "DATA", "AVERBADO TOTAL DO DIA"}
+)
+
+// linhasDoCabecalho: o cabeçalho de cada aba fica nas primeiras linhas.
+const linhasDoCabecalho = 12
+
+// LerArquivos lê os arquivos enviados juntos: o relatório de notas fiscais
+// de saída do ERP (Código Empresa, Série, Documento, Data Emissão, Chave de
+// Acesso, Categoria, Situação NFe, UF, Valor Total...), os relatórios do ATM
+// (.xls, um por unidade) com as notas averbadas e, se houver, a aba de
+// controle da planilha antiga (PLANILHA INFORMAÇÃO: o averbado de cada
+// dia). Cada aba é reconhecida pelo cabeçalho. A nota colada mais de uma vez
+// conta uma vez; outras empresas ficam de fora.
+func LerArquivos(es []Entrada) (*Arquivo, error) {
+	a := &Arquivo{Ignoradas: map[int]int{}, Averbados: map[string]float64{}}
+	notas := map[string]*notaLida{}
+	var ordem, nomes []string
+	for _, e := range es {
+		type aba struct {
+			tipo  string // "notas", "controle" ou "atm"
+			cab   colunas
+			antes []string // as linhas de cima do cabeçalho (título, período)
+			atm   *leituraATM
+		}
+		abas := map[string]*aba{}
+		var ordemAbas []string
+		err := percorrer(e, func(nome string, i int, l []string) bool {
+			st := abas[nome]
+			if st == nil {
+				st = &aba{}
+				abas[nome] = st
+				ordemAbas = append(ordemAbas, nome)
+			}
+			if st.tipo == "" {
+				if i >= linhasDoCabecalho {
+					return false
+				}
+				if c, ok := lerCabecalho(l, cabecalhoNotas...); ok {
+					st.tipo, st.cab = "notas", c
+				} else if c, ok := lerCabecalho(l, cabecalhoATM...); ok {
+					st.tipo, st.atm = "atm", novoATM(e.Nome, c, st.antes)
+				} else if c, ok := lerCabecalho(l, cabecalhoControle...); ok {
+					st.tipo, st.cab = "controle", c
+				} else {
+					st.antes = append(st.antes, strings.Join(l, " "))
+				}
+				return true
+			}
+			switch st.tipo {
+			case "notas":
+				lerLinhaNota(st.cab, l, a, notas, &ordem)
+			case "controle":
+				lerLinhaControle(st.cab, l, a)
+			case "atm":
+				st.atm.linha(l, a)
+			}
+			return true
+		})
+		if err != nil {
+			return nil, err
+		}
+		reconhecido := false
+		for _, nome := range ordemAbas {
+			st := abas[nome]
+			switch st.tipo {
+			case "notas":
+				if len(nomes) == 0 || nomes[len(nomes)-1] != e.Nome {
+					nomes = append(nomes, e.Nome)
+				}
+			case "atm":
+				st.atm.fechar(a)
+			}
+			reconhecido = reconhecido || st.tipo != ""
+		}
+		if !reconhecido {
+			return nil, erro("O arquivo %s não é o relatório de notas do ERP nem o relatório do ATM (o cabeçalho não foi encontrado).", e.Nome)
+		}
 	}
+	if len(nomes) == 0 {
+		return nil, erro("Falta o relatório de notas do ERP (cabeçalho com Código Empresa, Documento, Data Emissão, Categoria, UF e Valor Total).")
+	}
+	a.Nome = strings.Join(nomes, ", ")
 	for _, k := range ordem {
 		n := notas[k]
 		if tirarDobras(n) > 1 {
@@ -162,6 +272,10 @@ func Ler(r io.Reader, nome string) (*Arquivo, error) {
 		}
 		if n.situacao != SituacaoQueEntra {
 			a.Canceladas++
+			somar(n)
+			nt := n.Nota
+			nt.Situacao = n.situacao
+			a.NaoTransmitidas = append(a.NaoTransmitidas, nt)
 			continue
 		}
 		somar(n)

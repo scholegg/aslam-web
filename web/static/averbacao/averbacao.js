@@ -68,6 +68,6 @@
     // Novo arquivo escolhido: limpa a escolha anterior do botão.
     const envio = $('#avbEnvio');
     if (envio) envio.addEventListener('htmx:afterRequest', e => {
-        if (e.detail.successful) $('#avbArquivo').value = '';
+        if (e.detail.successful) { $('#avbArquivo').value = ''; $('#avbATM').value = ''; }
     });
 })();

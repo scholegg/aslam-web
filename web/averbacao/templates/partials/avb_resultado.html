@@ -1,12 +1,13 @@
-{{/* Resultado da conferência (ou o convite para enviar o relatório). É o que
-     /averbacao/conferir e /averbacao/recalcular devolvem. Os dados lidos vão
-     assinados no campo "dados": recalcular e baixar o PDF não guardam nada. */}}
+{{/* Resultado da conferência (ou o convite para enviar os relatórios). É o
+     que /averbacao/conferir e /averbacao/recalcular devolvem. Os dados lidos
+     vão assinados no campo "dados": recalcular e baixar o PDF não guardam
+     nada. */}}
 {{define "avb_resultado"}}{{$v := .Data}}{{$c := $v.C}}
 {{if not $c}}
 <section class="glass avb-vazio-card">
-    <div class="empty-state">Envie o relatório de notas do ERP para conferir a averbação.
+    <div class="empty-state">Envie o relatório de notas do ERP e os relatórios do ATM para conferir a averbação.
         <div class="es-sub">Faturamento a averbar: {{$v.Regra}}</div>
-        <div class="es-sub">Quando o averbado do dia é maior, a tela procura as notas fora das categorias que somam a sobra (prováveis averbações indevidas); quando é menor, as notas das categorias que somam a falta.</div>
+        <div class="es-sub">Com o ATM, cada nota do ERP é procurada entre as averbadas: aparecem as não averbadas, as averbadas fora das categorias, as de outro dia e as diferenças de valor. Sem o ATM de uma unidade, digite o averbado do dia; a tela procura as notas cuja soma dá a diferença.</div>
     </div>
 </section>
 {{else}}{{$a := $c.Arquivo}}
@@ -19,77 +20,101 @@
         <div class="min-w-0">
             <div class="text-[12.5px] font-semibold flex items-center gap-[9px] flex-wrap"><span class="truncate">{{$a.Nome}}</span><span class="pill tone-accent">{{len $a.Notas}} notas</span></div>
             <span class="text-[11px] text-ink-faint">Emissão de {{dataBR $a.De}} a {{dataBR $a.Ate}}{{with $a.NotasEmDobro}} · {{.}} nota(s) coladas em dobro contaram uma vez{{end}}{{with $a.Canceladas}} · {{.}} não transmitida(s) ficaram de fora{{end}}</span>
+            {{range $a.ATM}}<div class="avb-atm"><span class="pill tone-info">ATM</span><span class="truncate" title="{{.Nome}}">{{.NomesUnidades}} · embarque de {{dataBR .De}} a {{dataBR .Ate}} · {{.Lidas}} averbação(ões)</span></div>{{end}}
+            {{with $c.ForaDoPeriodoN}}<div class="text-[11px] text-ink-faint">{{.}} averbação(ões) com embarque fora do período do relatório do ERP ficaram fora da conta.</div>{{end}}
+            {{range $a.Avisos}}<div class="avb-aviso">{{icon "alerta"}}<span>{{.}}</span></div>{{end}}
         </div>
         <button type="submit" class="btn btn-accent btn-sm" id="avbPdf" title="Relatório com os gráficos e as notas, para imprimir ou enviar">{{icon "download"}}Baixar PDF</button>
     </div>
 
     <div class="kpi-row avb-kpis">
-        <div class="stat-card avb-valor" title="Faturamento das categorias nos dias com averbado informado{{with $c.SemAverbado}} (fora da conta: {{moeda .}} dos dias sem averbado){{end}}">
+        <div class="stat-card avb-valor" title="Faturamento das categorias nos dias com averbado{{with $c.SemAverbado}} (fora da conta: {{moeda .}} dos dias sem averbado){{end}}">
             <span class="stat-label">Faturamento conferido</span><span class="stat-value">{{moeda $c.Conferido}}</span><span class="stat-icon tone-info">{{icon "dinheiro"}}</span>
         </div>
-        <div class="stat-card avb-valor" title="Soma do averbado informado">
+        <div class="stat-card avb-valor" title="Valor da mercadoria averbado (ATM, pelo dia do embarque) ou informado na tela">
             <span class="stat-label">Averbado</span><span class="stat-value">{{moeda $c.Averbado}}</span><span class="stat-icon tone-pos">{{icon "averbacao"}}</span>
         </div>
         <div class="stat-card avb-valor" title="Averbado − faturamento conferido">
             <span class="stat-label">Diferença</span><span class="stat-value avb-dif-{{if eq (num $c.Diferenca) "0,00"}}zero{{else if lt $c.Diferenca 0.0}}falta{{else}}sobra{{end}}">{{moeda $c.Diferenca}}</span><span class="stat-icon tone-warn">{{icon "tendencia"}}</span>
         </div>
-        <div class="stat-card avb-valor" title="Notas fora das categorias que somam exatamente a sobra de averbado do dia">
+        <div class="stat-card avb-valor" title="{{if $c.ComATM}}Notas fora das categorias averbadas no ATM (valor averbado){{else}}Notas fora das categorias que somam exatamente a sobra de averbado do dia{{end}}">
             <span class="stat-label">Averbado fora das categorias</span><span class="stat-value avb-dif-sobra">{{moeda $c.TotalAverbadasFora}}</span><span class="stat-icon tone-warn">{{icon "alerta"}}</span>
         </div>
-        <div class="stat-card avb-valor" title="Notas das categorias que somam exatamente a falta de averbado do dia">
-            <span class="stat-label">Faturado não averbado</span><span class="stat-value avb-dif-falta">{{moeda $c.TotalNaoAverb}}</span><span class="stat-icon tone-crit">{{icon "x"}}</span>
+        <div class="stat-card avb-valor" title="{{if $c.ComATM}}Notas das categorias sem averbação no ATM{{else}}Notas das categorias que somam exatamente a falta de averbado do dia{{end}}">
+            <span class="stat-label">Faturado não averbado</span><span class="stat-value avb-dif-{{if eq (num $c.TotalNaoAverb) "0,00"}}zero{{else}}falta{{end}}">{{moeda $c.TotalNaoAverb}}</span><span class="stat-icon tone-crit">{{icon "x"}}</span>
         </div>
+        {{if $c.ComATM}}
+        <div class="stat-card avb-valor" title="Valor de contêiner averbado no ATM (fica fora do averbado da mercadoria)">
+            <span class="stat-label">Casco (contêiner)</span><span class="stat-value">{{moeda $c.Casco}}</span><span class="stat-icon tone-muted">{{icon "caminhao"}}</span>
+        </div>
+        {{end}}
     </div>
 
     <div class="avb-graficos">
         <section class="glass avb-graf" aria-label="Faturamento das categorias × averbado, por unidade">
             <div class="avb-graf-tit">Faturamento das categorias × averbado, por unidade</div>
-            <div class="avb-legenda"><span><i class="avb-cor-fat"></i>Faturamento das categorias</span><span><i class="avb-cor-av"></i>Averbado</span><span class="text-ink-faint">dias com averbado informado</span></div>
+            <div class="avb-legenda"><span><i class="avb-cor-fat"></i>Faturamento das categorias</span><span><i class="avb-cor-av"></i>Averbado</span><span class="text-ink-faint">dias com averbado</span></div>
             {{range $v.Grupos}}
             <div class="avb-grupo">
-                <div class="avb-grupo-cab"><b>{{.U.Nome}}</b><span class="avb-dif-{{.DifTom}}">diferença {{moeda .Dif}}</span></div>
+                <div class="avb-grupo-cab"><b>{{.U.Nome}}</b>{{if .SemConta}}<span class="text-ink-faint">sem averbado</span>{{else}}<span class="avb-dif-{{.DifTom}}">diferença {{moeda .Dif}}</span>{{end}}</div>
                 <div class="avb-bar-l" title="{{.U.Nome}} · faturamento das categorias: {{moeda .Fat.Valor}}"><span class="avb-bar avb-cor-fat" style="width: {{.Fat.Pct}}%"></span><em>{{moeda .Fat.Valor}}</em></div>
                 <div class="avb-bar-l" title="{{.U.Nome}} · averbado: {{moeda .Av.Valor}}"><span class="avb-bar avb-cor-av" style="width: {{.Av.Pct}}%"></span><em>{{moeda .Av.Valor}}</em></div>
-                {{with .SemAverb}}<div class="avb-grupo-nota">Sem averbado informado: {{moeda .}} de faturamento fora da conta.</div>{{end}}
+                {{with .SemAverb}}<div class="avb-grupo-nota">Sem averbado: {{moeda .}} de faturamento fora da conta.</div>{{end}}
             </div>
             {{end}}
         </section>
         <section class="glass avb-graf" aria-label="Averbado fora das categorias, por categoria">
             <div class="avb-graf-tit">Averbado fora das categorias, por categoria</div>
-            <div class="avb-legenda"><span class="text-ink-faint">notas cuja soma é exatamente a sobra de averbado do dia: prováveis averbações indevidas</span></div>
+            <div class="avb-legenda"><span class="text-ink-faint">{{if $c.ComATM}}notas averbadas no ATM que não entram na regra (valor averbado){{else}}notas cuja soma é exatamente a sobra de averbado do dia: prováveis averbações indevidas{{end}}</span></div>
             {{range $v.Motivos}}
             <div class="avb-mot" title="{{.Rotulo}}: {{moeda .Valor}} em {{.Notas}} nota(s)">
                 <span class="avb-mot-rot">{{.Rotulo}}</span>
                 <span class="avb-bar-l"><span class="avb-bar avb-cor-av" style="width: {{.Pct}}%"></span><em>{{moeda .Valor}} · {{.Notas}} nota(s)</em></span>
             </div>
             {{else}}
-            <p class="avb-vazio">Nenhuma nota fora das categorias foi identificada nas sobras de averbado.</p>
+            <p class="avb-vazio">Nenhuma nota fora das categorias foi averbada{{if not $c.ComATM}} (nas sobras de averbado){{end}}.</p>
             {{end}}
         </section>
     </div>
 
     <div class="avb-listas">
         <section class="glass avb-lista">
-            <div class="avb-graf-tit">Notas averbadas fora das categorias (prováveis) · {{len $c.AverbadasFora}}</div>
+            <div class="avb-graf-tit">Notas averbadas fora das categorias · {{len $c.AverbadasFora}}</div>
             {{if $c.AverbadasFora}}
             <div class="avb-sub-scroll"><table class="avb-sub-t">
-                <thead><tr><th>Data</th><th>Unidade</th><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Valor</th></tr></thead>
-                <tbody>{{range $c.AverbadasFora}}<tr><td class="mono">{{dataBR .Data}}</td><td>{{.NomeUnidade}}</td><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.MotivoFora}}</td><td class="text-right mono">{{num .Fora}}</td></tr>{{end}}</tbody>
+                <thead><tr><th>Data</th><th>Unidade</th><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Averbado</th></tr></thead>
+                <tbody>{{range $c.AverbadasFora}}<tr><td class="mono">{{dataBR .Data}}</td><td>{{.NomeUnidade}}</td><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td>
+                    <td>{{.MotivoFora}}{{with .Detalhe}} <small class="avb-det-txt">· {{.}}</small>{{end}}{{if not .Certa}} <span class="avb-prov" title="A soma bate com a sobra do dia (sem o ATM)">provável</span>{{end}}</td><td class="text-right mono">{{num .Valor}}</td></tr>{{end}}</tbody>
                 <tfoot><tr><td colspan="6">Total</td><td class="text-right mono">{{num $c.TotalAverbadasFora}}</td></tr></tfoot>
             </table></div>
             {{else}}<p class="avb-vazio">Nenhuma.</p>{{end}}
         </section>
         <section class="glass avb-lista">
-            <div class="avb-graf-tit">Notas das categorias não averbadas (prováveis) · {{len $c.NaoAverbadas}}</div>
+            <div class="avb-graf-tit">Notas das categorias não averbadas · {{len $c.NaoAverbadas}}</div>
             {{if $c.NaoAverbadas}}
             <div class="avb-sub-scroll"><table class="avb-sub-t">
-                <thead><tr><th>Data</th><th>Unidade</th><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Valor</th></tr></thead>
-                <tbody>{{range $c.NaoAverbadas}}<tr><td class="mono">{{dataBR .Data}}</td><td>{{.NomeUnidade}}</td><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.Categoria}}</td><td class="text-right mono">{{num .Verificavel}}</td></tr>{{end}}</tbody>
+                <thead><tr><th>Data</th><th>Unidade</th><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Faturado</th></tr></thead>
+                <tbody>{{range $c.NaoAverbadas}}<tr><td class="mono">{{dataBR .Data}}</td><td>{{.NomeUnidade}}</td><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td>
+                    <td>{{.Categoria}}{{with .Detalhe}} <small class="avb-det-txt">· {{.}}</small>{{end}}{{if not .Certa}} <span class="avb-prov" title="A soma bate com a falta do dia (sem o ATM)">provável</span>{{end}}</td><td class="text-right mono">{{num .Valor}}</td></tr>{{end}}</tbody>
                 <tfoot><tr><td colspan="6">Total</td><td class="text-right mono">{{num $c.TotalNaoAverb}}</td></tr></tfoot>
             </table></div>
-            {{else}}<p class="avb-vazio">Nenhuma.</p>{{end}}
+            {{else}}<p class="avb-vazio">Nenhuma{{if $c.ComATM}}: todas as notas das categorias dos dias com o ATM foram averbadas{{end}}.</p>{{end}}
         </section>
     </div>
+
+    {{if $c.ComATM}}
+    <section class="glass avb-lista avb-outras">
+        <div class="avb-graf-tit">Outras diferenças da averbação (ATM) · {{len $c.Ocorrencias}}</div>
+        {{if $c.Ocorrencias}}
+        <p class="text-[10.5px] text-ink-faint">Notas de outro dia, emitidas fora do período do relatório do ERP, fora dele, não transmitidas, averbadas mais de uma vez ou por outro valor. Positivo: averbado a mais no dia; negativo: a menos.</p>
+        <div class="avb-sub-scroll"><table class="avb-sub-t">
+            <thead><tr><th>Data</th><th>Unidade</th><th>Nota</th><th>Situação</th><th>Detalhe</th><th class="text-right">Valor</th></tr></thead>
+            <tbody>{{range $c.Ocorrencias}}<tr><td class="mono">{{dataBR .Data}}</td><td>{{.Nota.NomeUnidade}}</td><td class="mono">{{.Nota.Numero}}</td><td><span class="pill tone-{{.Tipo.Tom}}">{{.Tipo.Nome}}</span></td>
+                <td class="avb-det-txt">{{.Detalhe}}</td><td class="text-right mono">{{num .Valor}}</td></tr>{{end}}</tbody>
+        </table></div>
+        {{else}}<p class="avb-vazio">Nenhuma.</p>{{end}}
+    </section>
+    {{end}}
 
     <section class="glass avb-tabela-card">
         <div class="avb-tabela-top">
@@ -101,7 +126,7 @@
             <label class="flex items-center gap-[7px] ml-auto"><span class="filter-label">Unidade</span>
                 <select class="filter-input avb-filtro-u" data-avb-u aria-label="Filtrar por unidade"><option value="">Todas</option>{{range $v.Unidades}}<option value="{{.Key}}">{{.Nome}}</option>{{end}}</select></label>
         </div>
-        <p class="text-[10.5px] text-ink-faint avb-dica">Digite ou corrija o averbado do dia (grava na conferência ao sair do campo ou com Enter; nada vai para banco). O botão de notas abre as notas do dia: em destaque, as que explicam a diferença.</p>
+        <p class="text-[10.5px] text-ink-faint avb-dica">{{if $c.ComATM}}Nos dias com o ATM, o averbado vem dele e a diferença é explicada nota a nota. {{end}}Nos dias sem o ATM, digite ou corrija o averbado do dia (vale ao sair do campo ou com Enter; nada vai para banco). O botão de notas abre as notas do dia{{if $c.ComATM}} e a diferença nota a nota{{end}}.</p>
         <div class="tscroll">
             <table class="ptable avb-table">
                 <thead><tr><th>Data</th><th>Unidade</th><th class="text-right">Faturamento das categorias</th><th class="text-right">Averbado</th><th class="text-right">Diferença</th><th>Situação</th><th>Notas que explicam</th></tr></thead>
@@ -122,27 +147,41 @@
     <td><div class="avb-fat"><span class="mono">{{num $l.Faturamento}}</span>
         <button type="button" class="avb-btn" data-avb-det="{{$id}}" aria-expanded="false" title="Notas do dia">{{icon "lista"}}{{len $l.Verificaveis}}{{with $l.ForaDaRegra}} + {{len .}} fora{{end}}</button></div></td>
     <td class="text-right">
-        <input name="av:{{$k}}" class="avb-in avb-in-av{{if index $v.Erros $k}} erro{{end}}" value="{{if index $v.Valores $k}}{{index $v.Valores $k}}{{else}}{{valor $l.Averbado}}{{end}}"
-            placeholder="—" inputmode="decimal" aria-label="Averbado de {{$l.Unidade.Nome}} em {{dataBR $l.Data}}" title="{{with index $v.Erros $k}}{{.}}{{else}}Averbado do dia{{end}}">
+        {{if $l.ATM}}<div class="avb-av-atm"><span class="mono">{{valor $l.Averbado}}</span><span class="avb-tag" title="Soma do valor da mercadoria das notas averbadas no ATM com embarque no dia">ATM</span></div>
+        {{with $l.Casco}}<div class="avb-casco" title="Contêiner averbado no dia (fora do averbado da mercadoria)">+ casco {{num .}}</div>{{end}}
+        {{else}}<input name="av:{{$k}}" class="avb-in avb-in-av{{if index $v.Erros $k}} erro{{end}}" value="{{if index $v.Valores $k}}{{index $v.Valores $k}}{{else}}{{valor $l.Averbado}}{{end}}"
+            placeholder="—" inputmode="decimal" aria-label="Averbado de {{$l.Unidade.Nome}} em {{dataBR $l.Data}}" title="{{with index $v.Erros $k}}{{.}}{{else}}Averbado do dia{{end}}">{{end}}
     </td>
     <td class="text-right mono whitespace-nowrap">{{with $l.Diferenca}}<span class="avb-dif-{{$l.DiferencaTom}}">{{valor .}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
     <td><span class="pill tone-{{$l.Situacao.Tom}}">{{$l.Situacao.Nome}}</span></td>
-    <td class="avb-exp">{{if $l.Explicam}}{{range $i, $n := $l.Explicam}}{{if $i}}, {{end}}<span class="mono">{{$n.Numero}}</span>{{end}}{{else if or (eq $l.Situacao "a_mais") (eq $l.Situacao "a_menos")}}<span class="avb-dif-falta">sem combinação de notas do dia</span>{{end}}</td>
+    <td class="avb-exp">{{if $l.ATM}}{{range $l.Resumo}}<div class="avb-res"><i class="tone-{{.Tipo.Tom}}"></i>{{.Tipo.Curto}}: <span class="mono">{{.Numeros}}</span></div>{{end}}{{if and $l.Diferenca (not $l.Explicada)}}<span class="avb-dif-falta">as notas não somam a diferença: confira</span>{{end}}
+        {{else if $l.Explicam}}{{range $i, $n := $l.Explicam}}{{if $i}}, {{end}}<span class="mono">{{$n.Numero}}</span>{{end}}{{else if or (eq $l.Situacao "a_mais") (eq $l.Situacao "a_menos")}}<span class="avb-dif-falta">sem combinação de notas do dia</span>{{end}}</td>
 </tr>
 <tr class="avb-det" data-avb-det-de="{{$id}}" hidden>
     <td colspan="7"><div class="avb-det-box">
+        {{if $l.Ocorrencias}}
+        <div>
+            <div class="avb-det-tit">Diferença nota a nota (ATM) · {{num $l.SomaOcorrencias}}</div>
+            <table class="avb-sub-t">
+                <thead><tr><th>Nota</th><th>Situação</th><th>Detalhe</th><th class="text-right">Valor</th></tr></thead>
+                <tbody>{{range $l.Ocorrencias}}<tr><td class="mono">{{.Nota.Numero}}</td><td><span class="pill tone-{{.Tipo.Tom}}">{{.Tipo.Nome}}</span></td><td class="avb-det-txt">{{if eq .Tipo "averbada_fora"}}{{.Nota.MotivoFora}}{{with .Detalhe}} · {{.}}{{end}}{{else}}{{.Detalhe}}{{end}}</td><td class="text-right mono">{{num .Valor}}</td></tr>{{end}}</tbody>
+            </table>
+        </div>
+        {{end}}
         <div>
             <div class="avb-det-tit">Notas das categorias · {{len $l.Verificaveis}} · {{num $l.Faturamento}}</div>
             {{if $l.Verificaveis}}<table class="avb-sub-t">
-                <thead><tr><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Valor</th></tr></thead>
-                <tbody>{{range $l.Verificaveis}}<tr{{if and (eq $l.Situacao "a_menos") ($l.Explica .)}} class="explica"{{end}}><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.Categoria}}</td><td class="text-right mono">{{num .Verificavel}}</td></tr>{{end}}</tbody>
+                <thead><tr><th>Nota</th><th>Destinatário</th><th>UF</th><th>Categoria</th><th class="text-right">Valor</th>{{if $l.ATM}}<th>No ATM</th>{{end}}</tr></thead>
+                <tbody>{{range $l.Verificaveis}}<tr{{if and (eq $l.Situacao "a_menos") ($l.Explica .)}} class="explica"{{end}}><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.Categoria}}</td><td class="text-right mono">{{num .Verificavel}}</td>
+                    {{if $l.ATM}}<td>{{$m := index $l.Marcas .Chave}}{{if $m.Texto}}<span class="avb-marca tone-{{$m.Tom}}">{{$m.Texto}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>{{end}}</tr>{{end}}</tbody>
             </table>{{else}}<p class="avb-vazio">Nenhuma.</p>{{end}}
         </div>
         <div>
             <div class="avb-det-tit">Fora das categorias · {{len $l.ForaDaRegra}} · {{num $l.Fora}}</div>
             {{if $l.ForaDaRegra}}<table class="avb-sub-t">
-                <thead><tr><th>Nota</th><th>Destinatário</th><th>UF</th><th>Por que fica fora</th><th class="text-right">Valor</th></tr></thead>
-                <tbody>{{range $l.ForaDaRegra}}<tr{{if and (eq $l.Situacao "a_mais") ($l.Explica .)}} class="explica"{{end}}><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.MotivoFora}}</td><td class="text-right mono">{{num .Fora}}</td></tr>{{end}}</tbody>
+                <thead><tr><th>Nota</th><th>Destinatário</th><th>UF</th><th>Por que fica fora</th><th class="text-right">Valor</th>{{if $l.ATM}}<th>No ATM</th>{{end}}</tr></thead>
+                <tbody>{{range $l.ForaDaRegra}}<tr{{if and (eq $l.Situacao "a_mais") ($l.Explica .)}} class="explica"{{end}}><td class="mono">{{.Numero}}</td><td class="dest" title="{{.Destinatario}}">{{.Destinatario}}</td><td>{{.UF}}</td><td>{{.MotivoFora}}</td><td class="text-right mono">{{num .Fora}}</td>
+                    {{if $l.ATM}}<td>{{$m := index $l.Marcas .Chave}}{{if $m.Texto}}<span class="avb-marca tone-{{$m.Tom}}">{{$m.Texto}}</span>{{else}}<span class="text-ink-faint">não averbada</span>{{end}}</td>{{end}}</tr>{{end}}</tbody>
             </table>{{else}}<p class="avb-vazio">Nenhuma.</p>{{end}}
         </div>
     </div></td>

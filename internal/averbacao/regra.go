@@ -1,7 +1,8 @@
 // Package averbacao é a conferência da averbação: o faturamento de cada
 // unidade por dia (notas fiscais de saída do relatório do ERP) comparado
-// com o total averbado no seguro de transporte. Tudo em memória: o arquivo
-// é lido, conferido e esquecido; nada vai para banco.
+// com o averbado no seguro de transporte (o relatório do ATM, nota a nota,
+// ou o total do dia digitado). Tudo em memória: os arquivos são lidos,
+// conferidos e esquecidos; nada vai para banco.
 package averbacao
 
 import (
@@ -22,17 +23,19 @@ func (e *Erro) Error() string { return e.Msg }
 
 func erro(format string, a ...any) error { return &Erro{fmt.Sprintf(format, a...)} }
 
-// Unidade: uma unidade (frigorífico) e o código da empresa dela no ERP.
+// Unidade: uma unidade (frigorífico), o código da empresa dela no ERP e o
+// CNPJ (o emissor das notas no relatório do ATM).
 type Unidade struct {
 	Key, Nome string
 	Empresa   int
+	CNPJ      string
 }
 
 // Unidades na ordem da tela (a mesma da planilha).
 var Unidades = []Unidade{
-	{"sinop", "Sinop", 2},
-	{"matupa", "Matupá", 3},
-	{"nova_canaa", "Nova Canaã", 6},
+	{"sinop", "Sinop", 2, "06088741000586"},
+	{"matupa", "Matupá", 3, "06088741000403"},
+	{"nova_canaa", "Nova Canaã", 6, "06088741000829"},
 }
 
 // UnidadePorKey devolve a unidade (ok=false se não existe).
@@ -48,6 +51,25 @@ func UnidadePorKey(k string) (Unidade, bool) {
 func unidadeDaEmpresa(emp int) (Unidade, bool) {
 	for _, u := range Unidades {
 		if u.Empresa == emp {
+			return u, true
+		}
+	}
+	return Unidade{}, false
+}
+
+// unidadeDoCNPJ: "006088741000586 ", "06.088.741/0005-86".
+func unidadeDoCNPJ(s string) (Unidade, bool) {
+	d := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+	if len(d) > 14 {
+		d = d[len(d)-14:]
+	}
+	for _, u := range Unidades {
+		if u.CNPJ == d {
 			return u, true
 		}
 	}
