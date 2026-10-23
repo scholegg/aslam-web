@@ -153,25 +153,44 @@ func TestLerEConferir(t *testing.T) {
 	}
 }
 
-// Destino MT fica fora da regra, menos nas categorias 205, 327, 376 e 622,
-// que entram com qualquer destino.
+// Destino MT fica fora da regra, menos nas categorias 205, 327, 376 e 622
+// quando o destinatário é a Vale Grande (com ou sem acento e pontuação).
 func TestCategoriasTambemMT(t *testing.T) {
+	const vg, outro = "VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A", "RIO VERDE INDUSTRIA DE GORDURAS E PROTEINAS LTDA"
 	for _, c := range []struct {
 		cat   int
 		uf    string
+		dest  string
 		entra bool
-	}{{65, "SP", true}, {65, "MT", false}, {90, "PR", true}, {90, "MT", false}, {205, "MT", true}, {327, "MT", true}, {376, "MT", true},
-		{622, "MT", true}, {622, "GO", true}, {357, "MT", false}, {357, "SP", false}} {
-		if got := entraNaRegra(c.cat, c.uf); got != c.entra {
-			t.Errorf("categoria %d para %s: %v", c.cat, c.uf, got)
+	}{{65, "SP", outro, true}, {65, "MT", outro, false}, {65, "MT", vg, false}, {90, "PR", outro, true}, {90, "MT", vg, false},
+		{205, "MT", outro, false}, {205, "MT", vg, true}, {327, "MT", " Vale  Grande Indústria e Comércio de Alimentos S.A. ", true},
+		{376, "MT", outro, false}, {376, "MT", vg, true}, {622, "MT", outro, false}, {622, "MT", vg, true}, {622, "GO", outro, true},
+		{205, "MT", "VALE GRANDE TRANSPORTES LTDA", false}, {357, "MT", vg, false}, {357, "SP", outro, false}} {
+		if got := entraNaRegra(c.cat, c.uf, c.dest); got != c.entra {
+			t.Errorf("categoria %d para %s (%s): %v", c.cat, c.uf, c.dest, got)
 		}
 	}
-	n := Nota{Categoria: 65, UF: "MT"}
-	if n.MotivoFora() != "Categoria 65 com destino MT" {
+	if n := (Nota{Categoria: 65, UF: "MT"}); n.MotivoFora() != "Categoria 65 com destino MT" {
 		t.Errorf("motivo: %s", n.MotivoFora())
 	}
-	if !strings.Contains(RegraTexto(), "as categorias 205, 327, 376 e 622 entram também com destino MT") {
+	if n := (Nota{Categoria: 205, UF: "MT", Destinatario: outro}); n.MotivoFora() != "Categoria 205 com destino MT (outro destinatário)" {
+		t.Errorf("motivo: %s", n.MotivoFora())
+	}
+	if !strings.Contains(RegraTexto(), "nas categorias 205, 327, 376 e 622, o destino MT entra quando o destinatário é a VALE GRANDE") {
 		t.Errorf("regra: %s", RegraTexto())
+	}
+	// Na leitura do relatório: a mesma categoria para MT, uma para a Vale
+	// Grande (entra) e outra para outro destinatário (fica fora).
+	paraVG := linhaNF(2, 3, 300, 22, 205, "Venda", "MT", "Transmitida", 1, 1000)
+	paraVG[11] = vg
+	a, err := Ler(planilha(t, [][]any{paraVG, linhaNF(2, 3, 301, 22, 205, "Venda", "MT", "Transmitida", 1, 700)}, nil), "x.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range a.Notas {
+		if n.Numero == "300" && (n.Verificavel != 1000 || n.Fora != 0) || n.Numero == "301" && (n.Verificavel != 0 || n.Fora != 700) {
+			t.Errorf("nota %s: verificável %.2f, fora %.2f", n.Numero, n.Verificavel, n.Fora)
+		}
 	}
 }
 

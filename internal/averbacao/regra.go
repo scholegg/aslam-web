@@ -92,12 +92,29 @@ func unidadePeloNome(s string) (Unidade, bool) {
 
 // Regra do faturamento a averbar (verificável): as NF-e transmitidas das
 // unidades, nos itens destas categorias, com destino fora de MT (a
-// exportação entra); as de CategoriasTambemMT entram com qualquer destino.
+// exportação entra); nas de CategoriasTambemMT, o destino MT entra quando
+// o destinatário é a DestinatarioMT.
 var Categorias = []int{65, 67, 90, 91, 205, 326, 327, 336, 340, 344, 350, 356, 363, 376, 377, 396, 397, 399, 469, 508, 517, 520, 521, 544,
 	558, 562, 566, 622, 639, 650, 651, 656, 657, 658, 660}
 
-// CategoriasTambemMT: as categorias que entram também com destino MT.
+// CategoriasTambemMT: as categorias que entram também com destino MT, para
+// a DestinatarioMT.
 var CategoriasTambemMT = []int{205, 327, 376, 622}
+
+// DestinatarioMT: a razão social das notas para MT que entram.
+const DestinatarioMT = "VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A"
+
+// soLetras: maiúsculas sem acento, pontuação nem espaço ("S/A" = "S.A").
+func soLetras(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, chave(s))
+}
+
+var destinatarioMT = soLetras(DestinatarioMT)
 
 // UFForaDaAverbacao: o destino que não entra (a origem das unidades).
 const UFForaDaAverbacao = "MT"
@@ -116,9 +133,16 @@ func contem(cs []int, c int) bool {
 
 func categoriaEntra(c int) bool { return contem(Categorias, c) }
 
-// entraNaRegra: o item entra no faturamento a averbar (categoria e destino).
-func entraNaRegra(categoria int, uf string) bool {
-	return categoriaEntra(categoria) && (uf != UFForaDaAverbacao || contem(CategoriasTambemMT, categoria))
+// entraNaRegra: o item entra no faturamento a averbar (categoria, destino
+// e, para MT, o destinatário).
+func entraNaRegra(categoria int, uf, destinatario string) bool {
+	if !categoriaEntra(categoria) {
+		return false
+	}
+	if uf != UFForaDaAverbacao {
+		return true
+	}
+	return contem(CategoriasTambemMT, categoria) && soLetras(destinatario) == destinatarioMT
 }
 
 // CategoriasTexto: "65, 67, 90, …, 658 e 660".
@@ -144,8 +168,8 @@ func RegraTexto() string {
 	for _, u := range Unidades {
 		es = append(es, fmt.Sprintf("%d (%s)", u.Empresa, u.Nome))
 	}
-	return fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra; as categorias %s entram também com destino %s), pela data de emissão.",
-		strings.Join(es[:len(es)-1], ", ")+" e "+es[len(es)-1], CategoriasTexto(), UFForaDaAverbacao, listaTexto(CategoriasTambemMT), UFForaDaAverbacao)
+	return fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra; nas categorias %s, o destino %s entra quando o destinatário é a %s), pela data de emissão.",
+		strings.Join(es[:len(es)-1], ", ")+" e "+es[len(es)-1], CategoriasTexto(), UFForaDaAverbacao, listaTexto(CategoriasTambemMT), UFForaDaAverbacao, DestinatarioMT)
 }
 
 // centavos: o valor arredondado em centavos (somas de float).

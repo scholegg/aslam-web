@@ -41,7 +41,10 @@ func (n Nota) Valor() float64 { return arred(n.Verificavel + n.Fora) }
 
 // MotivoFora: por que a nota (ou parte dela) não entra na regra.
 func (n Nota) MotivoFora() string {
-	if categoriaEntra(n.Categoria) && !entraNaRegra(n.Categoria, n.UF) {
+	if categoriaEntra(n.Categoria) && !entraNaRegra(n.Categoria, n.UF, n.Destinatario) {
+		if contem(CategoriasTambemMT, n.Categoria) {
+			return fmt.Sprintf("Categoria %d com destino %s (outro destinatário)", n.Categoria, UFForaDaAverbacao)
+		}
 		return fmt.Sprintf("Categoria %d com destino %s", n.Categoria, UFForaDaAverbacao)
 	}
 	if n.Operacao != "" {
@@ -318,7 +321,7 @@ func somar(n *notaLida) {
 	var maior, maiorFora *item
 	for i := range n.itens {
 		it := &n.itens[i]
-		if entraNaRegra(it.categoria, n.UF) {
+		if entraNaRegra(it.categoria, n.UF, n.Destinatario) {
 			n.Verificavel += it.valor
 		} else {
 			n.Fora += it.valor
