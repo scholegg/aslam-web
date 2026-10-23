@@ -92,9 +92,12 @@ func unidadePeloNome(s string) (Unidade, bool) {
 
 // Regra do faturamento a averbar (verificável): as NF-e transmitidas das
 // unidades, nos itens destas categorias, com destino fora de MT (a
-// exportação entra).
+// exportação entra); as de CategoriasTambemMT entram com qualquer destino.
 var Categorias = []int{65, 67, 90, 91, 205, 326, 327, 336, 340, 344, 350, 356, 363, 376, 377, 396, 397, 399, 469, 508, 517, 520, 521, 544,
 	558, 562, 566, 622, 639, 650, 651, 656, 657, 658, 660}
+
+// CategoriasTambemMT: as categorias que entram também com destino MT.
+var CategoriasTambemMT = []int{205, 327, 376, 622}
 
 // UFForaDaAverbacao: o destino que não entra (a origem das unidades).
 const UFForaDaAverbacao = "MT"
@@ -102,8 +105,8 @@ const UFForaDaAverbacao = "MT"
 // SituacaoQueEntra: a situação da NF-e no relatório.
 const SituacaoQueEntra = "Transmitida"
 
-func categoriaEntra(c int) bool {
-	for _, x := range Categorias {
+func contem(cs []int, c int) bool {
+	for _, x := range cs {
 		if x == c {
 			return true
 		}
@@ -111,9 +114,19 @@ func categoriaEntra(c int) bool {
 	return false
 }
 
+func categoriaEntra(c int) bool { return contem(Categorias, c) }
+
+// entraNaRegra: o item entra no faturamento a averbar (categoria e destino).
+func entraNaRegra(categoria int, uf string) bool {
+	return categoriaEntra(categoria) && (uf != UFForaDaAverbacao || contem(CategoriasTambemMT, categoria))
+}
+
 // CategoriasTexto: "65, 67, 90, …, 658 e 660".
-func CategoriasTexto() string {
-	cs := append([]int(nil), Categorias...)
+func CategoriasTexto() string { return listaTexto(Categorias) }
+
+// listaTexto: "205, 327, 376 e 622".
+func listaTexto(lista []int) string {
+	cs := append([]int(nil), lista...)
 	sort.Ints(cs)
 	var s []string
 	for _, c := range cs {
@@ -131,8 +144,8 @@ func RegraTexto() string {
 	for _, u := range Unidades {
 		es = append(es, fmt.Sprintf("%d (%s)", u.Empresa, u.Nome))
 	}
-	return fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra), pela data de emissão.",
-		strings.Join(es[:len(es)-1], ", ")+" e "+es[len(es)-1], CategoriasTexto(), UFForaDaAverbacao)
+	return fmt.Sprintf("NF-e transmitidas das empresas %s, itens das categorias %s, com destino fora de %s (exportação entra; as categorias %s entram também com destino %s), pela data de emissão.",
+		strings.Join(es[:len(es)-1], ", ")+" e "+es[len(es)-1], CategoriasTexto(), UFForaDaAverbacao, listaTexto(CategoriasTambemMT), UFForaDaAverbacao)
 }
 
 // centavos: o valor arredondado em centavos (somas de float).

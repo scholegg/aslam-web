@@ -71,7 +71,7 @@ func relatorioTeste(t *testing.T) *bytes.Buffer {
 		// Matupá (empresa 3): 200 colada duas vezes; 201 é venda em MT; 202 exportação.
 		linhaNF(3, 1, 200, 10, 650, "Outras Operações", "SC", "Transmitida", 9, 300),
 		linhaNF(3, 1, 200, 10, 650, "Outras Operações", "SC", "Transmitida", 9, 300),
-		linhaNF(3, 1, 201, 10, 205, "Venda", "MT", "Transmitida", 5, 120),
+		linhaNF(3, 1, 201, 10, 650, "Venda", "MT", "Transmitida", 5, 120),
 		linhaNF(3, 1, 202, 10, 67, "Venda", "EX", "Transmitida", 6, 450),
 		// Outra empresa (loja) e linha de totais: fora.
 		linhaNF(40, 1, 900, 10, 590, "Venda", "MT", "Transmitida", 1, 99),
@@ -150,6 +150,28 @@ func TestLerEConferir(t *testing.T) {
 	}
 	if _, err := Ler(strings.NewReader("não é planilha"), "x.xlsx"); !errors.As(err, &e) {
 		t.Errorf("arquivo inválido: %v", err)
+	}
+}
+
+// Destino MT fica fora da regra, menos nas categorias 205, 327, 376 e 622,
+// que entram com qualquer destino.
+func TestCategoriasTambemMT(t *testing.T) {
+	for _, c := range []struct {
+		cat   int
+		uf    string
+		entra bool
+	}{{65, "SP", true}, {65, "MT", false}, {90, "PR", true}, {90, "MT", false}, {205, "MT", true}, {327, "MT", true}, {376, "MT", true},
+		{622, "MT", true}, {622, "GO", true}, {357, "MT", false}, {357, "SP", false}} {
+		if got := entraNaRegra(c.cat, c.uf); got != c.entra {
+			t.Errorf("categoria %d para %s: %v", c.cat, c.uf, got)
+		}
+	}
+	n := Nota{Categoria: 65, UF: "MT"}
+	if n.MotivoFora() != "Categoria 65 com destino MT" {
+		t.Errorf("motivo: %s", n.MotivoFora())
+	}
+	if !strings.Contains(RegraTexto(), "as categorias 205, 327, 376 e 622 entram também com destino MT") {
+		t.Errorf("regra: %s", RegraTexto())
 	}
 }
 
