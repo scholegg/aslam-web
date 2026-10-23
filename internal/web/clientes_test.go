@@ -158,24 +158,10 @@ func TestClientes(t *testing.T) {
 		t.Errorf("só a remessa: %d %s", rec.Code, b)
 	}
 
-	// Tabela: o filtro em cada coluna e o modo edição (com ?editar=1 e
-	// acesso total). Na gravação do modo edição vão só os CNPJs das linhas
-	// alteradas (o campo "cnpj"); os campos das outras linhas não mudam nada.
+	// Tabela: o filtro em cada coluna e o Editar em cada linha.
 	b = a.req(&adm, "GET", "/admin/clientes/tabela", "", hx).Body.String()
-	if strings.Count(b, "data-filtro") != 5 || !strings.Contains(b, `data-cli="editar"`) || strings.Contains(b, "cli-painel editando") ||
-		!strings.Contains(b, `name="v_01060735000416"`) {
-		t.Error("tabela sem os filtros ou sem o modo edição")
-	}
-	if b := a.req(&adm, "GET", "/admin/clientes/tabela?editar=1", "", hx).Body.String(); !strings.Contains(b, "cli-painel editando") || !strings.Contains(b, "Sair da edição") {
-		t.Error("tabela no modo edição")
-	}
-	ed := url.Values{"cnpj": {recebe}, "v_" + recebe: {"Maria Souza"}, "r_" + recebe: {"Rep Norte"}, "d_" + recebe: {"8,00"},
-		"v_01060735000416": {"Outro"}, "r_01060735000416": {"Rep Sul"}, "d_01060735000416": {"12,50"}}
-	if rec := a.req(&adm, "POST", "/admin/clientes/gravar", ed.Encode(), hx); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "1 cliente(s) gravado(s)") {
-		t.Errorf("gravar do modo edição: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
-	}
-	if cs, _ := cb.PorCNPJ(context.Background(), []string{recebe, "01060735000416"}); cs[recebe].Vendedor != "Maria Souza" || cs["01060735000416"].Vendedor != "João" {
-		t.Errorf("modo edição gravou: %+v %+v", cs[recebe], cs["01060735000416"])
+	if strings.Count(b, "data-filtro") != 5 || strings.Count(b, "/admin/clientes/editar?cnpj=") != 3 {
+		t.Error("tabela sem os filtros ou sem o Editar em cada linha")
 	}
 
 	// Visualização: vê a lista, sem importar nem editar.
@@ -186,9 +172,8 @@ func TestClientes(t *testing.T) {
 	if b := a.req(&op, "GET", "/admin/clientes", "", nil).Body.String(); strings.Contains(b, `id="cliImportar"`) || strings.Contains(b, "/admin/clientes/editar") || !strings.Contains(b, "João") {
 		t.Error("visualização com importar/editar ou sem a lista")
 	}
-	if b := a.req(&op, "GET", "/admin/clientes/tabela?editar=1", "", hx).Body.String(); strings.Count(b, "data-filtro") != 5 ||
-		strings.Contains(b, `data-cli="editar"`) || strings.Contains(b, "editando") || strings.Contains(b, `name="v_`) {
-		t.Error("visualização: sem os filtros ou com o modo edição")
+	if b := a.req(&op, "GET", "/admin/clientes/tabela", "", hx).Body.String(); strings.Count(b, "data-filtro") != 5 {
+		t.Error("visualização sem os filtros")
 	}
 	if rec := a.req(&op, "POST", "/admin/clientes/gravar", v.Encode(), hx); rec.Code != http.StatusForbidden {
 		t.Errorf("visualização gravando: %d", rec.Code)

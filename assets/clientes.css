@@ -28,20 +28,12 @@
         background: rgba(34,211,238,.18); color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .12s; }
     .cli-campo:hover .cli-arquivo::file-selector-button { background: rgba(34,211,238,.32); }
 
-    /* Cabeçalho da tabela: contagem, Limpar filtros e o modo edição. */
+    /* Cabeçalho da tabela: contagem e Limpar filtros. */
     .cli-cab { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .cli-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-    .cli-painel:not(.editando) .cli-so-edicao { display: none !important; }
-    .cli-painel.editando .cli-so-leitura { display: none !important; }
-    .cli-painel:not(.editando) .cli-in { display: none; }
-    .cli-painel.editando .cli-txt { display: none; }
 
     .cli-tabela tbody td { vertical-align: middle; }
     .cli-tabela tr.cli-pendente > td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
-    .cli-tabela .cli-in { width: 100%; min-width: 150px; padding-top: 5px; padding-bottom: 5px; }
-    .cli-tabela .cli-in.cli-descarga { min-width: 0; width: 110px; }
-    .cli-tabela td.mudou .cli-in { border-color: #F59E0B; background: rgba(245,158,11,.14); color: #fff; }
-    .cli-painel.editando .cli-tabela td { padding-top: 5px; padding-bottom: 5px; }
 
     /* Filtro por coluna (o mesmo funil e painel de Dados completos). */
     .cli-tabela thead th[data-key] { position: relative; padding-right: 28px; white-space: nowrap; }

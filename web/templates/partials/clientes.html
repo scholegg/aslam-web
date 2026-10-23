@@ -1,51 +1,37 @@
 {{/* Administração → Clientes: a tabela do cadastro (recarregada depois de
-     importar ou gravar), com o filtro em cada coluna e o modo edição (o
-     vendedor, o representante e a descarga na própria tabela), e a janela de
+     importar ou gravar), com o filtro em cada coluna, e a janela de
      vendedor, representante e descarga. */}}
 {{define "clientes_tabela"}}{{$v := .Data}}
-<div class="cli-painel{{if $v.Editando}} editando{{end}}" data-cli-painel>
 <div class="cli-cab">
     <h2 class="text-[15px] font-semibold">Clientes</h2>
     <span class="text-[12px] text-ink-faint"><span data-cli-contagem>{{len $v.Lista}} CNPJ(s)</span>{{with $v.Pendentes}} · <b class="text-[#FCD34D]">{{.}} sem dados completos</b>{{end}}</span>
     <span class="cli-acoes">
         <button type="button" class="btn btn-sm" data-cli="limpar-filtros" hidden>{{icon "filtro"}}Limpar filtros</button>
-        {{if and $v.PodeEditar $v.Lista}}
-        <button type="button" class="btn btn-sm" data-cli="editar" aria-pressed="{{if $v.Editando}}true{{else}}false{{end}}">{{icon "editar"}}<span>{{if $v.Editando}}Sair da edição{{else}}Habilitar edição{{end}}</span></button>
-        <span class="cli-so-edicao contents">
-            <button type="button" class="btn btn-sm" data-cli="descartar">{{icon "x"}}Descartar</button>
-            <button type="submit" form="cliEdicao" id="cliGravar" class="btn btn-sm btn-accent" data-cli="gravar" disabled>{{icon "gravar"}}<span>Gravar alterações</span></button>
-            <span class="text-[11px] text-ink-faint" data-cli-alteracoes>Nenhuma alteração pendente</span>
-        </span>
-        {{end}}
     </span>
 </div>
 {{if $v.Lista}}
-{{if $v.PodeEditar}}<div class="cli-so-edicao text-[11px] text-ink-faint mb-2.5">Altere o vendedor, o representante e a descarga (R$ por tonelada) na própria tabela: Enter desce para a linha de baixo e Tab vai para o campo seguinte. Nada vai para o banco até você clicar em Gravar alterações.</div>{{end}}
-<form id="cliEdicao" hx-post="/admin/clientes/gravar" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="#cliGravar" autocomplete="off">
 <div class="tscroll"><table class="data-table cli-tabela">
     <thead><tr>
         {{range $c := $v.Colunas}}<th data-key="{{$c.Key}}"{{with $c.Tipo}} data-tipo="{{.}}"{{end}}{{if $c.Direita}} class="text-right"{{end}}><button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar {{$c.Nome}}" aria-label="Filtrar {{$c.Nome}}">{{icon "filtro"}}</button>{{$c.Nome}}</th>{{end}}
-        {{if $v.PodeEditar}}<th class="cli-so-leitura"></th>{{end}}
+        {{if $v.PodeEditar}}<th></th>{{end}}
     </tr></thead>
     <tbody>
     {{range $v.Lista}}
     <tr data-cnpj="{{.CNPJ}}"{{if .Pendente}} class="cli-pendente"{{end}}>
-        <td class="font-mono whitespace-nowrap" data-v="{{.CNPJFmt}}">{{.CNPJFmt}}{{if $v.PodeEditar}}<input type="hidden" name="cnpj" value="{{.CNPJ}}" disabled>{{end}}</td>
-        <td data-v="{{.Vendedor}}"><span class="cli-txt">{{orDash .Vendedor}}</span>{{if $v.PodeEditar}}<input name="v_{{.CNPJ}}" class="edit-input cli-in" maxlength="120" value="{{.Vendedor}}" aria-label="Vendedor de {{.CNPJFmt}}">{{end}}</td>
-        <td data-v="{{.Representante}}"><span class="cli-txt">{{orDash .Representante}}</span>{{if $v.PodeEditar}}<input name="r_{{.CNPJ}}" class="edit-input cli-in" maxlength="120" value="{{.Representante}}" aria-label="Representante de {{.CNPJFmt}}">{{end}}</td>
-        <td class="text-right font-mono" data-v="{{.DescargaTexto}}"><span class="cli-txt">{{orDash .DescargaTexto}}</span>{{if $v.PodeEditar}}<input name="d_{{.CNPJ}}" class="edit-input cli-in cli-descarga text-right font-mono" inputmode="decimal" placeholder="0,00" value="{{.DescargaTexto}}" aria-label="Descarga por tonelada de {{.CNPJFmt}}">{{end}}</td>
+        <td class="font-mono whitespace-nowrap" data-v="{{.CNPJFmt}}">{{.CNPJFmt}}</td>
+        <td data-v="{{.Vendedor}}">{{orDash .Vendedor}}</td>
+        <td data-v="{{.Representante}}">{{orDash .Representante}}</td>
+        <td class="text-right font-mono" data-v="{{.DescargaTexto}}">{{orDash .DescargaTexto}}</td>
         <td class="text-ink-faint whitespace-nowrap" data-v="{{.AtualizadoPor}} · {{dateHM .AtualizadoEm}}">{{.AtualizadoPor}} · {{dateHM .AtualizadoEm}}</td>
-        {{if $v.PodeEditar}}<td class="text-right cli-so-leitura"><button type="button" class="btn btn-sm" hx-get="/admin/clientes/editar?cnpj={{.CNPJ}}" hx-target="#modais" hx-swap="beforeend"
+        {{if $v.PodeEditar}}<td class="text-right"><button type="button" class="btn btn-sm" hx-get="/admin/clientes/editar?cnpj={{.CNPJ}}" hx-target="#modais" hx-swap="beforeend"
             title="Vendedor, representante e descarga">{{icon "editar"}}Editar</button></td>{{end}}
     </tr>
     {{end}}
     </tbody>
 </table></div>
-</form>
 {{else}}
 <p class="text-[12px] text-ink-faint">Nenhum cliente ainda.{{if $v.PodeEditar}} Importe as DANFEs para trazer os CNPJs.{{end}}</p>
 {{end}}
-</div>
 {{end}}
 
 {{define "modal_clientes"}}{{$v := .Data}}

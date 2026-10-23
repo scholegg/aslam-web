@@ -1703,36 +1703,28 @@
     //  arquivo escolhido e volta vazio depois de importar.
     // ─────────────────────────────────────────────────────────
     // O campo das DANFEs importa assim que elas são escolhidas (sem outro
-    // botão); verde enquanto lê, vazio de novo no fim. Com alteração não
-    // gravada na tabela, não importa (a tabela recarregada a perderia).
+    // botão); verde enquanto lê, vazio de novo no fim.
     function initClientes() {
-        const caixa = $('#cliTabela');
-        const mudancas = () => (caixa ? $$('td.mudou', caixa).length : 0);
         const form = $('#cliImportar');
         const inp = form && $('#cliArquivos', form);
         if (inp) {
             const campo = inp.closest('.cli-campo');
             const marcar = () => campo.classList.toggle('tem-arquivo', !!(inp.files && inp.files.length));
-            inp.addEventListener('click', e => {
-                if (form.classList.contains('htmx-request')) { e.preventDefault(); return; }
-                if (mudancas()) { e.preventDefault(); showToast('Grave ou descarte as alterações da tabela antes de importar.', 'warning'); }
-            });
+            inp.addEventListener('click', e => { if (form.classList.contains('htmx-request')) e.preventDefault(); });
             inp.addEventListener('change', () => {
                 marcar();
                 if (inp.files && inp.files.length) window.htmx.trigger(form, 'submit');
             });
             form.addEventListener('htmx:afterRequest', () => { inp.value = ''; marcar(); });
         }
-        if (caixa) initClientesTabela(caixa, mudancas);
+        const caixa = $('#cliTabela');
+        if (caixa) initClientesTabela(caixa);
     }
 
     // A tabela de clientes: o filtro em cada coluna (como em Dados
-    // completos) e o modo edição (vendedor, representante e descarga na
-    // própria tabela, gravados juntos em Gravar alterações). A tabela é
-    // trocada inteira depois de gravar ou importar: os filtros e o modo
-    // edição ficam aqui e voltam na tabela nova.
-    function initClientesTabela(caixa, mudancas) {
-        let editando = !!$('[data-cli-painel].editando', caixa);
+    // completos). A tabela é trocada inteira depois de gravar ou importar:
+    // os filtros ficam aqui e voltam na tabela nova.
+    function initClientesTabela(caixa) {
         const filtros = new Map(); // coluna (data-key) → Set dos valores aceitos
         const CHAVE = 'aslam-clientes-filtros';
         const MAX_ITENS = 1500;
@@ -1743,98 +1735,25 @@
         const ths = () => $$('.cli-tabela thead th[data-key]', caixa);
         const linhas = () => $$('.cli-tabela tbody tr[data-cnpj]', caixa);
 
-        // ── Modo edição ──
-        function contar() {
-            const n = mudancas();
-            const b = $('[data-cli="gravar"]', caixa), p = $('[data-cli-alteracoes]', caixa);
-            if (b) b.disabled = n === 0;
-            if (p) p.textContent = n ? n + ' alteração(ões) pendente(s)' : 'Nenhuma alteração pendente';
-        }
-        // Só os CNPJs com alteração vão na gravação (o campo "cnpj" da linha).
-        function marcar(inp) {
-            const td = inp.closest('td'), tr = td.parentElement;
-            td.classList.toggle('mudou', inp.value !== inp.defaultValue);
-            const h = $('input[name="cnpj"]', tr);
-            if (h) h.disabled = !$('td.mudou', tr);
-            contar();
-        }
-        function descartar() {
-            $$('.cli-in', caixa).forEach(i => { i.value = i.defaultValue; });
-            $$('td.mudou', caixa).forEach(td => td.classList.remove('mudou'));
-            $$('input[name="cnpj"]', caixa).forEach(h => { h.disabled = true; });
-            contar();
-        }
-        function setEditando(on) {
-            if (!on && mudancas() && !window.confirm('Há alterações não gravadas. Sair da edição e descartá-las?')) return;
-            if (!on) descartar();
-            fecharFiltro();
-            editando = on;
-            const pn = $('[data-cli-painel]', caixa);
-            if (pn) pn.classList.toggle('editando', on);
-            const b = $('[data-cli="editar"]', caixa);
-            if (b) {
-                b.setAttribute('aria-pressed', on ? 'true' : 'false');
-                $('span', b).textContent = on ? 'Sair da edição' : 'Habilitar edição';
-            }
-            contar();
-            if (on) {
-                const primeiro = $('.cli-tabela tbody tr:not(.filtrada) .cli-in', caixa);
-                if (primeiro) primeiro.focus({ preventScroll: true });
-            }
-        }
-
         caixa.addEventListener('click', e => {
             const fb = e.target.closest('[data-filtro]');
             if (fb) { abrirFiltro(fb.closest('th')); return; }
-            const b = e.target.closest('[data-cli]');
-            if (!b) return;
-            const acao = b.dataset.cli;
-            if (acao === 'editar') setEditando(!editando);
-            else if (acao === 'descartar') { if (!mudancas() || window.confirm('Descartar as alterações pendentes?')) descartar(); }
-            else if (acao === 'limpar-filtros') { filtros.clear(); fecharFiltro(); aplicarFiltros(); }
-        });
-        caixa.addEventListener('input', e => { if (e.target.classList.contains('cli-in')) marcar(e.target); });
-        // Enter não envia a tabela: desce para o mesmo campo da linha de baixo.
-        caixa.addEventListener('keydown', e => {
-            const inp = e.target;
-            if (e.key !== 'Enter' || !inp.classList.contains('cli-in')) return;
-            e.preventDefault();
-            const td = inp.closest('td');
-            let tr = td.parentElement.nextElementSibling;
-            while (tr && tr.classList.contains('filtrada')) tr = tr.nextElementSibling;
-            const alvo = tr && tr.cells[td.cellIndex] && $('.cli-in', tr.cells[td.cellIndex]);
-            if (alvo) { alvo.focus(); alvo.select(); }
-        });
-        // A tabela recarregada (depois de gravar) continua no modo edição.
-        caixa.addEventListener('htmx:configRequest', e => {
-            if (e.detail.elt === caixa && editando) e.detail.parameters.editar = '1';
+            if (e.target.closest('[data-cli="limpar-filtros"]')) { filtros.clear(); fecharFiltro(); aplicarFiltros(); }
         });
         caixa.addEventListener('htmx:afterSwap', e => {
             if (e.detail.target !== caixa) return;
             fecharFiltro();
-            editando = !!$('[data-cli-painel].editando', caixa);
             aplicarFiltros();
-            contar();
-        });
-        window.addEventListener('beforeunload', e => {
-            if (mudancas()) { e.preventDefault(); e.returnValue = ''; }
         });
 
         // ── Filtro por coluna, como em Dados completos ──
-        // Só esconde linhas na tela; vale na hora em que é aplicado (uma
-        // linha editada depois não some). Os filtros ficam na aba do navegador.
+        // Só esconde linhas na tela; os filtros ficam na aba do navegador.
         function indices() {
             const m = new Map();
             ths().forEach((th, i) => m.set(th.dataset.key, i));
             return m;
         }
-        // O valor da célula como está na tela: o campo, no modo edição.
-        function valorCelula(tr, i) {
-            const td = tr.cells[i];
-            if (!td) return '';
-            const inp = editando ? $('.cli-in', td) : null;
-            return (inp ? inp.value : (td.dataset.v || '')).trim();
-        }
+        const valorCelula = (tr, i) => (tr.cells[i] ? tr.cells[i].dataset.v || '' : '').trim();
         function passa(tr, idx, ignorar) {
             for (const [key, aceitos] of filtros) {
                 if (key !== ignorar && idx.has(key) && !aceitos.has(valorCelula(tr, idx.get(key)))) return false;
@@ -2003,7 +1922,6 @@
             });
         } catch (err) { /* sessionStorage indisponível ou corrompido: começa sem filtro */ }
         if (filtros.size) aplicarFiltros();
-        contar();
     }
 
     // ─────────────────────────────────────────────────────────
