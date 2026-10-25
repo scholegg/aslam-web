@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"aslam/internal/danfe"
 	"aslam/internal/domain"
 	aslamops "aslam/internal/ops"
 	"aslam/internal/web"
@@ -25,11 +24,9 @@ import (
 
 const campoFaturamento = "h_faturamento"
 
-// LinhaDescarga: uma nota na tabela, já formatada.
+// LinhaDescarga: uma nota com valor de descarga na tabela, já formatada.
 type LinhaDescarga struct {
 	Numero, Peso, Ton, Valor string
-	Aviso                    string // sem valor: o porquê, curto
-	Zero                     bool   // R$/t 0: "Sem Valor de Descarga!"
 	NoPainel                 bool
 }
 
@@ -42,14 +39,17 @@ type TabelaDescarga struct {
 	SemValor              bool     // algum cliente com R$/t 0
 	MsgSemValor           string   // "Sem Valor de Descarga!"
 	Espera                []string // esperando o cadastro: os CNPJs
-	ForaDoPainel          string   // "90795, 90796"
+	ForaDoPainel          string   // das linhas: "90795, 90796"
 	Ilegiveis             int
 }
 
+// montarTabelaDescarga: só as notas com valor de descarga viram linha; a
+// de exportação, a que não é venda, a venda com remessa e a do cliente com
+// R$/t 0 ficam de fora (o 0 vira o aviso "Sem Valor de Descarga!").
 func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga {
 	t := TabelaDescarga{CargaID: c.ID, AE: strings.TrimSpace(c.V["numero_ae"]), MsgSemValor: aslamops.MsgSemValor,
 		TotalPeso: domain.FormatNumberBR(f.TotalPeso, 2), TotalValor: "R$ " + domain.FormatNumberBR(f.TotalValor, 2),
-		SemValor: len(f.Zerados) > 0, ForaDoPainel: strings.Join(f.ForaDoPainel, ", "), Ilegiveis: f.ArquivosIlegiveis}
+		SemValor: len(f.Zerados) > 0, Ilegiveis: f.ArquivosIlegiveis}
 	for _, cnpj := range f.SemTon {
 		t.Espera = append(t.Espera, domain.FmtCNPJ(cnpj))
 	}
@@ -61,28 +61,24 @@ func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga 
 		t.Hora = h.Format("15:04")
 		t.Sub += " · Faturamento registrado às " + t.Hora
 	}
+	var fora []string
 	for _, n := range f.Notas {
-		l := LinhaDescarga{Numero: n.Numero, Zero: n.Zero, NoPainel: n.NoPainel}
+		if !n.ComDescarga() {
+			continue
+		}
+		l := LinhaDescarga{Numero: n.Numero, Valor: "R$ " + domain.FormatNumberBR(*n.Valor, 2), NoPainel: n.NoPainel}
 		if n.Peso != nil {
 			l.Peso = domain.FormatNumberBR(*n.Peso, 2)
 		}
 		if n.Ton != nil {
 			l.Ton = domain.FormatNumberBR(*n.Ton, 3)
 		}
-		switch {
-		case n.Zero:
-			l.Aviso = aslamops.MsgSemValor
-		case n.Valor != nil:
-			l.Valor = "R$ " + domain.FormatNumberBR(*n.Valor, 2)
-		case n.SemTon:
-			l.Aviso = "aguardando o cadastro"
-		case n.Fora != "":
-			l.Aviso = "Não se aplica (" + danfe.MotivoCurto(n.Fora) + ")"
-		default:
-			l.Aviso = "Sem peso bruto"
+		if !n.NoPainel {
+			fora = append(fora, n.Numero)
 		}
 		t.Linhas = append(t.Linhas, l)
 	}
+	t.ForaDoPainel = strings.Join(fora, ", ")
 	return t
 }
 

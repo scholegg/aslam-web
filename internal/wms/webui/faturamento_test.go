@@ -245,15 +245,18 @@ func TestFaturamentoComNotas(t *testing.T) {
 	if _, swap, _, _ := resultado(true); swap != "none" {
 		t.Error("a espera terminou sem o valor da descarga")
 	}
-	// Agora com 0: a espera vira a tabela, com "Sem Valor de Descarga!".
+	// Agora com 0: a espera vira a tabela, com "Sem Valor de Descarga!"; a
+	// nota do B (sem valor) não vira linha nem entra no peso total.
 	v.Set("d_"+clienteB, "0")
 	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Descarga de 1 nota(s) do Faturamento") {
 		t.Errorf("gravar o R$/t 0: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	code, swap, trig, b := resultado(true)
-	if code != 200 || swap == "none" || !strings.Contains(b, "CALCULO DESCARGA") || !strings.Contains(b, "R$ 484,55") || !strings.Contains(b, "R$ 210,32") ||
-		!strings.Contains(b, "40,000") || !strings.Contains(b, "R$ 694,87") || !strings.Contains(b, aslamops.MsgSemValor) ||
-		!strings.Contains(b, "NF 90794: ainda não estão na tela principal") || !strings.Contains(b, `data-copiar-tabela="#wmsDescTabela"`) ||
+	if code != 200 || swap == "none" || !strings.Contains(b, "CALCULO DESCARGA") || !strings.Contains(b, "<th>NFe</th><th>PESO (KG)</th><th>R$/Ton</th><th>VALOR DESCARGA</th>") ||
+		!strings.Contains(b, "R$ 484,55") || !strings.Contains(b, "R$ 210,32") || !strings.Contains(b, "40,000") ||
+		!strings.Contains(b, "17.371,87") || !strings.Contains(b, "R$ 694,87") || !strings.Contains(b, aslamops.MsgSemValor) ||
+		strings.Contains(b, "90794") || strings.Contains(b, "10.114,59") || strings.Contains(b, `data-v="0,000"`) ||
+		!strings.Contains(b, `data-copiar-tabela="#wmsDescTabela"`) ||
 		!strings.Contains(trig, "Sem Valor de Descarga!") || !strings.Contains(trig, `"warning"`) {
 		t.Fatalf("tabela depois do cadastro: %d %q %s\n%s", code, swap, trig, b)
 	}
@@ -277,5 +280,35 @@ func TestFaturamentoComNotas(t *testing.T) {
 	trips, _ = st.Trips(ctx, store.Comp{Ano: 2026, Mes: 10})
 	if l := trips[1]; l.GastosDescargas == nil || *l.GastosDescargas != 0 || l.Peso == nil || *l.Peso != 10114.59 {
 		t.Errorf("a nota que chegou depois: descarga %v peso %v", l.GastosDescargas, l.Peso)
+	}
+}
+
+// A tabela só tem as notas com valor de descarga: exportação, venda com
+// remessa e cliente com R$/t 0 ficam de fora (o 0 vira o aviso).
+func TestTabelaDescargaSoComValor(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	c := &wms.Carga{ID: 5, V: map[string]string{"numero_ae": "AE5"}}
+	fat := &aslamops.Faturamento{
+		Notas: []aslamops.NotaFaturamento{
+			{Numero: "1", Peso: f(1695.8), Ton: f(15), Valor: f(25.44), CNPJ: "x", NoPainel: true},
+			{Numero: "2", Peso: f(28893.46), Fora: "exportação"},
+			{Numero: "3", Peso: f(1720.36), Fora: "venda com remessa: o cliente vem na nota de remessa"},
+			{Numero: "4", Peso: f(2727.51), Ton: f(0), Valor: f(0), CNPJ: "y", Zero: true},
+			{Numero: "5", Peso: f(1720.36), Ton: f(10), Valor: f(17.2), CNPJ: "z"},
+		},
+		TotalPeso: 3416.16, TotalValor: 42.64, Zerados: []string{"y"}, ForaDoPainel: []string{"2", "4", "5"},
+	}
+	tab := montarTabelaDescarga(c, fat)
+	var nums []string
+	for _, l := range tab.Linhas {
+		nums = append(nums, l.Numero+"="+l.Valor)
+	}
+	if strings.Join(nums, " ") != "1=R$ 25,44 5=R$ 17,20" || tab.TotalPeso != "3.416,16" || !tab.SemValor || tab.ForaDoPainel != "5" {
+		t.Errorf("tabela: %v peso %s semValor %v fora %q", nums, tab.TotalPeso, tab.SemValor, tab.ForaDoPainel)
+	}
+	// Todas sem valor: nenhuma linha.
+	fat.Notas = fat.Notas[1:4]
+	if tab := montarTabelaDescarga(c, fat); len(tab.Linhas) != 0 || tab.ForaDoPainel != "" {
+		t.Errorf("sem notas com valor: %+v", tab.Linhas)
 	}
 }

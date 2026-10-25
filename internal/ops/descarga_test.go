@@ -78,8 +78,10 @@ func TestFaturamentoDescarga(t *testing.T) {
 	if strings.Join(got, " | ") != want {
 		t.Fatalf("tabela:\n%s\nquer:\n%s", strings.Join(got, " | "), want)
 	}
-	if f.TotalValor != 752.07 || f.TotalPeso != 30206.816 || len(f.SemTon) != 1 || f.SemTon[0] != clienteB || strings.Join(f.ForaDoPainel, ",") != "90795,90796" {
-		t.Errorf("totais: %v %v %v", f.TotalValor, f.SemTon, f.ForaDoPainel)
+	// O peso total é o das notas com descarga (sem a do cliente B, ainda
+	// sem R$/t, a exportação e a venda com remessa).
+	if f.TotalValor != 752.07 || f.TotalPeso != 20092.226 || len(f.SemTon) != 1 || f.SemTon[0] != clienteB || strings.Join(f.ForaDoPainel, ",") != "90795,90796" {
+		t.Errorf("totais: %v %v %v %v", f.TotalValor, f.TotalPeso, f.SemTon, f.ForaDoPainel)
 	}
 
 	gastos := func() map[string]string {
@@ -120,8 +122,8 @@ func TestFaturamentoDescarga(t *testing.T) {
 	if g := gastos(); g["90794"] != "303,44" {
 		t.Errorf("depois do R$/t: %v", g)
 	}
-	if fc, _ := FaturamentoDaCarga(ctx, s, 77); fc.Esperando() || fc.TotalValor != 1055.51 {
-		t.Errorf("resultado da carga depois do cadastro: esperando=%v total=%v", fc.Esperando(), fc.TotalValor)
+	if fc, _ := FaturamentoDaCarga(ctx, s, 77); fc.Esperando() || fc.TotalValor != 1055.51 || fc.TotalPeso != 30206.816 {
+		t.Errorf("resultado da carga depois do cadastro: esperando=%v total=%v peso=%v", fc.Esperando(), fc.TotalValor, fc.TotalPeso)
 	}
 	if fc, _ := FaturamentoDaCarga(ctx, s, 999); fc != nil {
 		t.Error("carga sem notas devia vir vazia")

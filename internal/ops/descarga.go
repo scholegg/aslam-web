@@ -39,10 +39,14 @@ type NotaFaturamento struct {
 	NoPainel bool   // autorização, peso e pedido gravados no painel
 }
 
+// ComDescarga: a nota tem valor de descarga (R$/t maior que 0); só essas
+// entram na tabela.
+func (n NotaFaturamento) ComDescarga() bool { return n.Valor != nil && !n.Zero }
+
 // Faturamento: o resultado da importação no Faturamento.
 type Faturamento struct {
 	Notas        []NotaFaturamento
-	TotalPeso    float64 // das notas de clientes (as que entram na descarga)
+	TotalPeso    float64 // das notas com descarga (as linhas da tabela)
 	TotalValor   float64
 	SemTon       []string // CNPJs de clientes sem R$/t (à espera do cadastro)
 	Zerados      []string // CNPJs de clientes com R$/t 0
@@ -68,10 +72,10 @@ func (f *Faturamento) somar(d store.DescargaNF, noPainel bool) {
 	if nf.Zero && !contains(f.Zerados, d.CNPJ) {
 		f.Zerados = append(f.Zerados, d.CNPJ)
 	}
-	// O total soma o peso das notas de clientes (as que entram na
-	// descarga): exportação e transferência não; a venda com remessa
-	// também não (o peso vai na remessa).
-	if d.Peso != nil && d.CNPJ != "" {
+	// O total soma o peso das notas com descarga (as linhas da tabela):
+	// exportação, transferência, cliente com R$/t 0 ou ainda sem R$/t não;
+	// a venda com remessa também não (o peso vai na remessa).
+	if d.Peso != nil && nf.ComDescarga() {
 		f.TotalPeso = math.Round((f.TotalPeso+*d.Peso)*1000) / 1000
 	}
 	if d.Descarga != nil {

@@ -253,8 +253,6 @@
     .wms-desc-tab tfoot td { font-weight: 700; color: #fff; background: rgba(96,165,250,.22); }
     .wms-desc-espera { margin-left: 6px; padding: 0 5px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 600;
         color: #FCD34D; background: rgba(245,158,11,.14); }
-    .wms-desc-aviso { font-family: var(--font-sans, inherit); font-size: 11px; color: var(--color-ink-faint); }
-    .wms-desc-aviso.zero { color: #FCA5A5; font-weight: 700; }
     .wms-desc-nota { max-width: 440px; margin-top: 8px; font-size: 11px; color: var(--color-ink-faint); }
 
     /* Espera pelo cadastro do Valor de Descarga. */

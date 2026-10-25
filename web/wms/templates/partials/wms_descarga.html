@@ -1,35 +1,38 @@
 {{/* Faturamento com as notas fiscais: a tabela CALCULO DESCARGA (o peso
      bruto de cada nota × o R$/t do cliente), compacta e com grade, para
-     copiar; e a espera pelo cadastro do Valor de Descarga. */}}
+     copiar, só com as notas que têm valor de descarga; e a espera pelo
+     cadastro do Valor de Descarga. */}}
 {{define "wms_descarga"}}{{$t := .Data}}
 <div class="overlay" data-modal="wmsDescarga" role="dialog" aria-modal="true" aria-label="Cálculo da descarga">
     <div class="panel wms-desc">
         {{template "modal_head_wms" (dict "title" "Cálculo da descarga" "sub" $t.Sub)}}
         <div class="panel-body">
             {{if $t.SemValor}}<div class="alert-err wms-desc-alerta" role="alert"><b>{{$t.MsgSemValor}}</b></div>{{end}}
+            {{if $t.Linhas}}
             <table class="wms-desc-tab" id="wmsDescTabela">
                 <thead>
                     <tr><th colspan="4" class="wms-desc-tit">CALCULO DESCARGA</th></tr>
-                    <tr><th>NF</th><th>PESO (KG)</th><th>DESCARGA</th><th>DESC.IND</th></tr>
+                    <tr><th>NFe</th><th>PESO (KG)</th><th>R$/Ton</th><th>VALOR DESCARGA</th></tr>
                 </thead>
                 <tbody>
                 {{range $t.Linhas}}
                 <tr data-copiar>
                     <td class="wms-desc-nf" data-v="{{.Numero}}">{{.Numero}}{{if not .NoPainel}}<span class="wms-desc-espera" title="Ainda não está na tela principal: os dados ficam guardados por até 7 dias">aguarda painel</span>{{end}}</td>
                     <td class="wms-desc-n" data-v="{{.Peso}}">{{.Peso}}</td>
-                    <td class="wms-desc-n" data-v="{{.Ton}}">{{or .Ton "—"}}</td>
-                    <td class="wms-desc-n" data-v="{{or .Valor .Aviso}}">{{if .Valor}}{{.Valor}}{{else}}<span class="wms-desc-aviso{{if .Zero}} zero{{end}}">{{.Aviso}}</span>{{end}}</td>
+                    <td class="wms-desc-n" data-v="{{.Ton}}">{{.Ton}}</td>
+                    <td class="wms-desc-n" data-v="{{.Valor}}">{{.Valor}}</td>
                 </tr>
                 {{end}}
                 </tbody>
                 <tfoot><tr><td>Total</td><td class="wms-desc-n">{{$t.TotalPeso}}</td><td></td><td class="wms-desc-n">{{$t.TotalValor}}</td></tr></tfoot>
             </table>
+            {{else}}<p class="wms-desc-nota">Nenhuma nota fiscal desta carga tem valor de descarga.</p>{{end}}
             {{with $t.ForaDoPainel}}<p class="wms-desc-nota">NF {{.}}: ainda não estão na tela principal; os dados ficam guardados por até 7 dias e são gravados quando elas aparecerem.</p>{{end}}
             {{with $t.Ilegiveis}}<p class="wms-desc-nota text-[#FCD34D]">{{.}} PDF(s) não puderam ser lidos.</p>{{end}}
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Fechar</button>
-            <button type="button" class="btn btn-accent" data-copiar-tabela="#wmsDescTabela">{{icon "copiar"}}Copiar dados</button>
+            {{if $t.Linhas}}<button type="button" class="btn btn-accent" data-copiar-tabela="#wmsDescTabela">{{icon "copiar"}}Copiar dados</button>{{end}}
         </div>
     </div>
 </div>
