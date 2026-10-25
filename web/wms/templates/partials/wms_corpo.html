@@ -176,6 +176,8 @@
             {{else}}
             <span class="wms-hv" title="{{.Rotulo}}: {{.Completo}}">{{.Hora}}{{if .Dia}}<sup>{{.Dia}}</sup>{{end}}</span>
             {{end}}
+        {{else if and .Apontar (eq .Chave "h_faturamento")}}
+            <button type="button" class="wms-reg" data-faturamento="{{$id}}" title="Registrar {{.Rotulo}}: importe as notas fiscais (DANFEs) da carga">{{icon "relogio"}}Registrar</button>
         {{else if .Apontar}}
             <form hx-post="/wms/cargas/{{$id}}/apontar" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop" data-apontar-form="{{.Rotulo}}">
                 <input type="hidden" name="campo" value="{{.Chave}}"><input type="hidden" name="origem" value="linha">

@@ -45,3 +45,7 @@ func FmtCNPJ(s string) string {
 	}
 	return d[:2] + "." + d[2:5] + "." + d[5:8] + "/" + d[8:12] + "-" + d[12:]
 }
+
+// RaizCNPJPropria: a raiz do CNPJ da própria empresa (as unidades): nota
+// para ela não é de cliente.
+const RaizCNPJPropria = "06088741"

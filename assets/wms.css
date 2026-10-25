@@ -230,3 +230,25 @@
         .wms-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   FATURAMENTO COM AS NOTAS FISCAIS: o aviso "Importe as Notas Fiscais" e
+   a tabela CALCULO DESCARGA (no esquema da planilha: faixa do título,
+   cabeçalho e total), para copiar.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+    .wms-fat-aviso { width: min(460px, calc(100vw - 32px)); }
+    .wms-desc { width: min(760px, calc(100vw - 32px)); }
+    .wms-desc-alerta { margin-bottom: 10px; }
+    .wms-desc-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .wms-desc-tab th, .wms-desc-tab td { padding: 6px 10px; border: 1px solid rgba(255,255,255,.12); }
+    .wms-desc-tab .wms-desc-tit { text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #fff; background: #1F4E79; }
+    .wms-desc-tab thead tr + tr th { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #D1FAE5; background: rgba(52,211,153,.16); }
+    .wms-desc-tab tbody td { color: #fff; }
+    .wms-desc-tab tbody tr:hover td { background: rgba(255,255,255,.03); }
+    .wms-desc-tab tfoot td { font-weight: 700; color: #fff; background: rgba(96,165,250,.22); }
+    .wms-desc-espera { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 600;
+        color: #FCD34D; background: rgba(245,158,11,.14); white-space: nowrap; }
+    .wms-desc-aviso { font-family: var(--font-sans, inherit); font-size: 11px; color: var(--color-ink-faint); white-space: normal; }
+    .wms-desc-aviso.sem-ton { color: #FCA5A5; font-weight: 600; }
+}

@@ -143,11 +143,32 @@ func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *dan
 	if len(files) == 0 {
 		return nil, Userf("Nenhum PDF de DANFE foi selecionado para importação.")
 	}
-	res := &DanfeResult{ArquivosLidos: len(files), DocumentosSemLinha: []string{}, CamposNaoLidos: []CampoNaoLido{},
+	res := LerDanfes(ctx, ex, files)
+	err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		updated, err := aplicarNoPainel(tx, res.Notas, res)
+		if err != nil {
+			return err
+		}
+		return tx.Audit(store.AuditEntry{Acao: "importar_danfe", Detalhe: fmt.Sprintf(
+			"%d PDF(s), %d nota(s), %d linha(s) preenchida(s)", len(files), len(res.Notas), updated)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// novoResultado: o resultado vazio de uma importação de n PDFs.
+func novoResultado(n int) *DanfeResult {
+	return &DanfeResult{ArquivosLidos: n, DocumentosSemLinha: []string{}, CamposNaoLidos: []CampoNaoLido{},
 		PaginasIgnoradas: []string{}, LinhasIncompletas: []LinhaIncompleta{}, ParesColapsados: []ParColapsado{},
 		NotasAmbiguas: []NotaAmbigua{}, ArquivosComErro: []string{}}
+}
 
-	// ETAPA 1 — leitura pura dos PDFs. Um PDF ilegível não derruba o lote.
+// LerDanfes: a leitura pura dos PDFs (as notas ficam em Notas). Um PDF
+// ilegível não derruba o lote.
+func LerDanfes(ctx context.Context, ex *danfe.Extractor, files []DanfeFile) *DanfeResult {
+	res := novoResultado(len(files))
 	var notas []*danfe.Record
 	for _, f := range files {
 		data := f.Data
@@ -167,7 +188,6 @@ func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *dan
 	}
 	res.NotasEncontradas = len(notas)
 	res.Notas = notas
-
 	for _, n := range notas {
 		if f := n.CamposNaoLidos(); len(f) > 0 {
 			res.CamposNaoLidos = append(res.CamposNaoLidos, CampoNaoLido{NumeroNf: n.NumeroNf, Arquivo: n.Arquivo, Campos: f})
@@ -177,29 +197,24 @@ func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *dan
 				Campos: []string{"numero_nf_divergente"}, Detalhe: strings.Join(n.Divergencias, "; ")})
 		}
 	}
+	return res
+}
 
-	err := s.Write(ctx, actor, func(tx *store.Tx) error {
-		all, err := tx.AllTripsForUpdate()
-		if err != nil {
-			return err
-		}
-		linhas := make([]*danfeLinha, 0, len(all))
-		for _, t := range all {
-			linhas = append(linhas, &danfeLinha{trip: t, comp: store.Comp{Ano: t.Ano, Mes: t.Mes},
-				docs: danfe.ParseDocumentoCell(t.Documento), placa: danfe.NormalizePlaca(t.PlacaVeiculo)})
-		}
-		updated, err := aplicarDanfe(tx, notas, linhas, res)
-		res.LinhasAtualizadas = updated
-		if err != nil {
-			return err
-		}
-		return tx.Audit(store.AuditEntry{Acao: "importar_danfe", Detalhe: fmt.Sprintf(
-			"%d PDF(s), %d nota(s), %d linha(s) preenchida(s)", len(files), len(notas), updated)})
-	})
+// aplicarNoPainel grava as notas nas linhas do painel que as citam (uma
+// linha por nota; ver aplicarDanfe) e conta as linhas preenchidas.
+func aplicarNoPainel(tx *store.Tx, notas []*danfe.Record, res *DanfeResult) (int, error) {
+	all, err := tx.AllTripsForUpdate()
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return res, nil
+	linhas := make([]*danfeLinha, 0, len(all))
+	for _, t := range all {
+		linhas = append(linhas, &danfeLinha{trip: t, comp: store.Comp{Ano: t.Ano, Mes: t.Mes},
+			docs: danfe.ParseDocumentoCell(t.Documento), placa: danfe.NormalizePlaca(t.PlacaVeiculo)})
+	}
+	updated, err := aplicarDanfe(tx, notas, linhas, res)
+	res.LinhasAtualizadas += updated
+	return updated, err
 }
 
 func contains(list []string, v string) bool {

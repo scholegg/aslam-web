@@ -65,6 +65,7 @@
 
 <div id="docTip" class="doc-tip" role="tooltip" aria-hidden="true"></div>
 <div id="modais"></div>
+{{if .User.Pode "admin_clientes" 3}}<div hidden id="pedidosDescarga" hx-get="/admin/clientes/pedidos" hx-trigger="load, descarga-pedida from:body" hx-target="#modais" hx-swap="beforeend" hx-sync="this:drop"></div>{{end}}
 
 {{if .User.Pode "painel" 3}}
 <form id="formCsv" hidden hx-post="/importar/csv" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend" hx-sync="this:drop">

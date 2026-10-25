@@ -168,6 +168,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/clientes/tabela", s.tela("admin_clientes", ver, s.handleClientesTabela))
 	mux.HandleFunc("POST /admin/clientes/importar", s.tela("admin_clientes", total, s.handleClientesImportar))
 	mux.HandleFunc("GET /admin/clientes/editar", s.tela("admin_clientes", total, s.handleClientesEditar))
+	mux.HandleFunc("GET /admin/clientes/pedidos", s.tela("admin_clientes", total, s.handleClientesPedidos))
 	mux.HandleFunc("POST /admin/clientes/gravar", s.tela("admin_clientes", total, s.handleClientesGravar))
 	mux.HandleFunc("GET /admin/migracao", s.tela("admin_migracao", ver, s.handleMigracao))
 	mux.HandleFunc("POST /admin/migracao", s.tela("admin_migracao", total, s.handleMigracaoEnviar))

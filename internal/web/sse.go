@@ -31,8 +31,12 @@ type sseEvent struct {
 }
 
 // sseMsg: o mesmo evento nas duas formas; cada conexão manda a do seu
-// alcance (alcanceSSE).
-type sseMsg struct{ completo, recarga []byte }
+// alcance (alcanceSSE). descarga: o pedido de cadastro de Valor de Descarga
+// do Faturamento (WMS), só para quem tem acesso total em Clientes.
+type sseMsg struct {
+	completo, recarga []byte
+	descarga          bool
+}
 
 // Alcance de uma conexão de tempo real nas alterações do painel.
 const (
@@ -82,6 +86,19 @@ func (h *Hub) Publish(ev store.ChangeEvent) {
 		select {
 		case ch <- msg:
 		default: // cliente lento: descarta, ele se sincroniza no próximo
+		}
+	}
+	h.mu.Unlock()
+}
+
+// AvisarDescarga: o Faturamento do WMS pediu o cadastro de Valor de
+// Descarga; a tela principal de quem pode cadastrar abre a janela.
+func (h *Hub) AvisarDescarga() {
+	h.mu.Lock()
+	for ch := range h.subs {
+		select {
+		case ch <- sseMsg{descarga: true}:
+		default:
 		}
 	}
 	h.mu.Unlock()
@@ -220,6 +237,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	ch := s.hub.subscribe(AbaValida(r.URL.Query().Get("aba")))
 	defer s.hub.unsubscribe(ch)
 	alcance := alcanceSSE(userOf(r))
+	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -229,6 +247,13 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 		case m, ok := <-ch:
 			if !ok {
 				return
+			}
+			if m.descarga {
+				if cadastraDescarga {
+					fmt.Fprint(w, "event: descarga\ndata: {}\n\n")
+					fl.Flush()
+				}
+				continue
 			}
 			b := m.completo
 			switch alcance {
@@ -248,6 +273,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			alcance = alcanceSSE(u)
+			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

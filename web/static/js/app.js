@@ -384,6 +384,12 @@
         const es = new EventSource('/eventos?aba=' + encodeURIComponent(CLIENT_ID) + '&tela=' + encodeURIComponent(page));
         es.addEventListener('open', () => { if (status) { status.textContent = '● ao vivo'; status.style.color = ''; } });
         es.addEventListener('error', () => { if (status) { status.textContent = '○ reconectando…'; status.style.color = '#F59E0B'; } });
+        // O Faturamento (WMS) pediu o cadastro de Valor de Descarga: a tela
+        // principal abre a janela (só chega a quem pode cadastrar), se ela
+        // ainda não estiver aberta.
+        es.addEventListener('descarga', () => {
+            if (!$('#modais > .overlay[data-modal="clientesOverlay"]')) document.body.dispatchEvent(new CustomEvent('descarga-pedida'));
+        });
         es.addEventListener('mudanca', ev => {
             let data;
             try { data = JSON.parse(ev.data); } catch (err) { return; }

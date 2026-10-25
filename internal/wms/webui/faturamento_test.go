@@ -1,0 +1,246 @@
+package webui
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"aslam/internal/clientes"
+	"aslam/internal/domain"
+	aslamops "aslam/internal/ops"
+	"aslam/internal/store"
+	"aslam/internal/web"
+	"aslam/internal/wms"
+	"aslam/internal/wms/banco"
+	"aslam/internal/wms/ops"
+	webassets "aslam/web"
+	wmsassets "aslam/web/wms"
+)
+
+// danfePDF: um PDF de uma página com a DANFE na ordem do texto das notas da
+// Vale Grande (natureza com o CFOP, CNPJ do destinatário colado à data da
+// emissão, peso bruto e líquido no bloco de volumes).
+func danfePDF(nf, natureza, doc, peso string) []byte {
+	linhas := []string{"NATUREZA DA OPERACAO", "NO " + nf, natureza, "136084842 06.088.741/0005-86", "SINOP - MT",
+		"PROTOCOLO DE AUTORIZACAO DE USO", "151260000123456 - 20/10/2026 09:30:00",
+		"NOME/RAZAO SOCIAL CNPJ/CPF DATA DA EMISSAO", "CLIENTE", strings.TrimSpace(doc + " 20/10/2026"), "DESTINATARIO/REMETENTE",
+		"CALCULO DO IMPOSTO", "TRANSPORTADOR/VOLUMES TRANSPORTADOS", "QUANTIDADE ESPECIE MARCA NUMERACAO PESO BRUTO PESO LIQUIDO",
+		"108 CX FRIALTO " + peso + " 1,000", "Nro pedido: 51" + strings.ReplaceAll(nf, ".", "")[3:] + "."}
+	var content strings.Builder
+	content.WriteString("BT /F1 11 Tf 14 TL 50 760 Td\n")
+	for _, l := range linhas {
+		fmt.Fprintf(&content, "(%s) Tj T*\n", l)
+	}
+	content.WriteString("ET")
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", content.Len(), content.String()),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n")
+	offsets := make([]int, len(objs))
+	for i, o := range objs {
+		offsets[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return b.Bytes()
+}
+
+func (c *cliente) enviarNotas(carga string, pdfs map[string][]byte) *httptestResposta {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for nome, d := range pdfs {
+		fw, _ := mw.CreateFormFile("arquivos", nome)
+		fw.Write(d)
+	}
+	mw.Close()
+	rec := c.do("POST", "/wms/faturamento?carga="+carga, &buf, mw.FormDataContentType(), true)
+	return &httptestResposta{code: rec.Code, body: rec.Body.String(), trig: rec.Header().Get("HX-Trigger")}
+}
+
+type httptestResposta struct {
+	code       int
+	body, trig string
+}
+
+// O relógio do Faturamento importa as notas fiscais da carga: com ao menos
+// uma nota lida, carimba o horário, grava no painel e devolve a tabela
+// CALCULO DESCARGA; o cliente sem R$/t vira pedido de cadastro na tela
+// principal, e o valor cadastrado depois chega às notas.
+func TestFaturamentoComNotas(t *testing.T) {
+	if testing.Short() {
+		t.Skip("PDFium WASM: pulado em -short")
+	}
+	ctx := context.Background()
+	velho := domain.Now
+	domain.Now = func() time.Time { return time.Date(2026, 10, 20, 10, 0, 0, 0, domain.Loc) }
+	defer func() { domain.Now = velho }()
+
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	wb, err := banco.Abrir(filepath.Join(dir, "wms.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wb.Fechar()
+	cb, err := clientes.Abrir(filepath.Join(dir, "clientes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cb.Fechar()
+	srv, err := web.New(web.Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.UsarClientes(cb)
+	srv.AdicionarModulo(Novo(ops.Novo(wb), st, wmsassets.FS, dir))
+	h := srv.Handler()
+	entrar := func(login, perfil string) *cliente {
+		u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, login, "Nome "+login, "senha-de-teste-1", perfil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, _ := st.CreateSession(ctx, u, time.Hour, "", "")
+		sess, _ := st.SessionByToken(ctx, tok)
+		return &cliente{t: t, h: h, tok: tok, csrf: sess.CSRF}
+	}
+	adm := entrar("admin", store.PerfilAdmin)
+	fat := entrar("ana", store.PerfilOperador)
+	cons := entrar("caio", store.PerfilOperador)
+	for login, grupo := range map[string]string{"ana": wms.GrupoFaturamento, "caio": wms.GrupoConsulta} {
+		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {login}, "grupo": {grupo}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("cadastro %s: %d", login, rec.Code)
+		}
+		nivelWMS(t, st, login, store.Edicao)
+	}
+
+	// Cliente A com R$ 40,00/t; o B, sem cadastro.
+	const clienteA, clienteB = "01060735000416", "11222333000181"
+	autor := clientes.Autor{Login: "admin", Nome: "Admin"}
+	if _, err := cb.Incluir(ctx, autor, []string{clienteA}, "teste"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cb.Gravar(ctx, autor, []clientes.Alteracao{{CNPJ: clienteA, Vendedor: "V", Representante: "R", Descarga: "40"}}); err != nil {
+		t.Fatal(err)
+	}
+	// Painel: a AE9 com a linha das NFs 90792 e 90793 (a 90794 ainda não chegou).
+	if err := st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(store.Comp{Ano: 2026, Mes: 10}); err != nil {
+			return err
+		}
+		return tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: 1, AutEmbarque: "AE9", CidadeOrigem: "SINOP", Documento: "90792-90793"}, "teste")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"AE9"}}); rec.Code != 200 {
+		t.Fatalf("nova carga: %d %s", rec.Code, rec.Body.String())
+	}
+	cargas, _ := wb.EmAndamento(ctx, "")
+	id := strconv.FormatInt(cargas[0].ID, 10)
+
+	// O relógio do Faturamento pede as notas (os outros horários, não).
+	b := fat.do("GET", "/wms", nil, "", false).Body.String()
+	if !strings.Contains(b, `data-faturamento="`+id+`"`) || !strings.Contains(b, `id="wmsFatAvisoTpl"`) || !strings.Contains(b, "Importe as Notas Fiscais") {
+		t.Fatal("relógio do Faturamento sem a importação das notas")
+	}
+	if strings.Contains(b, `name="campo" value="h_faturamento"`) {
+		t.Error("o Faturamento ainda carimba sem as notas")
+	}
+	faturado := func() bool {
+		c, _ := wb.Carga(ctx, cargas[0].ID)
+		return !c.Vazio("h_faturamento")
+	}
+
+	// Consulta não registra; sem nota lida, nada é gravado.
+	if r := cons.enviarNotas(id, map[string][]byte{"a.pdf": danfePDF("000.090.792", "6101 VENDAS", "01.060.735/0004-16", "12.113,790")}); r.code == 200 || faturado() {
+		t.Errorf("consulta registrou: %d", r.code)
+	}
+	if r := fat.enviarNotas(id, map[string][]byte{"x.pdf": []byte("não é pdf")}); r.code != http.StatusUnprocessableEntity ||
+		!strings.Contains(r.trig, "o Faturamento n\\u00e3o foi registrado") || faturado() {
+		t.Errorf("sem nota lida: %d %s", r.code, r.trig)
+	}
+
+	// As três notas: carimba, grava no painel e calcula a descarga.
+	r := fat.enviarNotas(id, map[string][]byte{
+		"a.pdf": danfePDF("000.090.792", "6101 VENDAS", "01.060.735/0004-16", "12.113,790"),
+		"b.pdf": danfePDF("000.090.793", "6101 VENDAS", "01.060.735/0004-16", "5.258,080"),
+		"c.pdf": danfePDF("000.090.794", "6101 VENDAS", "11.222.333/0001-81", "10.114,590"),
+	})
+	if r.code != 200 || !faturado() || !strings.Contains(r.body, "CALCULO DESCARGA") || !strings.Contains(r.body, "R$ 484,55") ||
+		!strings.Contains(r.body, "R$ 210,32") || !strings.Contains(r.body, "40,000") || !strings.Contains(r.body, "R$ 694,87") ||
+		!strings.Contains(r.body, aslamops.MsgSemTon) || !strings.Contains(r.body, "NF 90794: ainda não estão na tela principal") ||
+		!strings.Contains(r.body, `data-copiar-tabela="#wmsDescTabela"`) || !strings.Contains(r.trig, `"warning"`) || !strings.Contains(r.trig, "wms-recarregar") {
+		t.Fatalf("faturamento: %d %s\n%s", r.code, r.trig, r.body)
+	}
+	trips, _ := st.Trips(ctx, store.Comp{Ano: 2026, Mes: 10})
+	if l := trips[0]; l.GastosDescargas == nil || *l.GastosDescargas != 694.87 || l.Peso == nil || *l.Peso != 17371.87 || l.DataHoraNfe == nil {
+		t.Errorf("linha do painel: descarga %v peso %v autorização %v", l.GastosDescargas, l.Peso, l.DataHoraNfe)
+	}
+	if cs, _ := cb.PorCNPJ(ctx, []string{clienteB}); cs[clienteB] == nil {
+		t.Error("o cliente B devia entrar no cadastro (sem dados)")
+	}
+	// De novo: o Faturamento já está registrado.
+	if r := fat.enviarNotas(id, map[string][]byte{"a.pdf": danfePDF("000.090.792", "6101 VENDAS", "01.060.735/0004-16", "12.113,790")}); r.code == 200 {
+		t.Error("registrou o Faturamento duas vezes")
+	}
+
+	// Tela principal: quem tem acesso total em Clientes vê o pedido de
+	// cadastro do cliente B; o operador, não.
+	b = adm.do("GET", "/", nil, "", false).Body.String()
+	if !strings.Contains(b, `hx-get="/admin/clientes/pedidos"`) {
+		t.Error("tela principal sem o pedido de cadastro para o administrador")
+	}
+	if b := fat.do("GET", "/", nil, "", false).Body.String(); strings.Contains(b, "/admin/clientes/pedidos") {
+		t.Error("pedido de cadastro para quem não cadastra")
+	}
+	b = adm.do("GET", "/admin/clientes/pedidos", nil, "", true).Body.String()
+	if !strings.Contains(b, "Cadastro de Valor de Descarga") || !strings.Contains(b, `name="d_`+clienteB+`"`) || !strings.Contains(b, "NF 90794") ||
+		strings.Contains(b, clienteA) {
+		t.Fatalf("janela de pedidos:\n%s", b)
+	}
+	// O R$/t do B é cadastrado: a 90794 recebe a descarga (ainda fora do painel).
+	v := url.Values{"cnpj": {clienteB}, "v_" + clienteB: {"V"}, "r_" + clienteB: {"R"}, "d_" + clienteB: {"30"}}
+	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Descarga de 1 nota(s) do Faturamento") {
+		t.Errorf("gravar o R$/t: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if rec := adm.do("GET", "/admin/clientes/pedidos", nil, "", true); rec.Header().Get("HX-Reswap") != "none" {
+		t.Error("o pedido continua depois do cadastro")
+	}
+	// A 90794 chega ao painel: a nova tentativa grava a DANFE e a descarga.
+	if err := st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		return tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: 2, AutEmbarque: "AE9", CidadeOrigem: "SINOP", Documento: "90794"}, "teste")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ton := func(ctx context.Context, cnpjs []string) (map[string]*float64, error) { return nil, nil }
+	if err := aslamops.ReaplicarFaturamento(ctx, st, ton); err != nil {
+		t.Fatal(err)
+	}
+	trips, _ = st.Trips(ctx, store.Comp{Ano: 2026, Mes: 10})
+	if l := trips[1]; l.GastosDescargas == nil || *l.GastosDescargas != 303.44 || l.Peso == nil || *l.Peso != 10114.59 {
+		t.Errorf("a nota que chegou depois: descarga %v peso %v", l.GastosDescargas, l.Peso)
+	}
+}

@@ -65,6 +65,9 @@
                             </form>
                         {{else if .Orig}}
                             <span class="wms-ap-v">{{.Valor}}</span>
+                        {{else if and .Pode .Carimbo (eq .Chave "h_faturamento")}}
+                            <span class="wms-ap-v vazio">—</span>
+                            <button type="button" class="btn btn-accent btn-sm" data-faturamento="{{$c.ID}}" title="Importe as notas fiscais (DANFEs) da carga">{{icon "carimbo"}}Apontar</button>
                         {{else if and .Pode .Carimbo}}
                             <span class="wms-ap-v vazio">—</span>
                             <form hx-post="/wms/cargas/{{$c.ID}}/apontar" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop" data-apontar-form="{{.Rotulo}}">

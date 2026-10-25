@@ -26,10 +26,6 @@ import (
 // UsarClientes liga o banco de clientes (Administração → Clientes).
 func (s *Server) UsarClientes(b *clientes.Banco) { s.cli = b }
 
-// raizCNPJ: a raiz do CNPJ da própria empresa (as unidades): venda para ela
-// não é cliente.
-const raizCNPJ = "06088741"
-
 type clientesView struct {
 	Lista      []*clientes.Cliente
 	Pendentes  int
@@ -234,27 +230,28 @@ func (ci *clientesDaImportacao) textoPainel() string {
 func (s *Server) cadastrarClientes(r *http.Request, notas []*danfe.Record, origem string) (*clientesDaImportacao, error) {
 	ri := &resumoImportacao{porCNPJ: map[string][]string{}, notas: len(notas)}
 	for _, n := range notas {
-		switch {
-		case n.Cfop == "":
+		cnpj, fora := n.Cliente()
+		switch fora {
+		case danfe.SemCFOP:
 			ri.semCFOP++
-		case !n.MercadoInterno():
+		case danfe.Exportacao:
 			ri.exportacao++
-		case n.IsVendaAOrdem():
+		case danfe.VendaAOrdem:
 			ri.aOrdem++
-		case !n.EhVenda() && !n.IsRemessa():
+		case danfe.NaoVenda:
 			ri.outras++
-		case n.DestCPF:
+		case danfe.PessoaFisica:
 			ri.cpf++
-		case n.DestCNPJ == "":
+		case danfe.SemCNPJ:
 			ri.semCNPJ++
-		case strings.HasPrefix(n.DestCNPJ, raizCNPJ):
+		case danfe.PropriaEmpresa:
 			ri.propria++
 		default:
 			ri.vendas++
-			if ri.porCNPJ[n.DestCNPJ] == nil {
-				ri.ordem = append(ri.ordem, n.DestCNPJ)
+			if ri.porCNPJ[cnpj] == nil {
+				ri.ordem = append(ri.ordem, cnpj)
 			}
-			ri.porCNPJ[n.DestCNPJ] = append(ri.porCNPJ[n.DestCNPJ], n.NumeroNf)
+			ri.porCNPJ[cnpj] = append(ri.porCNPJ[cnpj], n.NumeroNf)
 		}
 	}
 	u := userOf(r)
@@ -429,6 +426,11 @@ func (s *Server) handleClientesGravar(w http.ResponseWriter, r *http.Request) {
 	if n == 0 {
 		msg = "Nada mudou."
 	}
+	cnpjs := make([]string, 0, len(alts))
+	for _, a := range alts {
+		cnpjs = append(cnpjs, a.CNPJ)
+	}
+	msg += s.preencherDescargaDosClientes(r, cnpjs)
 	s.done(w, triggers{"toast": toastOK(msg), "modal-fechar": "clientesOverlay", "clientes-changed": true})
 }
 

@@ -240,6 +240,7 @@ func cmdServe(args []string) error {
 		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		cb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
+	srv.IniciarFaturamento(ctx)
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
 	}

@@ -1,0 +1,385 @@
+package ops
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"strings"
+
+	"aslam/internal/danfe"
+	"aslam/internal/domain"
+	"aslam/internal/store"
+)
+
+// ─────────────────────────────────────────────────────────────
+//  DESCARGA DO FATURAMENTO (WMS): as DANFEs importadas no relógio do
+//  Faturamento gravam autorização, peso e pedido no painel (como o
+//  Importar DANFE) e calculam a descarga de cada nota: o peso bruto em
+//  toneladas × o R$/t do cliente (Administração → Clientes), em centavos.
+//  O Valor Descarga de cada linha do painel é a soma das notas dela. A
+//  nota que ainda não está no painel espera até 7 dias e é gravada quando
+//  aparece; a de cliente sem R$/t fica sem valor até o cadastro.
+// ─────────────────────────────────────────────────────────────
+
+// MsgSemTon: o que o WMS mostra quando falta o R$/t do cliente.
+const MsgSemTon = "Solicitar o cadastro de Valor de Descarga no sistema."
+
+// TonDosClientes: o R$/t de descarga de cada CNPJ do cadastro de clientes
+// (sem o CNPJ ou sem valor: fora do mapa ou nil).
+type TonDosClientes func(ctx context.Context, cnpjs []string) (map[string]*float64, error)
+
+// NotaFaturamento: uma nota na tabela CALCULO DESCARGA.
+type NotaFaturamento struct {
+	Numero   string
+	Peso     *float64 // peso bruto, kg
+	Ton      *float64 // R$/t do cliente
+	Valor    *float64 // R$
+	CNPJ     string
+	Fora     string // a descarga não se aplica: o motivo
+	SemTon   bool   // cliente sem R$/t
+	NoPainel bool   // autorização, peso e pedido gravados no painel
+}
+
+// Faturamento: o resultado da importação no Faturamento.
+type Faturamento struct {
+	Notas        []NotaFaturamento
+	TotalPeso    float64 // das notas de clientes (as que entram na descarga)
+	TotalValor   float64
+	SemTon       []string // CNPJs de clientes sem R$/t
+	ForaDoPainel []string // NFs que ainda não estão no painel
+	// ArquivosIlegiveis: PDFs que o leitor não abriu (quem lê preenche).
+	ArquivosIlegiveis int
+}
+
+// valorDescarga: o peso bruto (kg) em toneladas × R$/t, em centavos.
+func valorDescarga(peso, ton float64) float64 { return domain.Round2(peso / 1000 * ton) }
+
+// descargaDaNota: a nota lida, pronta para o banco (cliente, peso e, com o
+// R$/t do cliente, o valor).
+func descargaDaNota(n *danfe.Record, ton map[string]*float64, carga string) (*store.DescargaNF, error) {
+	dados, err := json.Marshal(n)
+	if err != nil {
+		return nil, err
+	}
+	d := &store.DescargaNF{Chave: n.Chave, Numero: n.NumeroNf, Unidade: n.Unidade, Dados: string(dados), Carga: carga}
+	if n.IsRemessa() {
+		d.NumeroVenda = n.RefVenda
+	}
+	if n.PesoBruto != nil {
+		p := math.Round(*n.PesoBruto*1000) / 1000
+		d.Peso = &p
+	}
+	cnpj, fora := n.Cliente()
+	d.CNPJ, d.Fora = cnpj, fora.Motivo()
+	if t := ton[cnpj]; cnpj != "" && t != nil && d.Peso != nil {
+		v := valorDescarga(*d.Peso, *t)
+		d.DescargaTon, d.Descarga = domain.FloatPtr(*t), &v
+	}
+	return d, nil
+}
+
+// ImportarFaturamento grava as notas lidas no Faturamento de uma carga (AE):
+// a descarga de cada uma e, nas linhas do painel que já as citam,
+// autorização, peso, pedido e o Valor Descarga (a soma das notas da linha).
+// As que ainda não estão no painel ficam à espera. Na mesma passada, as
+// notas de antes que esperavam o painel são tentadas de novo.
+func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor, notas []*danfe.Record, ton map[string]*float64, carga string) (*Faturamento, error) {
+	if len(notas) == 0 {
+		return nil, Userf("Nenhuma nota fiscal foi lida nos PDFs.")
+	}
+	f := &Faturamento{}
+	err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		semTon := map[string]bool{}
+		vistas := map[string]bool{}
+		var ids []int64
+		for _, n := range notas {
+			// O mesmo PDF duas vezes no lote: a nota entra uma vez.
+			if k := n.NumeroNf + "|" + n.Unidade + "|" + n.Chave; vistas[k] {
+				continue
+			} else {
+				vistas[k] = true
+			}
+			d, err := descargaDaNota(n, ton, carga)
+			if err != nil {
+				return err
+			}
+			if err := tx.GravarDescargaNF(d); err != nil {
+				return err
+			}
+			ids = append(ids, d.ID)
+			nf := NotaFaturamento{Numero: n.NumeroNf, Peso: d.Peso, Ton: d.DescargaTon, Valor: d.Descarga, CNPJ: d.CNPJ, Fora: d.Fora}
+			nf.SemTon = d.CNPJ != "" && d.Descarga == nil && d.Peso != nil
+			if nf.SemTon && !semTon[d.CNPJ] {
+				semTon[d.CNPJ] = true
+				f.SemTon = append(f.SemTon, d.CNPJ)
+			}
+			// O total soma o peso das notas de clientes (as que entram na
+			// descarga): exportação e transferência não; a venda com remessa
+			// também não (o peso vai na remessa).
+			if d.Peso != nil && d.CNPJ != "" {
+				f.TotalPeso += *d.Peso
+			}
+			if d.Descarga != nil {
+				f.TotalValor += *d.Descarga
+			}
+			f.Notas = append(f.Notas, nf)
+		}
+		f.TotalPeso = math.Round(f.TotalPeso*1000) / 1000
+		f.TotalValor = domain.Round2(f.TotalValor)
+		noPainel, err := aplicarEspera(tx)
+		if err != nil {
+			return err
+		}
+		for i := range f.Notas {
+			f.Notas[i].NoPainel = noPainel[ids[i]]
+			if !f.Notas[i].NoPainel {
+				f.ForaDoPainel = append(f.ForaDoPainel, f.Notas[i].Numero)
+			}
+		}
+		return tx.Audit(store.AuditEntry{Acao: "faturamento_wms", Detalhe: fmt.Sprintf(
+			"Faturamento do WMS (AE %s): %d nota(s), %d no painel, %d à espera do painel; descarga calculada R$ %s",
+			carga, len(f.Notas), len(f.Notas)-len(f.ForaDoPainel), len(f.ForaDoPainel), domain.FormatNumberBR(f.TotalValor, 2))})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// aplicarEspera grava no painel as notas do Faturamento que ainda o
+// esperavam e acerta o Valor Descarga das linhas delas. Devolve as que
+// ficaram no painel (por id).
+func aplicarEspera(tx *store.Tx) (map[int64]bool, error) {
+	espera, err := tx.DescargasForaDoPainel()
+	if err != nil || len(espera) == 0 {
+		return map[int64]bool{}, err
+	}
+	recs := make([]*danfe.Record, 0, len(espera))
+	porRec := map[*danfe.Record]store.DescargaNF{}
+	for _, d := range espera {
+		var n danfe.Record
+		if err := json.Unmarshal([]byte(d.Dados), &n); err != nil {
+			continue // dado ilegível: espera até expirar
+		}
+		recs = append(recs, &n)
+		porRec[&n] = d
+	}
+	res := novoResultado(0)
+	if _, err := aplicarNoPainel(tx, recs, res); err != nil {
+		return nil, err
+	}
+	fora := map[string]bool{}
+	for _, n := range res.DocumentosSemLinha {
+		fora[n] = true
+	}
+	for _, a := range res.NotasAmbiguas {
+		fora[a.NumeroNf] = true
+	}
+	noPainel := map[int64]bool{}
+	var marcar []int64
+	var nums []string
+	for _, n := range recs {
+		d := porRec[n]
+		if fora[n.NumeroNf] {
+			continue
+		}
+		noPainel[d.ID] = true
+		marcar = append(marcar, d.ID)
+		nums = append(nums, d.Numero)
+	}
+	if err := tx.MarcarNoPainel(marcar); err != nil {
+		return nil, err
+	}
+	return noPainel, recalcularLinhas(tx, nums)
+}
+
+// citam: as linhas que citam o número no Documento, da mesma unidade (a
+// cidade de origem da linha é a unidade emitente da nota).
+func citam(linhas []*domain.Trip, numero, unidade string) []*domain.Trip {
+	var out []*domain.Trip
+	for _, t := range linhas {
+		if !contains(domain.NotasDaLinha(t.Documento), numero) {
+			continue
+		}
+		if unidade != "" && strings.TrimSpace(t.CidadeOrigem) != "" && !mesmaCidade(t.CidadeOrigem, unidade) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// recalcularLinhas: o Valor Descarga de cada linha do painel que cita estas
+// notas passa a ser a soma das descargas calculadas das notas dela. A
+// remessa que a linha não cita entra pela venda que ela entrega. Nota que
+// cai em mais de uma linha não entra (não há como saber de qual).
+func recalcularLinhas(tx *store.Tx, nums []string) error {
+	if len(nums) == 0 {
+		return nil
+	}
+	ds, err := tx.DescargasDasNotas(nums)
+	if err != nil || len(ds) == 0 {
+		return err
+	}
+	var cands []string
+	for _, d := range ds {
+		cands = append(cands, d.Numero)
+		if d.NumeroVenda != "" {
+			cands = append(cands, d.NumeroVenda)
+		}
+	}
+	ids, err := tx.ViagensDasNotas(cands)
+	if err != nil {
+		return err
+	}
+	linhas := make([]*domain.Trip, 0, len(ids))
+	var nfs []string
+	for _, id := range ids {
+		t, err := tx.TripForUpdate(id)
+		if err != nil {
+			return err
+		}
+		linhas = append(linhas, t)
+		nfs = append(nfs, domain.NotasDaLinha(t.Documento)...)
+	}
+	// Todas as notas com descarga dessas linhas (não só as de agora).
+	todas, err := tx.DescargasDasNotas(nfs)
+	if err != nil {
+		return err
+	}
+	proprias := make([]string, 0, len(todas))
+	for _, d := range todas {
+		proprias = append(proprias, d.Numero)
+	}
+	noPainel, err := tx.NotasNoPainel(proprias)
+	if err != nil {
+		return err
+	}
+	soma := map[int64]float64{}
+	for _, d := range todas {
+		alvo := citam(linhas, d.Numero, d.Unidade)
+		if len(alvo) == 0 && d.NumeroVenda != "" && !noPainel[d.Numero] {
+			alvo = citam(linhas, d.NumeroVenda, d.Unidade)
+		}
+		if len(alvo) != 1 {
+			continue
+		}
+		soma[alvo[0].ID] += *d.Descarga
+	}
+	for _, t := range linhas {
+		v, ok := soma[t.ID]
+		if !ok {
+			continue
+		}
+		v = domain.Round2(v)
+		if t.GastosDescargas != nil && math.Abs(*t.GastosDescargas-v) < 0.005 {
+			continue
+		}
+		after := t.Clone()
+		after.GastosDescargas = &v
+		if _, err := tx.UpdateTrip(t, after, "descarga_faturamento"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReaplicarFaturamento: as notas do Faturamento que esperavam o painel são
+// gravadas nas linhas que já as citam (com a descarga), as que passaram de
+// 7 dias são descartadas, e as de clientes que ganharam o R$/t recebem o
+// valor. Sem nada à espera, não escreve.
+func ReaplicarFaturamento(ctx context.Context, s *store.Store, ton TonDosClientes) error {
+	n, err := s.ContarForaDoPainel(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	tons, err := tonDasEsperas(ctx, s, ton)
+	if err != nil {
+		return err
+	}
+	return s.Write(ctx, store.Actor{Nome: "sistema (Faturamento WMS)"}, func(tx *store.Tx) error {
+		if _, err := tx.ExpirarDescargas(); err != nil {
+			return err
+		}
+		nums, err := preencherSemTon(tx, nil, tons)
+		if err != nil {
+			return err
+		}
+		if err := recalcularLinhas(tx, nums); err != nil {
+			return err
+		}
+		_, err = aplicarEspera(tx)
+		return err
+	})
+}
+
+// tonDasEsperas: o R$/t dos clientes das notas ainda sem valor.
+func tonDasEsperas(ctx context.Context, s *store.Store, ton TonDosClientes) (map[string]*float64, error) {
+	if ton == nil {
+		return nil, nil
+	}
+	sem, err := s.DescargasSemTon(ctx)
+	if err != nil || len(sem) == 0 {
+		return nil, err
+	}
+	var cnpjs []string
+	vistos := map[string]bool{}
+	for _, d := range sem {
+		if !vistos[d.CNPJ] {
+			vistos[d.CNPJ] = true
+			cnpjs = append(cnpjs, d.CNPJ)
+		}
+	}
+	return ton(ctx, cnpjs)
+}
+
+// preencherSemTon calcula a descarga das notas de clientes que esperavam o
+// R$/t e já o têm em tons (cnpjs nil: de todos), e devolve os números delas.
+func preencherSemTon(tx *store.Tx, cnpjs []string, tons map[string]*float64) ([]string, error) {
+	if len(tons) == 0 {
+		return nil, nil
+	}
+	sem, err := tx.DescargasSemTon(cnpjs)
+	if err != nil {
+		return nil, err
+	}
+	var nums []string
+	for _, d := range sem {
+		t := tons[d.CNPJ]
+		if t == nil || d.Peso == nil {
+			continue
+		}
+		if err := tx.GravarValorDescarga(d.ID, *t, valorDescarga(*d.Peso, *t)); err != nil {
+			return nil, err
+		}
+		nums = append(nums, d.Numero)
+	}
+	return nums, nil
+}
+
+// PreencherDescarga: os clientes ganharam o R$/t (Administração →
+// Clientes): as notas do Faturamento deles que esperavam o valor recebem a
+// descarga, e as linhas do painel delas, o Valor Descarga. Devolve quantas
+// notas foram calculadas.
+func PreencherDescarga(ctx context.Context, s *store.Store, actor store.Actor, tons map[string]*float64) (int, error) {
+	var cnpjs []string
+	for c, t := range tons {
+		if t != nil {
+			cnpjs = append(cnpjs, c)
+		}
+	}
+	if len(cnpjs) == 0 {
+		return 0, nil
+	}
+	n := 0
+	err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		nums, err := preencherSemTon(tx, cnpjs, tons)
+		if err != nil || len(nums) == 0 {
+			return err
+		}
+		n = len(nums)
+		return recalcularLinhas(tx, nums)
+	})
+	return n, err
+}

@@ -42,4 +42,21 @@
 </div>
 </div>
 <div id="modais"></div>
+<form id="wmsFaturamento" hidden hx-encoding="multipart/form-data">
+    <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple aria-label="Notas fiscais (DANFEs em PDF)">
+</form>
+<template id="wmsFatAvisoTpl">
+<div class="overlay" data-modal="wmsFatAviso" role="dialog" aria-modal="true" aria-label="Importe as Notas Fiscais">
+    <div class="panel wms-fat-aviso">
+        {{template "modal_head_wms" (dict "title" "Importe as Notas Fiscais" "sub" "Faturamento")}}
+        <div class="panel-body">
+            <p class="text-[12.5px]">Escolha as notas fiscais (DANFEs em PDF) da carga <b data-fat-carga></b>. O horário do Faturamento é registrado quando as notas são importadas; elas vão para a tela principal e a descarga de cada uma é calculada.</p>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="button" class="btn btn-accent" data-fat-escolher>{{icon "upload"}}Escolher as notas</button>
+        </div>
+    </div>
+</div>
+</template>
 {{end}}

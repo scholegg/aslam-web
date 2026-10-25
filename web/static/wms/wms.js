@@ -325,8 +325,85 @@
         setInterval(enviar, Math.max(10, seg) * 1000);
     }
 
+    // ── Faturamento com as notas fiscais ──
+    // O relógio do Faturamento abre o aviso "Importe as Notas Fiscais" e, no
+    // mesmo clique, a escolha das DANFEs. Escolhidas, vão para
+    // /wms/faturamento: com ao menos uma nota lida, o horário é registrado e
+    // volta a tabela CALCULO DESCARGA. Cancelada a escolha, o aviso fica
+    // ("Escolher as notas" abre de novo).
+    function initFaturamento() {
+        const form = $('#wmsFaturamento');
+        const inp = form && $('input[type=file]', form);
+        const tpl = $('#wmsFatAvisoTpl');
+        if (!inp || !tpl) return;
+        let carga = '';
+        const enviando = () => form.classList.contains('htmx-request');
+        function fecharAviso() { $$('#modais > .overlay[data-modal="wmsFatAviso"]').forEach(o => o.remove()); }
+        function abrirAviso() {
+            fecharAviso();
+            const ov = tpl.content.firstElementChild.cloneNode(true);
+            const alvo = $('[data-fat-carga]', ov);
+            if (alvo) alvo.textContent = carga;
+            $('#modais').appendChild(ov);
+        }
+        function escolher() {
+            if (enviando()) { toast('As notas fiscais ainda estão sendo lidas. Aguarde.', 'warning'); return; }
+            inp.value = '';
+            inp.click();
+        }
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-faturamento]');
+            if (b) {
+                e.preventDefault();
+                carga = b.dataset.faturamento;
+                abrirAviso();
+                escolher();
+                return;
+            }
+            if (e.target.closest('[data-fat-escolher]')) { e.preventDefault(); escolher(); }
+        });
+        inp.addEventListener('change', () => {
+            if (!inp.files || !inp.files.length || !carga) return;
+            fecharAviso();
+            toast('Lendo ' + inp.files.length + ' nota(s) fiscal(is)…');
+            window.htmx.ajax('POST', '/wms/faturamento?carga=' + encodeURIComponent(carga),
+                { source: form, target: '#modais', swap: 'beforeend' });
+        });
+        form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
+    }
+
+    // "Copiar dados" de uma tabela: as linhas marcadas (data-copiar), com as
+    // colunas separadas por tabulação, para colar na planilha.
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-copiar-tabela]');
+        if (!b) return;
+        const tab = $(b.dataset.copiarTabela);
+        if (!tab) return;
+        const texto = $$('tr[data-copiar]', tab).map(tr => Array.from(tr.cells)
+            .map(td => (td.dataset.v !== undefined ? td.dataset.v : td.firstChild ? td.firstChild.textContent : td.textContent).trim())
+            .join('\t')).join('\n');
+        const ok = () => toast('Dados copiados: cole na planilha.', 'success');
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texto).then(ok, () => copiarAntigo(texto) && ok());
+        } else if (copiarAntigo(texto)) ok();
+    });
+    function copiarAntigo(texto) {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let feito = false;
+        try { feito = document.execCommand('copy'); } catch (err) { feito = false; }
+        ta.remove();
+        if (!feito) toast('Não foi possível copiar: selecione a tabela e use Ctrl+C.', 'warning');
+        return feito;
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
-        if (page === 'wms') initTela();
+        if (page === 'wms') { initTela(); initFaturamento(); }
         if (page.indexOf('wms_admin') === 0) {
             const box = document.querySelector('[data-sinal-admin]');
             if (box) iniciarSinal(Number(box.dataset.sinalAdmin) || 45);
