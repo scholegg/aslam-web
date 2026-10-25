@@ -163,7 +163,8 @@ func TestFaturamentoComNotas(t *testing.T) {
 
 	// O relógio do Faturamento pede as notas (os outros horários, não).
 	b := fat.do("GET", "/wms", nil, "", false).Body.String()
-	if !strings.Contains(b, `data-faturamento="`+id+`"`) || !strings.Contains(b, `id="wmsFatAvisoTpl"`) || !strings.Contains(b, "Importe as Notas Fiscais") {
+	if !strings.Contains(b, `data-faturamento="`+id+`"`) || !strings.Contains(b, `id="wmsFatAvisoTpl"`) || !strings.Contains(b, "Importe as Notas Fiscais") ||
+		!strings.Contains(b, "Escolha as DANFEs em PDF do carregamento, para consulta e cálculo de descarga.") {
 		t.Fatal("relógio do Faturamento sem a importação das notas")
 	}
 	if strings.Contains(b, `name="campo" value="h_faturamento"`) {

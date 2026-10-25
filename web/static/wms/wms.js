@@ -326,25 +326,26 @@
     }
 
     // ── Faturamento com as notas fiscais ──
-    // O relógio do Faturamento abre o aviso "Importe as Notas Fiscais" e, no
-    // mesmo clique, a escolha das DANFEs. Escolhidas, vão para
-    // /wms/faturamento: com ao menos uma nota lida, o horário é registrado e
-    // volta a tabela CALCULO DESCARGA. Cancelada a escolha, o aviso fica
-    // ("Escolher as notas" abre de novo).
+    // O relógio do Faturamento mostra o aviso "Importe as Notas Fiscais" por
+    // 3 segundos (sem botões) e, no mesmo clique, abre a escolha das DANFEs.
+    // Escolhidas, vão para /wms/faturamento: com ao menos uma nota lida, o
+    // horário é registrado e volta a tabela CALCULO DESCARGA. Cancelada a
+    // escolha: "Nenhum documento importado!".
     function initFaturamento() {
         const form = $('#wmsFaturamento');
         const inp = form && $('input[type=file]', form);
         const tpl = $('#wmsFatAvisoTpl');
         if (!inp || !tpl) return;
-        let carga = '';
+        let carga = '', tempoAviso = null;
         const enviando = () => form.classList.contains('htmx-request');
-        function fecharAviso() { $$('#modais > .overlay[data-modal="wmsFatAviso"]').forEach(o => o.remove()); }
+        function fecharAviso() {
+            clearTimeout(tempoAviso);
+            $$('#modais > .overlay[data-modal="wmsFatAviso"]').forEach(o => o.remove());
+        }
         function abrirAviso() {
             fecharAviso();
-            const ov = tpl.content.firstElementChild.cloneNode(true);
-            const alvo = $('[data-fat-carga]', ov);
-            if (alvo) alvo.textContent = carga;
-            $('#modais').appendChild(ov);
+            $('#modais').appendChild(tpl.content.firstElementChild.cloneNode(true));
+            tempoAviso = setTimeout(fecharAviso, 3000);
         }
         function escolher() {
             if (enviando()) { toast('As notas fiscais ainda estão sendo lidas. Aguarde.', 'warning'); return; }
@@ -358,12 +359,13 @@
                 carga = b.dataset.faturamento;
                 abrirAviso();
                 escolher();
-                return;
             }
-            if (e.target.closest('[data-fat-escolher]')) { e.preventDefault(); escolher(); }
         });
+        const nenhum = () => toast('Nenhum documento importado!', 'warning');
+        inp.addEventListener('cancel', nenhum);
         inp.addEventListener('change', () => {
-            if (!inp.files || !inp.files.length || !carga) return;
+            if (!inp.files || !inp.files.length) { nenhum(); return; }
+            if (!carga) return;
             fecharAviso();
             toast('Lendo ' + inp.files.length + ' nota(s) fiscal(is)…');
             window.htmx.ajax('POST', '/wms/faturamento?carga=' + encodeURIComponent(carga),
