@@ -88,7 +88,8 @@
             { alvo: '#btnNewRecord', titulo: 'Importar CSV',
                 texto: 'Carrega as viagens do mês a partir do CSV do rastreamento: você confere o resumo antes de gravar. Atalho: [Ctrl+Alt+N].' },
             { alvo: '#btnImportDanfe', titulo: 'Importar DANFE',
-                texto: 'Lê os PDFs das notas (pode escolher vários) e grava, em cada nota, o peso, a data de emissão e a unidade emitente.' },
+                texto: () => 'Lê os PDFs das notas (pode escolher vários) e grava, em cada nota, o peso, a data de emissão e a unidade emitente.' +
+                    (nivel('admin_clientes') >= 3 ? ' Também faz o mesmo que o botão de Administração → Clientes: os CNPJs dos clientes das vendas no Brasil entram no cadastro, os já cadastrados são avisados, e a janela de vendedor, representante e descarga abre para os novos.' : '') },
             { alvo: '#filterDate', titulo: 'Prev. Entrega',
                 texto: 'Filtra pela data de entrega (01/01/2026) ou pela semana de entrega (S32).' },
             { alvo: '#search', destaque: '.tsearch', titulo: 'Buscar',

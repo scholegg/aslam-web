@@ -35,7 +35,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 
 - **Status por AE.** Cada viagem tem um único status, que decide os cards, os filtros e o dashboard. A ordem de prioridade é: Em atraso ou Possível atraso pelo 1º documento, depois Alerta 48h, Em viagem, Entregue e, por fim, Aguardando descarga.
 - **Importação de CSV.** Escolha do mês pela Previsão de Início, casamento por Documento, preservação de linha com Saída preenchida e Revisada = 0 nas linhas novas. Depois da importação, preenche Motivo, Local e Área e recalcula as semanas ISO pela menor data da AE.
-- **Importação de DANFE.** Chave de acesso, protocolo, peso bruto/líquido e pedido; pares de venda e remessa; desempate pelo mês do protocolo e pela placa; soma do peso por linha.
+- **Importação de DANFE.** Chave de acesso, protocolo, peso bruto/líquido e pedido; pares de venda e remessa; desempate pelo mês do protocolo e pela placa; soma do peso por linha. Para quem tem acesso total em Clientes, faz também o mesmo que o botão de Administração → Clientes (CNPJ do destinatário pelo CFOP, verificação dos já cadastrados, cadastro dos novos e a janela de vendedor, representante e descarga); o resumo de Clientes vem no fim do aviso.
 - **Painéis de edição.** Datas (correção de previsão só com Revisada = 0), observações, devolução, descarga e calculadora R$/t, que grava no histórico e na Valor Dif Descarga.
 - **Painel de alertas.** Aberto pelo card Alertas 48h; o painel de atrasos do Ctrl+Alt+A foi removido.
 - **Busca e filtros.** As palavras-chave `REVISADA`, `S31` e `S32`, além dos tooltips de datas e observações.

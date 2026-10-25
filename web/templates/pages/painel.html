@@ -31,7 +31,7 @@
             <div class="flex items-center gap-[7px] flex-wrap justify-end">
                 {{if .User.Pode "painel" 3}}
                 <button type="button" id="btnNewRecord" class="btn btn-accent btn-sm" title="Importar registros a partir de arquivo CSV (Ctrl+Alt+N)">Importar CSV</button>
-                <button type="button" id="btnImportDanfe" class="btn btn-accent btn-sm" title="Extrair protocolo, peso bruto e nº do pedido de DANFEs em PDF">Importar DANFE</button>
+                <button type="button" id="btnImportDanfe" class="btn btn-accent btn-sm" title="Extrair protocolo, peso bruto e nº do pedido de DANFEs em PDF{{if .User.Pode "admin_clientes" 3}} e cadastrar os CNPJs dos clientes{{end}}">Importar DANFE</button>
                 {{end}}
                 <span id="clearWrap" class="contents">{{template "painel_clear" $v}}</span>
             </div>
@@ -70,7 +70,7 @@
 <form id="formCsv" hidden hx-post="/importar/csv" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend" hx-sync="this:drop">
     <input type="file" name="arquivo" accept=".csv,text/csv">
 </form>
-<form id="formDanfe" hidden hx-post="/importar/danfe" hx-encoding="multipart/form-data" hx-swap="none" hx-sync="this:drop">
+<form id="formDanfe" hidden hx-post="/importar/danfe" hx-encoding="multipart/form-data" hx-target="#modais" hx-swap="beforeend" hx-sync="this:drop">
     <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple>
 </form>
 {{end}}

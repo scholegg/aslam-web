@@ -74,6 +74,9 @@ type DanfeResult struct {
 	ParesColapsados    []ParColapsado    `json:"paresColapsados"`
 	NotasAmbiguas      []NotaAmbigua     `json:"notasAmbiguas"`
 	ArquivosComErro    []string          `json:"arquivosComErro"`
+	// Notas: as notas lidas (o cadastro de clientes usa o destinatário e o
+	// CFOP delas); não vão ao navegador.
+	Notas []*danfe.Record `json:"-"`
 }
 
 // Resumo: cópia com no máximo n itens em cada lista (e textos curtos), para
@@ -163,6 +166,7 @@ func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *dan
 		notas, res.PaginasIgnoradas = danfe.ParseFile(f.Name, pages, notas, res.PaginasIgnoradas)
 	}
 	res.NotasEncontradas = len(notas)
+	res.Notas = notas
 
 	for _, n := range notas {
 		if f := n.CamposNaoLidos(); len(f) > 0 {

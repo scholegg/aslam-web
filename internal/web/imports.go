@@ -162,6 +162,23 @@ func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, alerta := res.Message()
+	// A parte de Clientes, a mesma do botão de Administração → Clientes, só
+	// para quem tem acesso total em Clientes: os CNPJs dos destinatários
+	// entram no cadastro e a janela abre para os novos. As viagens já estão
+	// gravadas: um erro aqui só vai no aviso.
+	var janela *janelaClientesView
+	if s.cli != nil && userOf(r).Pode("admin_clientes", store.AcessoTotal) && len(res.Notas) > 0 {
+		ci, err := s.cadastrarClientes(r, res.Notas, fmt.Sprintf("importação de %d DANFE(s) na tela principal", len(files)))
+		if err != nil {
+			s.logf("clientes na importação de DANFE: %v", err)
+			msg += " Clientes: os CNPJs não foram cadastrados; importe as mesmas DANFEs em Administração → Clientes."
+			alerta = true
+		} else {
+			msg += " " + ci.textoPainel()
+			alerta = alerta || ci.nadaNovo()
+			janela = ci.janela
+		}
+	}
 	t := toastOK(msg)
 	if alerta {
 		t = toastWarn(msg)
@@ -169,7 +186,13 @@ func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 	// O detalhe (o que não foi gravado e por quê) vai ao console do navegador,
 	// como no painel antigo.
 	// Resumido: o detalhe vai num cabeçalho HTTP, que tem limite de tamanho.
-	s.done(w, triggers{"toast": t, "viagens-changed": 0, "danfe-detalhes": res.Resumo(20)})
+	tr := triggers{"toast": t, "viagens-changed": 0, "danfe-detalhes": res.Resumo(20)}
+	if janela == nil {
+		s.done(w, tr)
+		return
+	}
+	trigger(w, tr)
+	s.fragment(w, r, "modal_clientes", *janela)
 }
 
 // ── Exportação .xlsx ──────────────────────────────────────

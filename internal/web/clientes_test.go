@@ -53,6 +53,11 @@ func pdfDanfe(nf, natureza, doc string) []byte {
 }
 
 func (a *ambiente) importarClientes(s *sessaoTeste, pdfs map[string][]byte) *httptest.ResponseRecorder {
+	return a.enviarDanfes(s, "/admin/clientes/importar", pdfs)
+}
+
+// enviarDanfes: os PDFs no campo "arquivos" de rota (como o htmx manda).
+func (a *ambiente) enviarDanfes(s *sessaoTeste, rota string, pdfs map[string][]byte) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for nome, d := range pdfs {
@@ -60,7 +65,7 @@ func (a *ambiente) importarClientes(s *sessaoTeste, pdfs map[string][]byte) *htt
 		fw.Write(d)
 	}
 	mw.Close()
-	req := httptest.NewRequest("POST", "/admin/clientes/importar", &buf)
+	req := httptest.NewRequest("POST", rota, &buf)
 	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: s.tok})
 	req.Header.Set("X-CSRF-Token", s.csrf)
 	req.Header.Set("HX-Request", "true")
@@ -202,5 +207,64 @@ func TestClientes(t *testing.T) {
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
 	if rec := a.req(&vis, "GET", "/admin/clientes", "", nil); rec.Code != http.StatusSeeOther && rec.Code != http.StatusForbidden {
 		t.Errorf("sem acesso: %d", rec.Code)
+	}
+}
+
+// O botão Importar DANFE da tela principal faz também a parte de Clientes
+// (a mesma do botão de Administração → Clientes), só para quem tem acesso
+// total em Clientes; para os demais, e sem o banco de clientes, só preenche
+// as viagens.
+func TestDanfePainelClientes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("PDFium WASM: pulado em -short")
+	}
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	venda := map[string][]byte{"v.pdf": pdfDanfe("000.090.900", "6101 VENDAS", "11.222.333/0001-81"),
+		"x.pdf": pdfDanfe("000.090.901", "7101 VENDA EXPORTACAO", "")}
+
+	// Sem o banco de clientes: só as viagens.
+	rec := a.enviarDanfes(&adm, "/importar/danfe", venda)
+	if trig := rec.Header().Get("HX-Trigger"); rec.Code != 200 || !strings.Contains(trig, "viagens-changed") || !strings.Contains(trig, "DANFEs lidas: 2") ||
+		strings.Contains(trig, "Clientes:") {
+		t.Fatalf("sem o banco de clientes: %d %s", rec.Code, trig)
+	}
+
+	cb, err := clientes.Abrir(filepath.Join(t.TempDir(), "clientes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cb.Fechar()
+	a.srv.UsarClientes(cb)
+
+	// Operador (acesso total ao Painel, sem Clientes): só as viagens.
+	rec = a.enviarDanfes(&op, "/importar/danfe", venda)
+	if trig := rec.Header().Get("HX-Trigger"); rec.Code != 200 || strings.Contains(trig, "Clientes:") || strings.Contains(rec.Body.String(), "clientesOverlay") {
+		t.Errorf("operador: %d %s", rec.Code, trig)
+	}
+	if cs, _ := cb.Lista(context.Background()); len(cs) != 0 {
+		t.Errorf("operador cadastrou clientes: %+v", cs)
+	}
+
+	// Administrador: as viagens e, depois, o CNPJ novo na janela.
+	rec = a.enviarDanfes(&adm, "/importar/danfe", venda)
+	trig := rec.Header().Get("HX-Trigger")
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(trig, "viagens-changed") || !strings.Contains(b, `data-modal="clientesOverlay"`) ||
+		!strings.Contains(b, `name="v_11222333000181"`) || !strings.Contains(b, "NF 90900") ||
+		!strings.Contains(trig, "Clientes: 1 CNPJ(s) de clientes, 1 novo(s).") || !strings.Contains(trig, "Fora do cadastro de clientes: 1 exporta") {
+		t.Fatalf("administrador: %d %s\n%s", rec.Code, trig, b)
+	}
+	if cs, _ := cb.Lista(context.Background()); len(cs) != 1 || cs[0].CNPJ != "11222333000181" {
+		t.Errorf("cadastro depois da tela principal: %+v", cs)
+	}
+
+	// As mesmas notas de novo: o CNPJ já está cadastrado, a janela não abre.
+	rec = a.enviarDanfes(&adm, "/importar/danfe", venda)
+	trig = rec.Header().Get("HX-Trigger")
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "clientesOverlay") || rec.Header().Get("HX-Reswap") != "none" ||
+		!strings.Contains(trig, "Clientes: nenhum CNPJ novo; 1 CNPJ(s) de clientes, 1 j\\u00e1 cadastrado(s): 11.222.333/0001-81 (1 sem dados: complete em Editar).") ||
+		!strings.Contains(trig, `"warning"`) {
+		t.Errorf("de novo: %d %s", rec.Code, trig)
 	}
 }
