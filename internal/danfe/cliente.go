@@ -42,6 +42,18 @@ func (f Fora) Motivo() string {
 	return ""
 }
 
+// MotivoCurto: o motivo em poucas palavras (a tabela do Faturamento).
+func MotivoCurto(motivo string) string {
+	curto := map[Fora]string{SemCFOP: "sem CFOP", Exportacao: "exportação", VendaAOrdem: "venda c/ remessa", NaoVenda: "não é venda",
+		PessoaFisica: "pessoa física", SemCNPJ: "sem CNPJ", PropriaEmpresa: "própria empresa"}
+	for f, c := range curto {
+		if f.Motivo() == motivo {
+			return c
+		}
+	}
+	return motivo
+}
+
 // Cliente: o CNPJ do cliente da nota, o destinatário das vendas no Brasil
 // para pessoa jurídica (pelo CFOP). Na venda com remessa por conta e ordem,
 // o cliente é quem recebe a mercadoria (o destinatário da remessa,

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"aslam/internal/danfe"
 	"aslam/internal/domain"
 	aslamops "aslam/internal/ops"
 	"aslam/internal/web"
@@ -27,37 +28,41 @@ const campoFaturamento = "h_faturamento"
 // LinhaDescarga: uma nota na tabela, já formatada.
 type LinhaDescarga struct {
 	Numero, Peso, Ton, Valor string
-	Aviso                    string // sem valor: o porquê
-	SemTon                   bool
+	Aviso                    string // sem valor: o porquê, curto
+	Zero                     bool   // R$/t 0: "Sem Valor de Descarga!"
 	NoPainel                 bool
 }
 
-// TabelaDescarga: a janela CALCULO DESCARGA.
+// TabelaDescarga: a janela CALCULO DESCARGA (ou a espera pelo cadastro).
 type TabelaDescarga struct {
 	CargaID               int64
 	AE, Hora, Sub         string
 	Linhas                []LinhaDescarga
 	TotalPeso, TotalValor string
-	SemTon                bool
-	MsgSemTon             string
-	ForaDoPainel          string // "90795, 90796"
+	SemValor              bool     // algum cliente com R$/t 0
+	MsgSemValor           string   // "Sem Valor de Descarga!"
+	Espera                []string // esperando o cadastro: os CNPJs
+	ForaDoPainel          string   // "90795, 90796"
 	Ilegiveis             int
 }
 
 func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga {
-	t := TabelaDescarga{CargaID: c.ID, AE: strings.TrimSpace(c.V["numero_ae"]), MsgSemTon: aslamops.MsgSemTon,
+	t := TabelaDescarga{CargaID: c.ID, AE: strings.TrimSpace(c.V["numero_ae"]), MsgSemValor: aslamops.MsgSemValor,
 		TotalPeso: domain.FormatNumberBR(f.TotalPeso, 2), TotalValor: "R$ " + domain.FormatNumberBR(f.TotalValor, 2),
-		SemTon: len(f.SemTon) > 0, ForaDoPainel: strings.Join(f.ForaDoPainel, ", "), Ilegiveis: f.ArquivosIlegiveis}
-	if h := c.Hora(campoFaturamento); h != nil {
-		t.Hora = h.Format("15:04")
+		SemValor: len(f.Zerados) > 0, ForaDoPainel: strings.Join(f.ForaDoPainel, ", "), Ilegiveis: f.ArquivosIlegiveis}
+	for _, cnpj := range f.SemTon {
+		t.Espera = append(t.Espera, domain.FmtCNPJ(cnpj))
 	}
 	t.Sub = fmt.Sprintf("Carga %d", c.ID)
 	if t.AE != "" {
 		t.Sub += " · AE " + t.AE
 	}
-	t.Sub += " · Faturamento registrado às " + t.Hora
+	if h := c.Hora(campoFaturamento); h != nil {
+		t.Hora = h.Format("15:04")
+		t.Sub += " · Faturamento registrado às " + t.Hora
+	}
 	for _, n := range f.Notas {
-		l := LinhaDescarga{Numero: n.Numero, SemTon: n.SemTon, NoPainel: n.NoPainel}
+		l := LinhaDescarga{Numero: n.Numero, Zero: n.Zero, NoPainel: n.NoPainel}
 		if n.Peso != nil {
 			l.Peso = domain.FormatNumberBR(*n.Peso, 2)
 		}
@@ -65,18 +70,42 @@ func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga 
 			l.Ton = domain.FormatNumberBR(*n.Ton, 3)
 		}
 		switch {
+		case n.Zero:
+			l.Aviso = aslamops.MsgSemValor
 		case n.Valor != nil:
 			l.Valor = "R$ " + domain.FormatNumberBR(*n.Valor, 2)
 		case n.SemTon:
-			l.Aviso = aslamops.MsgSemTon
+			l.Aviso = "aguardando o cadastro"
 		case n.Fora != "":
-			l.Aviso = "Não se aplica: " + n.Fora + "."
+			l.Aviso = "Não se aplica (" + danfe.MotivoCurto(n.Fora) + ")"
 		default:
-			l.Aviso = "Sem o peso bruto na DANFE."
+			l.Aviso = "Sem peso bruto"
 		}
 		t.Linhas = append(t.Linhas, l)
 	}
 	return t
+}
+
+// responderDescarga: a tabela, ou, com cliente sem R$/t, a espera pelo
+// cadastro (a janela consulta sozinha até o administrador cadastrar).
+func (m *Modulo) responderDescarga(q *req, t TabelaDescarga, extra map[string]any, msg string) {
+	tipo := "success"
+	switch {
+	case len(t.Espera) > 0:
+		msg = strings.TrimSpace(msg + " Aguardando o cadastro do Valor de Descarga.")
+		tipo = "warning"
+	case t.SemValor:
+		msg = strings.TrimSpace(msg + " " + t.MsgSemValor)
+		tipo = "warning"
+	}
+	if msg != "" {
+		m.aviso(q, msg, tipo, extra)
+	}
+	if len(t.Espera) > 0 {
+		m.fragmento(q, "wms_descarga_espera", t)
+		return
+	}
+	m.fragmento(q, "wms_descarga", t)
 }
 
 // faturamento: POST /wms/faturamento?carga=ID com as DANFEs (campo
@@ -111,7 +140,7 @@ func (m *Modulo) faturamento(q *req) {
 		m.falha(q, &wms.Erro{Msg: motivo})
 		return
 	}
-	f, err := m.host.ImportarNotasFaturamento(q.w, q.r, strings.TrimSpace(c.V["numero_ae"]))
+	f, err := m.host.ImportarNotasFaturamento(q.w, q.r, strings.TrimSpace(c.V["numero_ae"]), id)
 	if err != nil {
 		m.host.Falha(q.w, q.r, err, http.StatusUnprocessableEntity)
 		return
@@ -130,11 +159,41 @@ func (m *Modulo) faturamento(q *req) {
 	c = m.concluirSeCompleta(ctx, q.quem().Autor(), c)
 	t := montarTabelaDescarga(c, f)
 	msg := fmt.Sprintf("Faturamento registrado às %s · %d nota(s) fiscal(is) importada(s).", t.Hora, len(f.Notas))
-	tipo := "success"
-	if t.SemTon {
-		msg += " " + aslamops.MsgSemTon
-		tipo = "warning"
+	m.responderDescarga(q, t, map[string]any{"wms-recarregar": true, "modal-fechar": "wmsCarga"}, msg)
+}
+
+// faturamentoResultado: GET /wms/faturamento/resultado?carga=ID, o
+// resultado do Faturamento da carga como está agora. espera=1 é a consulta
+// da janela de espera: enquanto o cadastro não chega, nada muda na tela.
+func (m *Modulo) faturamentoResultado(q *req) {
+	id, err := strconv.ParseInt(q.r.URL.Query().Get("carga"), 10, 64)
+	if err != nil || id <= 0 {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
 	}
-	m.aviso(q, msg, tipo, map[string]any{"wms-recarregar": true, "modal-fechar": "wmsCarga"})
-	m.fragmento(q, "wms_descarga", t)
+	ctx := q.r.Context()
+	c, err := m.svc.B.Carga(ctx, id)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	f, err := m.host.FaturamentoDaCarga(ctx, id)
+	if err != nil {
+		m.host.Falha(q.w, q.r, err, http.StatusInternalServerError)
+		return
+	}
+	if f == nil {
+		m.falha(q, wms.Errof("Nenhuma nota fiscal foi importada no Faturamento da carga %d.", id))
+		return
+	}
+	if q.r.URL.Query().Get("espera") == "1" && f.Esperando() {
+		q.w.Header().Set("HX-Reswap", "none")
+		q.w.WriteHeader(http.StatusOK)
+		return
+	}
+	msg := ""
+	if q.r.URL.Query().Get("espera") == "1" {
+		msg = "Valor de Descarga cadastrado: cálculo da descarga pronto."
+	}
+	m.responderDescarga(q, montarTabelaDescarga(c, f), nil, msg)
 }

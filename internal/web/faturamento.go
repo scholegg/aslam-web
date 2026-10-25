@@ -45,7 +45,7 @@ func (s *Server) tonDosClientes(ctx context.Context, cnpjs []string) (map[string
 // painel e calcula a descarga. Sem nenhuma nota lida, nada é gravado. Com
 // cliente sem R$/t, a tela principal de quem tem acesso total em Clientes
 // recebe o pedido de cadastro.
-func (h *Host) ImportarNotasFaturamento(w http.ResponseWriter, r *http.Request, carga string) (*ops.Faturamento, error) {
+func (h *Host) ImportarNotasFaturamento(w http.ResponseWriter, r *http.Request, carga string, cargaID int64) (*ops.Faturamento, error) {
 	s := h.s
 	if !s.danfeMu.TryLock() {
 		return nil, &userMsg{"Já há uma importação de DANFE em andamento. Aguarde terminar e envie de novo."}
@@ -101,7 +101,7 @@ func (h *Host) ImportarNotasFaturamento(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return nil, err
 	}
-	f, err := ops.ImportarFaturamento(r.Context(), s.st, actorOf(r), lidas.Notas, ton, carga)
+	f, err := ops.ImportarFaturamento(r.Context(), s.st, actorOf(r), lidas.Notas, ton, carga, cargaID)
 	if err != nil {
 		return nil, err
 	}
@@ -110,6 +110,12 @@ func (h *Host) ImportarNotasFaturamento(w http.ResponseWriter, r *http.Request, 
 		s.hub.AvisarDescarga()
 	}
 	return f, nil
+}
+
+// FaturamentoDaCarga: o resultado do Faturamento de uma carga do WMS como
+// está agora (nil: a carga não tem nota importada).
+func (h *Host) FaturamentoDaCarga(ctx context.Context, cargaID int64) (*ops.Faturamento, error) {
+	return ops.FaturamentoDaCarga(ctx, h.s.st, cargaID)
 }
 
 // handleClientesPedidos: a janela de cadastro de Valor de Descarga que a

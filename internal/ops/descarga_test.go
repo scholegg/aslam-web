@@ -49,7 +49,7 @@ func TestFaturamentoDescarga(t *testing.T) {
 	f, err := ImportarFaturamento(ctx, s, actor, []*danfe.Record{
 		nota("90792", "6101", clienteA, 12113.79), nota("90793", "6101", clienteA, 5258.08), nota("90794", "6101", clienteB, 10114.59),
 		nota("90795", "6101", clienteA, 1000), nota("90796", "7101", "", 500), venda, remessa, nota("90792", "6101", clienteA, 12113.79),
-	}, tons, "AE77")
+	}, tons, "AE77", 77)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +108,10 @@ func TestFaturamentoDescarga(t *testing.T) {
 		t.Errorf("autorização/peso/pedido da linha: %v %q", a.Peso, a.Pedido)
 	}
 
+	// O resultado da carga espera o R$/t do cliente B.
+	if fc, err := FaturamentoDaCarga(ctx, s, 77); err != nil || fc == nil || !fc.Esperando() || len(fc.Notas) != 7 {
+		t.Fatalf("resultado da carga antes do cadastro: %+v %v", fc, err)
+	}
 	// O R$/t do cliente B é cadastrado: a nota dele recebe a descarga e a
 	// linha passa a ser a soma das notas (o valor digitado sai).
 	if n, err := PreencherDescarga(ctx, s, store.Actor{Nome: "admin"}, map[string]*float64{clienteB: domain.FloatPtr(30)}); err != nil || n != 1 {
@@ -115,6 +119,12 @@ func TestFaturamentoDescarga(t *testing.T) {
 	}
 	if g := gastos(); g["90794"] != "303,44" {
 		t.Errorf("depois do R$/t: %v", g)
+	}
+	if fc, _ := FaturamentoDaCarga(ctx, s, 77); fc.Esperando() || fc.TotalValor != 1055.51 {
+		t.Errorf("resultado da carga depois do cadastro: esperando=%v total=%v", fc.Esperando(), fc.TotalValor)
+	}
+	if fc, _ := FaturamentoDaCarga(ctx, s, 999); fc != nil {
+		t.Error("carga sem notas devia vir vazia")
 	}
 
 	// A 90795 aparece no painel (o CSV chegou): a nova tentativa grava a
@@ -141,7 +151,7 @@ func TestFaturamentoDescarga(t *testing.T) {
 	if n, _ := s.ContarForaDoPainel(ctx); n != 0 {
 		t.Errorf("à espera depois de 7 dias: %d", n)
 	}
-	if _, err := ImportarFaturamento(ctx, s, actor, nil, tons, "AE77"); err == nil {
+	if _, err := ImportarFaturamento(ctx, s, actor, nil, tons, "AE77", 77); err == nil {
 		t.Error("sem notas: devia recusar")
 	}
 }

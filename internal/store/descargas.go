@@ -33,13 +33,14 @@ type DescargaNF struct {
 	Descarga    *float64 // R$; nil: à espera do R$/t, ou não se aplica
 	Dados       string   // a DANFE lida (JSON)
 	NoPainel    bool
-	Carga       string
+	Carga       string // AE da carga do WMS
+	CargaID     int64  // a carga do WMS
 	CriadoEm    time.Time
 	CriadoPor   string
 	ExpiraEm    time.Time
 }
 
-const colunasDescarga = "id, chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga, dados, no_painel, carga, criado_em, criado_por, expira_em"
+const colunasDescarga = "id, chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga, dados, no_painel, carga, carga_id, criado_em, criado_por, expira_em"
 
 func scanDescarga(sc rowScanner) (DescargaNF, error) {
 	var d DescargaNF
@@ -47,7 +48,7 @@ func scanDescarga(sc rowScanner) (DescargaNF, error) {
 	var noPainel int
 	var criado, expira string
 	if err := sc.Scan(&d.ID, &d.Chave, &d.Numero, &d.NumeroVenda, &d.Unidade, &d.CNPJ, &d.Fora, &peso, &ton, &valor, &d.Dados,
-		&noPainel, &d.Carga, &criado, &d.CriadoPor, &expira); err != nil {
+		&noPainel, &d.Carga, &d.CargaID, &criado, &d.CriadoPor, &expira); err != nil {
 		return d, err
 	}
 	nulo := func(n sql.NullFloat64) *float64 {
@@ -105,13 +106,13 @@ func (tx *Tx) GravarDescargaNF(d *DescargaNF) error {
 	agora := fmtTime(tx.now)
 	expira := fmtTime(tx.now.Add(EsperaDescarga))
 	if _, err := tx.ExecContext(tx.ctx, `INSERT INTO fiscal.descargas (chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga,
-			dados, no_painel, carga, criado_em, criado_por, alterado_em, expira_em)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+			dados, no_painel, carga, carga_id, criado_em, criado_por, alterado_em, expira_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (numero, unidade, chave) DO UPDATE SET numero_venda = excluded.numero_venda, cnpj = excluded.cnpj, fora = excluded.fora,
 			peso = excluded.peso, descarga_ton = excluded.descarga_ton, descarga = excluded.descarga, dados = excluded.dados, no_painel = 0,
-			carga = excluded.carga, alterado_em = excluded.alterado_em, expira_em = excluded.expira_em`,
+			carga = excluded.carga, carga_id = excluded.carga_id, alterado_em = excluded.alterado_em, expira_em = excluded.expira_em`,
 		d.Chave, d.Numero, d.NumeroVenda, d.Unidade, d.CNPJ, d.Fora, floatOrNil(d.Peso), floatOrNil(d.DescargaTon), floatOrNil(d.Descarga),
-		d.Dados, d.Carga, agora, tx.actor.Nome, agora, expira); err != nil {
+		d.Dados, d.Carga, d.CargaID, agora, tx.actor.Nome, agora, expira); err != nil {
 		return err
 	}
 	d.NoPainel = false
@@ -166,6 +167,12 @@ func (tx *Tx) DescargasSemTon(cnpjs []string) ([]DescargaNF, error) {
 // pedido de cadastro na tela principal).
 func (s *Store) DescargasSemTon(ctx context.Context) ([]DescargaNF, error) {
 	return lerDescargas(ctx, s.r, "WHERE descarga IS NULL AND cnpj <> '' ORDER BY id")
+}
+
+// DescargasDaCarga: as notas do Faturamento de uma carga do WMS, na ordem
+// do número.
+func (s *Store) DescargasDaCarga(ctx context.Context, cargaID int64) ([]DescargaNF, error) {
+	return lerDescargas(ctx, s.r, "WHERE carga_id = ? ORDER BY CAST(numero AS INTEGER), numero", cargaID)
 }
 
 // ContarForaDoPainel: quantas notas ainda esperam o painel.

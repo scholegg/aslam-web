@@ -77,6 +77,7 @@
                         {{else}}
                             <span class="wms-ap-v vazio">—</span>
                         {{end}}
+                        {{if and .Orig (eq .Chave "h_faturamento")}}<button type="button" class="btn btn-sm" hx-get="/wms/faturamento/resultado?carga={{$c.ID}}" hx-target="#modais" hx-swap="beforeend" title="As notas fiscais do Faturamento e a descarga calculada">{{icon "copiar"}}Cálculo da descarga</button>{{end}}
                         {{if not .Pode}}<span class="wms-ap-lock" title="{{.Motivo}}">{{icon "eye"}}</span>{{end}}
                         </span>
                     </div>

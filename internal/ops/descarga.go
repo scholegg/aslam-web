@@ -22,9 +22,6 @@ import (
 //  aparece; a de cliente sem R$/t fica sem valor até o cadastro.
 // ─────────────────────────────────────────────────────────────
 
-// MsgSemTon: o que o WMS mostra quando falta o R$/t do cliente.
-const MsgSemTon = "Solicitar o cadastro de Valor de Descarga no sistema."
-
 // TonDosClientes: o R$/t de descarga de cada CNPJ do cadastro de clientes
 // (sem o CNPJ ou sem valor: fora do mapa ou nil).
 type TonDosClientes func(ctx context.Context, cnpjs []string) (map[string]*float64, error)
@@ -37,7 +34,8 @@ type NotaFaturamento struct {
 	Valor    *float64 // R$
 	CNPJ     string
 	Fora     string // a descarga não se aplica: o motivo
-	SemTon   bool   // cliente sem R$/t
+	SemTon   bool   // cliente sem R$/t (à espera do cadastro)
+	Zero     bool   // o R$/t do cliente é 0: sem valor de descarga
 	NoPainel bool   // autorização, peso e pedido gravados no painel
 }
 
@@ -46,10 +44,58 @@ type Faturamento struct {
 	Notas        []NotaFaturamento
 	TotalPeso    float64 // das notas de clientes (as que entram na descarga)
 	TotalValor   float64
-	SemTon       []string // CNPJs de clientes sem R$/t
+	SemTon       []string // CNPJs de clientes sem R$/t (à espera do cadastro)
+	Zerados      []string // CNPJs de clientes com R$/t 0
 	ForaDoPainel []string // NFs que ainda não estão no painel
 	// ArquivosIlegiveis: PDFs que o leitor não abriu (quem lê preenche).
 	ArquivosIlegiveis int
+}
+
+// MsgSemValor: o cliente tem R$/t 0 (o administrador cadastrou zero).
+const MsgSemValor = "Sem Valor de Descarga!"
+
+// Esperando: há cliente sem R$/t; o resultado espera o cadastro.
+func (f *Faturamento) Esperando() bool { return len(f.SemTon) > 0 }
+
+// somar põe a nota na tabela e nos totais.
+func (f *Faturamento) somar(d store.DescargaNF, noPainel bool) {
+	nf := NotaFaturamento{Numero: d.Numero, Peso: d.Peso, Ton: d.DescargaTon, Valor: d.Descarga, CNPJ: d.CNPJ, Fora: d.Fora, NoPainel: noPainel}
+	nf.SemTon = d.CNPJ != "" && d.Descarga == nil && d.Peso != nil
+	nf.Zero = d.DescargaTon != nil && *d.DescargaTon == 0
+	if nf.SemTon && !contains(f.SemTon, d.CNPJ) {
+		f.SemTon = append(f.SemTon, d.CNPJ)
+	}
+	if nf.Zero && !contains(f.Zerados, d.CNPJ) {
+		f.Zerados = append(f.Zerados, d.CNPJ)
+	}
+	// O total soma o peso das notas de clientes (as que entram na
+	// descarga): exportação e transferência não; a venda com remessa
+	// também não (o peso vai na remessa).
+	if d.Peso != nil && d.CNPJ != "" {
+		f.TotalPeso = math.Round((f.TotalPeso+*d.Peso)*1000) / 1000
+	}
+	if d.Descarga != nil {
+		f.TotalValor = domain.Round2(f.TotalValor + *d.Descarga)
+	}
+	if !noPainel {
+		f.ForaDoPainel = append(f.ForaDoPainel, d.Numero)
+	}
+	f.Notas = append(f.Notas, nf)
+}
+
+// FaturamentoDaCarga: o resultado do Faturamento de uma carga do WMS, como
+// está agora no banco (a nota de cliente sem R$/t recebe o valor quando o
+// administrador o cadastra). nil quando a carga não tem nota.
+func FaturamentoDaCarga(ctx context.Context, s *store.Store, cargaID int64) (*Faturamento, error) {
+	ds, err := s.DescargasDaCarga(ctx, cargaID)
+	if err != nil || len(ds) == 0 {
+		return nil, err
+	}
+	f := &Faturamento{}
+	for _, d := range ds {
+		f.somar(d, d.NoPainel)
+	}
+	return f, nil
 }
 
 // valorDescarga: o peso bruto (kg) em toneladas × R$/t, em centavos.
@@ -57,12 +103,12 @@ func valorDescarga(peso, ton float64) float64 { return domain.Round2(peso / 1000
 
 // descargaDaNota: a nota lida, pronta para o banco (cliente, peso e, com o
 // R$/t do cliente, o valor).
-func descargaDaNota(n *danfe.Record, ton map[string]*float64, carga string) (*store.DescargaNF, error) {
+func descargaDaNota(n *danfe.Record, ton map[string]*float64, carga string, cargaID int64) (*store.DescargaNF, error) {
 	dados, err := json.Marshal(n)
 	if err != nil {
 		return nil, err
 	}
-	d := &store.DescargaNF{Chave: n.Chave, Numero: n.NumeroNf, Unidade: n.Unidade, Dados: string(dados), Carga: carga}
+	d := &store.DescargaNF{Chave: n.Chave, Numero: n.NumeroNf, Unidade: n.Unidade, Dados: string(dados), Carga: carga, CargaID: cargaID}
 	if n.IsRemessa() {
 		d.NumeroVenda = n.RefVenda
 	}
@@ -79,20 +125,20 @@ func descargaDaNota(n *danfe.Record, ton map[string]*float64, carga string) (*st
 	return d, nil
 }
 
-// ImportarFaturamento grava as notas lidas no Faturamento de uma carga (AE):
+// ImportarFaturamento grava as notas lidas no Faturamento de uma carga do
+// WMS (cargaID, com a AE em carga):
 // a descarga de cada uma e, nas linhas do painel que já as citam,
 // autorização, peso, pedido e o Valor Descarga (a soma das notas da linha).
 // As que ainda não estão no painel ficam à espera. Na mesma passada, as
 // notas de antes que esperavam o painel são tentadas de novo.
-func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor, notas []*danfe.Record, ton map[string]*float64, carga string) (*Faturamento, error) {
+func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor, notas []*danfe.Record, ton map[string]*float64, carga string, cargaID int64) (*Faturamento, error) {
 	if len(notas) == 0 {
 		return nil, Userf("Nenhuma nota fiscal foi lida nos PDFs.")
 	}
 	f := &Faturamento{}
 	err := s.Write(ctx, actor, func(tx *store.Tx) error {
-		semTon := map[string]bool{}
 		vistas := map[string]bool{}
-		var ids []int64
+		var ds []*store.DescargaNF
 		for _, n := range notas {
 			// O mesmo PDF duas vezes no lote: a nota entra uma vez.
 			if k := n.NumeroNf + "|" + n.Unidade + "|" + n.Chave; vistas[k] {
@@ -100,42 +146,21 @@ func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor,
 			} else {
 				vistas[k] = true
 			}
-			d, err := descargaDaNota(n, ton, carga)
+			d, err := descargaDaNota(n, ton, carga, cargaID)
 			if err != nil {
 				return err
 			}
 			if err := tx.GravarDescargaNF(d); err != nil {
 				return err
 			}
-			ids = append(ids, d.ID)
-			nf := NotaFaturamento{Numero: n.NumeroNf, Peso: d.Peso, Ton: d.DescargaTon, Valor: d.Descarga, CNPJ: d.CNPJ, Fora: d.Fora}
-			nf.SemTon = d.CNPJ != "" && d.Descarga == nil && d.Peso != nil
-			if nf.SemTon && !semTon[d.CNPJ] {
-				semTon[d.CNPJ] = true
-				f.SemTon = append(f.SemTon, d.CNPJ)
-			}
-			// O total soma o peso das notas de clientes (as que entram na
-			// descarga): exportação e transferência não; a venda com remessa
-			// também não (o peso vai na remessa).
-			if d.Peso != nil && d.CNPJ != "" {
-				f.TotalPeso += *d.Peso
-			}
-			if d.Descarga != nil {
-				f.TotalValor += *d.Descarga
-			}
-			f.Notas = append(f.Notas, nf)
+			ds = append(ds, d)
 		}
-		f.TotalPeso = math.Round(f.TotalPeso*1000) / 1000
-		f.TotalValor = domain.Round2(f.TotalValor)
 		noPainel, err := aplicarEspera(tx)
 		if err != nil {
 			return err
 		}
-		for i := range f.Notas {
-			f.Notas[i].NoPainel = noPainel[ids[i]]
-			if !f.Notas[i].NoPainel {
-				f.ForaDoPainel = append(f.ForaDoPainel, f.Notas[i].Numero)
-			}
+		for _, d := range ds {
+			f.somar(*d, noPainel[d.ID])
 		}
 		return tx.Audit(store.AuditEntry{Acao: "faturamento_wms", Detalhe: fmt.Sprintf(
 			"Faturamento do WMS (AE %s): %d nota(s), %d no painel, %d à espera do painel; descarga calculada R$ %s",

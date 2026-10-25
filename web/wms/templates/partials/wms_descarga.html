@@ -1,34 +1,57 @@
 {{/* Faturamento com as notas fiscais: a tabela CALCULO DESCARGA (o peso
-     bruto de cada nota × o R$/t do cliente), para copiar. */}}
+     bruto de cada nota × o R$/t do cliente), compacta e com grade, para
+     copiar; e a espera pelo cadastro do Valor de Descarga. */}}
 {{define "wms_descarga"}}{{$t := .Data}}
-<div class="overlay" data-modal="wmsDescarga" data-lock role="dialog" aria-modal="true" aria-label="Cálculo da descarga">
-    <div class="panel wide wms-desc">
+<div class="overlay" data-modal="wmsDescarga" role="dialog" aria-modal="true" aria-label="Cálculo da descarga">
+    <div class="panel wms-desc">
         {{template "modal_head_wms" (dict "title" "Cálculo da descarga" "sub" $t.Sub)}}
         <div class="panel-body">
-            {{if $t.SemTon}}<div class="alert-err wms-desc-alerta" role="alert"><b>{{$t.MsgSemTon}}</b> As notas sem o valor ficam guardadas e recebem a descarga quando o valor por tonelada do cliente for cadastrado.</div>{{end}}
-            <div class="tscroll"><table class="wms-desc-tab" id="wmsDescTabela">
+            {{if $t.SemValor}}<div class="alert-err wms-desc-alerta" role="alert"><b>{{$t.MsgSemValor}}</b></div>{{end}}
+            <table class="wms-desc-tab" id="wmsDescTabela">
                 <thead>
                     <tr><th colspan="4" class="wms-desc-tit">CALCULO DESCARGA</th></tr>
-                    <tr><th>NF</th><th class="text-right">Peso (kg)</th><th class="text-right">Descarga (R$/t)</th><th class="text-right">Desc. Ind.</th></tr>
+                    <tr><th>NF</th><th>PESO (KG)</th><th>DESCARGA</th><th>DESC.IND</th></tr>
                 </thead>
                 <tbody>
                 {{range $t.Linhas}}
                 <tr data-copiar>
-                    <td class="font-mono">{{.Numero}}{{if not .NoPainel}}<span class="wms-desc-espera" title="Ainda não está na tela principal: os dados ficam guardados por até 7 dias">aguarda painel</span>{{end}}</td>
-                    <td class="text-right font-mono" data-v="{{.Peso}}">{{.Peso}}</td>
-                    <td class="text-right font-mono" data-v="{{.Ton}}">{{or .Ton "—"}}</td>
-                    <td class="text-right font-mono" data-v="{{or .Valor .Aviso}}">{{if .Valor}}{{.Valor}}{{else}}<span class="wms-desc-aviso{{if .SemTon}} sem-ton{{end}}">{{.Aviso}}</span>{{end}}</td>
+                    <td class="wms-desc-nf" data-v="{{.Numero}}">{{.Numero}}{{if not .NoPainel}}<span class="wms-desc-espera" title="Ainda não está na tela principal: os dados ficam guardados por até 7 dias">aguarda painel</span>{{end}}</td>
+                    <td class="wms-desc-n" data-v="{{.Peso}}">{{.Peso}}</td>
+                    <td class="wms-desc-n" data-v="{{.Ton}}">{{or .Ton "—"}}</td>
+                    <td class="wms-desc-n" data-v="{{or .Valor .Aviso}}">{{if .Valor}}{{.Valor}}{{else}}<span class="wms-desc-aviso{{if .Zero}} zero{{end}}">{{.Aviso}}</span>{{end}}</td>
                 </tr>
                 {{end}}
                 </tbody>
-                <tfoot><tr><td>Total</td><td class="text-right font-mono">{{$t.TotalPeso}}</td><td></td><td class="text-right font-mono">{{$t.TotalValor}}</td></tr></tfoot>
-            </table></div>
-            {{with $t.ForaDoPainel}}<p class="text-[11.5px] text-ink-faint mt-2.5">NF {{.}}: ainda não estão na tela principal. Os dados ficam guardados por até 7 dias e são gravados (com a descarga) quando elas aparecerem.</p>{{end}}
-            {{with $t.Ilegiveis}}<p class="text-[11.5px] text-[#FCD34D] mt-1.5">{{.}} PDF(s) não puderam ser lidos.</p>{{end}}
+                <tfoot><tr><td>Total</td><td class="wms-desc-n">{{$t.TotalPeso}}</td><td></td><td class="wms-desc-n">{{$t.TotalValor}}</td></tr></tfoot>
+            </table>
+            {{with $t.ForaDoPainel}}<p class="wms-desc-nota">NF {{.}}: ainda não estão na tela principal; os dados ficam guardados por até 7 dias e são gravados quando elas aparecerem.</p>{{end}}
+            {{with $t.Ilegiveis}}<p class="wms-desc-nota text-[#FCD34D]">{{.}} PDF(s) não puderam ser lidos.</p>{{end}}
         </div>
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Fechar</button>
             <button type="button" class="btn btn-accent" data-copiar-tabela="#wmsDescTabela">{{icon "copiar"}}Copiar dados</button>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "wms_descarga_espera"}}{{$t := .Data}}
+<div class="overlay" data-modal="wmsDescarga" data-lock role="dialog" aria-modal="true" aria-label="Cálculo da descarga"
+    hx-get="/wms/faturamento/resultado?carga={{$t.CargaID}}&espera=1" hx-trigger="every 4s" hx-target="this" hx-swap="outerHTML">
+    <div class="panel wms-desc">
+        {{template "modal_head_wms" (dict "title" "Cálculo da descarga" "sub" $t.Sub)}}
+        <div class="panel-body">
+            <div class="wms-espera" role="status">
+                <span class="wms-espera-gira" aria-hidden="true"></span>
+                <div>
+                    <div class="wms-espera-tit">Aguardando o cadastro do Valor de Descarga</div>
+                    <p>O administrador recebeu o pedido de cadastro {{if eq (len $t.Espera) 1}}do cliente{{else}}dos clientes{{end}} <b>{{range $i, $c := $t.Espera}}{{if $i}}, {{end}}{{$c}}{{end}}</b>. O cálculo aparece aqui assim que o valor for cadastrado.</p>
+                    <p class="wms-desc-nota">Se fechar, o cálculo fica no detalhe da carga (Faturamento → Cálculo da descarga).</p>
+                </div>
+            </div>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Fechar</button>
         </div>
     </div>
 </div>

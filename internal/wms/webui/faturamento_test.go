@@ -184,17 +184,32 @@ func TestFaturamentoComNotas(t *testing.T) {
 		t.Errorf("sem nota lida: %d %s", r.code, r.trig)
 	}
 
-	// As três notas: carimba, grava no painel e calcula a descarga.
+	// As três notas: carimba e grava no painel; o cliente B não tem R$/t, e o
+	// resultado espera o cadastro (a janela de espera consulta sozinha).
 	r := fat.enviarNotas(id, map[string][]byte{
 		"a.pdf": danfePDF("000.090.792", "6101 VENDAS", "01.060.735/0004-16", "12.113,790"),
 		"b.pdf": danfePDF("000.090.793", "6101 VENDAS", "01.060.735/0004-16", "5.258,080"),
 		"c.pdf": danfePDF("000.090.794", "6101 VENDAS", "11.222.333/0001-81", "10.114,590"),
 	})
-	if r.code != 200 || !faturado() || !strings.Contains(r.body, "CALCULO DESCARGA") || !strings.Contains(r.body, "R$ 484,55") ||
-		!strings.Contains(r.body, "R$ 210,32") || !strings.Contains(r.body, "40,000") || !strings.Contains(r.body, "R$ 694,87") ||
-		!strings.Contains(r.body, aslamops.MsgSemTon) || !strings.Contains(r.body, "NF 90794: ainda não estão na tela principal") ||
-		!strings.Contains(r.body, `data-copiar-tabela="#wmsDescTabela"`) || !strings.Contains(r.trig, `"warning"`) || !strings.Contains(r.trig, "wms-recarregar") {
+	if r.code != 200 || !faturado() || strings.Contains(r.body, "CALCULO DESCARGA") || !strings.Contains(r.body, "Aguardando o cadastro do Valor de Descarga") ||
+		!strings.Contains(r.body, "11.222.333/0001-81") || !strings.Contains(r.body, `hx-get="/wms/faturamento/resultado?carga=`+id+`&espera=1"`) ||
+		!strings.Contains(r.trig, `"warning"`) || !strings.Contains(r.trig, "wms-recarregar") || !strings.Contains(r.trig, "Aguardando o cadastro do Valor de Descarga.") {
 		t.Fatalf("faturamento: %d %s\n%s", r.code, r.trig, r.body)
+	}
+	// A consulta da espera: enquanto o cadastro não chega, nada muda na tela.
+	resultado := func(espera bool) (int, string, string, string) {
+		u := "/wms/faturamento/resultado?carga=" + id
+		if espera {
+			u += "&espera=1"
+		}
+		rec := fat.do("GET", u, nil, "", true)
+		return rec.Code, rec.Header().Get("HX-Reswap"), rec.Header().Get("HX-Trigger"), rec.Body.String()
+	}
+	if code, swap, _, _ := resultado(true); code != 200 || swap != "none" {
+		t.Errorf("espera antes do cadastro: %d %q", code, swap)
+	}
+	if b := adm.do("GET", "/wms/cargas/"+id, nil, "", true).Body.String(); !strings.Contains(b, `hx-get="/wms/faturamento/resultado?carga=`+id+`"`) {
+		t.Error("detalhe da carga sem o Cálculo da descarga")
 	}
 	trips, _ := st.Trips(ctx, store.Comp{Ano: 2026, Mes: 10})
 	if l := trips[0]; l.GastosDescargas == nil || *l.GastosDescargas != 694.87 || l.Peso == nil || *l.Peso != 17371.87 || l.DataHoraNfe == nil {
@@ -222,10 +237,29 @@ func TestFaturamentoComNotas(t *testing.T) {
 		strings.Contains(b, clienteA) {
 		t.Fatalf("janela de pedidos:\n%s", b)
 	}
-	// O R$/t do B é cadastrado: a 90794 recebe a descarga (ainda fora do painel).
-	v := url.Values{"cnpj": {clienteB}, "v_" + clienteB: {"V"}, "r_" + clienteB: {"R"}, "d_" + clienteB: {"30"}}
+	// O administrador grava o B sem descarga (vazio): a espera continua.
+	v := url.Values{"cnpj": {clienteB}, "v_" + clienteB: {"V"}, "r_" + clienteB: {"R"}, "d_" + clienteB: {""}}
+	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 {
+		t.Fatalf("gravar sem descarga: %d", rec.Code)
+	}
+	if _, swap, _, _ := resultado(true); swap != "none" {
+		t.Error("a espera terminou sem o valor da descarga")
+	}
+	// Agora com 0: a espera vira a tabela, com "Sem Valor de Descarga!".
+	v.Set("d_"+clienteB, "0")
 	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Descarga de 1 nota(s) do Faturamento") {
-		t.Errorf("gravar o R$/t: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+		t.Errorf("gravar o R$/t 0: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	code, swap, trig, b := resultado(true)
+	if code != 200 || swap == "none" || !strings.Contains(b, "CALCULO DESCARGA") || !strings.Contains(b, "R$ 484,55") || !strings.Contains(b, "R$ 210,32") ||
+		!strings.Contains(b, "40,000") || !strings.Contains(b, "R$ 694,87") || !strings.Contains(b, aslamops.MsgSemValor) ||
+		!strings.Contains(b, "NF 90794: ainda não estão na tela principal") || !strings.Contains(b, `data-copiar-tabela="#wmsDescTabela"`) ||
+		!strings.Contains(trig, "Sem Valor de Descarga!") || !strings.Contains(trig, `"warning"`) {
+		t.Fatalf("tabela depois do cadastro: %d %q %s\n%s", code, swap, trig, b)
+	}
+	// Do detalhe da carga, a mesma tabela.
+	if _, _, _, b := resultado(false); !strings.Contains(b, "CALCULO DESCARGA") {
+		t.Error("o detalhe não abre a tabela")
 	}
 	if rec := adm.do("GET", "/admin/clientes/pedidos", nil, "", true); rec.Header().Get("HX-Reswap") != "none" {
 		t.Error("o pedido continua depois do cadastro")
@@ -241,7 +275,7 @@ func TestFaturamentoComNotas(t *testing.T) {
 		t.Fatal(err)
 	}
 	trips, _ = st.Trips(ctx, store.Comp{Ano: 2026, Mes: 10})
-	if l := trips[1]; l.GastosDescargas == nil || *l.GastosDescargas != 303.44 || l.Peso == nil || *l.Peso != 10114.59 {
+	if l := trips[1]; l.GastosDescargas == nil || *l.GastosDescargas != 0 || l.Peso == nil || *l.Peso != 10114.59 {
 		t.Errorf("a nota que chegou depois: descarga %v peso %v", l.GastosDescargas, l.Peso)
 	}
 }
