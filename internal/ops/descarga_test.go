@@ -14,7 +14,8 @@ import (
 // Faturamento do WMS: a descarga de cada nota é o peso bruto em toneladas ×
 // o R$/t do cliente; a linha do painel recebe a soma das notas dela; a nota
 // de cliente sem R$/t espera o cadastro; a que não está no painel espera
-// por ele (até 7 dias); a remessa entra pela venda que ela entrega.
+// por ele (até 7 dias); a venda à ordem (6118) não é registrada, e a
+// remessa (6923) entra pela venda que ela entrega.
 func TestFaturamentoDescarga(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
@@ -40,8 +41,8 @@ func TestFaturamentoDescarga(t *testing.T) {
 		return &danfe.Record{Arquivo: num + ".pdf", NumeroNf: num, Chave: strings.Repeat("5", 30) + strings.Repeat("0", 14-len(num)) + num,
 			Unidade: "Sinop", PesoBruto: domain.FloatPtr(peso), Protocolo: &hora, NroPedido: "P" + num, Cfop: cfop, DestCNPJ: dest, Placas: map[string]bool{}}
 	}
+	// Como na DANFE real: só a venda cita a remessa.
 	remessa := nota("90854", "6923", recebe, 1720.356)
-	remessa.RefVenda = "90853"
 	venda := nota("90853", "6118", comprou, 1720.356)
 	venda.RefRemessa = "90854"
 	tons := map[string]*float64{clienteA: domain.FloatPtr(40), recebe: domain.FloatPtr(10)}
@@ -73,10 +74,9 @@ func TestFaturamentoDescarga(t *testing.T) {
 		}
 		got = append(got, x)
 	}
-	want := "90792=484,55 | 90793=210,32 | 90794=- sem R$/t | 90795=40,00 fora do painel | 90796=- (exportação) fora do painel | " +
-		"90853=- (venda com remessa: o cliente vem na nota de remessa) | 90854=17,20"
-	if strings.Join(got, " | ") != want {
-		t.Fatalf("tabela:\n%s\nquer:\n%s", strings.Join(got, " | "), want)
+	want := "90792=484,55 | 90793=210,32 | 90794=- sem R$/t | 90795=40,00 fora do painel | 90796=- (exportação) fora do painel | 90854=17,20"
+	if strings.Join(got, " | ") != want || strings.Join(f.VendasAOrdem, ",") != "90853" {
+		t.Fatalf("tabela:\n%s\nquer:\n%s\nvendas à ordem: %v", strings.Join(got, " | "), want, f.VendasAOrdem)
 	}
 	// O peso total é o das notas com descarga (sem a do cliente B, ainda
 	// sem R$/t, a exportação e a venda com remessa).
@@ -109,9 +109,14 @@ func TestFaturamentoDescarga(t *testing.T) {
 	if a := trips[0]; a.Peso == nil || *a.Peso != 17371.87 || a.Pedido != "P90792-P90793" {
 		t.Errorf("autorização/peso/pedido da linha: %v %q", a.Peso, a.Pedido)
 	}
+	// A linha que cita só a venda à ordem recebe o peso e o pedido da
+	// remessa; a venda não fica registrada no Faturamento.
+	if v := trips[2]; v.Documento != "90853" || v.Peso == nil || *v.Peso != 1720.356 || v.Pedido != "P90854" {
+		t.Errorf("linha da venda à ordem: %q peso %v pedido %q", v.Documento, domain.FormatNumberBR(*v.Peso, 3), v.Pedido)
+	}
 
 	// O resultado da carga espera o R$/t do cliente B.
-	if fc, err := FaturamentoDaCarga(ctx, s, 77); err != nil || fc == nil || !fc.Esperando() || len(fc.Notas) != 7 {
+	if fc, err := FaturamentoDaCarga(ctx, s, 77); err != nil || fc == nil || !fc.Esperando() || len(fc.Notas) != 6 {
 		t.Fatalf("resultado da carga antes do cadastro: %+v %v", fc, err)
 	}
 	// O R$/t do cliente B é cadastrado: a nota dele recebe a descarga e a
@@ -155,5 +160,17 @@ func TestFaturamentoDescarga(t *testing.T) {
 	}
 	if _, err := ImportarFaturamento(ctx, s, actor, nil, tons, "AE77", 77); err == nil {
 		t.Error("sem notas: devia recusar")
+	}
+	// Só a venda à ordem: nada é registrado, e o Faturamento é recusado.
+	if _, err := ImportarFaturamento(ctx, s, actor, []*danfe.Record{nota("90900", "6118", comprou, 900)}, tons, "AE77", 77); err == nil ||
+		!strings.Contains(err.Error(), "NF 90900: venda à ordem (CFOP 6118)") {
+		t.Errorf("só a venda à ordem: %v", err)
+	}
+	// O Faturamento da carga refeito: o resultado é só o da nova importação.
+	if _, err := ImportarFaturamento(ctx, s, actor, []*danfe.Record{nota("90901", "6101", clienteA, 1000)}, tons, "AE77", 77); err != nil {
+		t.Fatal(err)
+	}
+	if fc, _ := FaturamentoDaCarga(ctx, s, 77); fc == nil || len(fc.Notas) != 1 || fc.Notas[0].Numero != "90901" {
+		t.Errorf("Faturamento refeito: %+v", fc)
 	}
 }

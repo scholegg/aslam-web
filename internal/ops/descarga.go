@@ -51,6 +51,7 @@ type Faturamento struct {
 	SemTon       []string // CNPJs de clientes sem R$/t (à espera do cadastro)
 	Zerados      []string // CNPJs de clientes com R$/t 0
 	ForaDoPainel []string // NFs que ainda não estão no painel
+	VendasAOrdem []string // NFs de venda à ordem (CFOP 6118...), não registradas
 	// ArquivosIlegiveis: PDFs que o leitor não abriu (quem lê preenche).
 	ArquivosIlegiveis int
 }
@@ -134,13 +135,25 @@ func descargaDaNota(n *danfe.Record, ton map[string]*float64, carga string, carg
 // a descarga de cada uma e, nas linhas do painel que já as citam,
 // autorização, peso, pedido e o Valor Descarga (a soma das notas da linha).
 // As que ainda não estão no painel ficam à espera. Na mesma passada, as
-// notas de antes que esperavam o painel são tentadas de novo.
+// notas de antes que esperavam o painel são tentadas de novo. A venda à
+// ordem não é registrada (semVendaAOrdem), e o resultado da carga passa a
+// ser só o desta importação.
 func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor, notas []*danfe.Record, ton map[string]*float64, carga string, cargaID int64) (*Faturamento, error) {
 	if len(notas) == 0 {
 		return nil, Userf("Nenhuma nota fiscal foi lida nos PDFs.")
 	}
-	f := &Faturamento{}
+	notas, vendas := semVendaAOrdem(notas)
+	if len(notas) == 0 {
+		return nil, Userf("NF %s: venda à ordem (CFOP 6118), que não entra no Faturamento. Importe a nota de remessa (CFOP 6923) da carga.",
+			strings.Join(vendas, ", "))
+	}
+	f := &Faturamento{VendasAOrdem: vendas}
 	err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		// Faturamento refeito na carga: as notas da importação de antes
+		// saem do resultado dela (a descarga já gravada no painel fica).
+		if err := tx.SoltarDescargasDaCarga(cargaID); err != nil {
+			return err
+		}
 		vistas := map[string]bool{}
 		var ds []*store.DescargaNF
 		for _, n := range notas {
@@ -166,14 +179,39 @@ func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor,
 		for _, d := range ds {
 			f.somar(*d, noPainel[d.ID])
 		}
-		return tx.Audit(store.AuditEntry{Acao: "faturamento_wms", Detalhe: fmt.Sprintf(
-			"Faturamento do WMS (AE %s): %d nota(s), %d no painel, %d à espera do painel; descarga calculada R$ %s",
-			carga, len(f.Notas), len(f.Notas)-len(f.ForaDoPainel), len(f.ForaDoPainel), domain.FormatNumberBR(f.TotalValor, 2))})
+		detalhe := fmt.Sprintf("Faturamento do WMS (AE %s): %d nota(s), %d no painel, %d à espera do painel; descarga calculada R$ %s",
+			carga, len(f.Notas), len(f.Notas)-len(f.ForaDoPainel), len(f.ForaDoPainel), domain.FormatNumberBR(f.TotalValor, 2))
+		if len(vendas) > 0 {
+			detalhe += "; venda à ordem não registrada: NF " + strings.Join(vendas, ", ")
+		}
+		return tx.Audit(store.AuditEntry{Acao: "faturamento_wms", Detalhe: detalhe})
 	})
 	if err != nil {
 		return nil, err
 	}
 	return f, nil
+}
+
+// semVendaAOrdem tira do lote as vendas à ordem (5118/5119/6118/6119): não
+// entram no Faturamento, porque a descarga e o peso são os da nota de
+// remessa (5923/6923), que vai para quem recebe. A remessa do par guarda o
+// nº da venda: a linha do painel pode citar só a venda.
+func semVendaAOrdem(notas []*danfe.Record) ([]*danfe.Record, []string) {
+	for venda, remessa := range parearVendaRemessa(notas) {
+		if remessa.RefVenda == "" {
+			remessa.RefVenda = venda.NumeroNf
+		}
+	}
+	var resto []*danfe.Record
+	var vendas []string
+	for _, n := range notas {
+		if !n.IsVendaAOrdem() {
+			resto = append(resto, n)
+		} else if !contains(vendas, n.NumeroNf) {
+			vendas = append(vendas, n.NumeroNf)
+		}
+	}
+	return resto, vendas
 }
 
 // aplicarEspera grava no painel as notas do Faturamento que ainda o
@@ -186,6 +224,7 @@ func aplicarEspera(tx *store.Tx) (map[int64]bool, error) {
 	}
 	recs := make([]*danfe.Record, 0, len(espera))
 	porRec := map[*danfe.Record]store.DescargaNF{}
+	var vendas []*danfe.Record
 	for _, d := range espera {
 		var n danfe.Record
 		if err := json.Unmarshal([]byte(d.Dados), &n); err != nil {
@@ -193,9 +232,19 @@ func aplicarEspera(tx *store.Tx) (map[int64]bool, error) {
 		}
 		recs = append(recs, &n)
 		porRec[&n] = d
+		// A venda à ordem não é registrada; a linha que cita só ela recebe
+		// a remessa (peso e pedido da remessa, como no Importar DANFE).
+		if n.IsRemessa() && d.NumeroVenda != "" {
+			cfop := "6118"
+			if n.Cfop == "5923" {
+				cfop = "5118"
+			}
+			vendas = append(vendas, &danfe.Record{Arquivo: n.Arquivo, NumeroNf: d.NumeroVenda, Unidade: n.Unidade, Protocolo: n.Protocolo,
+				Cfop: cfop, RefRemessa: n.NumeroNf, Placas: n.Placas})
+		}
 	}
 	res := novoResultado(0)
-	if _, err := aplicarNoPainel(tx, recs, res); err != nil {
+	if _, err := aplicarNoPainel(tx, append(recs[:len(recs):len(recs)], vendas...), res); err != nil {
 		return nil, err
 	}
 	fora := map[string]bool{}

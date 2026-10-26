@@ -156,6 +156,9 @@ func (m *Modulo) faturamento(q *req) {
 	c = m.concluirSeCompleta(ctx, q.quem().Autor(), c)
 	t := montarTabelaDescarga(c, f)
 	msg := fmt.Sprintf("Faturamento registrado às %s · %d nota(s) fiscal(is) importada(s).", t.Hora, len(f.Notas))
+	if len(f.VendasAOrdem) > 0 {
+		msg += " NF " + strings.Join(f.VendasAOrdem, ", ") + ": venda à ordem (CFOP 6118), não registrada; vale a remessa (6923)."
+	}
 	m.responderDescarga(q, t, map[string]any{"wms-recarregar": true, "modal-fechar": "wmsCarga"}, msg)
 }
 

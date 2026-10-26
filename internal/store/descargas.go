@@ -125,6 +125,16 @@ func (tx *Tx) DescargasForaDoPainel() ([]DescargaNF, error) {
 	return lerDescargas(tx.ctx, tx, "WHERE no_painel = 0 ORDER BY id")
 }
 
+// SoltarDescargasDaCarga: o Faturamento da carga foi refeito; as notas da
+// importação de antes saem do resultado dela (ficam no banco, sem carga).
+func (tx *Tx) SoltarDescargasDaCarga(cargaID int64) error {
+	if cargaID <= 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.descargas SET carga_id = 0 WHERE carga_id = ?", cargaID)
+	return err
+}
+
 // MarcarNoPainel: autorização, peso e pedido destas notas já estão no painel.
 func (tx *Tx) MarcarNoPainel(ids []int64) error {
 	for _, id := range ids {
