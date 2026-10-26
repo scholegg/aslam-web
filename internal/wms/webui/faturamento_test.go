@@ -303,7 +303,7 @@ func TestTabelaDescargaSoComValor(t *testing.T) {
 	for _, l := range tab.Linhas {
 		nums = append(nums, l.Numero+"="+l.Valor)
 	}
-	if strings.Join(nums, " ") != "1=R$ 25,44 5=R$ 17,20" || tab.TotalPeso != "3.416,16" || !tab.SemValor || tab.ForaDoPainel != "5" {
+	if strings.Join(nums, " ") != "1=25,44 5=17,20" || tab.TotalPeso != "3.416,16" || !tab.SemValor || tab.ForaDoPainel != "5" {
 		t.Errorf("tabela: %v peso %s semValor %v fora %q", nums, tab.TotalPeso, tab.SemValor, tab.ForaDoPainel)
 	}
 	// Todas sem valor: nenhuma linha.

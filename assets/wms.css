@@ -233,7 +233,7 @@
 
 /* ─────────────────────────────────────────────────────────────
    FATURAMENTO COM AS NOTAS FISCAIS: o aviso "Importe as Notas Fiscais" e
-   a tabela CALCULO DESCARGA (no esquema da planilha: faixa do título,
+   a tabela CALCULO DESCARGA (no visual da planilha: faixa do título,
    cabeçalho e total), para copiar.
    ───────────────────────────────────────────────────────────── */
 @layer components {
@@ -242,17 +242,20 @@
     .wms-desc { width: max-content; min-width: min(440px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
     .wms-desc .panel-body { overflow-x: auto; }
     .wms-desc-alerta { margin-bottom: 10px; }
-    .wms-desc-tab { width: max-content; border-collapse: collapse; font-size: 12px; line-height: 1.35; }
-    .wms-desc-tab th, .wms-desc-tab td { padding: 4px 9px; border: 1px solid rgba(255,255,255,.22); white-space: nowrap; }
-    .wms-desc-tab .wms-desc-tit { text-align: center; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: #fff; background: #1F4E79; }
-    .wms-desc-tab thead tr + tr th { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-align: center; color: #D1FAE5; background: rgba(52,211,153,.16); }
-    .wms-desc-tab tbody td { color: #fff; }
-    .wms-desc-tab .wms-desc-nf { font-family: var(--font-mono, ui-monospace, monospace); }
-    .wms-desc-tab .wms-desc-n { text-align: right; font-family: var(--font-mono, ui-monospace, monospace); }
-    .wms-desc-tab tbody tr:hover td { background: rgba(255,255,255,.03); }
-    .wms-desc-tab tfoot td { font-weight: 700; color: #fff; background: rgba(96,165,250,.22); }
-    .wms-desc-espera { margin-left: 6px; padding: 0 5px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 600;
-        color: #FCD34D; background: rgba(245,158,11,.14); }
+    /* A tabela no visual da planilha: faixa azul do título, cabeçalho verde,
+       corpo branco com grade preta, total azul-claro e o R$ do valor à
+       esquerda da célula (formato contábil). */
+    .wms-desc-tab { width: max-content; border-collapse: collapse; background: #fff; color: #000;
+        font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 13px; line-height: 17px; font-variant-numeric: tabular-nums; }
+    .wms-desc-tab th, .wms-desc-tab td { padding: 2px 6px; border: 1px solid #000; white-space: nowrap; }
+    .wms-desc-tab .wms-desc-tit { padding: 3px 6px; text-align: center; font-size: 15px; font-weight: 700; color: #fff; background: #255E82; }
+    .wms-desc-tab thead tr + tr th { text-align: center; font-weight: 700; color: #000; background: #B5E3A2; }
+    .wms-desc-tab .wms-desc-n { text-align: right; }
+    .wms-desc-tab .wms-desc-rs { min-width: 92px; }
+    .wms-desc-tab .wms-desc-rs .rs { float: left; margin-right: 12px; }
+    .wms-desc-tab tfoot td { text-align: center; font-weight: 700; color: #000; background: #79A4DD; }
+    .wms-desc-espera { margin-right: 6px; padding: 0 5px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 600;
+        color: #7F6000; background: #FFF2CC; }
     .wms-desc-nota { max-width: 440px; margin-top: 8px; font-size: 11px; color: var(--color-ink-faint); }
 
     /* Espera pelo cadastro do Valor de Descarga. */

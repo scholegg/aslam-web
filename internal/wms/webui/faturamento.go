@@ -24,7 +24,8 @@ import (
 
 const campoFaturamento = "h_faturamento"
 
-// LinhaDescarga: uma nota com valor de descarga na tabela, já formatada.
+// LinhaDescarga: uma nota com valor de descarga na tabela, já formatada
+// (o valor sem o "R$", que a tabela põe à esquerda da célula).
 type LinhaDescarga struct {
 	Numero, Peso, Ton, Valor string
 	NoPainel                 bool
@@ -66,7 +67,7 @@ func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga 
 		if !n.ComDescarga() {
 			continue
 		}
-		l := LinhaDescarga{Numero: n.Numero, Valor: "R$ " + domain.FormatNumberBR(*n.Valor, 2), NoPainel: n.NoPainel}
+		l := LinhaDescarga{Numero: n.Numero, Valor: domain.FormatNumberBR(*n.Valor, 2), NoPainel: n.NoPainel}
 		if n.Peso != nil {
 			l.Peso = domain.FormatNumberBR(*n.Peso, 2)
 		}
