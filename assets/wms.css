@@ -254,8 +254,6 @@
     .wms-desc-tab .wms-desc-rs { min-width: 92px; }
     .wms-desc-tab .wms-desc-rs .rs { float: left; margin-right: 12px; }
     .wms-desc-tab tfoot td { text-align: center; font-weight: 700; color: #000; background: #79A4DD; }
-    .wms-desc-espera { margin-right: 6px; padding: 0 5px; border-radius: 999px; font-family: var(--font-sans, inherit); font-size: 9.5px; font-weight: 600;
-        color: #7F6000; background: #FFF2CC; }
     .wms-desc-nota { max-width: 440px; margin-top: 8px; font-size: 11px; color: var(--color-ink-faint); }
 
     /* Espera pelo cadastro do Valor de Descarga. */

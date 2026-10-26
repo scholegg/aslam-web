@@ -167,7 +167,7 @@
             { alvo: '.wms-table tbody .wms-reg', titulo: 'Registrar horário',
                 texto: 'Grava o horário agora. Só aparece para o grupo que aponta aquele horário, na ordem das etapas.' },
             { alvo: '.wms-table tbody [data-faturamento]', titulo: 'Faturamento com as notas fiscais',
-                texto: 'O relógio do Faturamento pede as notas fiscais (DANFEs em PDF) da carga. Ao importá-las, o horário é registrado, as notas vão para a tela principal (autorização, peso e pedido) e a descarga de cada uma é calculada pelo R$/t do cliente. A tabela CALCULO DESCARGA tem "Copiar dados" para colar na planilha. Cliente sem o valor por tonelada: a tela espera o administrador cadastrar a descarga e mostra a tabela assim que ela chega; descarga 0 aparece como "Sem Valor de Descarga!". Fechada a espera, o cálculo fica no detalhe da carga.' },
+                texto: 'O relógio do Faturamento pede as notas fiscais (DANFEs em PDF) da carga. Ao importá-las, o horário é registrado, as notas vão para a tela principal (autorização, peso e pedido) e a descarga de cada uma é calculada pelo R$/t do cliente. A tabela CALCULO DESCARGA mostra as notas com descarga e o total. Cliente sem o valor por tonelada: a tela espera o administrador cadastrar a descarga e mostra a tabela assim que ela chega; descarga 0 aparece como "Sem Valor de Descarga!". Fechada a espera, o cálculo fica no detalhe da carga.' },
             { alvo: '.wms-table tbody .wms-in', titulo: 'Edição na linha',
                 texto: 'Os campos que o seu grupo edita ficam abertos na linha: o valor grava ao sair do campo ou com [Enter].' },
             { alvo: '.wms-table tbody .wms-cte', titulo: 'CTe do frete',

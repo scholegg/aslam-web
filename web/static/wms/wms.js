@@ -374,36 +374,6 @@
         form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
     }
 
-    // "Copiar dados" de uma tabela: as linhas marcadas (data-copiar), com as
-    // colunas separadas por tabulação, para colar na planilha.
-    document.addEventListener('click', e => {
-        const b = e.target.closest('[data-copiar-tabela]');
-        if (!b) return;
-        const tab = $(b.dataset.copiarTabela);
-        if (!tab) return;
-        const texto = $$('tr[data-copiar]', tab).map(tr => Array.from(tr.cells)
-            .map(td => (td.dataset.v !== undefined ? td.dataset.v : td.firstChild ? td.firstChild.textContent : td.textContent).trim())
-            .join('\t')).join('\n');
-        const ok = () => toast('Dados copiados: cole na planilha.', 'success');
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(texto).then(ok, () => copiarAntigo(texto) && ok());
-        } else if (copiarAntigo(texto)) ok();
-    });
-    function copiarAntigo(texto) {
-        const ta = document.createElement('textarea');
-        ta.value = texto;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        let feito = false;
-        try { feito = document.execCommand('copy'); } catch (err) { feito = false; }
-        ta.remove();
-        if (!feito) toast('Não foi possível copiar: selecione a tabela e use Ctrl+C.', 'warning');
-        return feito;
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'wms') { initTela(); initFaturamento(); }
         if (page.indexOf('wms_admin') === 0) {

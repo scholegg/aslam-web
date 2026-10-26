@@ -28,7 +28,6 @@ const campoFaturamento = "h_faturamento"
 // (o valor sem o "R$", que a tabela põe à esquerda da célula).
 type LinhaDescarga struct {
 	Numero, Peso, Ton, Valor string
-	NoPainel                 bool
 }
 
 // TabelaDescarga: a janela CALCULO DESCARGA (ou a espera pelo cadastro).
@@ -40,7 +39,6 @@ type TabelaDescarga struct {
 	SemValor              bool     // algum cliente com R$/t 0
 	MsgSemValor           string   // "Sem Valor de Descarga!"
 	Espera                []string // esperando o cadastro: os CNPJs
-	ForaDoPainel          string   // das linhas: "90795, 90796"
 	Ilegiveis             int
 }
 
@@ -62,24 +60,19 @@ func montarTabelaDescarga(c *wms.Carga, f *aslamops.Faturamento) TabelaDescarga 
 		t.Hora = h.Format("15:04")
 		t.Sub += " · Faturamento registrado às " + t.Hora
 	}
-	var fora []string
 	for _, n := range f.Notas {
 		if !n.ComDescarga() {
 			continue
 		}
-		l := LinhaDescarga{Numero: n.Numero, Valor: domain.FormatNumberBR(*n.Valor, 2), NoPainel: n.NoPainel}
+		l := LinhaDescarga{Numero: n.Numero, Valor: domain.FormatNumberBR(*n.Valor, 2)}
 		if n.Peso != nil {
 			l.Peso = domain.FormatNumberBR(*n.Peso, 2)
 		}
 		if n.Ton != nil {
 			l.Ton = domain.FormatNumberBR(*n.Ton, 3)
 		}
-		if !n.NoPainel {
-			fora = append(fora, n.Numero)
-		}
 		t.Linhas = append(t.Linhas, l)
 	}
-	t.ForaDoPainel = strings.Join(fora, ", ")
 	return t
 }
 

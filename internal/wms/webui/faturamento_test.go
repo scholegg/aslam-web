@@ -253,10 +253,10 @@ func TestFaturamentoComNotas(t *testing.T) {
 	}
 	code, swap, trig, b := resultado(true)
 	if code != 200 || swap == "none" || !strings.Contains(b, "CALCULO DESCARGA") || !strings.Contains(b, "<th>NFe</th><th>PESO (KG)</th><th>R$/Ton</th><th>VALOR DESCARGA</th>") ||
-		!strings.Contains(b, "R$ 484,55") || !strings.Contains(b, "R$ 210,32") || !strings.Contains(b, "40,000") ||
+		!strings.Contains(b, `R$</span>484,55`) || !strings.Contains(b, `R$</span>210,32`) || !strings.Contains(b, "40,000") ||
 		!strings.Contains(b, "17.371,87") || !strings.Contains(b, "R$ 694,87") || !strings.Contains(b, aslamops.MsgSemValor) ||
-		strings.Contains(b, "90794") || strings.Contains(b, "10.114,59") || strings.Contains(b, `data-v="0,000"`) ||
-		!strings.Contains(b, `data-copiar-tabela="#wmsDescTabela"`) ||
+		strings.Contains(b, "90794") || strings.Contains(b, "10.114,59") || strings.Contains(b, `>0,000<`) ||
+		strings.Contains(b, "Copiar dados") || strings.Contains(b, "aguarda painel") || strings.Contains(b, "ainda não estão na tela principal") ||
 		!strings.Contains(trig, "Sem Valor de Descarga!") || !strings.Contains(trig, `"warning"`) {
 		t.Fatalf("tabela depois do cadastro: %d %q %s\n%s", code, swap, trig, b)
 	}
@@ -300,11 +300,11 @@ func TestFaturamentoComNotas(t *testing.T) {
 		"d.pdf": danfePDF("000.090.799", "6101 VENDAS", "01.060.735/0004-16", "1.000,000"),
 		"e.pdf": danfePDF("000.090.800", "6118 VENDA DE PRODUCAO", "11.222.333/0001-81", "500,000"),
 	})
-	if r.code != 200 || !faturado() || !strings.Contains(r.body, `data-v="90799"`) || strings.Contains(r.body, `data-v="90792"`) ||
+	if r.code != 200 || !faturado() || !strings.Contains(r.body, `>90799<`) || strings.Contains(r.body, `>90792<`) ||
 		strings.Contains(r.body, "90800") || !strings.Contains(r.trig, "1 nota(s) fiscal(is) importada(s). NF 90800: venda \\u00e0 ordem (CFOP 6118)") {
 		t.Fatalf("Faturamento refeito: %d %s\n%s", r.code, r.trig, r.body)
 	}
-	if _, _, _, b := resultado(false); !strings.Contains(b, `data-v="90799"`) || strings.Contains(b, `data-v="90792"`) || strings.Contains(b, `data-v="90793"`) {
+	if _, _, _, b := resultado(false); !strings.Contains(b, `>90799<`) || strings.Contains(b, `>90792<`) || strings.Contains(b, `>90793<`) {
 		t.Errorf("Cálculo da descarga com notas de antes:\n%s", b)
 	}
 }
@@ -329,12 +329,12 @@ func TestTabelaDescargaSoComValor(t *testing.T) {
 	for _, l := range tab.Linhas {
 		nums = append(nums, l.Numero+"="+l.Valor)
 	}
-	if strings.Join(nums, " ") != "1=25,44 5=17,20" || tab.TotalPeso != "3.416,16" || !tab.SemValor || tab.ForaDoPainel != "5" {
-		t.Errorf("tabela: %v peso %s semValor %v fora %q", nums, tab.TotalPeso, tab.SemValor, tab.ForaDoPainel)
+	if strings.Join(nums, " ") != "1=25,44 5=17,20" || tab.TotalPeso != "3.416,16" || !tab.SemValor {
+		t.Errorf("tabela: %v peso %s semValor %v", nums, tab.TotalPeso, tab.SemValor)
 	}
 	// Todas sem valor: nenhuma linha.
 	fat.Notas = fat.Notas[1:4]
-	if tab := montarTabelaDescarga(c, fat); len(tab.Linhas) != 0 || tab.ForaDoPainel != "" {
+	if tab := montarTabelaDescarga(c, fat); len(tab.Linhas) != 0 {
 		t.Errorf("sem notas com valor: %+v", tab.Linhas)
 	}
 }

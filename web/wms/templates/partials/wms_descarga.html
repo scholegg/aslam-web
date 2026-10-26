@@ -1,7 +1,7 @@
 {{/* Faturamento com as notas fiscais: a tabela CALCULO DESCARGA (o peso
-     bruto de cada nota × o R$/t do cliente), compacta e com grade, para
-     copiar, só com as notas que têm valor de descarga; e a espera pelo
-     cadastro do Valor de Descarga. */}}
+     bruto de cada nota × o R$/t do cliente), compacta e com grade, só com
+     as notas que têm valor de descarga (fecha pelo X do cabeçalho); e a
+     espera pelo cadastro do Valor de Descarga. */}}
 {{define "wms_descarga"}}{{$t := .Data}}
 <div class="overlay" data-modal="wmsDescarga" role="dialog" aria-modal="true" aria-label="Cálculo da descarga">
     <div class="panel wms-desc">
@@ -16,23 +16,18 @@
                 </thead>
                 <tbody>
                 {{range $t.Linhas}}
-                <tr data-copiar>
-                    <td class="wms-desc-n" data-v="{{.Numero}}">{{if not .NoPainel}}<span class="wms-desc-espera" title="Ainda não está na tela principal: os dados ficam guardados por até 7 dias">aguarda painel</span>{{end}}{{.Numero}}</td>
-                    <td class="wms-desc-n" data-v="{{.Peso}}">{{.Peso}}</td>
-                    <td class="wms-desc-n" data-v="{{.Ton}}">{{.Ton}}</td>
-                    <td class="wms-desc-n wms-desc-rs" data-v="R$ {{.Valor}}"><span class="rs">R$</span>{{.Valor}}</td>
+                <tr>
+                    <td class="wms-desc-n">{{.Numero}}</td>
+                    <td class="wms-desc-n">{{.Peso}}</td>
+                    <td class="wms-desc-n">{{.Ton}}</td>
+                    <td class="wms-desc-n wms-desc-rs"><span class="rs">R$</span>{{.Valor}}</td>
                 </tr>
                 {{end}}
                 </tbody>
                 <tfoot><tr><td>Total</td><td class="wms-desc-n">{{$t.TotalPeso}}</td><td></td><td class="wms-desc-n">{{$t.TotalValor}}</td></tr></tfoot>
             </table>
             {{else}}<p class="wms-desc-nota">Nenhuma nota fiscal desta carga tem valor de descarga.</p>{{end}}
-            {{with $t.ForaDoPainel}}<p class="wms-desc-nota">NF {{.}}: ainda não estão na tela principal; os dados ficam guardados por até 7 dias e são gravados quando elas aparecerem.</p>{{end}}
             {{with $t.Ilegiveis}}<p class="wms-desc-nota text-[#FCD34D]">{{.}} PDF(s) não puderam ser lidos.</p>{{end}}
-        </div>
-        <div class="panel-actions">
-            <button type="button" class="btn" data-close>Fechar</button>
-            {{if $t.Linhas}}<button type="button" class="btn btn-accent" data-copiar-tabela="#wmsDescTabela">{{icon "copiar"}}Copiar dados</button>{{end}}
         </div>
     </div>
 </div>
