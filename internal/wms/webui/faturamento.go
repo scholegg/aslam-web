@@ -163,8 +163,9 @@ func (m *Modulo) faturamento(q *req) {
 }
 
 // faturamentoResultado: GET /wms/faturamento/resultado?carga=ID, o
-// resultado do Faturamento da carga como está agora. espera=1 é a consulta
-// da janela de espera: enquanto o cadastro não chega, nada muda na tela.
+// resultado do Faturamento da carga como está agora: só as notas
+// importadas com o registro atual do horário. espera=1 é a consulta da
+// janela de espera: enquanto o cadastro não chega, nada muda na tela.
 func (m *Modulo) faturamentoResultado(q *req) {
 	id, err := strconv.ParseInt(q.r.URL.Query().Get("carga"), 10, 64)
 	if err != nil || id <= 0 {
@@ -177,13 +178,26 @@ func (m *Modulo) faturamentoResultado(q *req) {
 		m.falha(q, err)
 		return
 	}
-	f, err := m.host.FaturamentoDaCarga(ctx, id)
-	if err != nil {
-		m.host.Falha(q.w, q.r, err, http.StatusInternalServerError)
-		return
+	var f *aslamops.Faturamento
+	if !c.Vazio(campoFaturamento) {
+		if f, err = m.host.FaturamentoDaCarga(ctx, id); err != nil {
+			m.host.Falha(q.w, q.r, err, http.StatusInternalServerError)
+			return
+		}
 	}
 	if f == nil {
-		m.falha(q, wms.Errof("Nenhuma nota fiscal foi importada no Faturamento da carga %d.", id))
+		msg := fmt.Sprintf("Nenhuma nota fiscal foi importada no Faturamento da carga %d.", id)
+		if c.Vazio(campoFaturamento) {
+			msg = fmt.Sprintf("O Faturamento da carga %d não está registrado.", id)
+		}
+		if q.r.URL.Query().Get("espera") == "1" {
+			// O Faturamento foi apagado durante a espera: a janela fecha.
+			q.w.Header().Set("HX-Reswap", "none")
+			m.aviso(q, msg+" O cálculo da descarga foi cancelado.", "warning", map[string]any{"modal-fechar": "wmsDescarga"})
+			q.w.WriteHeader(http.StatusOK)
+			return
+		}
+		m.falha(q, &wms.Erro{Msg: msg})
 		return
 	}
 	if q.r.URL.Query().Get("espera") == "1" && f.Esperando() {

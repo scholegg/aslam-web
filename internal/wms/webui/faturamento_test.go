@@ -281,6 +281,32 @@ func TestFaturamentoComNotas(t *testing.T) {
 	if l := trips[1]; l.GastosDescargas == nil || *l.GastosDescargas != 0 || l.Peso == nil || *l.Peso != 10114.59 {
 		t.Errorf("a nota que chegou depois: descarga %v peso %v", l.GastosDescargas, l.Peso)
 	}
+
+	// O administrador apaga o horário do Faturamento: o Cálculo da descarga
+	// deixa de existir (e a janela de espera, se aberta, fecha).
+	c1, _ := wb.Carga(ctx, cargas[0].ID)
+	if rec := adm.post("/wms/cargas/"+id+"/campo", url.Values{"campo": {"h_faturamento"}, "valor": {""}, "orig": {c1.V["h_faturamento"]}}); rec.Code != 200 || faturado() {
+		t.Fatalf("apagar o Faturamento: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if code, _, trig, _ := resultado(false); code == 200 || !strings.Contains(trig, "n\\u00e3o est\\u00e1 registrado") {
+		t.Errorf("resultado sem Faturamento: %d %s", code, trig)
+	}
+	if code, swap, trig, _ := resultado(true); code != 200 || swap != "none" || !strings.Contains(trig, `"modal-fechar":"wmsDescarga"`) {
+		t.Errorf("espera sem Faturamento: %d %q %s", code, swap, trig)
+	}
+	// Novo registro: só as notas importadas agora (nada das de antes); a
+	// venda à ordem (6118) do lote não é registrada.
+	r = fat.enviarNotas(id, map[string][]byte{
+		"d.pdf": danfePDF("000.090.799", "6101 VENDAS", "01.060.735/0004-16", "1.000,000"),
+		"e.pdf": danfePDF("000.090.800", "6118 VENDA DE PRODUCAO", "11.222.333/0001-81", "500,000"),
+	})
+	if r.code != 200 || !faturado() || !strings.Contains(r.body, `data-v="90799"`) || strings.Contains(r.body, `data-v="90792"`) ||
+		strings.Contains(r.body, "90800") || !strings.Contains(r.trig, "1 nota(s) fiscal(is) importada(s). NF 90800: venda \\u00e0 ordem (CFOP 6118)") {
+		t.Fatalf("Faturamento refeito: %d %s\n%s", r.code, r.trig, r.body)
+	}
+	if _, _, _, b := resultado(false); !strings.Contains(b, `data-v="90799"`) || strings.Contains(b, `data-v="90792"`) || strings.Contains(b, `data-v="90793"`) {
+		t.Errorf("Cálculo da descarga com notas de antes:\n%s", b)
+	}
 }
 
 // A tabela só tem as notas com valor de descarga: exportação, venda com

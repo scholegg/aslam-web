@@ -158,6 +158,14 @@ func (m *Modulo) campoSalvar(q *req) {
 		m.falha(q, err)
 		return
 	}
+	// Faturamento apagado: as notas importadas com ele saem do Cálculo da
+	// descarga (o próximo registro traz as suas).
+	if chave == campoFaturamento && c.Vazio(campoFaturamento) {
+		if err := m.host.SoltarFaturamento(q.r, id); err != nil {
+			m.host.Falha(q.w, q.r, err, http.StatusInternalServerError)
+			return
+		}
+	}
 	c = m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c)
 	cp, _ := wms.CampoPorChave(chave)
 	if q.r.FormValue("origem") == "linha" {

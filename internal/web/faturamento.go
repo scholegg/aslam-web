@@ -118,6 +118,13 @@ func (h *Host) FaturamentoDaCarga(ctx context.Context, cargaID int64) (*ops.Fatu
 	return ops.FaturamentoDaCarga(ctx, h.s.st, cargaID)
 }
 
+// SoltarFaturamento: o horário do Faturamento da carga foi apagado; as
+// notas importadas com ele saem do resultado da carga (a descarga já
+// gravada no painel fica).
+func (h *Host) SoltarFaturamento(r *http.Request, cargaID int64) error {
+	return h.s.st.Write(r.Context(), actorOf(r), func(tx *store.Tx) error { return tx.SoltarDescargasDaCarga(cargaID) })
+}
+
 // handleClientesPedidos: a janela de cadastro de Valor de Descarga que a
 // tela principal abre para quem tem acesso total em Clientes, com os
 // clientes das notas do Faturamento que esperam o R$/t. Sem pedido, nada.
