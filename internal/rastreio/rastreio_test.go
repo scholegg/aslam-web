@@ -28,32 +28,26 @@ func pos(min int, lat, lng float64) opentech.Posicao {
 	return opentech.Posicao{Em: time.Date(2026, 10, 29, 8, 0, 0, 0, domain.Loc).Add(time.Duration(min) * time.Minute), Lat: lat, Lng: lng}
 }
 
-func TestSomarFiltros(t *testing.T) {
-	// 0,01 grau de latitude ≈ 1,112 km.
+func TestSomar(t *testing.T) {
+	// 0,01 grau de latitude ≈ 1,112 km. Toda distância entre uma posição e
+	// a anterior soma, por menor ou mais rápida que seja.
 	ps := []opentech.Posicao{
 		pos(0, -23.00, -47),
-		pos(1, -23.0001, -47), // 11 m: oscilação
-		pos(5, -23.01, -47),   // 1,112 km
-		pos(5, -23.02, -47),   // mesmo horário: repetido
-		pos(6, -25.00, -47),   // 220 km em 1 min: salto impossível
-		pos(10, -23.02, -47),  // 1,112 km a partir do último aceito
-		pos(3, -23.03, -47),   // anterior ao último: fora
+		pos(1, -23.0001, -47), // 11 m
+		pos(5, -23.01, -47),
+		pos(5, -23.02, -47),  // mesmo horário do anterior: já contado
+		pos(6, -25.00, -47),  // 221 km em 1 min
+		pos(10, -23.02, -47), // 220 km de volta
+		pos(3, -23.03, -47),  // anterior ao último: fora
 	}
 	km, ult, n := Somar(nil, ps)
-	if math.Abs(km-2.224) > 0.01 || n != 3 || ult.Lat != -23.02 || !ult.Em.Equal(ps[5].Em) {
+	if math.Abs(km-442.557) > 0.01 || n != 5 || ult.Lat != -23.02 || !ult.Em.Equal(ps[5].Em) {
 		t.Errorf("km=%.3f n=%d ult=%+v", km, n, ult)
 	}
 	// Continua do último ponto da consulta anterior.
 	km2, ult2, _ := Somar(ult, []opentech.Posicao{pos(20, -23.03, -47)})
 	if math.Abs(km2-1.112) > 0.01 || ult2.Lat != -23.03 {
 		t.Errorf("continuação: %.3f %+v", km2, ult2)
-	}
-	// Último ponto errado: dois pontos seguidos coerentes recomeçam o cálculo
-	// sem somar o salto.
-	ruim := &Ponto{Lat: -10, Lng: -47, Em: pos(0, 0, 0).Em}
-	km3, ult3, _ := Somar(ruim, []opentech.Posicao{pos(10, -23.00, -47), pos(20, -23.01, -47), pos(30, -23.02, -47)})
-	if math.Abs(km3-2.224) > 0.01 || ult3.Lat != -23.02 {
-		t.Errorf("recomeço: %.3f %+v", km3, ult3)
 	}
 }
 
