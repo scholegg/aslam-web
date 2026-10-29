@@ -20,6 +20,7 @@ import (
 
 	"aslam/internal/clientes"
 	"aslam/internal/danfe"
+	"aslam/internal/rastreio"
 	"aslam/internal/store"
 )
 
@@ -51,6 +52,7 @@ type Server struct {
 	log     *log.Logger
 	modulos []Modulo
 	cli     *clientes.Banco // Administração → Clientes (clientes.db)
+	ras     *rastreio.Banco // km percorrido das AEs (rastreio.db)
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
 	danfeMu      sync.Mutex      // um lote de DANFEs por vez

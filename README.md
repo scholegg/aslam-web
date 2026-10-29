@@ -78,6 +78,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
 | `internal/clientes`, `internal/web/clientes.go`, `assets/clientes.css` | Administração → Clientes, com banco próprio; veja abaixo |
 | `internal/averbacao`, `internal/relpdf`, `internal/xls`, `web/averbacao`, `web/static/averbacao`, `assets/averbacao.css` | Conferência da Averbação (/averbacao), sem banco; veja abaixo |
+| `internal/opentech`, `internal/rastreio`, `internal/web/rastreio.go` | Km percorrido das AEs pela OpenTech (rastreio.db) e no Mapa de Entregas; veja abaixo |
 
 ## Testes
 
@@ -117,6 +118,18 @@ O cadastro de clientes de vendas do mercado interno, num banco próprio: `client
 - **Janela de cadastro:** só os CNPJs novos abrem numa janela para o vendedor, o representante e a descarga (R$/t). O que ficar em branco é completado depois, em Editar.
 - **Tabela:** filtro em cada coluna, como o AutoFiltro de Dados completos (só esconde linhas na tela; fica na aba do navegador). Cada linha tem o botão Editar, que abre a janela do CNPJ.
 - **Acesso:** tela "Clientes" na grade de Administração → Usuários. Visualização consulta; Acesso total importa e cadastra. O modelo Administrador e quem tinha acesso total a Usuários (migração 009) recebem acesso total.
+
+## Rastreio: km percorrido das AEs (OpenTech)
+
+O km percorrido de cada viagem (AE) fica num banco próprio: `rastreio.db` (`ASLAM_RASTREIO_DB`; no Fly, `/data/rastreio.db`, com réplica no Litestream e backup diário `rastreio-AAAAMMDD-HHMMSS.db`; manual: `aslam rastreio backup -destino X.db`). A API da OpenTech está resumida em `docs/opentech-api.md`.
+
+- **Consulta:** a cada 40 minutos (`ASLAM_RASTREIO_MINUTOS`), contados da última consulta gravada (reiniciar o servidor não antecipa nem pula a consulta). Só roda com as credenciais da OpenTech no ambiente: `ASLAM_OPENTECH_USUARIO`, `ASLAM_OPENTECH_SENHA` e `ASLAM_OPENTECH_DOMINIO` (no Fly, como secrets); sem elas, o log diz "consulta à OpenTech desligada". Opcionais: `ASLAM_OPENTECH_URL` (padrão: produção), `ASLAM_OPENTECH_PAS` e `ASLAM_OPENTECH_CLIENTE` (padrão: o primeiro PAS do usuário e a primeira empresa dele). `aslam rastreio consultar` faz uma consulta na hora.
+- **AEs consultadas:** as viagens com AE da competência atual e da anterior que ainda não foram entregues; a AE entregue tem uma última leitura e é encerrada (a entregue antes de ser lida não é consultada). A AE do painel é o número da viagem na OpenTech (CDVIAG).
+- **Em cada consulta:** a posição da frota inteira numa chamada (`sgrRetornaPosicaoFrota`) e, para cada AE, as posições do cavalo desde o último ponto usado (`sgrRetornaPosicaoVeiculo`, até 24 h para trás; na primeira, desde o início da viagem) e o km que a OpenTech informa para a viagem (`sgrRetornaQuilometragemVeiculo`, em metros, somando as linhas da AE). Só entram as posições da própria AE.
+- **Km calculado:** a soma das distâncias (Haversine) entre as posições, continuando do último ponto da consulta anterior. Ficam de fora: pontos repetidos ou fora de ordem, trechos menores que 50 m (oscilação do GPS parado) e saltos mais rápidos que 150 km/h (ponto errado; dois pontos seguidos coerentes recomeçam o cálculo deles, sem somar o salto). O cálculo começa na primeira posição recebida: a parte da viagem anterior a ela não entra.
+- **Banco:** `consultas` (cada consulta, com o erro geral), `leituras` (uma por AE em cada consulta: km da OpenTech, km calculado até ali, o trecho somado, a última posição e o erro da AE) e `viagens` (o estado do cálculo de cada AE).
+- **Mapa de Entregas:** o card de cada caminhão mostra "Km percorrido: OpenTech X km · calculado Y km (hora da leitura)", ou "ainda sem leitura da OpenTech"; sem o km da OpenTech na última leitura, vale o da última que o teve.
+- **Acesso:** "Km percorrido no trajeto" na grade de Administração → Usuários (Visualização: vê o km no mapa). O modelo Administrador e quem tem acesso total a Usuários (migração 010) recebem; os demais, pela grade.
 
 ## Conferência da Averbação (/averbacao)
 

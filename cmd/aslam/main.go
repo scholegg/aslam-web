@@ -10,6 +10,8 @@
 //	aslam escoltas backup -destino arquivo.db
 //	aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
 //	aslam clientes backup -destino arquivo.db
+//	aslam rastreio backup -destino arquivo.db
+//	aslam rastreio consultar
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -37,7 +39,9 @@ import (
 	"aslam/internal/domain"
 	"aslam/internal/escoltas"
 	escoltasui "aslam/internal/escoltas/webui"
+	"aslam/internal/opentech"
 	"aslam/internal/planilha"
+	"aslam/internal/rastreio"
 	"aslam/internal/store"
 	"aslam/internal/web"
 	"aslam/internal/wms/banco"
@@ -95,11 +99,16 @@ Uso:
   aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
                                             importa as abas mensais da planilha de escoltas do RJ
   aslam clientes backup -destino arquivo.db cópia consistente do banco de clientes (Administração → Clientes)
+  aslam rastreio backup -destino arquivo.db cópia consistente do banco do rastreio (km das AEs pela OpenTech)
+  aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
 O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
 E o cadastro de clientes (Administração → Clientes): ASLAM_CLIENTES_DB (padrão dados/clientes.db).
+O km percorrido das AEs (OpenTech) fica em ASLAM_RASTREIO_DB (padrão dados/rastreio.db); a consulta
+roda a cada ASLAM_RASTREIO_MINUTOS (padrão 40) quando ASLAM_OPENTECH_USUARIO, ASLAM_OPENTECH_SENHA e
+ASLAM_OPENTECH_DOMINIO estão definidas (opcionais: ASLAM_OPENTECH_URL, ASLAM_OPENTECH_PAS, ASLAM_OPENTECH_CLIENTE).
 Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
 ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
 
@@ -136,6 +145,8 @@ func main() {
 		err = cmdEscoltas(os.Args[2:])
 	case "clientes":
 		err = cmdClientes(os.Args[2:])
+	case "rastreio":
+		err = cmdRastreio(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -186,6 +197,7 @@ func cmdServe(args []string) error {
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
 	escoltasDB := fs.String("escoltas-db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas (separado do aslam.db)")
 	clientesDB := fs.String("clientes-db", env("ASLAM_CLIENTES_DB", "dados/clientes.db"), "arquivo do banco de clientes (Administração → Clientes)")
+	rastreioDB := fs.String("rastreio-db", env("ASLAM_RASTREIO_DB", "dados/rastreio.db"), "arquivo do banco do rastreio (km das AEs pela OpenTech)")
 	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
 
@@ -216,6 +228,11 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer cb.Fechar()
+	rb, err := rastreio.Abrir(*rastreioDB)
+	if err != nil {
+		return err
+	}
+	defer rb.Fechar()
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
@@ -226,6 +243,7 @@ func cmdServe(args []string) error {
 	}
 	defer srv.Close()
 	srv.UsarClientes(cb)
+	srv.UsarRastreio(rb)
 	modWMS := webui.Novo(wmsops.Novo(wb), st, wmsassets.FS, *backupDir)
 	srv.AdicionarModulo(modWMS)
 	defer modWMS.Encerrar()
@@ -239,8 +257,15 @@ func cmdServe(args []string) error {
 		wb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		cb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		rb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	srv.IniciarFaturamento(ctx)
+	if col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), logger.Printf); err != nil {
+		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
+	} else {
+		col.Iniciar(ctx)
+		logger.Printf("rastreio: consulta à OpenTech a cada %v", col.Intervalo())
+	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
 	}
@@ -570,6 +595,72 @@ func cmdEscoltas(args []string) error {
 	default:
 		usage()
 		return fmt.Errorf("subcomando desconhecido: %s", args[0])
+	}
+	return nil
+}
+
+// coletorRastreio monta a consulta à OpenTech com as credenciais do
+// ambiente (sem elas, a consulta fica desligada).
+func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.AE, error), logf func(string, ...any)) (*rastreio.Coletor, error) {
+	cfg := opentech.Config{
+		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
+		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
+		Senha:   os.Getenv("ASLAM_OPENTECH_SENHA"),
+		Dominio: env("ASLAM_OPENTECH_DOMINIO", ""),
+		PAS:     envInt("ASLAM_OPENTECH_PAS", 0),
+		Cliente: envInt("ASLAM_OPENTECH_CLIENTE", 0),
+	}
+	if err := cfg.Validar(); err != nil {
+		return nil, err
+	}
+	intervalo := time.Duration(envInt("ASLAM_RASTREIO_MINUTOS", 40)) * time.Minute
+	return rastreio.NovoColetor(rb, opentech.Novo(cfg), aes, intervalo, logf), nil
+}
+
+// cmdRastreio: backup do rastreio.db, ou uma consulta à OpenTech agora.
+func cmdRastreio(args []string) error {
+	if len(args) == 0 || (args[0] != "backup" && args[0] != "consultar") {
+		usage()
+		return errors.New("informe backup ou consultar")
+	}
+	fs := flag.NewFlagSet("rastreio", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_RASTREIO_DB", "dados/rastreio.db"), "arquivo do banco do rastreio")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	principal := fs.String("db-principal", env("ASLAM_DB", "dados/aslam.db"), "banco principal (as AEs do painel, para consultar)")
+	fiscal := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "banco fiscal (vazio: fiscal.db na pasta do banco principal)")
+	fs.Parse(args[1:])
+	rb, err := rastreio.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer rb.Fechar()
+	ctx := context.Background()
+	if args[0] == "backup" {
+		if *dest == "" {
+			return errors.New("informe -destino")
+		}
+		if err := rb.Backup(ctx, *dest); err != nil {
+			return err
+		}
+		fmt.Println("Backup do rastreio gravado em", *dest)
+		return nil
+	}
+	st, err := openStoreFiscal(*principal, *fiscal)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), log.Printf)
+	if err != nil {
+		return err
+	}
+	r, err := col.Consultar(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Consulta %d: %d AE(s) lida(s), %d com erro.\n", r.Consulta, r.AEs, r.Erros)
+	if r.PrimeiroErro != "" {
+		fmt.Println("Primeiro erro:", r.PrimeiroErro)
 	}
 	return nil
 }

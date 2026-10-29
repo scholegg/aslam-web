@@ -1,0 +1,236 @@
+package opentech
+
+import (
+	"context"
+	"encoding/xml"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"aslam/internal/domain"
+)
+
+// resposta monta o envelope como o ASMX devolve: sgrData com o DataSet
+// (xs:schema + diffgram) e as propriedades de retorno.
+func resposta(metodo, linhas, desc, chave string) string {
+	ds := ""
+	if linhas != "" {
+		ds = `<xs:schema id="NewDataSet" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">` +
+			`<xs:element name="NewDataSet"><xs:complexType><xs:choice><xs:element name="Table"><xs:complexType><xs:sequence>` +
+			`<xs:element name="VLLAT" type="xs:double" minOccurs="0"/></xs:sequence></xs:complexType></xs:element></xs:choice></xs:complexType></xs:element></xs:schema>` +
+			`<diffgr:diffgram xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:diffgr="urn:schemas-microsoft-com:xml-diffgram-v1">` +
+			`<NewDataSet xmlns="">` + linhas + `</NewDataSet></diffgr:diffgram>`
+	}
+	return `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">` +
+		`<soap:Body><` + metodo + `Response xmlns="http://tempuri.org/"><` + metodo + `Result>` +
+		`<ReturnDataset>` + ds + `</ReturnDataset><ReturnDescription>` + desc + `</ReturnDescription><ReturnID>0</ReturnID><ReturnKey>` + chave + `</ReturnKey>` +
+		`</` + metodo + `Result></` + metodo + `Response></soap:Body></soap:Envelope>`
+}
+
+type falso struct {
+	mu      sync.Mutex
+	logins  int
+	chave   string
+	params  map[string]map[string]string // método → parâmetros da última chamada
+	recusar bool                         // recusa a chave uma vez
+}
+
+func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	corpo, _ := io.ReadAll(r.Body)
+	acao := strings.Trim(r.Header.Get("SOAPAction"), `"`)
+	metodo := strings.TrimPrefix(acao, Namespace)
+	// Parâmetros do método: os filhos do elemento do método no Body.
+	var env struct {
+		Body struct {
+			Metodo struct {
+				XMLName xml.Name
+				Params  []struct {
+					XMLName xml.Name
+					Valor   string `xml:",chardata"`
+				} `xml:",any"`
+			} `xml:",any"`
+		} `xml:"Body"`
+	}
+	if err := xml.Unmarshal(corpo, &env); err != nil || env.Body.Metodo.XMLName.Local != metodo || env.Body.Metodo.XMLName.Space != Namespace {
+		http.Error(w, "envelope errado", 500)
+		return
+	}
+	ps := map[string]string{}
+	for _, p := range env.Body.Metodo.Params {
+		ps[p.XMLName.Local] = p.Valor
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.params == nil {
+		f.params = map[string]map[string]string{}
+	}
+	f.params[metodo] = ps
+	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+	if metodo == "sgrLogin" {
+		f.logins++
+		if ps["senha"] != "s3nha" {
+			io.WriteString(w, resposta(metodo, "", "Usuário/Senha incorretos ou usuário inativo!", ""))
+			return
+		}
+		f.chave = "CHAVE" + string(rune('0'+f.logins))
+		io.WriteString(w, resposta(metodo, `<Table><dsNomeUsuario>Integração</dsNomeUsuario></Table>`, "", f.chave))
+		return
+	}
+	if metodo == "sgrFalha" {
+		w.WriteHeader(500)
+		io.WriteString(w, `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><soap:Fault><faultcode>soap:Server</faultcode><faultstring>Server was unable to process request.</faultstring></soap:Fault></soap:Body></soap:Envelope>`)
+		return
+	}
+	if ps["chaveacesso"] != f.chave || f.recusar {
+		f.recusar = false
+		io.WriteString(w, resposta(metodo, "", "Chave de Acesso inválida!", ""))
+		return
+	}
+	switch metodo {
+	case "sgrListaPASUsuario":
+		io.WriteString(w, resposta(metodo, `<Table diffgr:id="Table1" msdata:rowOrder="0" xmlns:diffgr="urn:schemas-microsoft-com:xml-diffgram-v1" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata"><CDPAS>77</CDPAS><DSPAS>Matriz</DSPAS></Table>`, "", ""))
+	case "sgrListaEmpresasPASUsuario":
+		io.WriteString(w, resposta(metodo, `<Table><CDCLI>4321</CDCLI><DSNOME>Aslam</DSNOME></Table>`, "", ""))
+	case "sgrRetornaPosicaoFrota":
+		io.WriteString(w, resposta(metodo,
+			`<Table><NRPLACACAVALO>ABC1D23</NRPLACACAVALO><CDVIAG>37794393</CDVIAG><DTPOSICAO>2026-10-29T10:15:00-03:00</DTPOSICAO><POSICAO>2 km de Itu/SP</POSICAO><VLLAT>-23.264</VLLAT><VLLONG>-47.299</VLLONG></Table>`+
+				`<Table><NRPLACACAVALO>XYZ9K88</NRPLACACAVALO><CDVIAG>0</CDVIAG><DTPOSICAO>2026-10-29T10:10:00</DTPOSICAO><VLLAT>-22.9</VLLAT><VLLONG>-43.2</VLLONG></Table>`+
+				`<Table><NRPLACACAVALO>SEM0000</NRPLACACAVALO><DTPOSICAO>2026-10-29T10:10:00</DTPOSICAO><VLLAT>0</VLLAT><VLLONG>0</VLLONG></Table>`, "", ""))
+	case "sgrRetornaPosicaoVeiculo":
+		if ps["nrplaca"] == "NADA000" {
+			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
+			return
+		}
+		io.WriteString(w, resposta(metodo,
+			`<Table><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><CDVIAG>37794393</CDVIAG><CDROTA>5</CDROTA></Table>`+
+				`<Table><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><CDVIAG>37794393</CDVIAG></Table>`, "", ""))
+	case "sgrRetornaQuilometragemVeiculo":
+		io.WriteString(w, resposta(metodo,
+			`<Table><VIAGEM>37794393</VIAGEM><VLKMPERCORRIDO>152340.5</VLKMPERCORRIDO></Table>`+
+				`<Table><VIAGEM>37794393</VIAGEM><VLKMPERCORRIDO>1000</VLKMPERCORRIDO></Table>`+
+				`<Table><VIAGEM>37000001</VIAGEM><VLKMPERCORRIDO>5000</VLKMPERCORRIDO></Table>`, "", ""))
+	default:
+		io.WriteString(w, resposta(metodo, "", "Houve um erro pesquisar as posições. Tente novamente!", ""))
+	}
+}
+
+func novoFalso(t *testing.T, senha string) (*Cliente, *falso) {
+	t.Helper()
+	f := &falso{}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	return Novo(Config{URL: srv.URL, Usuario: "integra", Senha: senha, Dominio: "aslam"}), f
+}
+
+func TestLoginContextoEFrota(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	ctx := context.Background()
+	ps, err := c.PosicaoFrota(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// O ponto em 0,0 (sem sinal) fica de fora; CDVIAG 0 é veículo sem AE.
+	if len(ps) != 2 {
+		t.Fatalf("posições: %+v", ps)
+	}
+	p := ps[0]
+	if p.AE != "37794393" || p.Placa != "ABC1D23" || p.Lat != -23.264 || p.Lng != -47.299 || p.Referencia != "2 km de Itu/SP" {
+		t.Errorf("posição: %+v", p)
+	}
+	if want := time.Date(2026, 10, 29, 13, 15, 0, 0, time.UTC); !p.Em.Equal(want) {
+		t.Errorf("horário: %v", p.Em)
+	}
+	if ps[1].AE != "" {
+		t.Errorf("CDVIAG 0 deveria ficar sem AE: %+v", ps[1])
+	}
+	// Login, PAS e empresa descobertos e repassados.
+	fr := f.params["sgrRetornaPosicaoFrota"]
+	if fr["chaveacesso"] != "CHAVE1" || fr["cdpas"] != "77" || fr["cdcliente"] != "4321" || fr["posicaoatual"] != "1" || fr["dtposicao"] == "" {
+		t.Errorf("parâmetros da frota: %v", fr)
+	}
+	if f.params["sgrLogin"]["dominio"] != "aslam" || f.params["sgrListaEmpresasPASUsuario"]["cdpas"] != "77" {
+		t.Errorf("login/empresas: %v", f.params)
+	}
+
+	// Chave recusada: novo login e a chamada repetida uma vez.
+	f.recusar = true
+	if _, err := c.PosicaoFrota(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.logins != 2 || f.params["sgrRetornaPosicaoFrota"]["chaveacesso"] != "CHAVE2" {
+		t.Errorf("renovação da chave: logins=%d %v", f.logins, f.params["sgrRetornaPosicaoFrota"])
+	}
+}
+
+func TestTrilhaEKm(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	ctx := context.Background()
+	desde := time.Date(2026, 10, 29, 8, 0, 0, 0, domain.Loc)
+	ps, err := c.Trilha(ctx, "abc-1d23", desde)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 2 || !ps[0].Em.Before(ps[1].Em) || ps[1].Velocidade == nil || *ps[1].Velocidade != 72 || ps[0].AE != "37794393" {
+		t.Errorf("trilha (em ordem cronológica): %+v", ps)
+	}
+	if p := f.params["sgrRetornaPosicaoVeiculo"]; p["nrplaca"] != "ABC1D23" || p["data"] != "2026-10-29T08:00:00" {
+		t.Errorf("parâmetros da trilha: %v", p)
+	}
+	// "Nada encontrado" não é erro.
+	if ps, err := c.Trilha(ctx, "NADA000", desde); err != nil || len(ps) != 0 {
+		t.Errorf("sem posições: %v %v", ps, err)
+	}
+
+	kms, err := c.KmPercorrido(ctx, "ABC1D23", desde, desde.Add(5*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Metros → km, somando as linhas da mesma AE (troca de cavalo).
+	if got := kms["37794393"]; got < 153.34 || got > 153.341 || kms["37000001"] != 5 {
+		t.Errorf("km: %v", kms)
+	}
+	if p := f.params["sgrRetornaQuilometragemVeiculo"]; p["dtini"] != "2026-10-29T08:00:00" || p["dtfim"] != "2026-10-29T13:00:00" {
+		t.Errorf("período do km: %v", p)
+	}
+}
+
+func TestErros(t *testing.T) {
+	ctx := context.Background()
+	c, _ := novoFalso(t, "errada")
+	_, err := c.PosicaoFrota(ctx)
+	var e *Erro
+	if !errors.As(err, &e) || e.Metodo != "sgrLogin" || !strings.Contains(e.Msg, "incorretos") {
+		t.Errorf("login recusado: %v", err)
+	}
+
+	c, _ = novoFalso(t, "s3nha")
+	if _, err := c.consultar(ctx, "sgrOutro"); err == nil || !strings.Contains(err.Error(), "Houve um erro") {
+		t.Errorf("descrição de erro sem linhas: %v", err)
+	}
+	if _, err := c.Chamar(ctx, "sgrFalha"); err == nil || !strings.Contains(err.Error(), "unable to process") {
+		t.Errorf("SOAP Fault: %v", err)
+	}
+	if err := (Config{Usuario: "u", Senha: "s"}).Validar(); err != ErrSemCredenciais {
+		t.Errorf("sem domínio: %v", err)
+	}
+}
+
+func TestDataEPlaca(t *testing.T) {
+	for _, s := range []string{"2026-10-29T10:15:00-03:00", "2026-10-29T10:15:00", "2026-10-29T10:15:00.000", "2026-10-29 10:15:00", "29/10/2026 10:15"} {
+		got, ok := Data(s)
+		if want := time.Date(2026, 10, 29, 10, 15, 0, 0, domain.Loc); !ok || !got.Equal(want) {
+			t.Errorf("Data(%q) = %v %v", s, got, ok)
+		}
+	}
+	if Placa(" abc-1d23 ") != "ABC1D23" {
+		t.Error("placa")
+	}
+	if v, ok := numero("-23,5"); !ok || v != -23.5 {
+		t.Error("número com vírgula")
+	}
+}

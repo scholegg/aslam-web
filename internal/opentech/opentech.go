@@ -1,0 +1,507 @@
+// Package opentech é o cliente do Web Service da OpenTech (SIL/GR): SOAP
+// 1.1 sobre o ASMX, com a chave de acesso do sgrLogin guardada e renovada
+// quando a OpenTech a recusa. Só os métodos de leitura que o rastreio usa:
+// posição da frota, trilha do veículo e km percorrido por viagem (AE).
+// A documentação resumida está em docs/opentech-api.md.
+package opentech
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"aslam/internal/domain"
+)
+
+// URLProducao: endereço de produção do Web Service.
+const URLProducao = "https://ws.opentechgr.com.br/sgropentech/sgropentech.asmx"
+
+// Namespace dos métodos (o padrão dos serviços ASMX).
+const Namespace = "http://tempuri.org/"
+
+// Config: acesso ao Web Service. PAS e Cliente zerados: o cliente usa o
+// primeiro PAS do usuário e a primeira empresa desse PAS.
+type Config struct {
+	URL                     string
+	Usuario, Senha, Dominio string
+	PAS, Cliente            int
+	Timeout                 time.Duration
+}
+
+// Cliente do Web Service. Seguro para uso concorrente.
+type Cliente struct {
+	cfg  Config
+	http *http.Client
+
+	mu      sync.Mutex
+	chave   string
+	pas     int
+	cliente int
+}
+
+// Novo monta o cliente (não conecta: o login acontece na primeira chamada).
+func Novo(cfg Config) *Cliente {
+	if cfg.URL == "" {
+		cfg.URL = URLProducao
+	}
+	if cfg.Timeout == 0 {
+		cfg.Timeout = 60 * time.Second
+	}
+	return &Cliente{cfg: cfg, http: &http.Client{Timeout: cfg.Timeout}, pas: cfg.PAS, cliente: cfg.Cliente}
+}
+
+// Erro devolvido pela OpenTech (ReturnDescription ou SOAP Fault).
+type Erro struct {
+	Metodo, Msg string
+}
+
+func (e *Erro) Error() string { return "OpenTech " + e.Metodo + ": " + e.Msg }
+
+// Linha: uma linha de tabela do ReturnDataset, pelos nomes das colunas em
+// maiúsculas (VLLAT, CDVIAG...).
+type Linha map[string]string
+
+// Resultado: o sgrData de uma chamada.
+type Resultado struct {
+	Linhas    []Linha // linhas da primeira tabela do dataset
+	Descricao string  // ReturnDescription
+	ID        string  // ReturnID
+	Chave     string  // ReturnKey
+}
+
+// Param: um parâmetro do método, na ordem do WSDL.
+type Param struct {
+	Nome  string
+	Valor any // string, int, float64 ou time.Time
+}
+
+func fmtValor(v any) string {
+	switch x := v.(type) {
+	case time.Time:
+		return x.In(domain.Loc).Format("2006-01-02T15:04:05")
+	case int:
+		return strconv.Itoa(x)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case string:
+		return x
+	}
+	return fmt.Sprint(v)
+}
+
+// Chamar executa um método e devolve o sgrData, sem interpretar a descrição.
+func (c *Cliente) Chamar(ctx context.Context, metodo string, params ...Param) (*Resultado, error) {
+	var corpo bytes.Buffer
+	corpo.WriteString(`<?xml version="1.0" encoding="utf-8"?>` +
+		`<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` +
+		`<soap:Body><` + metodo + ` xmlns="` + Namespace + `">`)
+	for _, p := range params {
+		corpo.WriteString("<" + p.Nome + ">")
+		xml.EscapeText(&corpo, []byte(fmtValor(p.Valor)))
+		corpo.WriteString("</" + p.Nome + ">")
+	}
+	corpo.WriteString(`</` + metodo + `></soap:Body></soap:Envelope>`)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.URL, &corpo)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
+	req.Header.Set("SOAPAction", `"`+Namespace+metodo+`"`)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("OpenTech %s: %w", metodo, err)
+	}
+	defer resp.Body.Close()
+	dados, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("OpenTech %s: %w", metodo, err)
+	}
+	res, falha, err := lerResposta(dados)
+	if falha != "" {
+		return nil, &Erro{metodo, falha}
+	}
+	if err != nil {
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("OpenTech %s: HTTP %d", metodo, resp.StatusCode)
+		}
+		return nil, fmt.Errorf("OpenTech %s: resposta ilegível: %w", metodo, err)
+	}
+	return res, nil
+}
+
+type respostaSOAP struct {
+	Body struct {
+		Fault *struct {
+			Code   string `xml:"faultcode"`
+			String string `xml:"faultstring"`
+		} `xml:"Fault"`
+		Metodo struct {
+			Result struct {
+				Dataset struct {
+					XML []byte `xml:",innerxml"`
+				} `xml:"ReturnDataset"`
+				Descricao string `xml:"ReturnDescription"`
+				ID        string `xml:"ReturnID"`
+				Chave     string `xml:"ReturnKey"`
+			} `xml:",any"`
+		} `xml:",any"`
+	} `xml:"Body"`
+}
+
+// lerResposta lê o envelope; falha é o texto do SOAP Fault.
+func lerResposta(dados []byte) (*Resultado, string, error) {
+	var env respostaSOAP
+	if err := xml.Unmarshal(dados, &env); err != nil {
+		return nil, "", err
+	}
+	if f := env.Body.Fault; f != nil {
+		msg := strings.TrimSpace(f.String)
+		if msg == "" {
+			msg = strings.TrimSpace(f.Code)
+		}
+		return nil, msg, nil
+	}
+	r := env.Body.Metodo.Result
+	linhas, err := lerDataset(r.Dataset.XML)
+	if err != nil {
+		return nil, "", err
+	}
+	return &Resultado{Linhas: linhas, Descricao: strings.TrimSpace(r.Descricao), ID: strings.TrimSpace(r.ID), Chave: strings.TrimSpace(r.Chave)}, "", nil
+}
+
+// lerDataset lê o DataSet .NET (xs:schema + diffgr:diffgram): as linhas da
+// primeira tabela do NewDataSet, coluna → texto. O esquema é ignorado.
+func lerDataset(x []byte) ([]Linha, error) {
+	if len(bytes.TrimSpace(x)) == 0 {
+		return nil, nil
+	}
+	d := xml.NewDecoder(bytes.NewReader(x))
+	var (
+		linhas []Linha
+		tabela string
+		prof   int // profundidade relativa ao diffgram (0 = fora)
+		linha  Linha
+		coluna string
+		texto  strings.Builder
+		noDiff bool
+	)
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			return linhas, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			nome := t.Name.Local
+			if !noDiff {
+				switch nome {
+				case "schema":
+					if err := d.Skip(); err != nil {
+						return nil, err
+					}
+				case "diffgram":
+					noDiff, prof = true, 0
+				}
+				continue
+			}
+			prof++
+			switch prof {
+			case 1: // NewDataSet
+			case 2: // linha de uma tabela
+				if nome == "before" || nome == "errors" { // trechos do diffgram, não são linhas
+					if err := d.Skip(); err != nil {
+						return nil, err
+					}
+					prof--
+					continue
+				}
+				if tabela == "" {
+					tabela = nome
+				}
+				if nome == tabela {
+					linha = Linha{}
+				} else {
+					linha = nil
+				}
+			case 3:
+				coluna = strings.ToUpper(nome)
+				texto.Reset()
+			}
+		case xml.CharData:
+			if noDiff && prof == 3 {
+				texto.Write(t)
+			}
+		case xml.EndElement:
+			if !noDiff {
+				continue
+			}
+			switch prof {
+			case 0:
+				noDiff = false
+				continue
+			case 2:
+				if linha != nil {
+					linhas = append(linhas, linha)
+				}
+				linha = nil
+			case 3:
+				if linha != nil {
+					linha[coluna] = strings.TrimSpace(texto.String())
+				}
+			}
+			prof--
+		}
+	}
+}
+
+// ─────────────────────────────────────────────────────────────
+//  LOGIN E CONTEXTO (PAS e cliente)
+// ─────────────────────────────────────────────────────────────
+
+func chaveInvalida(desc string) bool {
+	d := strings.ToLower(desc)
+	return strings.Contains(d, "chave") && (strings.Contains(d, "inválida") || strings.Contains(d, "invalida") || strings.Contains(d, "expirada"))
+}
+
+// semDados: descrição que só diz que não há linhas (não é erro).
+func semDados(desc string) bool {
+	d := strings.ToLower(desc)
+	return strings.Contains(d, "não foram encontrad") || strings.Contains(d, "nao foram encontrad") ||
+		strings.Contains(d, "nenhum") || strings.Contains(d, "não existe") || strings.Contains(d, "nao existe")
+}
+
+// contexto devolve a chave, o PAS e o cliente, com login se preciso.
+func (c *Cliente) contexto(ctx context.Context, renovar bool) (string, int, int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if renovar {
+		c.chave = ""
+	}
+	if c.chave == "" {
+		r, err := c.Chamar(ctx, "sgrLogin", Param{"usuario", c.cfg.Usuario}, Param{"senha", c.cfg.Senha}, Param{"dominio", c.cfg.Dominio})
+		if err != nil {
+			return "", 0, 0, err
+		}
+		if r.Chave == "" {
+			msg := r.Descricao
+			if msg == "" {
+				msg = "login sem chave de acesso"
+			}
+			return "", 0, 0, &Erro{"sgrLogin", msg}
+		}
+		c.chave = r.Chave
+	}
+	if c.pas == 0 {
+		r, err := c.Chamar(ctx, "sgrListaPASUsuario", Param{"chaveacesso", c.chave})
+		if err != nil {
+			return "", 0, 0, err
+		}
+		if c.pas = primeiroCodigo(r.Linhas, "CDPAS"); c.pas == 0 {
+			return "", 0, 0, &Erro{"sgrListaPASUsuario", descOu(r.Descricao, "nenhum PAS para o usuário")}
+		}
+	}
+	if c.cliente == 0 {
+		r, err := c.Chamar(ctx, "sgrListaEmpresasPASUsuario", Param{"chaveacesso", c.chave}, Param{"cdpas", c.pas})
+		if err != nil {
+			return "", 0, 0, err
+		}
+		if c.cliente = primeiroCodigo(r.Linhas, "CDCLI"); c.cliente == 0 {
+			return "", 0, 0, &Erro{"sgrListaEmpresasPASUsuario", descOu(r.Descricao, "nenhuma empresa no PAS")}
+		}
+	}
+	return c.chave, c.pas, c.cliente, nil
+}
+
+func descOu(desc, padrao string) string {
+	if desc != "" {
+		return desc
+	}
+	return padrao
+}
+
+func primeiroCodigo(ls []Linha, col string) int {
+	for _, l := range ls {
+		if n, err := strconv.Atoi(l[col]); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
+// consultar chama um método de leitura com chave, PAS e cliente (nessa
+// ordem, antes de params), renovando a chave uma vez se a OpenTech a
+// recusar. Descrição sem linhas que não seja "nada encontrado" é erro.
+func (c *Cliente) consultar(ctx context.Context, metodo string, params ...Param) ([]Linha, error) {
+	for tentativa := 0; ; tentativa++ {
+		chave, pas, cli, err := c.contexto(ctx, tentativa > 0)
+		if err != nil {
+			return nil, err
+		}
+		ps := append([]Param{{"chaveacesso", chave}, {"cdpas", pas}, {"cdcliente", cli}}, params...)
+		r, err := c.Chamar(ctx, metodo, ps...)
+		if err != nil {
+			return nil, err
+		}
+		if chaveInvalida(r.Descricao) && tentativa == 0 {
+			continue
+		}
+		if len(r.Linhas) == 0 && r.Descricao != "" && !semDados(r.Descricao) && !strings.EqualFold(r.Descricao, "ok") {
+			return nil, &Erro{metodo, r.Descricao}
+		}
+		return r.Linhas, nil
+	}
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MÉTODOS DO RASTREIO
+// ─────────────────────────────────────────────────────────────
+
+// Posicao: um ponto do veículo.
+type Posicao struct {
+	AE         string // CDVIAG (vazio: veículo sem viagem)
+	Placa      string // cavalo, sem hífen
+	Em         time.Time
+	Lat, Lng   float64
+	Velocidade *float64 // km/h, quando a OpenTech informa
+	Referencia string   // texto da posição (sgrRetornaPosicaoFrota)
+}
+
+// PosicaoFrota: a posição atual de cada veículo, com a AE em andamento
+// (sgrRetornaPosicaoFrota, posicaoatual = 1).
+func (c *Cliente) PosicaoFrota(ctx context.Context) ([]Posicao, error) {
+	ls, err := c.consultar(ctx, "sgrRetornaPosicaoFrota", Param{"dtposicao", domain.Now()}, Param{"posicaoatual", 1})
+	if err != nil {
+		return nil, err
+	}
+	var out []Posicao
+	for _, l := range ls {
+		p, ok := posicao(l, "DTPOSICAO")
+		if !ok {
+			continue
+		}
+		p.Placa = Placa(l["NRPLACACAVALO"])
+		p.Referencia = l["POSICAO"]
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Trilha: as posições do veículo desde a data (a OpenTech aceita até 24 h
+// para trás), em ordem cronológica (sgrRetornaPosicaoVeiculo).
+func (c *Cliente) Trilha(ctx context.Context, placa string, desde time.Time) ([]Posicao, error) {
+	ls, err := c.consultar(ctx, "sgrRetornaPosicaoVeiculo", Param{"data", desde}, Param{"nrplaca", Placa(placa)})
+	if err != nil {
+		return nil, err
+	}
+	var out []Posicao
+	for _, l := range ls {
+		p, ok := posicao(l, "DTPOS")
+		if !ok {
+			continue
+		}
+		p.Placa = Placa(placa)
+		if v, ok := numero(l["VLVELOCIDADE"]); ok {
+			p.Velocidade = &v
+		}
+		out = append(out, p)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Em.Before(out[j].Em) })
+	return out, nil
+}
+
+// KmPercorrido: km rodado pelo veículo em cada viagem (AE) do período,
+// pela OpenTech (sgrRetornaQuilometragemVeiculo, que devolve metros).
+func (c *Cliente) KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error) {
+	ls, err := c.consultar(ctx, "sgrRetornaQuilometragemVeiculo", Param{"nrplaca", Placa(placa)}, Param{"dtini", ini}, Param{"dtfim", fim})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, l := range ls {
+		m, ok := numero(l["VLKMPERCORRIDO"])
+		if !ok {
+			continue
+		}
+		out[domain.AeKey(l["VIAGEM"])] += m / 1000
+	}
+	return out, nil
+}
+
+func posicao(l Linha, colData string) (Posicao, bool) {
+	lat, ok1 := numero(l["VLLAT"])
+	lng, ok2 := numero(l["VLLONG"])
+	em, ok3 := Data(l[colData])
+	if !ok1 || !ok2 || !ok3 || (lat == 0 && lng == 0) {
+		return Posicao{}, false
+	}
+	ae := domain.AeKey(l["CDVIAG"])
+	if ae == "0" {
+		ae = ""
+	}
+	return Posicao{AE: ae, Em: em, Lat: lat, Lng: lng}, true
+}
+
+// Placa: "ABC-1D23" → "ABC1D23".
+func Placa(s string) string {
+	s = strings.ToUpper(s)
+	return strings.Map(func(r rune) rune {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+func numero(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	if strings.Contains(s, ",") && !strings.Contains(s, ".") {
+		s = strings.Replace(s, ",", ".", 1)
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return v, err == nil
+}
+
+// Data lê as datas do DataSet ("2026-10-29T10:15:00-03:00", com ou sem
+// fuso e frações; sem fuso vale o horário de Brasília).
+func Data(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, false
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t, true
+	}
+	for _, l := range []string{"2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "02/01/2006 15:04:05", "02/01/2006 15:04"} {
+		if t, err := time.ParseInLocation(l, s, domain.Loc); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// ErrSemCredenciais: usuário, senha ou domínio da OpenTech faltando.
+var ErrSemCredenciais = errors.New("credenciais da OpenTech não configuradas")
+
+// Validar confere se a configuração tem o necessário para o login.
+func (cfg Config) Validar() error {
+	if cfg.Usuario == "" || cfg.Senha == "" || cfg.Dominio == "" {
+		return ErrSemCredenciais
+	}
+	return nil
+}

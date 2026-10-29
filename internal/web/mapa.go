@@ -100,8 +100,9 @@ type mapaViagem struct {
 	UFs                              string // estados da viagem, separados por espaço
 	Docs                             []mapaDoc
 	Balao                            *mapaBalao
-	Local                            string // destino da nota de referência (dica)
-	CamUF                            string // estado onde fica o caminhão
+	Local                            string  // destino da nota de referência (dica)
+	CamUF                            string  // estado onde fica o caminhão
+	Km                               *mapaKm // km percorrido (só com o acesso "mapa_km")
 }
 
 // Busca: o texto em que a barra de pesquisa do mapa procura o caminhão (AE,
@@ -157,6 +158,9 @@ type mapaView struct {
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	v, err := s.buildMapa(r.Context(), r.URL.Query())
+	if err == nil && s.ras != nil && userOf(r).Pode("mapa_km", store.Visualizacao) {
+		err = s.preencherKm(r.Context(), v)
+	}
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return

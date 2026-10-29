@@ -48,6 +48,8 @@ var Telas = []Tela{
 	{"painel", "Painel", "Controle de Viagens", "/", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: grava observações, devolução, descarga, datas e cálculo. Acesso total: também importa CSV e DANFE."},
 	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1}, "Visualização: abre o mapa."},
+	{"mapa_km", "Km percorrido no trajeto", "Controle de Viagens", "", []int{0, 1},
+		"Visualização: vê, no card de cada caminhão do Mapa de Entregas, o km percorrido da viagem (o da OpenTech e o calculado pelas posições)."},
 	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
 	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: trabalha conforme o grupo do cadastro no WMS. Acesso total: administra o WMS."},
@@ -98,7 +100,7 @@ func (t Tela) NivelValido(n int) bool {
 
 // Modelos: a grade de cada perfil antigo, como cada um funcionava.
 var Modelos = map[string]map[string]int{
-	PerfilAdmin: {"painel": 3, "mapa": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
+	PerfilAdmin: {"painel": 3, "mapa": 1, "mapa_km": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
 		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_clientes": 3, "admin_migracao": 3, "admin_backup": 3},
 	PerfilOperador:               {"painel": 3, "relatorios": 1},
 	PerfilVisualizacao:           {"mapa": 1},

@@ -119,6 +119,17 @@ O cadastro de clientes (Administração → Clientes) tem banco próprio,
 backup diário (`clientes-AAAAMMDD-HHMMSS.db`). Backup manual:
 `fly ssh console -C "aslam clientes backup -destino /data/backups/clientes-manual.db"`.
 
+O rastreio (km percorrido de cada AE pela OpenTech) tem banco próprio,
+`/data/rastreio.db`, com réplica no mesmo bucket (caminho `rastreio.db`) e
+backup diário (`rastreio-AAAAMMDD-HHMMSS.db`). Backup manual:
+`fly ssh console -C "aslam rastreio backup -destino /data/backups/rastreio-manual.db"`.
+A consulta à OpenTech (a cada 40 minutos) só roda com as credenciais, que
+ficam em secrets (digite os valores você mesmo; nunca vão para o git):
+`fly secrets set ASLAM_OPENTECH_USUARIO=... ASLAM_OPENTECH_SENHA=... ASLAM_OPENTECH_DOMINIO=... -a aslam`.
+Para testar na homologação antes, acrescente
+`ASLAM_OPENTECH_URL=https://wshomologa.opentechgr.com.br/sgropentechhomologacao/sgrOpentech.asmx`.
+Consulta na hora: `fly ssh console -C "aslam rastreio consultar"`.
+
 O banco fiscal (peso e autorização de cada NF, CTe, descarga e diferença),
 `/data/fiscal.db`, também tem réplica própria (caminho `fiscal.db`) e backup
 diário (`fiscal-AAAAMMDD-HHMMSS.db`). Ele é anexado ao `aslam.db` pelo Aslam:

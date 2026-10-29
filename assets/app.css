@@ -940,6 +940,9 @@
     .mpa-t-m { font-size: 11.5px; color: var(--label); line-height: 1.45; }
     .mpa-t-b { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(239,68,68,.12); color: #FFC9C9; }
     .mpa-t-b b { color: #fff; font-variant-numeric: tabular-nums; }
+    .mpa-t-km { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(59,130,246,.12); color: #BFD7FF; }
+    .mpa-t-km b { color: #fff; font-variant-numeric: tabular-nums; }
+    .mpa-t-km small { color: var(--muted); font-size: 10.5px; }
     .mpa-t-docs { width: 100%; margin-top: 7px; border-collapse: collapse; font-size: 11px; }
     .mpa-t-docs th { text-align: left; font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 8px 3px 0; }
     .mpa-t-docs td { padding: 4px 8px 4px 0; border-top: 1px solid rgba(255,255,255,.05); vertical-align: top; }

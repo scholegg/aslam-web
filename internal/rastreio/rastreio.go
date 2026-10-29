@@ -1,0 +1,421 @@
+// Package rastreio guarda, num banco próprio (rastreio.db), o km percorrido
+// de cada viagem (AE) a cada consulta à OpenTech: o que a OpenTech informa
+// e o calculado pelas posições do caminhão (Haversine entre os pontos).
+// Mesmo desenho dos outros bancos: um escritor, leitores concorrentes e
+// migrações por user_version.
+package rastreio
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+	"io/fs"
+	"math"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"aslam/internal/domain"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migracoes/*.sql
+var migracoesFS embed.FS
+
+// Banco é o acesso ao rastreio.db.
+type Banco struct{ w, r *sql.DB }
+
+func dsn(path string, escrita bool) string {
+	q := url.Values{}
+	q.Add("_pragma", "busy_timeout(10000)")
+	q.Add("_pragma", "journal_mode(WAL)")
+	q.Add("_pragma", "synchronous(NORMAL)")
+	q.Add("_pragma", "foreign_keys(ON)")
+	q.Add("_pragma", "temp_store(MEMORY)")
+	if escrita {
+		q.Add("_txlock", "immediate")
+	} else {
+		q.Add("_pragma", "query_only(ON)")
+	}
+	return "file:" + path + "?" + q.Encode()
+}
+
+// Abrir abre (e cria, se preciso) o rastreio.db e aplica as migrações.
+func Abrir(path string) (*Banco, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return nil, err
+	}
+	w, err := sql.Open("sqlite", dsn(path, true))
+	if err != nil {
+		return nil, err
+	}
+	w.SetMaxOpenConns(1)
+	w.SetMaxIdleConns(1)
+	w.SetConnMaxLifetime(0)
+	if err := migrar(w); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("migração do banco de rastreio: %w", err)
+	}
+	r, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		w.Close()
+		return nil, err
+	}
+	n := runtime.NumCPU()
+	if n < 4 {
+		n = 4
+	}
+	r.SetMaxOpenConns(n)
+	r.SetMaxIdleConns(n)
+	return &Banco{w: w, r: r}, nil
+}
+
+// Fechar fecha as conexões (checkpoint PASSIVE, por causa do Litestream).
+func (b *Banco) Fechar() error {
+	if b.r != nil {
+		b.r.Close()
+	}
+	if b.w != nil {
+		b.w.Exec("PRAGMA wal_checkpoint(PASSIVE)")
+		return b.w.Close()
+	}
+	return nil
+}
+
+func migrar(db *sql.DB) error {
+	var versao int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&versao); err != nil {
+		return err
+	}
+	entradas, err := fs.ReadDir(migracoesFS, "migracoes")
+	if err != nil {
+		return err
+	}
+	var nomes []string
+	for _, e := range entradas {
+		nomes = append(nomes, e.Name())
+	}
+	sort.Strings(nomes)
+	for _, nome := range nomes {
+		n, err := strconv.Atoi(strings.SplitN(nome, "_", 2)[0])
+		if err != nil || n <= versao {
+			continue
+		}
+		corpo, err := migracoesFS.ReadFile("migracoes/" + nome)
+		if err != nil {
+			return err
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(string(corpo)); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("%s: %w", nome, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", n)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ─────────────────────────────────────────────────────────────
+//  CONSULTAS, LEITURAS E ESTADO DE CADA AE
+// ─────────────────────────────────────────────────────────────
+
+// Leitura: o km de uma AE numa consulta.
+type Leitura struct {
+	AE, Placa   string
+	KmOpenTech  *float64 // nil: a OpenTech não informou
+	KmCalculado float64  // soma das distâncias até esta consulta
+	KmTrecho    float64  // o que esta consulta somou
+	Lat, Lng    *float64
+	PosicaoEm   *time.Time
+	Referencia  string
+	LidaEm      time.Time
+	Erro        string
+}
+
+// Viagem: o estado do cálculo de uma AE.
+type Viagem struct {
+	AE, Placa   string
+	KmCalculado float64
+	Pontos      int
+	Desde       *time.Time
+	Ultimo      *Ponto
+	Encerrada   bool
+}
+
+// IniciarConsulta grava o início de uma consulta e devolve o id.
+func (b *Banco) IniciarConsulta(ctx context.Context, em time.Time) (int64, error) {
+	r, err := b.w.ExecContext(ctx, "INSERT INTO consultas (iniciada_em) VALUES (?)", fmtHora(em))
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+// TerminarConsulta grava o fim, quantas AEs foram lidas e o erro geral.
+func (b *Banco) TerminarConsulta(ctx context.Context, id int64, em time.Time, aes int, erro string) error {
+	_, err := b.w.ExecContext(ctx, "UPDATE consultas SET terminada_em = ?, aes = ?, erro = ? WHERE id = ?", fmtHora(em), aes, erro, id)
+	return err
+}
+
+// UltimaConsulta: o início da consulta mais recente (zero se nunca houve).
+func (b *Banco) UltimaConsulta(ctx context.Context) (time.Time, error) {
+	var s sql.NullString
+	if err := b.r.QueryRowContext(ctx, "SELECT MAX(iniciada_em) FROM consultas").Scan(&s); err != nil {
+		return time.Time{}, err
+	}
+	t, _ := parseHora(s.String)
+	return t, nil
+}
+
+// Viagem devolve o estado do cálculo da AE (nil se a AE ainda não foi lida).
+func (b *Banco) Viagem(ctx context.Context, ae string) (*Viagem, error) {
+	var (
+		v            Viagem
+		desde, ultEm string
+		lat, lng     sql.NullFloat64
+		encerrada    string
+	)
+	err := b.w.QueryRowContext(ctx, `SELECT ae, placa, km_calculado, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em
+		FROM viagens WHERE ae = ?`, ae).Scan(&v.AE, &v.Placa, &v.KmCalculado, &v.Pontos, &desde, &lat, &lng, &ultEm, &encerrada)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t, ok := parseHora(desde); ok {
+		v.Desde = &t
+	}
+	if t, ok := parseHora(ultEm); ok && lat.Valid && lng.Valid {
+		v.Ultimo = &Ponto{Lat: lat.Float64, Lng: lng.Float64, Em: t}
+	}
+	v.Encerrada = encerrada != ""
+	return &v, nil
+}
+
+// Gravar grava a leitura da consulta e o novo estado da AE, juntos.
+func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem) error {
+	tx, err := b.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	agora := fmtHora(l.LidaEm)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO leituras (consulta_id, ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (consulta_id, ae) DO UPDATE SET placa = excluded.placa, km_opentech = excluded.km_opentech, km_calculado = excluded.km_calculado,
+			km_trecho = excluded.km_trecho, lat = excluded.lat, lng = excluded.lng, posicao_em = excluded.posicao_em,
+			referencia = excluded.referencia, lida_em = excluded.lida_em, erro = excluded.erro`,
+		consulta, l.AE, l.Placa, kmOuNulo(l.KmOpenTech), arred(l.KmCalculado), arred(l.KmTrecho), ptrOuNulo(l.Lat), ptrOuNulo(l.Lng),
+		horaOuVazio(l.PosicaoEm), l.Referencia, agora, l.Erro); err != nil {
+		return err
+	}
+	var lat, lng any
+	ultEm := ""
+	if v.Ultimo != nil {
+		lat, lng, ultEm = v.Ultimo.Lat, v.Ultimo.Lng, fmtHora(v.Ultimo.Em)
+	}
+	encerrada := ""
+	if v.Encerrada {
+		encerrada = agora
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO viagens (ae, placa, km_calculado, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em, criada_em, alterada_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (ae) DO UPDATE SET placa = excluded.placa, km_calculado = excluded.km_calculado, pontos = excluded.pontos,
+			desde = excluded.desde, ult_lat = excluded.ult_lat, ult_lng = excluded.ult_lng, ult_posicao_em = excluded.ult_posicao_em,
+			encerrada_em = excluded.encerrada_em, alterada_em = excluded.alterada_em`,
+		v.AE, v.Placa, v.KmCalculado, v.Pontos, horaOuVazio(v.Desde), lat, lng, ultEm, encerrada, agora, agora); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UltimasLeituras: a leitura mais recente de cada AE pedida (sem o km da
+// OpenTech nela, vale o da última leitura que o teve).
+func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]Leitura, error) {
+	out := map[string]Leitura{}
+	for len(aes) > 0 {
+		lote := aes[:min(len(aes), 500)]
+		aes = aes[len(lote):]
+		marcas := strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")
+		args := make([]any, len(lote))
+		for i, ae := range lote {
+			args[i] = ae
+		}
+		rows, err := b.r.QueryContext(ctx, `SELECT l.ae, l.placa,
+				COALESCE(l.km_opentech, (SELECT k.km_opentech FROM leituras k WHERE k.ae = l.ae AND k.km_opentech IS NOT NULL ORDER BY k.id DESC LIMIT 1)),
+				l.km_calculado, l.km_trecho, l.lat, l.lng, l.posicao_em, l.referencia, l.lida_em, l.erro
+			FROM leituras l WHERE l.id IN (SELECT MAX(id) FROM leituras WHERE ae IN (`+marcas+`) GROUP BY ae)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			l, err := scanLeitura(rows)
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[l.AE] = l
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Leituras: as leituras de uma AE, da mais recente para a mais antiga.
+func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura, error) {
+	rows, err := b.r.QueryContext(ctx, `SELECT ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro
+		FROM leituras WHERE ae = ? ORDER BY id DESC LIMIT ?`, ae, limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Leitura
+	for rows.Next() {
+		l, err := scanLeitura(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func scanLeitura(rows *sql.Rows) (Leitura, error) {
+	var (
+		l              Leitura
+		kmOT, lat, lng sql.NullFloat64
+		posEm, lidaEm  string
+	)
+	if err := rows.Scan(&l.AE, &l.Placa, &kmOT, &l.KmCalculado, &l.KmTrecho, &lat, &lng, &posEm, &l.Referencia, &lidaEm, &l.Erro); err != nil {
+		return l, err
+	}
+	l.KmOpenTech, l.Lat, l.Lng = nulo(kmOT), nulo(lat), nulo(lng)
+	if t, ok := parseHora(posEm); ok {
+		l.PosicaoEm = &t
+	}
+	l.LidaEm, _ = parseHora(lidaEm)
+	return l, nil
+}
+
+func nulo(n sql.NullFloat64) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	v := n.Float64
+	return &v
+}
+
+func ptrOuNulo(v *float64) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func kmOuNulo(v *float64) any {
+	if v == nil {
+		return nil
+	}
+	return arred(*v)
+}
+
+// arred: km com 3 casas (metros).
+func arred(v float64) float64 { return math.Round(v*1000) / 1000 }
+
+func horaOuVazio(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return fmtHora(*t)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  BACKUP
+// ─────────────────────────────────────────────────────────────
+
+// Backup grava uma cópia consistente do banco em path.
+func (b *Banco) Backup(ctx context.Context, path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	_ = os.Remove(path)
+	_, err := b.w.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
+}
+
+// BackupRotativo grava rastreio-AAAAMMDD-HHMMSS.db em dir e mantém os keep
+// mais recentes.
+func (b *Banco) BackupRotativo(ctx context.Context, dir string, keep int) (string, error) {
+	path := filepath.Join(dir, fmt.Sprintf("rastreio-%s.db", domain.Now().Format("20060102-150405")))
+	if err := b.Backup(ctx, path); err != nil {
+		return "", err
+	}
+	entradas, err := os.ReadDir(dir)
+	if err != nil {
+		return path, nil
+	}
+	var antigos []string
+	for _, e := range entradas {
+		if strings.HasPrefix(e.Name(), "rastreio-") && strings.HasSuffix(e.Name(), ".db") {
+			antigos = append(antigos, e.Name())
+		}
+	}
+	sort.Strings(antigos)
+	for len(antigos) > keep && keep > 0 {
+		_ = os.Remove(filepath.Join(dir, antigos[0]))
+		antigos = antigos[1:]
+	}
+	return path, nil
+}
+
+// AgendarBackups: um backup por dia, na hora informada (horário local).
+func (b *Banco) AgendarBackups(ctx context.Context, dir string, keep, hora int, logf func(string, ...any)) {
+	go func() {
+		for {
+			agora := domain.Now()
+			prox := time.Date(agora.Year(), agora.Month(), agora.Day(), hora, 20, 0, 0, domain.Loc)
+			if !prox.After(agora) {
+				prox = prox.AddDate(0, 0, 1)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Until(prox)):
+			}
+			if p, err := b.BackupRotativo(ctx, dir, keep); err != nil {
+				logf("backup diário do rastreio falhou: %v", err)
+			} else {
+				logf("backup diário do rastreio gravado em %s", p)
+			}
+		}
+	}()
+}
+
+func fmtHora(t time.Time) string { return t.In(domain.Loc).Format(domain.DBTimeLayout) }
+
+func parseHora(s string) (time.Time, bool) {
+	if s == "" {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation(domain.DBTimeLayout, s, domain.Loc)
+	return t, err == nil
+}
