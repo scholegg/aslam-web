@@ -144,6 +144,7 @@ type Leitura struct {
 	Lat, Lng    *float64
 	PosicaoEm   *time.Time
 	Referencia  string
+	Velocidade  *float64 // km/h da posição mais recente da trilha
 	LidaEm      time.Time
 	Erro        string
 
@@ -238,14 +239,14 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO leituras (consulta_id, ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro,
-			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada, velocidade)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (consulta_id, ae) DO UPDATE SET placa = excluded.placa, km_opentech = excluded.km_opentech, km_calculado = excluded.km_calculado,
 			km_trecho = excluded.km_trecho, lat = excluded.lat, lng = excluded.lng, posicao_em = excluded.posicao_em,
 			referencia = excluded.referencia, lida_em = excluded.lida_em, erro = excluded.erro, ultima_posicao_em = excluded.ultima_posicao_em,
-			ultima_lat = excluded.ultima_lat, ultima_lng = excluded.ultima_lng, ultima_parada = excluded.ultima_parada`,
+			ultima_lat = excluded.ultima_lat, ultima_lng = excluded.ultima_lng, ultima_parada = excluded.ultima_parada, velocidade = excluded.velocidade`,
 		consulta, l.AE, l.Placa, kmOuNulo(l.KmOpenTech), arred(l.KmCalculado), arred(l.KmTrecho), ptrOuNulo(l.Lat), ptrOuNulo(l.Lng),
-		horaOuVazio(l.PosicaoEm), l.Referencia, agora, l.Erro, ultimaEm, ptrOuNulo(l.UltimaLat), ptrOuNulo(l.UltimaLng), parada); err != nil {
+		horaOuVazio(l.PosicaoEm), l.Referencia, agora, l.Erro, ultimaEm, ptrOuNulo(l.UltimaLat), ptrOuNulo(l.UltimaLng), parada, ptrOuNulo(l.Velocidade)); err != nil {
 		return false, err
 	}
 	var lat, lng any
@@ -283,7 +284,7 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 		rows, err := b.r.QueryContext(ctx, `SELECT l.ae, l.placa,
 				COALESCE(l.km_opentech, (SELECT k.km_opentech FROM leituras k WHERE k.ae = l.ae AND k.km_opentech IS NOT NULL ORDER BY k.id DESC LIMIT 1)),
 				l.km_calculado, l.km_trecho, l.lat, l.lng, l.posicao_em, l.referencia, l.lida_em, l.erro,
-				l.ultima_posicao_em, l.ultima_lat, l.ultima_lng, l.ultima_parada
+				l.ultima_posicao_em, l.ultima_lat, l.ultima_lng, l.ultima_parada, l.velocidade
 			FROM leituras l WHERE l.id IN (SELECT MAX(id) FROM leituras WHERE ae IN (`+marcas+`) GROUP BY ae)`, args...)
 		if err != nil {
 			return nil, err
@@ -306,7 +307,7 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 // Leituras: as leituras de uma AE, da mais recente para a mais antiga.
 func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura, error) {
 	rows, err := b.r.QueryContext(ctx, `SELECT ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro,
-			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada
+			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada, velocidade
 		FROM leituras WHERE ae = ? ORDER BY id DESC LIMIT ?`, ae, limite)
 	if err != nil {
 		return nil, err
@@ -325,15 +326,15 @@ func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura,
 
 func scanLeitura(rows *sql.Rows) (Leitura, error) {
 	var (
-		l                          Leitura
-		kmOT, lat, lng, uLat, uLng sql.NullFloat64
-		posEm, lidaEm, uEm         string
+		l                               Leitura
+		kmOT, lat, lng, uLat, uLng, vel sql.NullFloat64
+		posEm, lidaEm, uEm              string
 	)
 	if err := rows.Scan(&l.AE, &l.Placa, &kmOT, &l.KmCalculado, &l.KmTrecho, &lat, &lng, &posEm, &l.Referencia, &lidaEm, &l.Erro,
-		&uEm, &uLat, &uLng, &l.UltimaParada); err != nil {
+		&uEm, &uLat, &uLng, &l.UltimaParada, &vel); err != nil {
 		return l, err
 	}
-	l.KmOpenTech, l.Lat, l.Lng = nulo(kmOT), nulo(lat), nulo(lng)
+	l.KmOpenTech, l.Lat, l.Lng, l.Velocidade = nulo(kmOT), nulo(lat), nulo(lng), nulo(vel)
 	l.UltimaLat, l.UltimaLng = nulo(uLat), nulo(uLng)
 	if t, ok := parseHora(posEm); ok {
 		l.PosicaoEm = &t

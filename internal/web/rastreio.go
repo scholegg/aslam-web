@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -18,6 +20,37 @@ import (
 
 // UsarRastreio liga o banco do rastreio (km no Mapa de Entregas).
 func (s *Server) UsarRastreio(b *rastreio.Banco) { s.ras = b }
+
+// UsarOpenTech liga a OpenTech ao Relatório de Km (a situação de cada AE).
+func (s *Server) UsarOpenTech(f rastreio.FonteSituacao) { s.ot = f }
+
+// handleRelatorioKm: o Relatório de Km do botão do Mapa (PDF), com a
+// última consulta gravada e a situação de cada AE conferida na OpenTech.
+func (s *Server) handleRelatorioKm(w http.ResponseWriter, r *http.Request) {
+	if s.ras == nil {
+		s.fail(w, r, &userMsg{"O rastreio não está ligado neste servidor."}, http.StatusNotFound)
+		return
+	}
+	painel, err := rastreio.ViagensDoPainel(s.st)(r.Context())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	u := userOf(r)
+	rel, err := rastreio.GerarRelatorio(r.Context(), s.ras, s.ot, painel, u.Login, u.Nome, domain.Now())
+	if errors.Is(err, rastreio.ErrSemConsulta) {
+		s.fail(w, r, &userMsg{"Ainda não há consulta à OpenTech gravada: o relatório usa o km rodado das consultas."}, http.StatusConflict)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="relatorio-km-`+rel.Em.Format("20060102-1504")+`.pdf"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(rel.PDF())
+}
 
 // avisoRastreio: o resumo de uma consulta para a notificação do Windows.
 type avisoRastreio struct {

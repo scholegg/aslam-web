@@ -1,4 +1,4 @@
-// Package relpdf gera PDFs simples de relatório (A4 retrato): texto em
+// Package relpdf gera PDFs simples de relatório (A4 retrato ou deitado): texto em
 // Helvetica e Helvetica-Bold, linhas e retângulos. Sem fontes embutidas:
 // os textos vão em WinAnsi (Windows-1252), que cobre o português.
 package relpdf
@@ -15,7 +15,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Dimensões da página A4, em pontos.
+// Dimensões da página A4 em pé, em pontos (deitada: trocadas).
 const (
 	Largura = 595.28
 	Altura  = 841.89
@@ -44,14 +44,25 @@ type Doc struct {
 	pags   []*bytes.Buffer
 	cur    *bytes.Buffer
 	enc    *encoding.Encoder
+	w, h   float64
 }
 
-// Novo documento com uma página em branco.
+// Novo documento (A4 em pé) com uma página em branco.
 func Novo(titulo string) *Doc {
-	d := &Doc{titulo: titulo, enc: encoding.ReplaceUnsupported(charmap.Windows1252.NewEncoder())}
+	d := &Doc{titulo: titulo, enc: encoding.ReplaceUnsupported(charmap.Windows1252.NewEncoder()), w: Largura, h: Altura}
 	d.Pagina()
 	return d
 }
+
+// NovoDeitado: documento em A4 deitado.
+func NovoDeitado(titulo string) *Doc {
+	d := Novo(titulo)
+	d.w, d.h = Altura, Largura
+	return d
+}
+
+// Tamanho da página (largura, altura), em pontos.
+func (d *Doc) Tamanho() (float64, float64) { return d.w, d.h }
 
 // Pagina começa uma página nova.
 func (d *Doc) Pagina() {
@@ -98,7 +109,7 @@ func (d *Doc) Texto(x, y, tam float64, negrito bool, cor Cor, s string) {
 	if negrito {
 		f = "F2"
 	}
-	fmt.Fprintf(d.cur, "BT %s %s %s rg /%s %s Tf %s %s Td (%s) Tj ET\n", n(cor.R), n(cor.G), n(cor.B), f, n(tam), n(x), n(Altura-y), escapar(d.winAnsi(s)))
+	fmt.Fprintf(d.cur, "BT %s %s %s rg /%s %s Tf %s %s Td (%s) Tj ET\n", n(cor.R), n(cor.G), n(cor.B), f, n(tam), n(x), n(d.h-y), escapar(d.winAnsi(s)))
 }
 
 // TextoDireita: o texto terminando em x.
@@ -147,12 +158,12 @@ func (d *Doc) Quebrar(s string, larg, tam float64, negrito bool) []string {
 
 // Retangulo preenchido.
 func (d *Doc) Retangulo(x, y, w, h float64, cor Cor) {
-	fmt.Fprintf(d.cur, "%s %s %s rg %s %s %s %s re f\n", n(cor.R), n(cor.G), n(cor.B), n(x), n(Altura-y-h), n(w), n(h))
+	fmt.Fprintf(d.cur, "%s %s %s rg %s %s %s %s re f\n", n(cor.R), n(cor.G), n(cor.B), n(x), n(d.h-y-h), n(w), n(h))
 }
 
 // Linha reta.
 func (d *Doc) Linha(x1, y1, x2, y2, esp float64, cor Cor) {
-	fmt.Fprintf(d.cur, "%s %s %s RG %s w %s %s m %s %s l S\n", n(cor.R), n(cor.G), n(cor.B), n(esp), n(x1), n(Altura-y1), n(x2), n(Altura-y2))
+	fmt.Fprintf(d.cur, "%s %s %s RG %s w %s %s m %s %s l S\n", n(cor.R), n(cor.G), n(cor.B), n(esp), n(x1), n(d.h-y1), n(x2), n(d.h-y2))
 }
 
 // Bytes: o PDF pronto.
@@ -177,7 +188,7 @@ func (d *Doc) Bytes() []byte {
 	obj(fmt.Sprintf("<< /Title (%s) /Producer (Aslam) >>", escapar(d.winAnsi(d.titulo))))
 	for i, p := range d.pags {
 		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>",
-			n(Largura), n(Altura), 7+2*i))
+			n(d.w), n(d.h), 7+2*i))
 		var z bytes.Buffer
 		zw := zlib.NewWriter(&z)
 		zw.Write(p.Bytes())

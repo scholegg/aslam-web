@@ -72,10 +72,11 @@ type Linha map[string]string
 
 // Resultado: o sgrData de uma chamada.
 type Resultado struct {
-	Linhas    []Linha // linhas da primeira tabela do dataset
-	Descricao string  // ReturnDescription
-	ID        string  // ReturnID
-	Chave     string  // ReturnKey
+	Linhas    []Linha            // linhas da primeira tabela do dataset
+	Tabelas   map[string][]Linha // todas as tabelas, pelo nome (sgrViagem, sgrDocumentos...)
+	Descricao string             // ReturnDescription
+	ID        string             // ReturnID
+	Chave     string             // ReturnKey
 }
 
 // Param: um parâmetro do método, na ordem do WSDL.
@@ -172,36 +173,38 @@ func lerResposta(dados []byte) (*Resultado, string, error) {
 		return nil, msg, nil
 	}
 	r := env.Body.Metodo.Result
-	linhas, err := lerDataset(r.Dataset.XML)
+	linhas, tabelas, err := lerDataset(r.Dataset.XML)
 	if err != nil {
 		return nil, "", err
 	}
-	return &Resultado{Linhas: linhas, Descricao: strings.TrimSpace(r.Descricao), ID: strings.TrimSpace(r.ID), Chave: strings.TrimSpace(r.Chave)}, "", nil
+	return &Resultado{Linhas: linhas, Tabelas: tabelas, Descricao: strings.TrimSpace(r.Descricao), ID: strings.TrimSpace(r.ID), Chave: strings.TrimSpace(r.Chave)}, "", nil
 }
 
-// lerDataset lê o DataSet .NET (xs:schema + diffgr:diffgram): as linhas da
-// primeira tabela do NewDataSet, coluna → texto. O esquema é ignorado.
-func lerDataset(x []byte) ([]Linha, error) {
+// lerDataset lê o DataSet .NET (xs:schema + diffgr:diffgram): as linhas de
+// cada tabela do NewDataSet (coluna → texto), pelo nome da tabela, e as da
+// primeira tabela à parte. O esquema é ignorado.
+func lerDataset(x []byte) ([]Linha, map[string][]Linha, error) {
 	if len(bytes.TrimSpace(x)) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	d := xml.NewDecoder(bytes.NewReader(x))
 	var (
-		linhas []Linha
-		tabela string
-		prof   int // profundidade relativa ao diffgram (0 = fora)
-		linha  Linha
-		coluna string
-		texto  strings.Builder
-		noDiff bool
+		primeira string
+		tabelas  = map[string][]Linha{}
+		tabela   string
+		prof     int // profundidade relativa ao diffgram (0 = fora)
+		linha    Linha
+		coluna   string
+		texto    strings.Builder
+		noDiff   bool
 	)
 	for {
 		tok, err := d.Token()
 		if err == io.EOF {
-			return linhas, nil
+			return tabelas[primeira], tabelas, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -210,7 +213,7 @@ func lerDataset(x []byte) ([]Linha, error) {
 				switch nome {
 				case "schema":
 					if err := d.Skip(); err != nil {
-						return nil, err
+						return nil, nil, err
 					}
 				case "diffgram":
 					noDiff, prof = true, 0
@@ -223,19 +226,15 @@ func lerDataset(x []byte) ([]Linha, error) {
 			case 2: // linha de uma tabela
 				if nome == "before" || nome == "errors" { // trechos do diffgram, não são linhas
 					if err := d.Skip(); err != nil {
-						return nil, err
+						return nil, nil, err
 					}
 					prof--
 					continue
 				}
-				if tabela == "" {
-					tabela = nome
+				if primeira == "" {
+					primeira = nome
 				}
-				if nome == tabela {
-					linha = Linha{}
-				} else {
-					linha = nil
-				}
+				tabela, linha = nome, Linha{}
 			case 3:
 				coluna = strings.ToUpper(nome)
 				texto.Reset()
@@ -254,7 +253,7 @@ func lerDataset(x []byte) ([]Linha, error) {
 				continue
 			case 2:
 				if linha != nil {
-					linhas = append(linhas, linha)
+					tabelas[tabela] = append(tabelas[tabela], linha)
 				}
 				linha = nil
 			case 3:
@@ -345,6 +344,15 @@ func primeiroCodigo(ls []Linha, col string) int {
 // ordem, antes de params), renovando a chave uma vez se a OpenTech a
 // recusar. Descrição sem linhas que não seja "nada encontrado" é erro.
 func (c *Cliente) consultar(ctx context.Context, metodo string, params ...Param) ([]Linha, error) {
+	r, err := c.consultarTudo(ctx, metodo, params...)
+	if err != nil {
+		return nil, err
+	}
+	return r.Linhas, nil
+}
+
+// consultarTudo: como consultar, com todas as tabelas do dataset.
+func (c *Cliente) consultarTudo(ctx context.Context, metodo string, params ...Param) (*Resultado, error) {
 	for tentativa := 0; ; tentativa++ {
 		chave, pas, cli, err := c.contexto(ctx, tentativa > 0)
 		if err != nil {
@@ -361,7 +369,7 @@ func (c *Cliente) consultar(ctx context.Context, metodo string, params ...Param)
 		if len(r.Linhas) == 0 && r.Descricao != "" && !semDados(r.Descricao) && !strings.EqualFold(r.Descricao, "ok") {
 			return nil, &Erro{metodo, r.Descricao}
 		}
-		return r.Linhas, nil
+		return r, nil
 	}
 }
 
@@ -397,6 +405,60 @@ func (c *Cliente) PosicaoFrota(ctx context.Context) ([]Posicao, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// Situações da AE na OpenTech (FLSITUACAO).
+const (
+	AENova        = 0
+	AEEmAndamento = 1
+	AEEncerrada   = 2
+	AECancelada   = 3
+)
+
+// SituacaoAE: a situação da AE, o fim e a ignição do veículo
+// (sgrRetornaAEV3, tabela sgrViagem).
+type SituacaoAE struct {
+	Codigo    int
+	Descricao string
+	Fim       *time.Time
+	Ignicao   string // "Ligado", "Desligado"... (vazio: não informada)
+}
+
+// SituacaoDaAE consulta a AE na OpenTech (sgrRetornaAEV3).
+func (c *Cliente) SituacaoDaAE(ctx context.Context, ae string) (*SituacaoAE, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(ae))
+	if err != nil || n <= 0 {
+		return nil, &Erro{"sgrRetornaAEV3", "AE " + ae + " não é um número de viagem da OpenTech"}
+	}
+	r, err := c.consultarTudo(ctx, "sgrRetornaAEV3", Param{"cdviag", n})
+	if err != nil {
+		return nil, err
+	}
+	ls := r.Tabelas["sgrViagem"]
+	if len(ls) == 0 {
+		ls = r.Linhas
+	}
+	if len(ls) == 0 {
+		return nil, &Erro{"sgrRetornaAEV3", descOu(r.Descricao, "AE "+ae+" não encontrada")}
+	}
+	l := ls[0]
+	cod, err := strconv.Atoi(l["FLSITUACAO"])
+	if err != nil {
+		return nil, &Erro{"sgrRetornaAEV3", "AE " + ae + " sem situação"}
+	}
+	s := &SituacaoAE{Codigo: cod, Descricao: l["DSFLSITUACAO"], Ignicao: l["DSIGNICAO"]}
+	if fim, ok := Data(l["DTFIM"]); ok {
+		s.Fim = &fim
+	}
+	if s.Ignicao == "" {
+		switch l["FLIGNICAO"] {
+		case "1":
+			s.Ignicao = "Ligado"
+		case "0":
+			s.Ignicao = "Desligado"
+		}
+	}
+	return s, nil
 }
 
 // UltimaPosicao: a última posição do veículo (sgrRetornaUltimaPosicaoVeiculo);

@@ -36,6 +36,7 @@
         </div>
         {{with $v.Paradas}}<div class="mpa-paradas" role="status" aria-label="AEs com a Última posição sem atualização">{{range .}}<span title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}})">{{.AE}}</span>{{end}}</div>{{end}}
         <div class="mpa-upd">
+            {{if $v.RelatorioKm}}<button type="button" class="mpa-rel" data-mpa-relatorio-km title="Baixa o Relatório de Km (PDF): km rodado da OpenTech desde a primeira consulta do dia e as viagens encerradas hoje">{{icon "download"}}<span>Relatório de Km</span></button>{{end}}
             <span>Atualizado às <b>{{$v.Atualizado}}</b></span>
             <button type="button" class="mpa-btn" data-mpa-recarregar title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>
         </div>

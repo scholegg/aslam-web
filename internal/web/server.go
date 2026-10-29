@@ -51,8 +51,9 @@ type Server struct {
 	assetV  string
 	log     *log.Logger
 	modulos []Modulo
-	cli     *clientes.Banco // Administração → Clientes (clientes.db)
-	ras     *rastreio.Banco // km percorrido das AEs (rastreio.db)
+	cli     *clientes.Banco        // Administração → Clientes (clientes.db)
+	ras     *rastreio.Banco        // km percorrido das AEs (rastreio.db)
+	ot      rastreio.FonteSituacao // OpenTech, para o Relatório de Km (nil: sem credenciais)
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
 	danfeMu      sync.Mutex      // um lote de DANFEs por vez
@@ -149,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Mapa de Entregas (administrador e perfis de visualização)
 	mux.HandleFunc("GET /mapa", s.tela("mapa", ver, s.handleMapa))
+	mux.HandleFunc("POST /mapa/relatorio-km", s.tela("mapa_km", ver, s.handleRelatorioKm)) // POST: grava o relatório (com CSRF)
 
 	// Administração
 	mux.HandleFunc("GET /admin/{$}", s.logado(s.handleAdminRaiz))

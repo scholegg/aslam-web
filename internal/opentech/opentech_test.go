@@ -109,6 +109,18 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, resposta(metodo,
 			`<Table><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><CDVIAG>37794393</CDVIAG><CDROTA>5</CDROTA></Table>`+
 				`<Table><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><CDVIAG>37794393</CDVIAG></Table>`, "", ""))
+	case "sgrRetornaAEV3":
+		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
+		switch ps["cdviag"] {
+		case "37794393":
+			io.WriteString(w, resposta(metodo, `<sgrProdutos><CDPROD>1</CDPROD><DSPROD>SOJA</DSPROD></sgrProdutos>`+
+				`<sgrViagem><CDVIAG>37794393</CDVIAG><FLSITUACAO>2</FLSITUACAO><DSFLSITUACAO>Encerrada</DSFLSITUACAO><DTFIM>2026-10-29T12:30:00-03:00</DTFIM><FLIGNICAO>0</FLIGNICAO><DSIGNICAO>Desligado</DSIGNICAO></sgrViagem>`+
+				`<sgrDocumentos><NRDOC>101</NRDOC></sgrDocumentos>`, "", ""))
+		case "37794394":
+			io.WriteString(w, resposta(metodo, `<sgrViagem><CDVIAG>37794394</CDVIAG><FLSITUACAO>1</FLSITUACAO><DSFLSITUACAO>Em andamento</DSFLSITUACAO><FLIGNICAO>1</FLIGNICAO></sgrViagem>`, "", ""))
+		default:
+			io.WriteString(w, resposta(metodo, "", "Autorização de Embarque não encontrada!", ""))
+		}
 	case "sgrRetornaUltimaPosicaoVeiculo":
 		if ps["nrplaca"] == "NADA000" {
 			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
@@ -236,6 +248,32 @@ func TestErros(t *testing.T) {
 	}
 	if err := (Config{Usuario: "u", Senha: "s"}).Validar(); err != ErrSemCredenciais {
 		t.Errorf("sem domínio: %v", err)
+	}
+}
+
+// Situação da AE (sgrRetornaAEV3): a tabela sgrViagem entre as outras do
+// dataset, com o fim e a ignição.
+func TestSituacaoDaAE(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	ctx := context.Background()
+	s, err := c.SituacaoDaAE(ctx, "37794393")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 10, 29, 12, 30, 0, 0, domain.Loc); s.Codigo != AEEncerrada || s.Descricao != "Encerrada" || s.Fim == nil || !s.Fim.Equal(want) || s.Ignicao != "Desligado" {
+		t.Errorf("AE encerrada: %+v", s)
+	}
+	if f.params["sgrRetornaAEV3"]["cdviag"] != "37794393" || f.params["sgrRetornaAEV3"]["cdcliente"] != "4321" {
+		t.Errorf("parâmetros: %v", f.params["sgrRetornaAEV3"])
+	}
+	if s, err := c.SituacaoDaAE(ctx, "37794394"); err != nil || s.Codigo != AEEmAndamento || s.Fim != nil || s.Ignicao != "Ligado" {
+		t.Errorf("AE em andamento (ignição só pelo código): %+v %v", s, err)
+	}
+	if _, err := c.SituacaoDaAE(ctx, "1"); err == nil || !strings.Contains(err.Error(), "não encontrada") {
+		t.Errorf("AE inexistente: %v", err)
+	}
+	if _, err := c.SituacaoDaAE(ctx, "AE001"); err == nil {
+		t.Error("AE não numérica aceita")
 	}
 }
 

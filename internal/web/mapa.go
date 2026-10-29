@@ -155,11 +155,13 @@ type mapaView struct {
 	Vazio       bool
 	MesSemDados bool
 	Paradas     []mapaParada // AEs com a Última posição parada (só com o acesso "mapa_km")
+	RelatorioKm bool         // botão do Relatório de Km (acesso "mapa_km")
 }
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	v, err := s.buildMapa(r.Context(), r.URL.Query())
 	if err == nil && s.ras != nil && userOf(r).Pode("mapa_km", store.Visualizacao) {
+		v.RelatorioKm = true
 		err = s.preencherKm(r.Context(), v)
 	}
 	if err != nil {

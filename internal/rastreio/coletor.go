@@ -324,6 +324,10 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 			// vale depois do início da viagem).
 			if p.AE == ae.Numero || (p.AE == "" && !p.Em.Before(ae.Inicio)) {
 				pontos = append(pontos, p)
+				if p.Velocidade != nil {
+					vel := *p.Velocidade // a da posição mais recente (trilha em ordem)
+					l.Velocidade = &vel
+				}
 			}
 		}
 	}

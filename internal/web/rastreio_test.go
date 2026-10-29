@@ -104,6 +104,26 @@ func TestMapaKm(t *testing.T) {
 	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); !strings.Contains(b, `name="n_mapa_km"`) {
 		t.Error("grade sem o acesso Km percorrido no trajeto")
 	}
+
+	// Relatório de Km: o botão e o PDF só para quem tem o acesso (sem a
+	// OpenTech ligada, sai sem conferir a situação das AEs).
+	if !strings.Contains(b, "data-mpa-relatorio-km") {
+		t.Error("Mapa sem o botão do Relatório de Km")
+	}
+	rec := a.req(&adm, "POST", "/mapa/relatorio-km", "", nil)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/pdf" || !strings.HasPrefix(rec.Body.String(), "%PDF-1.4") ||
+		!strings.Contains(rec.Header().Get("Content-Disposition"), `filename="relatorio-km-`) {
+		t.Errorf("Relatório de Km: %d %q", rec.Code, rec.Header().Get("Content-Disposition"))
+	}
+	if b := a.req(&vis, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); strings.Contains(b, "data-mpa-relatorio-km") {
+		t.Error("botão do Relatório de Km para quem não tem o acesso")
+	}
+	if rec := a.req(&vis, "POST", "/mapa/relatorio-km", "", nil); rec.Code == 200 {
+		t.Error("Relatório de Km gerado por quem não tem o acesso")
+	}
+	if rec := a.req(&adm, "GET", "/mapa/relatorio-km", "", nil); rec.Code == 200 {
+		t.Error("Relatório de Km por GET (sem CSRF)")
+	}
 }
 
 // Cada consulta à OpenTech vira um evento de tempo real (a notificação do

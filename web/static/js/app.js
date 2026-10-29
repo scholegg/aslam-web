@@ -1712,7 +1712,44 @@
             const fim = () => raiz.classList.remove('carregando');
             window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(fim, fim);
         }
-        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) preparar(); });
+        // Relatório de Km (PDF): gerado no servidor com a última consulta à
+        // OpenTech; o botão fica em "Gerando…" até o download (também depois
+        // de o mapa recarregar no meio).
+        let relKm = false;
+        function marcarRelKm() {
+            const b = $('[data-mpa-relatorio-km]', raiz);
+            if (!b) return;
+            b.disabled = relKm;
+            b.classList.toggle('gerando', relKm);
+            const s = b.querySelector('span');
+            if (s) s.textContent = relKm ? 'Gerando…' : 'Relatório de Km';
+        }
+        async function relatorioKm() {
+            if (relKm) return;
+            relKm = true;
+            marcarRelKm();
+            try {
+                const r = await fetch('/mapa/relatorio-km', { method: 'POST', headers: { 'X-CSRF-Token': CSRF }, credentials: 'same-origin' });
+                if (!r.ok) { showToast((await r.text()) || 'Não foi possível gerar o relatório.', 'danger'); return; }
+                const blob = await r.blob();
+                const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'relatorio-km.pdf';
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = nome;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+                showToast('Relatório de Km baixado: ' + nome + '.');
+            } catch (err) {
+                showToast('Sem conexão com o servidor. Verifique a rede e tente de novo.', 'danger');
+            } finally {
+                relKm = false;
+                marcarRelKm();
+            }
+        }
+        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) { preparar(); marcarRelKm(); } });
         onLive(data => {
             const c = $('#mapa');
             if (data && data.kind === 'notas') return; // CTe/unidade das notas: o mapa não mostra
@@ -1738,6 +1775,7 @@
             const kpi = t.closest('.mpa-kpi');
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
             if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
+            if (t.closest('[data-mpa-relatorio-km]')) { relatorioKm(); return; }
             if (t.closest('[data-mpa-busca-limpar]')) { setBusca(''); const i = $('#mpaBusca', raiz); if (i) i.focus(); return; }
             const ir = t.closest('[data-mpa-busca-ir]');
             if (ir) { andarBusca(Number(ir.dataset.mpaBuscaIr)); return; }

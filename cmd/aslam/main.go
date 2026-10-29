@@ -261,9 +261,10 @@ func cmdServe(args []string) error {
 		rb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	srv.IniciarFaturamento(ctx)
-	if col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), logger.Printf); err != nil {
+	if ot, col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), logger.Printf); err != nil {
 		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
 	} else {
+		srv.UsarOpenTech(ot) // o Relatório de Km confere a situação das AEs
 		col.AoTerminar(srv.AvisarRastreio)
 		col.Iniciar(ctx)
 		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s (horário de %s)", col.Intervalo(), col.Janela(), domain.Loc)
@@ -601,9 +602,9 @@ func cmdEscoltas(args []string) error {
 	return nil
 }
 
-// coletorRastreio monta a consulta à OpenTech com as credenciais do
-// ambiente (sem elas, a consulta fica desligada).
-func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.AE, error), logf func(string, ...any)) (*rastreio.Coletor, error) {
+// coletorRastreio monta o cliente da OpenTech com as credenciais do
+// ambiente e a consulta que o usa (sem elas, a consulta fica desligada).
+func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.AE, error), logf func(string, ...any)) (*opentech.Cliente, *rastreio.Coletor, error) {
 	cfg := opentech.Config{
 		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
 		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
@@ -613,14 +614,15 @@ func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.A
 		Cliente: envInt("ASLAM_OPENTECH_CLIENTE", 0),
 	}
 	if err := cfg.Validar(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	janela, err := rastreio.ParseJanela(env("ASLAM_RASTREIO_INICIO", "05:00"), env("ASLAM_RASTREIO_FIM", "19:00"))
 	if err != nil {
-		return nil, fmt.Errorf("janela do rastreio: %w", err)
+		return nil, nil, fmt.Errorf("janela do rastreio: %w", err)
 	}
 	intervalo := time.Duration(envInt("ASLAM_RASTREIO_MINUTOS", 40)) * time.Minute
-	return rastreio.NovoColetor(rb, opentech.Novo(cfg), aes, intervalo, logf).ComJanela(janela), nil
+	ot := opentech.Novo(cfg)
+	return ot, rastreio.NovoColetor(rb, ot, aes, intervalo, logf).ComJanela(janela), nil
 }
 
 // cmdRastreio: backup do rastreio.db, ou uma consulta à OpenTech agora.
@@ -656,7 +658,7 @@ func cmdRastreio(args []string) error {
 		return err
 	}
 	defer st.Close()
-	col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), log.Printf)
+	_, col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), log.Printf)
 	if err != nil {
 		return err
 	}
