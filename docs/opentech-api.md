@@ -1,0 +1,65 @@
+# API OpenTech (SIL / GR) — resumo para integração
+
+Fonte: https://wshelp.opentechgr.com.br (Docusaurus, 267 páginas, lidas em 28/10/2026).
+Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
+
+## Serviço
+- Web Service **SOAP** (ASMX/.NET), namespace `http://tempuri.org/`, SOAPAction `http://tempuri.org/<metodo>`.
+- Homologação: `https://wshomologa.opentechgr.com.br/sgropentechhomologacao/sgrOpentech.asmx`
+- Produção: `https://ws.opentechgr.com.br/sgropentech/sgropentech.asmx` (alternativos `ws1.` e `ws2.`).
+- Não regenerar o cliente a partir do WSDL a cada requisição (a OpenTech muda o WSDL com frequência).
+- Todo método devolve `sgrData`: `ReturnDataset` (DataSet .NET em XML: xs:schema + diffgram, uma ou mais tabelas),
+  `ReturnDescription` (mensagem de erro/OK), `ReturnID` (código; 0 = sucesso em vários métodos), `ReturnKey` (chave).
+- Datas: em geral "AAAA-MM-DD" ou "AAAA-MM-DD HH:MM" (checklist: 'yyyy/MM/dd').
+
+## Login e contexto
+1. `sgrLogin(usuario, senha, dominio)` → `ReturnKey` = chave de acesso (vale a sessão inteira; renovar quando vier
+   "Chave de Acesso inválida"). Dataset: dsNomeUsuario, dtUltLogin, CdGrupoCli.
+   Erros: "Usuário/Senha incorretos ou usuário inativo!", "Versão de Teste expirada!".
+2. `sgrListaPASUsuario(chaveacesso)` → CDPAS, DSPAS, NRSRVTAG, CDOPERACAO (PAS = Posto Avançado de Serviço).
+3. `sgrListaEmpresasPASUsuario(chaveacesso, cdpas)` → CDCLI (código do cliente na OpenTech) + flags do cliente
+   (FLCONTROLETEMP, FLCADASTRO, DSCONTROLECLIENTE1..6, DSCONTROLECARGA...).
+- Quase todos os métodos pedem `chaveacesso`, `cdpas`, `cdcliente` (ou `cdcli`/`cdclienteopentech`).
+- Erro de permissão: "O usuário atual não tem permissão de acessar dados da empresa: [cdcliente]".
+
+## AE = Autorização de Embarque (a viagem; CDVIAG)
+- Situação da AE: 0 Nova, 1 Em andamento, 2 Encerrada, 3 Cancelada.
+- Situação do documento (NF/CT-e na AE): 0 nova, 1 Entregue, 5 Chegada ao cliente, 7 Pendente, 8 Cancelado.
+
+## Métodos de leitura úteis ao Mapa de Entregas
+| Método | Entrada | Saída principal |
+|---|---|---|
+| sgrRetornaAEV3 / V2 | cdviag | sgrViagem (placas, motorista, origem/destino, DTPREVINI/FIM, DTINI/FIM, FLSITUACAO, **SituacaoAtualViagem** — Em movimento/Parado/Em Coleta-Entrega/Carregando-Descarregando/Pernoite..., FLIGNICAO, tempos de direção/parado/pernoite, rota, rastreador); sgrProdutos; **sgrDocumentos** (NRDOC, DSSITUACAO, DTPREVISTA, DTREALIZADA, endereço, **VLLAT/VLLONG** do local de entrega, DSNOME, CNPJ); sgrControles |
+| sgrRetornaAECompartilhada | cdviag | igual, inclui AEs de embarcadores do cliente |
+| sgrRetornaPosEntrega | AE ou nrDocumento ou nrCNPJ (+cdCli) | CDVIAG, placa, motorista, DTPREVISTA, DTREALIZADA, FLSITUACAO, **VLULTPOSLAT/VLULTPOSLONG** (última posição), DTINI/DTFIM |
+| sgrRetornaPosicaoFrota | dtposicao, posicaoatual=1 | por veículo: placa, **CDVIAG**, frota, DTPOSICAO, POSICAO (texto), **VLLAT/VLLONG** — a frota inteira numa chamada |
+| sgrRetornaUltimaPosicaoVeiculo | nrplaca | DTPOSICAO, VLLAT, VLLONG |
+| sgrRetornaPosicaoVeiculo | data (≤ 24 h atrás), nrplaca | trilha: DTPOS, VLLAT, VLLONG, VLVELOCIDADE, CDVIAG, CDROTA |
+| sgrRetornaDocumentosReferenciaTempo | — | viagens em andamento por documento: DATAULTIMAPOSICAO, REFERENCIAPOSICAO, **DATAPREVENTREGA**, FLIGNICAO, FLVEICMOV (P/M), **VLDISTANCIARESTANTE**, VIAGEM, DOCUMENTO (NF), VEICULO |
+| sgrRetornaAtualizacoesEntregasv1 | — | mudanças nos documentos (fila incremental): CDVIAG, NRDOC, situação, **DTCHEGADACLI, DTINICARREG, DTFIMCARREG, DTSAIDACLI**, VLLAT/VLLONG da baixa, DTALTERACAO, usuário |
+| sgrSituacaoViagem | cdviagem | FLSITUACAO, DSSITUACAO, DTINI, DTFIM |
+| sgrListaAE / sgrListaAEporData | período (tipo 1 previsto/2 realizado), placa, destinatário... | lista de AEs com placas, motorista, cidades, situação, NRCONTROLECARGA |
+| sgrRelHistViagem | cdVeic, período | histórico de posições (DTPOS, VLLAT, VLLONG, ignição) |
+| sgrRelPosicaoVeiculoV2 | filtros | última posição monitorada por veículo, referência, origem/destino |
+| sgrRelColetaseEntregas / ListaEntregas / DesempenhoViagem | período | chegada/saída no cliente, previsto × realizado, janela, tempo de descarga (DT_INIDESCAR/DT_FIMDESCAR), FORAJANELA |
+| sgrRetornaJornadaMotorista | período ≤ 31 dias | eventos de jornada |
+| sgrListaInformacoesEventosV2 | nrCliente, id | fila de eventos gerados (id incremental) |
+| sgrRetornaQuilometragemVeiculo | placa, período | km percorrido (em metros) por viagem |
+| sgrRetornaEventosSigna | nmOS | eventos com lat/long (programação/E-cargo) |
+
+## Demais grupos (escrita/cadastro — fora do Mapa)
+- Cadastro/consulta de motorista (sgrConsultaPF, sgrAdicionarPessoaFisicaRapidoV3, sgrGerarPessoaFisicaV4, referências) e
+  veículo (sgrConsultaVeic, sgrAdicionarVeiculoRapidoCompV5, sgrGerarVeiculoV8); pesquisa normal/expressa (PF e veículo).
+- Criação de AE: sgrCriarAEv4 (nacional, simples), sgrGerarAEv9 (Mercosul), v10, v12 (IBGE), v13 (local de origem e escolta);
+  depois sgrVerificaCombEsc e sgrVerificaHorarioParaRodar. Erros da AE: códigos -3 a -142 (motorista/veículo não autorizado,
+  regra de GR, datas, rota...).
+- Ciclo da AE: sgrIniciarViagem, sgrFinalizarViagem, sgrCancelarViagem (só AE Nova), sgrAlterarPrevisaoFimViagem,
+  sgrIncluirDocumentoAE, sgrNovaEntregaProdutoV3, sgrAtualizarDocumentoAE (campos 7/8/9 = início/fim carregamento-descarga,
+  chegada), **sgrAlterarStatusDoc** (baixa: 1 entregue, 5 chegada, 7 pendente, 8 cancelado, com lat/long e datas),
+  sgrCancelarEntrega, trocas de motorista/cavalo/carreta/rota/nota.
+- Programação (agenda de cargas), Pedido, Container/lacres, Checklist de veículos, temperatura, listas auxiliares
+  (cidades, UF, países, produtos, tipos...).
+
+## Limites citados
+- sgrRetornaPosicaoVeiculo: data até 24 h atrás. sgrRetornaJornadaMotorista: ≤ 31 dias. sgrRetornaReservasCliente: ≤ 60 dias.
+  sgrRetornaTrocaVeic: ≤ 30 dias. sgrRetornaRotasAlteradas: ≤ 365 dias. AE: previsão de início até 7 dias à frente.
