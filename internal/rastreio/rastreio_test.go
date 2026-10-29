@@ -57,6 +57,11 @@ type fonteFalsa struct {
 	km     map[string]map[string]float64 // placa → AE → km
 	erroKm error
 	desde  map[string]time.Time
+	ultima map[string]*opentech.Posicao // placa → última posição
+}
+
+func (f *fonteFalsa) UltimaPosicao(_ context.Context, placa string) (*opentech.Posicao, error) {
+	return f.ultima[placa], nil
 }
 
 func (f *fonteFalsa) PosicaoFrota(context.Context) ([]opentech.Posicao, error) { return f.frota, nil }
@@ -105,11 +110,14 @@ func TestColetor(t *testing.T) {
 		}},
 		km:    map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}},
 		frota: []opentech.Posicao{{AE: "100", Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47, Referencia: "Itu/SP"}},
+		// Última posição só do cavalo da AE 400; a AE 100 usa a da frota.
+		ultima: map[string]*opentech.Posicao{"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45}},
 	}
 	aes := []AE{
 		{Numero: "100", Placa: "ABC-1D23", Inicio: inicio},
 		{Numero: "200", Placa: "", Inicio: inicio},                        // sem placa e fora da frota
 		{Numero: "300", Placa: "QQQ1A11", Inicio: inicio, Entregue: true}, // entregue antes da 1ª leitura
+		{Numero: "400", Placa: "LMN2B34", Inicio: inicio},
 	}
 	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return aes, nil }, 0, t.Logf)
 	c.agora = func() time.Time { return agora }
@@ -118,10 +126,10 @@ func TestColetor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.AEs != 2 || r.Erros != 1 {
+	if r.AEs != 3 || r.Erros != 1 {
 		t.Errorf("resumo: %+v", r)
 	}
-	ls, err := b.UltimasLeituras(ctx, []string{"100", "200", "300"})
+	ls, err := b.UltimasLeituras(ctx, []string{"100", "200", "300", "400"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +139,15 @@ func TestColetor(t *testing.T) {
 		l.Referencia != "Itu/SP" || *l.Lat != -23.03 || l.Erro != "" {
 		t.Errorf("leitura da AE 100: %+v", l)
 	}
-	if ls["200"].Erro == "" || ls["200"].KmCalculado != 0 {
+	// Última posição: a do método, ou a da frota; na 1ª leitura não há com
+	// o que comparar.
+	if l.UltimaEm == nil || !l.UltimaEm.Equal(pos(50, 0, 0).Em) || *l.UltimaLat != -23.03 || l.UltimaParada {
+		t.Errorf("última posição da AE 100 (pela frota): %+v", l)
+	}
+	if l4 := ls["400"]; l4.UltimaEm == nil || !l4.UltimaEm.Equal(pos(45, 0, 0).Em) || *l4.UltimaLng != -45 || l4.UltimaParada || l4.Erro != "" {
+		t.Errorf("última posição da AE 400: %+v", l4)
+	}
+	if ls["200"].Erro == "" || ls["200"].KmCalculado != 0 || ls["200"].UltimaEm != nil {
 		t.Errorf("AE sem placa: %+v", ls["200"])
 	}
 	if _, ok := ls["300"]; ok {
@@ -154,7 +170,13 @@ func TestColetor(t *testing.T) {
 	if d := f.desde["ABC1D23"]; !d.Equal(pos(50, 0, 0).Em) {
 		t.Errorf("2ª trilha desde o último ponto: %v", d)
 	}
-	ls, _ = b.UltimasLeituras(ctx, []string{"100"})
+	ls, _ = b.UltimasLeituras(ctx, []string{"100", "400"})
+	if l4 := ls["400"]; !l4.UltimaParada {
+		t.Errorf("AE 400 com a Última posição no mesmo horário: %+v", l4)
+	}
+	if ls["100"].UltimaParada || ls["100"].UltimaEm != nil {
+		t.Errorf("AE 100 sem Última posição nesta consulta não é comparada: %+v", ls["100"])
+	}
 	l = ls["100"]
 	if math.Abs(l.KmCalculado-4.448) > 0.01 || math.Abs(l.KmTrecho-1.112) > 0.01 || l.KmOpenTech == nil || *l.KmOpenTech != 2.5 || l.Erro == "" {
 		t.Errorf("2ª leitura: %+v", l)
@@ -168,10 +190,14 @@ func TestColetor(t *testing.T) {
 		t.Errorf("viagem: %+v", v)
 	}
 
-	// 3ª consulta: a AE encerrada não é mais lida.
+	// 3ª consulta: a AE encerrada não é mais lida; a posição da 400 mudou.
 	agora = agora.Add(40 * time.Minute)
-	if r, _ := c.Consultar(ctx); r.AEs != 1 {
+	f.ultima["LMN2B34"] = &opentech.Posicao{Placa: "LMN2B34", Em: pos(100, 0, 0).Em, Lat: -22.4, Lng: -45}
+	if r, _ := c.Consultar(ctx); r.AEs != 2 {
 		t.Errorf("AE encerrada lida de novo: %+v", r)
+	}
+	if ls, _ := b.UltimasLeituras(ctx, []string{"400"}); ls["400"].UltimaParada || !ls["400"].UltimaEm.Equal(pos(100, 0, 0).Em) {
+		t.Errorf("AE 400 com a posição atualizada: %+v", ls["400"])
 	}
 	if ult, _ := b.UltimaConsulta(ctx); !ult.Equal(agora) {
 		t.Errorf("última consulta: %v", ult)

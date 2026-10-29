@@ -49,7 +49,7 @@ var Telas = []Tela{
 		"Visualização: consulta. Edição: grava observações, devolução, descarga, datas e cálculo. Acesso total: também importa CSV e DANFE."},
 	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1}, "Visualização: abre o mapa."},
 	{"mapa_km", "Km percorrido no trajeto", "Controle de Viagens", "", []int{0, 1},
-		"Visualização: vê, no card de cada caminhão do Mapa de Entregas, o km percorrido da viagem (o da OpenTech e o calculado pelas posições)."},
+		"Visualização: vê, no card de cada caminhão do Mapa de Entregas, o km percorrido da viagem (o da OpenTech e o calculado pelas posições) e, em vermelho, as AEs com a Última posição sem atualização."},
 	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
 	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: trabalha conforme o grupo do cadastro no WMS. Acesso total: administra o WMS."},

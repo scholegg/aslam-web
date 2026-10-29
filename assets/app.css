@@ -794,6 +794,9 @@
     .mpa-btn.sm svg { width: 13px; height: 13px; }
     .mpa-upd { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--label); }
     .mpa-upd b { color: #fff; font-weight: 600; }
+    /* AEs com a Última posição sem mudança de horário (entre a busca e o Atualizado) */
+    .mpa-paradas { align-self: flex-end; min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 420px; font-size: 13px; font-weight: 700; color: var(--crit); font-variant-numeric: tabular-nums; }
+    .mpa-paradas span { cursor: default; }
     .mpa-btn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--label); border: 1px solid var(--border); background: var(--panel); transition: color .15s, border-color .15s; }
     .mpa-btn:hover { color: #fff; border-color: var(--accent); }
     .mpa-btn svg { width: 15px; height: 15px; stroke-width: 2; }

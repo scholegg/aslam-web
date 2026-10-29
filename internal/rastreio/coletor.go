@@ -33,6 +33,7 @@ type AE struct {
 // Fonte: de onde vêm as posições e o km (a OpenTech; nos testes, um falso).
 type Fonte interface {
 	PosicaoFrota(ctx context.Context) ([]opentech.Posicao, error)
+	UltimaPosicao(ctx context.Context, placa string) (*opentech.Posicao, error)
 	Trilha(ctx context.Context, placa string, desde time.Time) ([]opentech.Posicao, error)
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
 }
@@ -179,6 +180,24 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 	}
 	l := Leitura{AE: ae.Numero, Placa: v.Placa, LidaEm: agora}
 	var erros []string
+
+	// Última posição do veículo (sem ela, a da frota): o horário é comparado
+	// com o da leitura anterior ao gravar.
+	var ultima *opentech.Posicao
+	if v.Placa != "" {
+		p, err := c.fonte.UltimaPosicao(ctx, v.Placa)
+		if err != nil {
+			erros = append(erros, "última posição: "+err.Error())
+		}
+		ultima = p
+	}
+	if ultima == nil && temAtual {
+		ultima = &atual
+	}
+	if ultima != nil {
+		em, lat, lng := ultima.Em, ultima.Lat, ultima.Lng
+		l.UltimaEm, l.UltimaLat, l.UltimaLng = &em, &lat, &lng
+	}
 
 	// Trilha desde o último ponto aceito (até 24 h para trás).
 	var pontos []opentech.Posicao

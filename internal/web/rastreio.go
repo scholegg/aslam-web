@@ -23,7 +23,14 @@ type mapaKm struct {
 	Sem                 bool   // AE ainda sem leitura
 }
 
-// preencherKm põe a última leitura de cada viagem aberta nos cards.
+// mapaParada: AE cuja Última posição (OpenTech) ficou com o mesmo horário
+// entre as duas últimas consultas.
+type mapaParada struct {
+	AE, Desde string // Desde: horário da posição ("29/10 14:20")
+}
+
+// preencherKm põe a última leitura de cada viagem aberta nos cards e lista
+// as AEs com a Última posição sem mudança de horário.
 func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 	var aes []string
 	porAE := map[string][]*mapaViagem{}
@@ -40,6 +47,11 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 	ls, err := s.ras.UltimasLeituras(ctx, aes)
 	if err != nil {
 		return err
+	}
+	for _, ae := range aes {
+		if l := ls[ae]; l.UltimaParada {
+			v.Paradas = append(v.Paradas, mapaParada{AE: porAE[ae][0].AE, Desde: domain.FmtDate(l.UltimaEm)})
+		}
 	}
 	for ae, mvs := range porAE {
 		km := &mapaKm{Sem: true}

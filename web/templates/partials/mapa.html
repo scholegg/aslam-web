@@ -34,6 +34,7 @@
                 </span>
             </div>
         </div>
+        {{with $v.Paradas}}<div class="mpa-paradas" role="status" aria-label="AEs com a Última posição sem atualização">{{range .}}<span title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}})">{{.AE}}</span>{{end}}</div>{{end}}
         <div class="mpa-upd">
             <span>Atualizado às <b>{{$v.Atualizado}}</b></span>
             <button type="button" class="mpa-btn" data-mpa-recarregar title="Recarregar" aria-label="Recarregar">{{icon "reload"}}</button>

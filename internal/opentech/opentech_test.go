@@ -109,6 +109,13 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, resposta(metodo,
 			`<Table><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><CDVIAG>37794393</CDVIAG><CDROTA>5</CDROTA></Table>`+
 				`<Table><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><CDVIAG>37794393</CDVIAG></Table>`, "", ""))
+	case "sgrRetornaUltimaPosicaoVeiculo":
+		if ps["nrplaca"] == "NADA000" {
+			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
+			return
+		}
+		io.WriteString(w, resposta(metodo,
+			`<Table><NRPLACA>ABC1D23</NRPLACA><DTPOSICAO>2026-10-29T10:20:00-03:00</DTPOSICAO><VLLAT>-23.25</VLLAT><VLLONG>-47.29</VLLONG></Table>`, "", ""))
 	case "sgrRetornaQuilometragemVeiculo":
 		io.WriteString(w, resposta(metodo,
 			`<Table><VIAGEM>37794393</VIAGEM><VLKMPERCORRIDO>152340.5</VLKMPERCORRIDO></Table>`+
@@ -184,6 +191,18 @@ func TestTrilhaEKm(t *testing.T) {
 	// "Nada encontrado" não é erro.
 	if ps, err := c.Trilha(ctx, "NADA000", desde); err != nil || len(ps) != 0 {
 		t.Errorf("sem posições: %v %v", ps, err)
+	}
+
+	ult, err := c.UltimaPosicao(ctx, "abc-1d23")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 10, 29, 10, 20, 0, 0, domain.Loc); ult == nil || !ult.Em.Equal(want) || ult.Lat != -23.25 || ult.Lng != -47.29 || ult.Placa != "ABC1D23" ||
+		f.params["sgrRetornaUltimaPosicaoVeiculo"]["nrplaca"] != "ABC1D23" || f.params["sgrRetornaUltimaPosicaoVeiculo"]["cdcliente"] != "4321" {
+		t.Errorf("última posição: %+v %v", ult, f.params["sgrRetornaUltimaPosicaoVeiculo"])
+	}
+	if ult, err := c.UltimaPosicao(ctx, "NADA000"); err != nil || ult != nil {
+		t.Errorf("sem última posição: %+v %v", ult, err)
 	}
 
 	kms, err := c.KmPercorrido(ctx, "ABC1D23", desde, desde.Add(5*time.Hour))

@@ -154,6 +154,7 @@ type mapaView struct {
 	MapW, MapH  float64
 	Vazio       bool
 	MesSemDados bool
+	Paradas     []mapaParada // AEs com a Última posição parada (só com o acesso "mapa_km")
 }
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {

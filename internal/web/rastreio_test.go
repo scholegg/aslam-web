@@ -62,19 +62,40 @@ func TestMapaKm(t *testing.T) {
 		t.Fatal(err)
 	}
 	km := 1234.5
-	if err := rb.Gravar(ctx, id, rastreio.Leitura{AE: "37794393", Placa: "ABC1D23", KmOpenTech: &km, KmCalculado: 1198.04, LidaEm: agora},
-		rastreio.Viagem{AE: "37794393", Placa: "ABC1D23", KmCalculado: 1198.04}); err != nil {
+	pos := agora.Add(-50 * time.Minute).Truncate(time.Minute)
+	gravar := func(id int64, ae string, l rastreio.Leitura) {
+		t.Helper()
+		l.AE, l.LidaEm, l.UltimaEm = ae, agora, &pos
+		if err := rb.Gravar(ctx, id, l, rastreio.Viagem{AE: ae, KmCalculado: l.KmCalculado}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gravar(id, "37794393", rastreio.Leitura{Placa: "ABC1D23", KmOpenTech: &km, KmCalculado: 1198.04})
+	// A AE 37794395 (entregue) também ficou parada, mas não tem caminhão no mapa.
+	gravar(id, "37794395", rastreio.Leitura{})
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	if b := a.req(&adm, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); strings.Contains(b, "mpa-paradas") {
+		t.Error("AE em vermelho já na 1ª leitura (sem consulta anterior para comparar)")
+	}
+	// 2ª consulta com a Última posição no mesmo horário: a AE fica em vermelho.
+	id, err = rb.IniciarConsulta(ctx, agora.Add(40*time.Minute))
+	if err != nil {
 		t.Fatal(err)
 	}
+	gravar(id, "37794393", rastreio.Leitura{Placa: "ABC1D23", KmOpenTech: &km, KmCalculado: 1198.04})
+	gravar(id, "37794395", rastreio.Leitura{})
 
-	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
 	b := a.req(&adm, "GET", "/mapa?c="+cur.String(), "", nil).Body.String()
 	if !strings.Contains(b, "OpenTech <b>1.234,5 km</b> · calculado <b>1.198,0 km</b>") || !strings.Contains(b, "ainda sem leitura da OpenTech") {
 		t.Error("o administrador não vê o km percorrido nos cards do mapa")
 	}
-	if b := a.req(&vis, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") {
-		t.Error("o km percorrido aparece para quem não tem o acesso")
+	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
+	if i < 0 || j < i || !strings.Contains(b[i:j], ">37794393</span>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
+		t.Error("AE com a Última posição parada fora do lugar (entre a busca e o Atualizado) ou com AE entregue")
+	}
+	if b := a.req(&vis, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") || strings.Contains(b, "mpa-paradas") {
+		t.Error("o km percorrido ou as AEs paradas aparecem para quem não tem o acesso")
 	}
 	// A grade de Administração → Usuários tem o acesso.
 	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); !strings.Contains(b, `name="n_mapa_km"`) {

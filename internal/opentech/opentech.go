@@ -399,6 +399,25 @@ func (c *Cliente) PosicaoFrota(ctx context.Context) ([]Posicao, error) {
 	return out, nil
 }
 
+// UltimaPosicao: a última posição do veículo (sgrRetornaUltimaPosicaoVeiculo);
+// nil quando a OpenTech não tem posição da placa.
+func (c *Cliente) UltimaPosicao(ctx context.Context, placa string) (*Posicao, error) {
+	ls, err := c.consultar(ctx, "sgrRetornaUltimaPosicaoVeiculo", Param{"nrplaca", Placa(placa)})
+	if err != nil {
+		return nil, err
+	}
+	var ult *Posicao
+	for _, l := range ls {
+		p, ok := posicao(l, "DTPOSICAO")
+		if !ok || (ult != nil && !p.Em.After(ult.Em)) {
+			continue
+		}
+		p.Placa = Placa(placa)
+		ult = &p
+	}
+	return ult, nil
+}
+
 // Trilha: as posições do veículo desde a data (a OpenTech aceita até 24 h
 // para trás), em ordem cronológica (sgrRetornaPosicaoVeiculo).
 func (c *Cliente) Trilha(ctx context.Context, placa string, desde time.Time) ([]Posicao, error) {
