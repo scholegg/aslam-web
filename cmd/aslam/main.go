@@ -107,7 +107,8 @@ O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/w
 O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
 E o cadastro de clientes (Administração → Clientes): ASLAM_CLIENTES_DB (padrão dados/clientes.db).
 O km percorrido das AEs (OpenTech) fica em ASLAM_RASTREIO_DB (padrão dados/rastreio.db); a consulta
-roda a cada ASLAM_RASTREIO_MINUTOS (padrão 40) quando ASLAM_OPENTECH_USUARIO, ASLAM_OPENTECH_SENHA e
+roda a cada ASLAM_RASTREIO_MINUTOS (padrão 40), de ASLAM_RASTREIO_INICIO a ASLAM_RASTREIO_FIM
+(padrão 05:00 às 19:00, horário de ASLAM_TZ), quando ASLAM_OPENTECH_USUARIO, ASLAM_OPENTECH_SENHA e
 ASLAM_OPENTECH_DOMINIO estão definidas (opcionais: ASLAM_OPENTECH_URL, ASLAM_OPENTECH_PAS, ASLAM_OPENTECH_CLIENTE).
 Peso e autorização de cada NF, CTe, descarga e diferença ficam no banco fiscal:
 ASLAM_FISCAL_DB (padrão: fiscal.db na pasta do banco), anexado ao banco principal.
@@ -263,8 +264,9 @@ func cmdServe(args []string) error {
 	if col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), logger.Printf); err != nil {
 		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
 	} else {
+		col.AoTerminar(srv.AvisarRastreio)
 		col.Iniciar(ctx)
-		logger.Printf("rastreio: consulta à OpenTech a cada %v", col.Intervalo())
+		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s (horário de %s)", col.Intervalo(), col.Janela(), domain.Loc)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")
@@ -613,8 +615,12 @@ func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.A
 	if err := cfg.Validar(); err != nil {
 		return nil, err
 	}
+	janela, err := rastreio.ParseJanela(env("ASLAM_RASTREIO_INICIO", "05:00"), env("ASLAM_RASTREIO_FIM", "19:00"))
+	if err != nil {
+		return nil, fmt.Errorf("janela do rastreio: %w", err)
+	}
 	intervalo := time.Duration(envInt("ASLAM_RASTREIO_MINUTOS", 40)) * time.Minute
-	return rastreio.NovoColetor(rb, opentech.Novo(cfg), aes, intervalo, logf), nil
+	return rastreio.NovoColetor(rb, opentech.Novo(cfg), aes, intervalo, logf).ComJanela(janela), nil
 }
 
 // cmdRastreio: backup do rastreio.db, ou uma consulta à OpenTech agora.

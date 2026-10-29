@@ -390,12 +390,73 @@
         es.addEventListener('descarga', () => {
             if (!$('#modais > .overlay[data-modal="clientesOverlay"]')) document.body.dispatchEvent(new CustomEvent('descarga-pedida'));
         });
+        // Terminou uma consulta à OpenTech (só chega a quem tem o acesso
+        // "Km percorrido no trajeto"): notificação do sistema.
+        es.addEventListener('rastreio', ev => notificarRastreio(ev.data));
         es.addEventListener('mudanca', ev => {
             let data;
             try { data = JSON.parse(ev.data); } catch (err) { return; }
             if (data.propria) return; // a própria aba já se atualizou
             liveHandlers.forEach(fn => { try { fn(data); } catch (err) { console.error(err); } });
         });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  NOTIFICAÇÕES DO RASTREIO (OpenTech): a cada consulta, uma notificação
+    //  do sistema (no Windows, a Central de Notificações), com o Aslam aberto
+    //  em alguma aba. O usuário autoriza pelo menu; desativar fica guardado
+    //  neste navegador.
+    // ─────────────────────────────────────────────────────────
+    const NOTIF_CHAVE = 'aslam-notif-rastreio';
+    function notifSuportada() { return 'Notification' in window && window.isSecureContext; }
+    function notifDesligada() { try { return localStorage.getItem(NOTIF_CHAVE) === 'off'; } catch (err) { return false; } }
+    function notifAtiva() { return notifSuportada() && Notification.permission === 'granted' && !notifDesligada(); }
+
+    function initNotifRastreio() {
+        const btn = $('[data-notif-rastreio]');
+        if (!btn || !notifSuportada()) return;
+        const rotulo = btn.querySelector('[data-notif-rotulo]');
+        const pintar = () => {
+            rotulo.textContent = Notification.permission === 'denied' ? 'Notificações da OpenTech: bloqueadas'
+                : notifAtiva() ? 'Desativar notificações da OpenTech' : 'Ativar notificações da OpenTech';
+        };
+        btn.hidden = false;
+        pintar();
+        btn.addEventListener('click', async () => {
+            if (Notification.permission === 'denied') {
+                showToast('As notificações estão bloqueadas para este site no navegador. Libere em Configurações do site (cadeado na barra de endereço) → Notificações.', 'warning');
+                return;
+            }
+            if (Notification.permission === 'default') {
+                if (await Notification.requestPermission() !== 'granted') { pintar(); return; }
+                try { localStorage.removeItem(NOTIF_CHAVE); } catch (err) { /* sem armazenamento: fica ativa */ }
+                showToast('Notificações da OpenTech ativadas: uma a cada consulta, com o Aslam aberto em alguma aba.');
+            } else {
+                const desligar = notifAtiva();
+                try { localStorage.setItem(NOTIF_CHAVE, desligar ? 'off' : 'on'); } catch (err) { /* sem armazenamento */ }
+                showToast(desligar ? 'Notificações da OpenTech desativadas neste navegador.' : 'Notificações da OpenTech ativadas.');
+            }
+            pintar();
+        });
+    }
+
+    function notificarRastreio(dados) {
+        if (!notifAtiva()) return;
+        let a;
+        try { a = JSON.parse(dados); } catch (err) { return; }
+        // Várias abas abertas: só a primeira mostra. A trava (Web Locks) faz
+        // as abas conferirem a marcação uma de cada vez; a tag também junta.
+        const mostrar = () => {
+            try {
+                if (localStorage.getItem(NOTIF_CHAVE + '-ultima') === String(a.id)) return;
+                localStorage.setItem(NOTIF_CHAVE + '-ultima', String(a.id));
+            } catch (err) { /* sem armazenamento: a tag evita a repetição */ }
+            try {
+                const n = new Notification(a.titulo, { body: a.texto, tag: 'aslam-rastreio-' + a.id, icon: '/static/icone-192.png', lang: 'pt-BR' });
+                n.onclick = () => { window.focus(); n.close(); if (page !== 'mapa') location.href = '/mapa'; };
+            } catch (err) { console.error(err); }
+        };
+        if (navigator.locks) navigator.locks.request(NOTIF_CHAVE, mostrar); else mostrar();
     }
 
     function debounce(fn, ms) {
@@ -1942,6 +2003,6 @@
         }
         // Toda tela logada abre o tempo real (é também a presença em Acessos);
         // o WMS abre o dele (/wms/eventos), que já conta a presença.
-        if (page && page !== 'wms') startLive();
+        if (page && page !== 'wms') { startLive(); initNotifRastreio(); }
     });
 })();

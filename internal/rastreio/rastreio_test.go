@@ -164,8 +164,12 @@ func TestColetor(t *testing.T) {
 	f.frota = nil
 	f.erroKm = errors.New("fora do ar")
 	aes[0].Entregue = true
-	if _, err := c.Consultar(ctx); err != nil {
+	r2, err := c.Consultar(ctx)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if len(r2.Paradas) != 1 || r2.Paradas[0] != "400" || !r2.Em.Equal(agora) {
+		t.Errorf("resumo com as AEs paradas: %+v", r2)
 	}
 	if d := f.desde["ABC1D23"]; !d.Equal(pos(50, 0, 0).Em) {
 		t.Errorf("2ª trilha desde o último ponto: %v", d)
@@ -210,5 +214,57 @@ func TestColetor(t *testing.T) {
 	}
 	if st, err := os.Stat(dest); err != nil || st.Size() == 0 {
 		t.Errorf("backup: %v", err)
+	}
+}
+
+// Horários das consultas: das 05:00 às 19:00 (Brasília), de 40 em 40
+// minutos (05:00, 05:40... 18:20, 19:00).
+func TestProximaConsulta(t *testing.T) {
+	c := NovoColetor(nil, nil, nil, 0, t.Logf)
+	h := func(dia, hora, min, seg int) time.Time {
+		return time.Date(2026, 10, dia, hora, min, seg, 0, domain.Loc)
+	}
+	casos := []struct {
+		nome       string
+		ult, agora time.Time
+		quer       time.Time
+	}{
+		{"segue a grade", h(29, 9, 40, 2), h(29, 9, 41, 0), h(29, 10, 20, 0)},
+		{"consulta atrasada não desloca a grade", h(29, 9, 41, 0), h(29, 9, 42, 0), h(29, 10, 20, 0)},
+		{"a última do dia é às 19:00", h(29, 18, 20, 1), h(29, 18, 21, 0), h(29, 19, 0, 0)},
+		{"depois das 19:00, só às 05:00", h(29, 19, 0, 1), h(29, 19, 1, 0), h(30, 5, 0, 0)},
+		{"servidor parado: o horário perdido roda na hora, dentro da janela", h(29, 8, 20, 0), h(29, 10, 5, 0), h(29, 10, 5, 0)},
+		{"servidor parado à noite: espera as 05:00", h(28, 18, 20, 0), h(29, 3, 0, 0), h(29, 5, 0, 0)},
+		{"servidor parado, volta 19:00:30: fora da janela", h(29, 17, 40, 0), h(29, 19, 0, 30), h(30, 5, 0, 0)},
+		{"primeira vez, dentro da janela: na hora", time.Time{}, h(29, 12, 0, 0), h(29, 12, 0, 0)},
+		{"primeira vez, de madrugada: às 05:00", time.Time{}, h(29, 4, 59, 0), h(29, 5, 0, 0)},
+		{"às 05:00 em ponto", time.Time{}, h(29, 5, 0, 0), h(29, 5, 0, 0)},
+	}
+	for _, cs := range casos {
+		if got := c.Proxima(cs.ult, cs.agora); !got.Equal(cs.quer) {
+			t.Errorf("%s: %v, quer %v", cs.nome, got, cs.quer)
+		}
+	}
+	// 22 consultas por dia: 05:00 + 21 × 40 min = 19:00.
+	n, ult := 0, h(29, 0, 0, 0)
+	for {
+		p := c.Proxima(ult, ult)
+		if p.Day() != 29 {
+			break
+		}
+		n, ult = n+1, p
+	}
+	if n != 22 || !ult.Equal(h(29, 19, 0, 0)) {
+		t.Errorf("consultas no dia: %d, a última às %v", n, ult)
+	}
+
+	if j, err := ParseJanela("06:30", "18:00"); err != nil || j.Inicio != 6*time.Hour+30*time.Minute || j.Fim != 18*time.Hour || j.String() != "06:30 às 18:00" {
+		t.Errorf("janela: %+v %v", j, err)
+	}
+	if _, err := ParseJanela("19:00", "05:00"); err == nil {
+		t.Error("janela invertida aceita")
+	}
+	if _, err := ParseJanela("5h", "19:00"); err == nil {
+		t.Error("horário inválido aceito")
 	}
 }

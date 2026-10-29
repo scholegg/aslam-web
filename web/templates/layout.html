@@ -46,6 +46,7 @@
         <a href="{{.}}">{{icon "settings"}}Administração</a>
         {{end}}
         <button type="button" data-tour-abrir hidden>{{icon "info"}}Apresentação desta tela <kbd>F1</kbd></button>
+        {{if .User.Pode "mapa_km" 1}}<button type="button" data-notif-rastreio hidden title="Notificação do Windows a cada consulta à OpenTech (com o Aslam aberto em alguma aba)">{{icon "sino"}}<span data-notif-rotulo>Notificações da OpenTech</span></button>{{end}}
         <a href="/senha">{{icon "user"}}Trocar senha</a>
         <form method="post" action="/sair" class="m-0">
             <input type="hidden" name="csrf" value="{{.CSRF}}">

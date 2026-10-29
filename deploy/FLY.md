@@ -123,7 +123,7 @@ O rastreio (km percorrido de cada AE pela OpenTech) tem banco próprio,
 `/data/rastreio.db`, com réplica no mesmo bucket (caminho `rastreio.db`) e
 backup diário (`rastreio-AAAAMMDD-HHMMSS.db`). Backup manual:
 `fly ssh console -C "aslam rastreio backup -destino /data/backups/rastreio-manual.db"`.
-A consulta à OpenTech (a cada 40 minutos) só roda com as credenciais, que
+A consulta à OpenTech (de 40 em 40 minutos, das 05:00 às 19:00 de Brasília) só roda com as credenciais, que
 ficam em secrets (digite os valores você mesmo; nunca vão para o git):
 `fly secrets set ASLAM_OPENTECH_USUARIO=... ASLAM_OPENTECH_SENHA=... ASLAM_OPENTECH_DOMINIO=... -a aslam`.
 Para testar na homologação antes, acrescente

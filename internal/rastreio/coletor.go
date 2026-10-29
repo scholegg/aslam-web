@@ -38,15 +38,50 @@ type Fonte interface {
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
 }
 
+// Janela: o horário do dia (Brasília) em que a OpenTech é consultada, em
+// tempo desde a meia-noite.
+type Janela struct{ Inicio, Fim time.Duration }
+
+// JanelaPadrao: das 05:00 às 19:00.
+var JanelaPadrao = Janela{5 * time.Hour, 19 * time.Hour}
+
+// ParseJanela lê o início e o fim ("05:00", "19:00").
+func ParseJanela(ini, fim string) (Janela, error) {
+	var j Janela
+	for i, s := range []string{ini, fim} {
+		t, err := time.Parse("15:04", strings.TrimSpace(s))
+		if err != nil {
+			return j, fmt.Errorf("horário %q: use HH:MM", s)
+		}
+		d := time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
+		if i == 0 {
+			j.Inicio = d
+		} else {
+			j.Fim = d
+		}
+	}
+	if j.Fim <= j.Inicio {
+		return j, fmt.Errorf("o fim (%s) precisa ser depois do início (%s)", fim, ini)
+	}
+	return j, nil
+}
+
+func (j Janela) String() string {
+	hm := func(d time.Duration) string { return fmt.Sprintf("%02d:%02d", int(d.Hours()), int(d.Minutes())%60) }
+	return hm(j.Inicio) + " às " + hm(j.Fim)
+}
+
 // Coletor faz a consulta à OpenTech de tempos em tempos.
 type Coletor struct {
-	b         *Banco
-	fonte     Fonte
-	aes       func(context.Context) ([]AE, error)
-	intervalo time.Duration
-	logf      func(string, ...any)
-	agora     func() time.Time
-	mu        sync.Mutex // uma consulta por vez
+	b          *Banco
+	fonte      Fonte
+	aes        func(context.Context) ([]AE, error)
+	intervalo  time.Duration
+	janela     Janela
+	logf       func(string, ...any)
+	agora      func() time.Time
+	aoTerminar func(Resumo)
+	mu         sync.Mutex // uma consulta por vez
 }
 
 // NovoColetor monta o coletor. aes devolve as viagens do painel.
@@ -54,34 +89,99 @@ func NovoColetor(b *Banco, fonte Fonte, aes func(context.Context) ([]AE, error),
 	if intervalo <= 0 {
 		intervalo = IntervaloPadrao
 	}
-	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, logf: logf, agora: domain.Now}
+	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, logf: logf, agora: domain.Now}
 }
+
+// ComJanela troca o horário do dia das consultas (o padrão é 05:00 às 19:00).
+func (c *Coletor) ComJanela(j Janela) *Coletor { c.janela = j; return c }
+
+// AoTerminar: fn recebe o resumo de cada consulta agendada (também a que
+// falhou), para o aviso nos navegadores.
+func (c *Coletor) AoTerminar(fn func(Resumo)) { c.aoTerminar = fn }
 
 // Intervalo entre as consultas.
 func (c *Coletor) Intervalo() time.Duration { return c.intervalo }
 
-// Iniciar roda a consulta a cada intervalo, contando da última gravada no
-// banco (um reinício do servidor não antecipa nem pula a consulta).
+// Janela do dia em que as consultas rodam.
+func (c *Coletor) Janela() Janela { return c.janela }
+
+// horario: o primeiro horário da grade do dia (início da janela, depois a
+// cada intervalo, até o fim) depois de t (ou igual a t, com igual).
+func (c *Coletor) horario(t time.Time, igual bool) time.Time {
+	t = t.In(domain.Loc)
+	dia := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, domain.Loc)
+	for d := 0; d < 3; d++ {
+		base := dia.AddDate(0, 0, d)
+		for h := base.Add(c.janela.Inicio); !h.After(base.Add(c.janela.Fim)); h = h.Add(c.intervalo) {
+			if h.After(t) || (igual && h.Equal(t)) {
+				return h
+			}
+		}
+	}
+	return t // não acontece: a janela tem ao menos o horário do início
+}
+
+// dentro: t está na janela do dia.
+func (c *Coletor) dentro(t time.Time) bool {
+	t = t.In(domain.Loc)
+	d := time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute + time.Duration(t.Second())*time.Second
+	return d >= c.janela.Inicio && d <= c.janela.Fim
+}
+
+// Proxima: quando roda a próxima consulta, depois da última. Segue a grade
+// do dia (05:00, 05:40... até 19:00); o horário perdido com o servidor
+// parado roda na hora, se ainda estiver dentro da janela.
+func (c *Coletor) Proxima(ult, agora time.Time) time.Time {
+	if !ult.IsZero() {
+		if h := c.horario(ult, false); !h.Before(agora) {
+			return h
+		}
+	}
+	if c.dentro(agora) {
+		return agora
+	}
+	return c.horario(agora, true)
+}
+
+// Iniciar roda as consultas nos horários da grade, contando da última
+// gravada no banco (um reinício do servidor não repete nem pula horário).
 func (c *Coletor) Iniciar(ctx context.Context) {
 	go func() {
-		for {
-			espera := time.Minute // dá tempo ao servidor de subir
-			if ult, err := c.b.UltimaConsulta(ctx); err == nil && !ult.IsZero() {
-				if d := time.Until(ult.Add(c.intervalo)); d > espera {
-					espera = d
-				}
+		var tentativa time.Time // a última, mesmo a que não chegou a gravar
+		for i := 0; ; i++ {
+			ult, err := c.b.UltimaConsulta(ctx)
+			if err != nil {
+				c.logf("rastreio: última consulta: %v", err)
+			}
+			if tentativa.After(ult) {
+				ult = tentativa
+			}
+			agora := c.agora()
+			espera := c.Proxima(ult, agora).Sub(agora)
+			if i == 0 && espera < time.Minute {
+				espera = time.Minute // dá tempo ao servidor de subir
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(espera):
 			}
+			tentativa = c.agora()
 			r, err := c.Consultar(ctx)
 			switch {
 			case err != nil:
 				c.logf("rastreio: consulta à OpenTech falhou: %v", err)
 			case r.Erros > 0:
 				c.logf("rastreio: %d AE(s) lida(s), %d com erro (o primeiro: %s)", r.AEs, r.Erros, r.PrimeiroErro)
+			}
+			if c.aoTerminar != nil && ctx.Err() == nil {
+				if r == nil {
+					r = &Resumo{Em: tentativa}
+				}
+				if err != nil {
+					r.Falha = err.Error()
+				}
+				c.aoTerminar(*r)
 			}
 		}
 	}()
@@ -90,8 +190,11 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 // Resumo de uma consulta.
 type Resumo struct {
 	Consulta     int64
+	Em           time.Time
 	AEs, Erros   int
 	PrimeiroErro string
+	Paradas      []string // AEs abertas com a Última posição no mesmo horário da consulta anterior
+	Falha        string   // a consulta não terminou (só no aviso)
 }
 
 // Consultar faz uma consulta agora: a posição da frota e, para cada AE
@@ -109,7 +212,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &Resumo{Consulta: id}
+	res := &Resumo{Consulta: id, Em: inicio}
 	frota, errFrota := c.fonte.PosicaoFrota(ctx)
 	porAE, porPlaca := map[string]opentech.Posicao{}, map[string]opentech.Posicao{}
 	for _, p := range frota {
@@ -137,8 +240,11 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if ctx.Err() != nil {
 			break
 		}
-		erro := c.lerAE(ctx, id, ae, v, porAE, porPlaca)
+		erro, parada := c.lerAE(ctx, id, ae, v, porAE, porPlaca)
 		res.AEs++
+		if parada && !ae.Entregue {
+			res.Paradas = append(res.Paradas, ae.Numero)
+		}
 		if erro != "" {
 			res.Erros++
 			if res.PrimeiroErro == "" {
@@ -159,8 +265,9 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	return res, nil
 }
 
-// lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto).
-func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, porAE, porPlaca map[string]opentech.Posicao) string {
+// lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto) e
+// se a Última posição ficou parada.
+func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, porAE, porPlaca map[string]opentech.Posicao) (string, bool) {
 	agora := c.agora()
 	placa := opentech.Placa(ae.Placa)
 	atual, temAtual := porAE[ae.Numero]
@@ -258,9 +365,10 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 
 	v.Encerrada = ae.Entregue
 	l.Erro = strings.Join(erros, "; ")
-	if err := c.b.Gravar(context.WithoutCancel(ctx), consulta, l, *v); err != nil {
+	parada, err := c.b.Gravar(context.WithoutCancel(ctx), consulta, l, *v)
+	if err != nil {
 		c.logf("rastreio: gravar a AE %s: %v", ae.Numero, err)
-		return err.Error()
+		return err.Error(), false
 	}
-	return l.Erro
+	return l.Erro, parada
 }

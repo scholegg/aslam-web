@@ -2,6 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
 
 	"aslam/internal/domain"
 	"aslam/internal/rastreio"
@@ -15,6 +18,49 @@ import (
 
 // UsarRastreio liga o banco do rastreio (km no Mapa de Entregas).
 func (s *Server) UsarRastreio(b *rastreio.Banco) { s.ras = b }
+
+// avisoRastreio: o resumo de uma consulta para a notificação do Windows.
+type avisoRastreio struct {
+	ID     int64  `json:"id"`
+	Titulo string `json:"titulo"`
+	Texto  string `json:"texto"`
+}
+
+// AvisarRastreio manda o resumo da consulta às abas abertas de quem tem o
+// acesso "Km percorrido no trajeto"; o navegador mostra a notificação.
+func (s *Server) AvisarRastreio(r rastreio.Resumo) {
+	a := avisoRastreio{ID: r.Consulta, Titulo: "Rastreio OpenTech · " + r.Em.In(domain.Loc).Format("15:04")}
+	switch {
+	case r.Falha != "" && r.AEs == 0:
+		a.Texto = "A consulta à OpenTech falhou: " + r.Falha
+	case r.AEs == 0:
+		a.Texto = "Consulta feita: nenhuma AE aberta para ler."
+	default:
+		a.Texto = "Consulta feita: " + plural(r.AEs, "AE lida", "AEs lidas")
+		if r.Erros > 0 {
+			a.Texto += ", " + plural(r.Erros, "com erro", "com erro")
+		}
+		a.Texto += "."
+		if len(r.Paradas) > 0 {
+			a.Texto += " Última posição sem atualização: " + strings.Join(r.Paradas, ", ") + "."
+		}
+	}
+	if a.ID == 0 {
+		a.ID = r.Em.Unix()
+	}
+	b, err := json.Marshal(a)
+	if err != nil {
+		return
+	}
+	s.hub.AvisarRastreio(b)
+}
+
+func plural(n int, um, varios string) string {
+	if n == 1 {
+		return "1 " + um
+	}
+	return strconv.Itoa(n) + " " + varios
+}
 
 // mapaKm: o km percorrido no card do caminhão.
 type mapaKm struct {

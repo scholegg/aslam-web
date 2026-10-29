@@ -215,11 +215,12 @@ func (b *Banco) Viagem(ctx context.Context, ae string) (*Viagem, error) {
 	return &v, nil
 }
 
-// Gravar grava a leitura da consulta e o novo estado da AE, juntos.
-func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem) error {
+// Gravar grava a leitura da consulta e o novo estado da AE, juntos; parada:
+// a Última posição tem o mesmo horário da leitura anterior da AE.
+func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem) (bool, error) {
 	tx, err := b.w.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
 	agora := fmtHora(l.LidaEm)
@@ -230,7 +231,7 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 		err := tx.QueryRowContext(ctx, "SELECT ultima_posicao_em FROM leituras WHERE ae = ? AND consulta_id <> ? ORDER BY id DESC LIMIT 1",
 			l.AE, consulta).Scan(&antes)
 		if err != nil && err != sql.ErrNoRows {
-			return err
+			return false, err
 		}
 		if antes == ultimaEm {
 			parada = 1
@@ -245,7 +246,7 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 			ultima_lat = excluded.ultima_lat, ultima_lng = excluded.ultima_lng, ultima_parada = excluded.ultima_parada`,
 		consulta, l.AE, l.Placa, kmOuNulo(l.KmOpenTech), arred(l.KmCalculado), arred(l.KmTrecho), ptrOuNulo(l.Lat), ptrOuNulo(l.Lng),
 		horaOuVazio(l.PosicaoEm), l.Referencia, agora, l.Erro, ultimaEm, ptrOuNulo(l.UltimaLat), ptrOuNulo(l.UltimaLng), parada); err != nil {
-		return err
+		return false, err
 	}
 	var lat, lng any
 	ultEm := ""
@@ -262,9 +263,9 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 			desde = excluded.desde, ult_lat = excluded.ult_lat, ult_lng = excluded.ult_lng, ult_posicao_em = excluded.ult_posicao_em,
 			encerrada_em = excluded.encerrada_em, alterada_em = excluded.alterada_em`,
 		v.AE, v.Placa, v.KmCalculado, v.Pontos, horaOuVazio(v.Desde), lat, lng, ultEm, encerrada, agora, agora); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	return parada == 1, tx.Commit()
 }
 
 // UltimasLeituras: a leitura mais recente de cada AE pedida (sem o km da

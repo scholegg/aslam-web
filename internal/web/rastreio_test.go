@@ -1,7 +1,10 @@
 package web
 
 import (
+	"bufio"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,7 +69,7 @@ func TestMapaKm(t *testing.T) {
 	gravar := func(id int64, ae string, l rastreio.Leitura) {
 		t.Helper()
 		l.AE, l.LidaEm, l.UltimaEm = ae, agora, &pos
-		if err := rb.Gravar(ctx, id, l, rastreio.Viagem{AE: ae, KmCalculado: l.KmCalculado}); err != nil {
+		if _, err := rb.Gravar(ctx, id, l, rastreio.Viagem{AE: ae, KmCalculado: l.KmCalculado}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,5 +103,85 @@ func TestMapaKm(t *testing.T) {
 	// A grade de Administração → Usuários tem o acesso.
 	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); !strings.Contains(b, `name="n_mapa_km"`) {
 		t.Error("grade sem o acesso Km percorrido no trajeto")
+	}
+}
+
+// Cada consulta à OpenTech vira um evento de tempo real (a notificação do
+// Windows) só para quem tem o acesso "Km percorrido no trajeto"; o botão de
+// ativar fica no menu dessas pessoas.
+func TestAvisoRastreio(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "data-notif-rastreio") {
+		t.Error("menu sem o botão das notificações para quem tem o acesso")
+	}
+	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, "data-notif-rastreio") {
+		t.Error("botão das notificações para quem não tem o acesso")
+	}
+
+	ts := httptest.NewServer(a.h)
+	t.Cleanup(ts.Close) // depois de fechar as conexões (Cleanup roda na ordem inversa)
+	abrir := func(s sessaoTeste) chan string {
+		req, _ := http.NewRequest("GET", ts.URL+"/eventos?tela=mapa", nil)
+		req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: s.tok})
+		resp, err := ts.Client().Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("eventos: %v", err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		linhas := make(chan string, 64)
+		go func() {
+			sc := bufio.NewScanner(resp.Body)
+			for sc.Scan() {
+				linhas <- sc.Text()
+			}
+		}()
+		return linhas
+	}
+	la, lv := abrir(adm), abrir(vis)
+	for i := 0; ; i++ { // as duas conexões inscritas no hub
+		a.srv.hub.mu.Lock()
+		n := len(a.srv.hub.subs)
+		a.srv.hub.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("conexões de tempo real não abriram")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	em := time.Date(2026, 10, 29, 10, 20, 5, 0, domain.Loc)
+	a.srv.AvisarRastreio(rastreio.Resumo{Consulta: 7, Em: em, AEs: 3, Erros: 1, Paradas: []string{"37794393", "37794394"}})
+
+	espera := func(ch chan string, ate time.Duration) []string {
+		var out []string
+		fim := time.After(ate)
+		for {
+			select {
+			case l := <-ch:
+				out = append(out, l)
+				if strings.HasPrefix(l, "data: {\"id\"") {
+					return out
+				}
+			case <-fim:
+				return out
+			}
+		}
+	}
+	got := strings.Join(espera(la, 3*time.Second), "\n")
+	if !strings.Contains(got, "event: rastreio") || !strings.Contains(got, `"titulo":"Rastreio OpenTech · 10:20"`) ||
+		!strings.Contains(got, `Consulta feita: 3 AEs lidas, 1 com erro. Última posição sem atualização: 37794393, 37794394.`) || !strings.Contains(got, `"id":7`) {
+		t.Errorf("aviso para quem tem o acesso: %q", got)
+	}
+	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") {
+		t.Errorf("aviso para quem não tem o acesso: %q", got)
+	}
+
+	// Falha da consulta também avisa.
+	a.srv.AvisarRastreio(rastreio.Resumo{Em: em, Falha: "OpenTech sgrLogin: Usuário/Senha incorretos"})
+	if got := strings.Join(espera(la, 3*time.Second), "\n"); !strings.Contains(got, "A consulta à OpenTech falhou: OpenTech sgrLogin") {
+		t.Errorf("aviso de falha: %q", got)
 	}
 }

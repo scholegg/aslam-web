@@ -33,9 +33,12 @@ type sseEvent struct {
 // sseMsg: o mesmo evento nas duas formas; cada conexão manda a do seu
 // alcance (alcanceSSE). descarga: o pedido de cadastro de Valor de Descarga
 // do Faturamento (WMS), só para quem tem acesso total em Clientes.
+// rastreio: o resumo de uma consulta à OpenTech (notificação do Windows), só
+// para quem tem o acesso "Km percorrido no trajeto".
 type sseMsg struct {
 	completo, recarga []byte
 	descarga          bool
+	rastreio          []byte
 }
 
 // Alcance de uma conexão de tempo real nas alterações do painel.
@@ -98,6 +101,18 @@ func (h *Hub) AvisarDescarga() {
 	for ch := range h.subs {
 		select {
 		case ch <- sseMsg{descarga: true}:
+		default:
+		}
+	}
+	h.mu.Unlock()
+}
+
+// AvisarRastreio: terminou uma consulta à OpenTech (resumo em JSON).
+func (h *Hub) AvisarRastreio(resumo []byte) {
+	h.mu.Lock()
+	for ch := range h.subs {
+		select {
+		case ch <- sseMsg{rastreio: resumo}:
 		default:
 		}
 	}
@@ -238,6 +253,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	defer s.hub.unsubscribe(ch)
 	alcance := alcanceSSE(userOf(r))
 	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
+	veKm := userOf(r).Pode("mapa_km", store.Visualizacao)
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -251,6 +267,13 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			if m.descarga {
 				if cadastraDescarga {
 					fmt.Fprint(w, "event: descarga\ndata: {}\n\n")
+					fl.Flush()
+				}
+				continue
+			}
+			if m.rastreio != nil {
+				if veKm {
+					fmt.Fprintf(w, "event: rastreio\ndata: %s\n\n", m.rastreio)
 					fl.Flush()
 				}
 				continue
@@ -274,6 +297,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			}
 			alcance = alcanceSSE(u)
 			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
+			veKm = u.Pode("mapa_km", store.Visualizacao)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

@@ -40,6 +40,7 @@ var icons = map[string]string{
 	"casa":           `<path d="M4 11l8-7 8 7M6 10v9h12v-9"/>`,
 	"descarga":       `<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>`,
 	"relogio":        `<path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5.5l3 1.5"/>`,
+	"sino":           `<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>`,
 	"possivel":       `<path d="M12 8v4M12 16h.01M12 3a9 9 0 100 18 9 9 0 000-18z"/>`,
 	"alerta":         `<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h16.9a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0zM12 9v4M12 17h.01"/>`,
 	"entregue":       `<path d="M22 11v1a10 10 0 11-5.9-9.1M22 4L12 14l-3-3"/>`,
