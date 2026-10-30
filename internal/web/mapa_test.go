@@ -10,10 +10,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"aslam/internal/domain"
 	"aslam/internal/ops"
 	"aslam/internal/store"
 	webassets "aslam/web"
@@ -274,5 +276,96 @@ func TestMapaPontualidadeEntregues(t *testing.T) {
 	p := ent.Prazo
 	if p.NoPrazo != 2 || p.Atrasadas != 1 || p.SemTempo != 1 || p.PctNoPrazo != "67%" || p.PctAtrasadas != "33%" {
 		t.Errorf("pontualidade: %+v", p)
+	}
+}
+
+// Mapa: Possível atraso conta em Em viagem; No cliente se divide em
+// Aguardando e Descarregando (por viagem); MI/ME filtram o mercado.
+func TestMapaNoClienteEMercado(t *testing.T) {
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	type doc struct{ ae, sit, tempo, dest, uf string }
+	docs := []doc{
+		{"A1", "EM VIAGEM", "POSSÍVEL ATRASO", "CLIENTE 1", "SP"},
+		{"A2", "EM VIAGEM", "NO PRAZO", "CLIENTE 2", "PR"},
+		{"A2", "ENTREGUE/COLETADO", "NO PRAZO", "CLIENTE 2B", "PR"}, // parte entregue: Aguardando
+		{"A3", "CHEGADA AO CLIENTE", "NO PRAZO", "CLIENTE 3", "MG"},
+		{"A3", "EM VIAGEM", "NO PRAZO", "CLIENTE 3B", "MG"},
+		{"A4", "ENTREGUE/COLETADO", "NO PRAZO", "CLIENTE 4", "GO"},
+		{"A4", "EM ENTREGA/COLETA", "NO PRAZO", "CLIENTE 4B", "GO"}, // descarregando vence
+		{"A5", "EM VIAGEM", "NO PRAZO", "COMPANHIA DOCAS DO ESTADO DE SÃO PAULO", "SP"},
+		{"A6", "EM VIAGEM", "NO PRAZO", "TERMINAL CTNRS DE PARANAGUÁ", "PR"},
+		{"A7", "EM VIAGEM", "NO PRAZO", "CLIENTE 7", "MT"},
+	}
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for i, d := range docs {
+			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 6, Ordem: int64(i + 1), CidadeOrigem: "SINOP", AutEmbarque: d.ae, Situacao: d.sit,
+				SituacaoTempoEntregaTratativa: d.tempo, Documento: strconv.Itoa(100 + i), Destinatario: d.dest, EstadoDestinatario: d.uf}, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kpi := map[string]mapaKpi{}
+	for _, k := range v.Kpis {
+		kpi[k.ID] = k
+	}
+	if _, ok := kpi["possivel-atraso"]; ok || len(v.Kpis) != 5 {
+		t.Errorf("o card Possível atraso continua no mapa: %d cards", len(v.Kpis))
+	}
+	if kpi["em-viagem"].N != 4 { // A1 (possível atraso), A5, A6, A7
+		t.Errorf("Em viagem: %d", kpi["em-viagem"].N)
+	}
+	cli := kpi["aguardando-descarga"]
+	if cli.N != 3 || len(cli.Subs) != 2 || cli.Subs[0].Label != "Aguardando" || cli.Subs[0].N != 2 || cli.Subs[1].Label != "Descarregando" || cli.Subs[1].N != 1 {
+		t.Errorf("No cliente: %+v", cli)
+	}
+	sub := map[string]string{}
+	for _, mv := range v.Viagens {
+		sub[mv.AE] = mv.Sub
+		if mv.AE == "A1" && mv.St.ID != "em-viagem" {
+			t.Errorf("A1 (possível atraso) no mapa como %s", mv.St.ID)
+		}
+	}
+	if sub["A2"] != subAguardando || sub["A3"] != subAguardando || sub["A4"] != subDescarregando || sub["A7"] != "" {
+		t.Errorf("divisões do No cliente: %v", sub)
+	}
+
+	total := func(q url.Values) int {
+		t.Helper()
+		q.Set("c", "2026-06")
+		v, err := a.srv.buildMapa(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Total
+	}
+	if n := total(url.Values{"mi": {"1"}}); n != 5 {
+		t.Errorf("MI: %d viagens", n)
+	}
+	if n := total(url.Values{"me": {"1"}}); n != 2 {
+		t.Errorf("ME: %d viagens", n)
+	}
+	if n, m := total(url.Values{"mi": {"1"}, "me": {"1"}}), total(url.Values{}); n != 7 || m != 7 {
+		t.Errorf("MI e ME juntos / nenhum: %d / %d", n, m)
+	}
+
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	b := a.req(&adm, "GET", "/mapa?c=2026-06&me=1", "", nil).Body.String()
+	if !strings.Contains(b, "Buscar entrega") || !strings.Contains(b, `data-mpa-mercado="me" checked`) || strings.Contains(b, `data-mpa-mercado="mi" checked`) ||
+		!strings.Contains(b, `href="/mapa?c=2026-06&amp;me=1"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
+		!strings.Contains(b, `data-nv-cli-aguardando=`) || strings.Contains(b, "Possível atraso") {
+		t.Error("tela do mapa sem a busca de entrega, MI/ME, os filtros do No cliente ou ainda com Possível atraso")
 	}
 }

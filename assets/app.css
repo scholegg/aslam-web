@@ -785,6 +785,11 @@
     .mpa-busca-g { flex: 0 1 340px; }
     .mpa-busca-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .mpa-busca-l .tsearch { min-width: 180px; }
+    /* MI / ME: mercado interno × externo (filtra o mapa inteiro) */
+    .mpa-merc { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+    .mpa-merc label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--label); cursor: pointer; user-select: none; }
+    .mpa-merc label:hover { color: #fff; }
+    .mpa-merc input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
     .mpa-busca-l .tsearch input:focus-visible { outline: none; } /* o foco aparece na caixa (focus-within) */
     .mpa-busca-n { font-size: 11px; color: var(--label); white-space: nowrap; cursor: pointer; }
     .mpa-busca-n:hover { color: #fff; }
@@ -808,7 +813,7 @@
     .mpa.carregando .mpa-btn svg { animation: mpa-gira .8s linear infinite; }
 
     /* Indicadores: clicar recolore o mapa por aquele status */
-    .mpa-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; flex: none; }
+    .mpa-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; flex: none; }
     .mpa-kpi { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 9px 14px; border-radius: 11px; background: var(--card); border: 1px solid var(--border);
         position: relative; overflow: hidden; cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
     .mpa-kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); opacity: .85; }
@@ -827,6 +832,13 @@
     .mpa-prazo em { font-style: normal; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .mpa-prazo-ok em { color: var(--pos); }
     .mpa-prazo-at em { color: var(--warn); }
+    /* No cliente: Aguardando × Descarregando, no lugar do prazo; cada um filtra o mapa */
+    .mpa-sub { display: flex; flex-direction: column; align-items: flex-end; font-size: 9.5px; font-weight: 600; line-height: 1.15; color: var(--label); white-space: nowrap;
+        padding: 1px 3px; margin-right: -3px; border-radius: 5px; cursor: pointer; transition: background .15s, color .15s; }
+    .mpa-sub:hover { color: #fff; background: rgba(255,255,255,.05); }
+    .mpa-sub.on { color: #fff; background: color-mix(in srgb, var(--blue) 22%, transparent); }
+    .mpa-cli-aguardando em { color: #93C5FD; }
+    .mpa-cli-descarregando em { color: var(--blue); }
 
     /* Mapa e painel lateral */
     .mpa-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; align-items: start; }
@@ -842,7 +854,8 @@
     .mpa-palco[data-metrica="em-viagem"] { --mpa-cor: var(--info); }
     .mpa-palco[data-metrica="aguardando-descarga"] { --mpa-cor: var(--blue); }
     .mpa-palco[data-metrica="alerta"] { --mpa-cor: var(--crit); }
-    .mpa-palco[data-metrica="possivel-atraso"] { --mpa-cor: var(--purple); }
+    .mpa-palco[data-metrica="cli-aguardando"] { --mpa-cor: #93C5FD; }
+    .mpa-palco[data-metrica="cli-descarregando"] { --mpa-cor: var(--blue); }
     .mpa-palco[data-metrica="em-atraso"] { --mpa-cor: var(--warn); }
     .mpa-palco[data-metrica="entregue"] { --mpa-cor: var(--pos); }
     .mpa-zoom { --z: 1; position: absolute; inset: 0; margin: auto; height: 100%; max-width: 100%; aspect-ratio: 100 / 102.8; transform-origin: 0 0;
@@ -856,35 +869,40 @@
         .mpa-palco[data-metrica="em-viagem"] path[data-nv-em-viagem="1"],
         .mpa-palco[data-metrica="aguardando-descarga"] path[data-nv-aguardando-descarga="1"],
         .mpa-palco[data-metrica="alerta"] path[data-nv-alerta="1"],
-        .mpa-palco[data-metrica="possivel-atraso"] path[data-nv-possivel-atraso="1"],
+        .mpa-palco[data-metrica="cli-aguardando"] path[data-nv-cli-aguardando="1"],
+        .mpa-palco[data-metrica="cli-descarregando"] path[data-nv-cli-descarregando="1"],
         .mpa-palco[data-metrica="em-atraso"] path[data-nv-em-atraso="1"],
         .mpa-palco[data-metrica="entregue"] path[data-nv-entregue="1"] { fill: color-mix(in srgb, var(--mpa-cor) 20%, var(--card)); }
     .mpa-palco[data-metrica=""] path[data-nv="2"],
         .mpa-palco[data-metrica="em-viagem"] path[data-nv-em-viagem="2"],
         .mpa-palco[data-metrica="aguardando-descarga"] path[data-nv-aguardando-descarga="2"],
         .mpa-palco[data-metrica="alerta"] path[data-nv-alerta="2"],
-        .mpa-palco[data-metrica="possivel-atraso"] path[data-nv-possivel-atraso="2"],
+        .mpa-palco[data-metrica="cli-aguardando"] path[data-nv-cli-aguardando="2"],
+        .mpa-palco[data-metrica="cli-descarregando"] path[data-nv-cli-descarregando="2"],
         .mpa-palco[data-metrica="em-atraso"] path[data-nv-em-atraso="2"],
         .mpa-palco[data-metrica="entregue"] path[data-nv-entregue="2"] { fill: color-mix(in srgb, var(--mpa-cor) 34%, var(--card)); }
     .mpa-palco[data-metrica=""] path[data-nv="3"],
         .mpa-palco[data-metrica="em-viagem"] path[data-nv-em-viagem="3"],
         .mpa-palco[data-metrica="aguardando-descarga"] path[data-nv-aguardando-descarga="3"],
         .mpa-palco[data-metrica="alerta"] path[data-nv-alerta="3"],
-        .mpa-palco[data-metrica="possivel-atraso"] path[data-nv-possivel-atraso="3"],
+        .mpa-palco[data-metrica="cli-aguardando"] path[data-nv-cli-aguardando="3"],
+        .mpa-palco[data-metrica="cli-descarregando"] path[data-nv-cli-descarregando="3"],
         .mpa-palco[data-metrica="em-atraso"] path[data-nv-em-atraso="3"],
         .mpa-palco[data-metrica="entregue"] path[data-nv-entregue="3"] { fill: color-mix(in srgb, var(--mpa-cor) 48%, var(--card)); }
     .mpa-palco[data-metrica=""] path[data-nv="4"],
         .mpa-palco[data-metrica="em-viagem"] path[data-nv-em-viagem="4"],
         .mpa-palco[data-metrica="aguardando-descarga"] path[data-nv-aguardando-descarga="4"],
         .mpa-palco[data-metrica="alerta"] path[data-nv-alerta="4"],
-        .mpa-palco[data-metrica="possivel-atraso"] path[data-nv-possivel-atraso="4"],
+        .mpa-palco[data-metrica="cli-aguardando"] path[data-nv-cli-aguardando="4"],
+        .mpa-palco[data-metrica="cli-descarregando"] path[data-nv-cli-descarregando="4"],
         .mpa-palco[data-metrica="em-atraso"] path[data-nv-em-atraso="4"],
         .mpa-palco[data-metrica="entregue"] path[data-nv-entregue="4"] { fill: color-mix(in srgb, var(--mpa-cor) 63%, var(--card)); }
     .mpa-palco[data-metrica=""] path[data-nv="5"],
         .mpa-palco[data-metrica="em-viagem"] path[data-nv-em-viagem="5"],
         .mpa-palco[data-metrica="aguardando-descarga"] path[data-nv-aguardando-descarga="5"],
         .mpa-palco[data-metrica="alerta"] path[data-nv-alerta="5"],
-        .mpa-palco[data-metrica="possivel-atraso"] path[data-nv-possivel-atraso="5"],
+        .mpa-palco[data-metrica="cli-aguardando"] path[data-nv-cli-aguardando="5"],
+        .mpa-palco[data-metrica="cli-descarregando"] path[data-nv-cli-descarregando="5"],
         .mpa-palco[data-metrica="em-atraso"] path[data-nv-em-atraso="5"],
         .mpa-palco[data-metrica="entregue"] path[data-nv-entregue="5"] { fill: color-mix(in srgb, var(--mpa-cor) 80%, var(--card)); }
     .mpa-svg path.tem:hover, .mpa-svg path.quente { stroke: #fff; stroke-width: calc(1.6px / var(--z)); filter: brightness(1.2); }
@@ -908,7 +926,7 @@
     .mpa-cam rect, .mpa-cam path { fill: currentColor; }
     .mpa-cam .mpa-cam-vidro { fill: var(--tone); }
     .mpa-cam circle { fill: var(--tone); stroke: currentColor; stroke-width: 1.7; }
-    .mpa-truck[data-st="em-viagem"] .mpa-cam, .mpa-truck[data-st="em-atraso"] .mpa-cam, .mpa-truck[data-st="possivel-atraso"] .mpa-cam { animation: mpa-roda 1.4s ease-in-out infinite; }
+    .mpa-truck[data-st="em-viagem"] .mpa-cam, .mpa-truck[data-st="em-atraso"] .mpa-cam { animation: mpa-roda 1.4s ease-in-out infinite; }
     .mpa-truck.com-balao::before { content: ""; position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%;
         border: 1.5px solid var(--crit); animation: mpa-pulso 1.8s ease-out infinite; pointer-events: none; }
     .mpa-truck.apagado, .mpa-truck.fora { opacity: .1; pointer-events: none; }
@@ -964,13 +982,14 @@
     @keyframes mpa-pulso { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
     @keyframes mpa-gira { to { transform: rotate(360deg); } }
 
-    @media (max-width: 1250px) { .mpa-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 1250px) { .mpa-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 640px) {
         .mpa { padding: 10px 12px 14px; gap: 9px; }
         .mpa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
         .mpa-live, .mpa-head p { display: none; }
         .mpa-upd { margin-left: 0; }
         .mpa-busca-g { flex: 1 1 100%; }
+        .mpa-busca-l { flex-wrap: wrap; }
     }
     @media (prefers-reduced-motion: reduce) {
         .mpa-truck, .mpa-truck::before, .mpa-cam, .mpa-zoom, .mpa-svg path, .mpa-barra span { animation: none !important; transition: none !important; }

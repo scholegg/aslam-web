@@ -1,31 +1,35 @@
 {{define "mpa_caminhao"}}<svg class="mpa-cam" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="15" height="10.4" rx="1.4"/><path d="M16.6 4.2h4.5l3.7 3.8v3.4h-8.2z"/><path class="mpa-cam-vidro" d="M18 5.4h2.6l2.3 2.5H18z"/><circle cx="6" cy="12.7" r="2.3"/><circle cx="20.3" cy="12.7" r="2.3"/></svg>{{end}}
 
 {{define "mapa_corpo"}}{{$v := .Data}}
-<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}">
+<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}" data-mi="{{if $v.MI}}1{{end}}" data-me="{{if $v.ME}}1{{end}}">
 
     <!-- SELETORES -->
     <section class="mpa-sel" aria-label="Período">
         <div class="mpa-sel-g">
             <span class="mpa-lbl">Mês</span>
             <div class="mpa-chips">
-                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}" hx-get="/mapa?c={{.Comp}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
+                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
                 {{if not $v.Anos}}<span class="mpa-nota">Nenhuma competência cadastrada.</span>{{end}}
             </div>
         </div>
         <div class="mpa-sel-g">
             <span class="mpa-lbl">Semana de embarque</span>
             <div class="mpa-chips">
-                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}" hx-get="/mapa?c={{$v.Comp}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
-                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
+                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{$v.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
+                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
             </div>
         </div>
         <div class="mpa-sel-g mpa-busca-g">
-            <span class="mpa-lbl">Buscar veículo</span>
+            <span class="mpa-lbl">Buscar entrega</span>
             <div class="mpa-busca-l">
                 <span class="tsearch">{{icon "search"}}
-                    <input id="mpaBusca" type="text" autocomplete="off" aria-label="Buscar veículo no mapa"
+                    <input id="mpaBusca" type="text" autocomplete="off" aria-label="Buscar entrega no mapa"
                            placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
                     <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
+                </span>
+                <span class="mpa-merc" role="group" aria-label="Mercado">
+                    <label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>
+                    <label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>
                 </span>
                 <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
                 <span class="mpa-busca-nav" data-mpa-busca-nav hidden>
@@ -48,14 +52,18 @@
             <span class="mpa-kpi-l"><i></i>Viagens</span><b>{{$v.Total}}</b><small>{{$v.Escopo}}</small>
         </button>
         {{range $v.Kpis}}
-        <button type="button" class="mpa-kpi tone-{{.Tone}}{{if .Prazo}} mpa-kpi-com-prazo{{end}}" data-metrica="{{.ID}}" aria-pressed="false" title="{{.Title}}{{with .Prazo}}. Pontualidade pela Situação tempo da 1ª nota: {{.NoPrazo}} no prazo, {{.Atrasadas}} atrasada(s){{if .SemTempo}}, {{.SemTempo}} sem Situação tempo (fora da conta){{end}}{{end}}">
-            <span class="mpa-kpi-l"><i></i>{{.Label}}</span><b>{{.N}}</b>
-            {{if eq .ID "alerta"}}<small>Diárias agora <strong data-mpa-diarias>{{$v.Diarias}}</strong></small>{{else}}<small>{{if .Pct}}{{.Pct}} das viagens{{else}}&nbsp;{{end}}</small>{{end}}
+        {{if .Subs}}<div class="mpa-kpi tone-{{.Tone}} mpa-kpi-com-prazo" data-metrica="{{.ID}}" role="button" tabindex="0" aria-pressed="false" title="{{.Title}}">
+            {{template "mpa_kpi_corpo" (dict "K" . "V" $v)}}
+            <span class="mpa-prazo mpa-subs" role="group" aria-label="Aguardando e descarregando">
+                {{range .Subs}}<button type="button" class="mpa-sub mpa-{{.ID}}" data-mpa-sub="{{.ID}}" aria-pressed="false" title="{{.Title}}. Clique para ver só esses caminhões."><em>{{.N}}</em>{{.Label}}</button>{{end}}
+            </span>
+        </div>{{else}}<button type="button" class="mpa-kpi tone-{{.Tone}}{{if .Prazo}} mpa-kpi-com-prazo{{end}}" data-metrica="{{.ID}}" aria-pressed="false" title="{{.Title}}{{with .Prazo}}. Pontualidade pela Situação tempo da 1ª nota: {{.NoPrazo}} no prazo, {{.Atrasadas}} atrasada(s){{if .SemTempo}}, {{.SemTempo}} sem Situação tempo (fora da conta){{end}}{{end}}">
+            {{template "mpa_kpi_corpo" (dict "K" . "V" $v)}}
             {{with .Prazo}}<span class="mpa-prazo" aria-label="Entregas no prazo e atrasadas">
                 <span class="mpa-prazo-ok"><em>{{if .PctNoPrazo}}{{.PctNoPrazo}}{{else}}—{{end}}</em>no prazo</span>
                 <span class="mpa-prazo-at"><em>{{if .PctAtrasadas}}{{.PctAtrasadas}}{{else}}—{{end}}</em>atrasadas</span>
             </span>{{end}}
-        </button>
+        </button>{{end}}
         {{end}}
     </section>
 
@@ -74,10 +82,10 @@
                         {{range $v.UFs}}<path d="{{.Path}}" data-uf="{{.UF}}" {{.Niveis}} data-bb="{{.BBox}}"{{if .Total}} class="tem"{{end}}></path>{{end}}
                     </svg>
                     {{range $v.UFs}}{{if .Total}}<span class="mpa-uf" style="left:{{.Left}};top:{{.Top}}" data-uf="{{.UF}}" {{.Qtds}}>{{.UF}}<b>{{.Total}}</b></span>{{end}}{{end}}
-                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
+                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-sub="{{.V.Sub}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
                 </div>
                 <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
-                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>{{if $v.MesSemDados}}Nenhuma viagem em {{$v.Comp.Label}}{{else}}Nenhuma viagem nesta semana{{end}}</b>Escolha outro mês ou semana.</div>{{end}}
+                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>{{if $v.MesSemDados}}Nenhuma viagem em {{$v.Comp.Label}}{{else}}Nenhuma viagem nesta seleção{{end}}</b>Escolha outro mês, semana ou mercado (MI/ME).</div>{{end}}
             </div>
             <p class="mpa-nota">Caminhões: viagens ainda não entregues, no estado da próxima entrega. Passe o mouse para ver as notas e os clientes; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora do mapa.{{end}}</p>
         </section>
@@ -102,6 +110,10 @@
     </template>{{end}}{{end}}
 </div>
 {{end}}
+
+{{/* Nome, número e linha de baixo de um card (button ou div). */}}
+{{define "mpa_kpi_corpo"}}{{$k := .K}}{{$v := .V}}<span class="mpa-kpi-l"><i></i>{{$k.Label}}</span><b>{{$k.N}}</b>
+            {{if eq $k.ID "alerta"}}<small>Diárias agora <strong data-mpa-diarias>{{$v.Diarias}}</strong></small>{{else}}<small>{{if $k.Pct}}{{$k.Pct}} das viagens{{else}}&nbsp;{{end}}</small>{{end}}{{end}}
 
 {{define "mpa_barras"}}
 <ul class="mpa-barras">

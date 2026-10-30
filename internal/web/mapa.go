@@ -24,7 +24,9 @@ import (
 //  cada um deles; os totais contam a AE uma vez. Cada viagem aberta ganha um
 //  caminhão no estado da próxima entrega pendente; a que tem nota parada no
 //  cliente além do alerta ganha o balão das diárias correndo (uma vez por
-//  veículo, pela nota que chegou primeiro).
+//  veículo, pela nota que chegou primeiro). Diferenças do painel: o mapa não
+//  tem Possível atraso (conta em Em viagem), o No cliente se divide em
+//  Aguardando e Descarregando, e MI/ME filtram o mercado das notas.
 // ─────────────────────────────────────────────────────────────
 
 type mapaStatus struct {
@@ -33,17 +35,60 @@ type mapaStatus struct {
 
 func mapaStatuses(alertaH string) []mapaStatus {
 	return []mapaStatus{
-		{"em-viagem", "Em viagem", "info", "Todas as notas em EM VIAGEM, sem atraso"},
+		{"em-viagem", "Em viagem", "info", "Todas as notas em EM VIAGEM, sem atraso (inclui as de POSSÍVEL ATRASO)"},
 		{"aguardando-descarga", "No cliente", "blue", "Aguardando descarga: no cliente há menos de " + alertaH + "h, ou com parte das notas já entregue"},
 		{"alerta", "+" + alertaH + "h no cliente", "crit", "Nota em CHEGADA AO CLIENTE, sem saída, há " + alertaH + "h ou mais"},
-		{"possivel-atraso", "Possível atraso", "purple", "Em viagem com POSSÍVEL ATRASO"},
 		{"em-atraso", "Em atraso", "warn", "Em viagem com ATRASADA"},
 		{"entregue", "Entregues", "pos", "Todas as notas entregues"},
 	}
 }
 
 // Ordem dos caminhões num estado: os que pedem atenção primeiro.
-var mapaGravidade = map[string]int{"alerta": 0, "em-atraso": 1, "possivel-atraso": 2, "aguardando-descarga": 3, "em-viagem": 4}
+var mapaGravidade = map[string]int{"alerta": 0, "em-atraso": 1, "aguardando-descarga": 3, "em-viagem": 4}
+
+// statusMapa: o status da AE no mapa (Possível atraso conta em Em viagem).
+func statusMapa(s domain.AeStatus) string {
+	if s == domain.StPossivelAtraso {
+		return string(domain.StEmViagem)
+	}
+	return string(s)
+}
+
+// Divisões do card No cliente (filtros dentro do card).
+const (
+	subAguardando    = "cli-aguardando"
+	subDescarregando = "cli-descarregando"
+)
+
+// mapaSub: uma divisão do card No cliente.
+type mapaSub struct {
+	ID, Label, Title string
+	N                int
+}
+
+var (
+	aliasChegada  = []string{"CHEGADA AO CLIENTE", "CHEGADA NO CLIENTE"}
+	aliasEntregaC = []string{"EM ENTREGA", "ENTREGA/COLETA"} // "EM ENTREGA/COLETA"
+)
+
+// subNoCliente: a AE do card No cliente com alguma nota em EM ENTREGA/COLETA
+// está descarregando; senão, com nota em CHEGADA AO CLIENTE ou já entregue,
+// aguardando. Nunca as duas.
+func subNoCliente(docs []*domain.Trip) string {
+	aguardando := false
+	for _, t := range docs {
+		if domain.StatusHasAny(t.Situacao, aliasEntregaC) {
+			return subDescarregando
+		}
+		if domain.StatusHasAny(t.Situacao, aliasChegada) || domain.IsDelivered(t) {
+			aguardando = true
+		}
+	}
+	if aguardando {
+		return subAguardando
+	}
+	return ""
+}
 
 type mapaMes struct {
 	Comp, Nome string
@@ -68,6 +113,7 @@ type mapaKpi struct {
 	Pct   string     // "12%", para ler
 	Barra string     // largura da barra (CSS)
 	Prazo *mapaPrazo // card Entregues: no prazo × atrasadas
+	Subs  []mapaSub  // card No cliente: Aguardando e Descarregando (filtros)
 }
 
 // mapaPrazo: pontualidade das viagens entregues, pela mesma regra dos
@@ -102,6 +148,7 @@ type mapaViagem struct {
 	Balao                            *mapaBalao
 	Local                            string  // destino da nota de referência (dica)
 	CamUF                            string  // estado onde fica o caminhão
+	Sub                              string  // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm // km percorrido (só com o acesso "mapa_km")
 }
 
@@ -154,6 +201,7 @@ type mapaView struct {
 	MapW, MapH  float64
 	Vazio       bool
 	MesSemDados bool
+	MI, ME      bool         // checkboxes de mercado (os dois ou nenhum: tudo)
 	Paradas     []mapaParada // AEs com a Última posição parada (só com o acesso "mapa_km")
 	RelatorioKm bool         // botão do Relatório de Km (acesso "mapa_km")
 }
@@ -185,6 +233,19 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	if err != nil {
 		return nil, err
 	}
+	mesSemDados := len(trips) == 0
+	// MI/ME: só as notas do mercado escolhido (mercado externo: os terminais
+	// de exportação, domain.ExternalTerminals); os dois ou nenhum, tudo.
+	mi, me := q.Get("mi") == "1", q.Get("me") == "1"
+	if mi != me {
+		var so []*domain.Trip
+		for _, t := range trips {
+			if domain.IsMercadoExterno(t) == me {
+				so = append(so, t)
+			}
+		}
+		trips = so
+	}
 	rc := domain.NewCtx(s.st.Params)
 	alertaH := domain.FormatNumberBR(rc.AlertHours, 0)
 	sts := mapaStatuses(alertaH)
@@ -192,7 +253,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	for _, st := range sts {
 		stByID[st.ID] = st
 	}
-	v := &mapaView{Comp: comp, AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH}
+	v := &mapaView{Comp: comp, AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH, MI: mi, ME: me}
 
 	// Seletor de meses: as competências existentes, por ano.
 	for _, c := range comps {
@@ -248,10 +309,16 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		if sem > 0 && semanaDe(g) != sem {
 			continue
 		}
-		st := stByID[string(g.Status)]
+		st := stByID[statusMapa(g.Status)]
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
+		if st.ID == string(domain.StAguardandoDescarga) {
+			mv.Sub = subNoCliente(g.Trips)
+		}
 		v.Viagens = append(v.Viagens, mv)
 		contagem[st.ID]++
+		if mv.Sub != "" {
+			contagem[mv.Sub]++
+		}
 		if st.ID == "entregue" {
 			switch d0 := g.Trips[0]; {
 			case !domain.HasTimeStatus(d0):
@@ -269,6 +336,9 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 			u := ufs[uf]
 			u.Total++
 			u.N[st.ID]++
+			if mv.Sub != "" {
+				u.N[mv.Sub]++
+			}
 		}
 		if mv.Balao != nil && !mv.Balao.Sem {
 			diarias += mv.Balao.valor
@@ -280,7 +350,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	}
 	v.Total = len(v.Viagens)
 	v.Vazio = v.Total == 0
-	v.MesSemDados = len(trips) == 0
+	v.MesSemDados = mesSemDados
 	v.Diarias = domain.FmtCurrency(diarias)
 
 	for _, st := range sts {
@@ -296,6 +366,12 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 				prazo.PctAtrasadas = domain.FormatNumberBR(100-np, 0) + "%"
 			}
 			k.Prazo = prazo
+		}
+		if st.ID == string(domain.StAguardandoDescarga) {
+			k.Subs = []mapaSub{
+				{subAguardando, "Aguardando", "Viagens no cliente com nota em CHEGADA AO CLIENTE ou já entregue, sem nota em EM ENTREGA/COLETA", contagem[subAguardando]},
+				{subDescarregando, "Descarregando", "Viagens no cliente com alguma nota em EM ENTREGA/COLETA", contagem[subDescarregando]},
+			}
 		}
 		v.Kpis = append(v.Kpis, k)
 	}
@@ -327,15 +403,23 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 			tops[id] = max(tops[id], q)
 		}
 	}
+	// Métricas do mapa: os status e as divisões do No cliente.
+	metricas := make([]string, 0, len(sts)+2)
+	for _, st := range sts {
+		metricas = append(metricas, st.ID)
+	}
+	metricas = append(metricas, subAguardando, subDescarregando)
 	nivel := func(q, top int) int { return faixaUf(q, top) + 1 }
 	for _, uf := range geo.ordem {
 		u := ufs[uf]
 		var nv, qt strings.Builder
 		fmt.Fprintf(&nv, `data-nv="%d"`, nivel(u.Total, tops[""]))
 		fmt.Fprintf(&qt, `data-q="%d"`, u.Total)
+		for _, id := range metricas {
+			fmt.Fprintf(&nv, ` data-nv-%s="%d"`, id, nivel(u.N[id], tops[id]))
+			fmt.Fprintf(&qt, ` data-q-%s="%d"`, id, u.N[id])
+		}
 		for _, st := range sts {
-			fmt.Fprintf(&nv, ` data-nv-%s="%d"`, st.ID, nivel(u.N[st.ID], tops[st.ID]))
-			fmt.Fprintf(&qt, ` data-q-%s="%d"`, st.ID, u.N[st.ID])
 			k := mapaKpi{mapaStatus: st, N: u.N[st.ID]}
 			if u.Total > 0 {
 				k.Pct, k.Barra = fmtPct0(k.N, u.Total), pctDe(float64(k.N), float64(u.Total))

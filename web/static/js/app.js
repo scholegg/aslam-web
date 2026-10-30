@@ -1534,12 +1534,19 @@
             metrica = m || '';
             const palco = $('.mpa-palco', raiz);
             if (palco) palco.dataset.metrica = metrica;
+            // As divisões do No cliente (Aguardando, Descarregando) também são
+            // métricas: o card delas fica aceso junto.
             $$('.mpa-kpi', raiz).forEach(b => {
-                const on = b.dataset.metrica === metrica;
+                const on = b.dataset.metrica === metrica || (!!metrica && !!b.querySelector('[data-mpa-sub="' + metrica + '"]'));
                 b.classList.toggle('on', on);
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
             });
-            $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('apagado', !!metrica && t.dataset.st !== metrica));
+            $$('[data-mpa-sub]', raiz).forEach(b => {
+                const on = b.dataset.mpaSub === metrica;
+                b.classList.toggle('on', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            $$('.mpa-truck', raiz).forEach(t => t.classList.toggle('apagado', !!metrica && t.dataset.st !== metrica && t.dataset.sub !== metrica));
             $$('.mpa-uf', raiz).forEach(l => {
                 const q = l.getAttribute(metrica ? 'data-q-' + metrica : 'data-q') || '0';
                 $('b', l).textContent = q;
@@ -1676,6 +1683,13 @@
         }, true);
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
         raiz.addEventListener('keydown', e => {
+            // O card No cliente é um div (tem os botões Aguardando e
+            // Descarregando dentro): Enter e espaço funcionam como no botão.
+            if (e.target.matches && e.target.matches('div.mpa-kpi[role="button"]') && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                setMetrica(e.target.dataset.metrica === metrica ? '' : e.target.dataset.metrica);
+                return;
+            }
             if (e.target.id !== 'mpaBusca') return;
             if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); }
             else if (e.key === 'Enter') { e.preventDefault(); andarBusca(e.shiftKey ? -1 : 1); }
@@ -1703,12 +1717,30 @@
             }
             contarDiarias();
         }
+        // URL do mapa com o mês, a semana e o mercado (MI/ME) da tela.
+        function urlMapa(c, mi, me) {
+            let url = '/mapa?c=' + encodeURIComponent(c.dataset.comp);
+            if (c.dataset.sem && c.dataset.sem !== '0') url += '&sem=' + encodeURIComponent(c.dataset.sem);
+            if (mi === undefined ? c.dataset.mi === '1' : mi) url += '&mi=1';
+            if (me === undefined ? c.dataset.me === '1' : me) url += '&me=1';
+            return url;
+        }
+        // MI / ME: o servidor refaz o mapa só com as entregas do mercado.
+        raiz.addEventListener('change', e => {
+            const cb = e.target.closest('[data-mpa-mercado]');
+            const c = $('#mapa');
+            if (!cb || !c) return;
+            const marcado = k => { const i = $('[data-mpa-mercado="' + k + '"]', raiz); return !!(i && i.checked); };
+            const url = urlMapa(c, marcado('mi'), marcado('me'));
+            raiz.classList.add('carregando');
+            const fim = () => raiz.classList.remove('carregando');
+            window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(() => { fim(); history.replaceState(null, '', url); }, fim);
+        });
         function recarregar() {
             const c = $('#mapa');
             if (!c || document.hidden) return;
-            let url = '/mapa?c=' + encodeURIComponent(c.dataset.comp);
-            if (c.dataset.sem && c.dataset.sem !== '0') url += '&sem=' + encodeURIComponent(c.dataset.sem);
             raiz.classList.add('carregando');
+            const url = urlMapa(c);
             const fim = () => raiz.classList.remove('carregando');
             window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(fim, fim);
         }
@@ -1772,6 +1804,8 @@
         raiz.addEventListener('scroll', () => { if (!fixo) sair(); }, true);
         raiz.addEventListener('click', e => {
             const t = e.target;
+            const sub = t.closest('[data-mpa-sub]');
+            if (sub) { setMetrica(sub.dataset.mpaSub === metrica ? '' : sub.dataset.mpaSub); return; }
             const kpi = t.closest('.mpa-kpi');
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
             if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
