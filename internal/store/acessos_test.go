@@ -15,8 +15,8 @@ import (
 // A migração 007 dá a cada usuário a grade do perfil que ele tinha, igual
 // aos modelos do código (os dois precisam andar juntos); a 009 acrescenta
 // Clientes, a 010 o km percorrido do mapa ao administrador e a 011 o
-// acesso total ao mapa (a administração dele) e o Relatório de Km a quem
-// tinha o km. Os itens do mapa ficam fora da grade (e do modelo).
+// Relatório de Km a quem tinha o km. Os itens do mapa ficam fora da grade
+// (e do modelo).
 func TestMigracaoAcessos(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "aslam.db")
 	bancoV5(t, path, nil)

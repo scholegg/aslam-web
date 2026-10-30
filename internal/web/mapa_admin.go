@@ -10,9 +10,9 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────
-//  ADMINISTRAÇÃO DO MAPA DE ENTREGAS (/mapa/admin): quem tem acesso total
-//  ao mapa marca o que cada usuário vê nele (store.ItensMapa: busca, MI e
-//  ME, km percorrido e Relatório de Km). Só aparecem os usuários ativos
+//  ADMINISTRAÇÃO DO MAPA DE ENTREGAS (/mapa/admin): só os administradores
+//  do sistema (acesso total a Usuários) marcam o que cada usuário vê no
+//  mapa (store.ItensMapa: busca, MI e ME, km percorrido e Relatório de Km). Só aparecem os usuários ativos
 //  com acesso ao mapa na grade de Administração → Usuários; item não
 //  marcado, o usuário não vê.
 // ─────────────────────────────────────────────────────────────

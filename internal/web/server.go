@@ -151,8 +151,8 @@ func (s *Server) Handler() http.Handler {
 	// Mapa de Entregas (administrador e perfis de visualização)
 	mux.HandleFunc("GET /mapa", s.tela("mapa", ver, s.handleMapa))
 	mux.HandleFunc("POST /mapa/relatorio-km", s.tela("mapa_relatorio", ver, s.handleRelatorioKm)) // POST: grava o relatório (com CSRF)
-	mux.HandleFunc("GET /mapa/admin", s.tela("mapa", total, s.handleMapaAdmin))
-	mux.HandleFunc("POST /mapa/admin", s.tela("mapa", total, s.handleMapaAdminSalvar))
+	mux.HandleFunc("GET /mapa/admin", s.tela("admin_usuarios", total, s.handleMapaAdmin))         // só os administradores do sistema
+	mux.HandleFunc("POST /mapa/admin", s.tela("admin_usuarios", total, s.handleMapaAdminSalvar))
 
 	// Administração
 	mux.HandleFunc("GET /admin/{$}", s.logado(s.handleAdminRaiz))

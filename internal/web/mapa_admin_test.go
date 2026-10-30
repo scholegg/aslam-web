@@ -61,8 +61,9 @@ func TestMapaPeriodo(t *testing.T) {
 	}
 }
 
-// Administração do mapa: quem tem acesso total ao mapa marca o que cada
-// usuário (ativo, com acesso ao mapa) vê; sem marcar, nada além do mapa.
+// Administração do mapa: só os administradores do sistema (acesso total a
+// Usuários) marcam o que cada usuário (ativo, com acesso ao mapa) vê; sem
+// marcar, nada além do mapa.
 func TestMapaAdmin(t *testing.T) {
 	noFimDeJunho(t)
 	ctx := context.Background()
@@ -73,6 +74,14 @@ func TestMapaAdmin(t *testing.T) {
 	inativo := a.usuario("inativo", "senha-de-teste-1", store.PerfilVisualizacao)
 	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, inativo.u.ID, "inativo", store.PerfilVisualizacao, false, map[string]int{"mapa": 1}); err != nil {
 		t.Fatal(err)
+	}
+	// Vê Usuários, mas não é administrador do sistema (sem acesso total).
+	consulta := a.usuario("consulta", "senha-de-teste-1", store.PerfilVisualizacao)
+	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, consulta.u.ID, "consulta", store.PerfilVisualizacao, true, map[string]int{"mapa": 1, "admin_usuarios": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if mustTela(t, "mapa").NivelValido(store.AcessoTotal) {
+		t.Error("a tela do mapa ainda tem Acesso total")
 	}
 
 	// Sem configurar: só o mapa (sem busca, MI/ME, km nem relatório); o
@@ -85,8 +94,13 @@ func TestMapaAdmin(t *testing.T) {
 	if rec := a.req(&vis, "POST", "/mapa/relatorio-km", "", nil); rec.Code == 200 {
 		t.Error("Relatório de Km sem o item")
 	}
-	if rec := a.req(&vis, "GET", "/mapa/admin", "", nil); rec.Code == 200 {
-		t.Error("administração do mapa aberta para quem só vê o mapa")
+	for _, s := range []sessaoTeste{vis, consulta} {
+		if rec := a.req(&s, "GET", "/mapa/admin", "", nil); rec.Code == 200 {
+			t.Errorf("administração do mapa aberta para %s (não é administrador do sistema)", s.u.Login)
+		}
+		if b := a.req(&s, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, `href="/mapa/admin"`) {
+			t.Errorf("engrenagem da administração do mapa para %s", s.u.Login)
+		}
 	}
 
 	// O painel: só os ativos com acesso ao mapa.
@@ -96,11 +110,11 @@ func TestMapaAdmin(t *testing.T) {
 		t.Errorf("painel do mapa: %s", b)
 	}
 	if mb := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(mb, `href="/mapa/admin"`) {
-		t.Error("mapa sem o botão da administração para quem tem acesso total")
+		t.Error("mapa sem o botão da administração para o administrador do sistema")
 	}
 
 	// Gravar: busca e MI/ME para vis; item estranho e usuário fora da lista
-	// (operador) não passam; quem não é administrador do mapa não grava.
+	// (operador) não passam; quem não é administrador do sistema não grava.
 	vid, oid := strconv.FormatInt(vis.u.ID, 10), strconv.FormatInt(oper.u.ID, 10)
 	form := url.Values{"csrf": {adm.csrf}, "u": {vid, oid, strconv.FormatInt(adm.u.ID, 10)},
 		"i_" + vid: {"mapa_busca", "mapa_mercado", "mapa"}, "i_" + oid: {"mapa_km"}}
@@ -120,4 +134,13 @@ func TestMapaAdmin(t *testing.T) {
 	if !strings.Contains(b, `id="mpaBusca"`) || !strings.Contains(b, `data-mpa-mercado="me" checked`) || !strings.Contains(b, `data-mi="0"`) || strings.Contains(b, "data-mpa-relatorio-km") {
 		t.Error("depois de marcar, o usuário não vê a busca e o MI/ME")
 	}
+}
+
+func mustTela(t *testing.T, k string) store.Tela {
+	t.Helper()
+	tl, ok := store.TelaPorKey(k)
+	if !ok {
+		t.Fatalf("tela %s", k)
+	}
+	return tl
 }

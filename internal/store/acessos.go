@@ -47,8 +47,8 @@ type Tela struct {
 var Telas = []Tela{
 	{"painel", "Painel", "Controle de Viagens", "/", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: grava observações, devolução, descarga, datas e cálculo. Acesso total: também importa CSV e DANFE."},
-	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1, 3},
-		"Visualização: abre o mapa. Acesso total: também administra, no próprio mapa, o que cada usuário vê nele (busca, MI e ME, km percorrido e Relatório de Km)."},
+	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1},
+		"Visualização: abre o mapa. O que cada usuário vê nele (busca, MI e ME, km percorrido e Relatório de Km) os administradores do sistema marcam na Administração do Mapa."},
 	{"mapa_busca", "Buscar entrega", GrupoMapa, "", []int{0, 1}, "Usa o campo Buscar entrega do Mapa de Entregas."},
 	{"mapa_mercado", "MI e ME", GrupoMapa, "", []int{0, 1}, "Filtra o Mapa de Entregas pelos checkboxes MI (mercado interno) e ME (mercado externo)."},
 	{"mapa_km", "Km percorrido", GrupoMapa, "", []int{0, 1},
@@ -82,8 +82,8 @@ var Telas = []Tela{
 var GruposTelas = []string{"Controle de Viagens", "Módulos", "Administração"}
 
 // GrupoMapa: o que cada usuário vê no Mapa de Entregas. Fica fora da grade
-// de Administração → Usuários: quem tem acesso total ao mapa marca no
-// painel de administração do próprio mapa.
+// de Administração → Usuários: os administradores do sistema (acesso total
+// a Usuários) marcam no painel de administração do próprio mapa.
 const GrupoMapa = "Mapa de Entregas"
 
 // ItensMapa: os itens do painel de administração do mapa, na ordem.
@@ -131,7 +131,7 @@ func (t Tela) NivelValido(n int) bool {
 
 // Modelos: a grade de cada perfil antigo, como cada um funcionava.
 var Modelos = map[string]map[string]int{
-	PerfilAdmin: {"painel": 3, "mapa": 3, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
+	PerfilAdmin: {"painel": 3, "mapa": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
 		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_clientes": 3, "admin_migracao": 3, "admin_backup": 3},
 	PerfilOperador:               {"painel": 3, "relatorios": 1},
 	PerfilVisualizacao:           {"mapa": 1},
