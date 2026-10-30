@@ -195,22 +195,26 @@ type mapaView struct {
 	Paradas    []mapaParada // AEs com a Última posição parada (só com o item "Km percorrido")
 	// O que o usuário vê (itens do painel de administração do mapa).
 	Busca       bool // Buscar entrega
-	Mercado     bool // MI e ME
+	CaixaMI     bool // caixinha MI
+	CaixaME     bool // caixinha ME
 	RelatorioKm bool // botão do Relatório de Km
 }
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
 	ver := func(item string) bool { return u.Pode(item, store.Visualizacao) }
-	// Sem o item MI e ME, o mapa mostra os dois mercados.
+	// Cada caixinha (MI, ME) só vale para quem tem o item dela; sem ele, o
+	// mercado fica sempre no mapa.
 	q := r.URL.Query()
-	if !ver("mapa_mercado") {
+	if !ver("mapa_mi") {
 		q.Del("mi")
+	}
+	if !ver("mapa_me") {
 		q.Del("me")
 	}
 	v, err := s.buildMapa(r.Context(), q)
 	if err == nil {
-		v.Busca, v.Mercado = ver("mapa_busca"), ver("mapa_mercado")
+		v.Busca, v.CaixaMI, v.CaixaME = ver("mapa_busca"), ver("mapa_mi"), ver("mapa_me")
 		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
 		if s.ras != nil && ver("mapa_km") {
 			err = s.preencherKm(r.Context(), v)

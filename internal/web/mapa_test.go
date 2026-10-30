@@ -386,7 +386,7 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 
 	// Ao abrir o mapa, MI e ME vêm marcados (para quem tem o item MI e ME).
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	a.itensMapa(adm, "mapa_busca", "mapa_mercado")
+	a.itensMapa(adm, "mapa_busca", "mapa_mi", "mapa_me")
 	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `data-mpa-mercado="mi" checked`) || !strings.Contains(b, `data-mpa-mercado="me" checked`) {
 		t.Error("ao abrir o mapa, MI e ME não vieram marcados")
 	}

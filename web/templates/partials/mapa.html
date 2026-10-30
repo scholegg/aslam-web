@@ -4,8 +4,8 @@
 <div id="mapa" class="mpa-corpo" data-comps="{{$v.Comps}}" data-mi="{{if $v.MI}}1{{else}}0{{end}}" data-me="{{if $v.ME}}1{{else}}0{{end}}">
 
     <!-- SELETORES -->
-    {{if or $v.Busca $v.Mercado $v.Paradas $v.RelatorioKm}}<section class="mpa-sel" aria-label="Busca e Relatório de Km">
-        {{if or $v.Busca $v.Mercado}}<div class="mpa-sel-g mpa-busca-g">
+    {{if or $v.Busca $v.CaixaMI $v.CaixaME $v.Paradas $v.RelatorioKm}}<section class="mpa-sel" aria-label="Busca e Relatório de Km">
+        {{if or $v.Busca $v.CaixaMI $v.CaixaME}}<div class="mpa-sel-g mpa-busca-g">
             <span class="mpa-lbl">{{if $v.Busca}}Buscar entrega{{else}}Mercado{{end}}</span>
             <div class="mpa-busca-l">
                 {{if $v.Busca}}<span class="tsearch">{{icon "search"}}
@@ -13,9 +13,9 @@
                            placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
                     <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
                 </span>{{end}}
-                {{if $v.Mercado}}<span class="mpa-merc" role="group" aria-label="Mercado">
-                    <label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>
-                    <label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>
+                {{if or $v.CaixaMI $v.CaixaME}}<span class="mpa-merc" role="group" aria-label="Mercado">
+                    {{if $v.CaixaMI}}<label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>{{end}}
+                    {{if $v.CaixaME}}<label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>{{end}}
                 </span>{{end}}
                 {{if $v.Busca}}<span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
                 <span class="mpa-busca-nav" data-mpa-busca-nav hidden>

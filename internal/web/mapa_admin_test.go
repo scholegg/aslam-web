@@ -122,7 +122,7 @@ func TestMapaAdmin(t *testing.T) {
 	// (operador) não passam; quem não é administrador do sistema não grava.
 	vid, oid := strconv.FormatInt(vis.u.ID, 10), strconv.FormatInt(oper.u.ID, 10)
 	form := url.Values{"csrf": {adm.csrf}, "u": {vid, oid, strconv.FormatInt(adm.u.ID, 10)},
-		"i_" + vid: {"mapa_busca", "mapa_mercado", "mapa"}, "i_" + oid: {"mapa_km"}}
+		"i_" + vid: {"mapa_busca", "mapa_mi", "mapa_me", "mapa"}, "i_" + oid: {"mapa_km"}}
 	if rec := a.req(&vis, "POST", "/mapa/admin", form.Encode(), nil); rec.Code == 303 && rec.Header().Get("Location") == "/mapa/admin" {
 		t.Error("quem só vê o mapa gravou a administração")
 	}
@@ -132,7 +132,7 @@ func TestMapaAdmin(t *testing.T) {
 	v, _ := a.st.UserByID(ctx, vis.u.ID)
 	o, _ := a.st.UserByID(ctx, oper.u.ID)
 	ad, _ := a.st.UserByID(ctx, adm.u.ID)
-	if !v.Pode("mapa_busca", 1) || !v.Pode("mapa_mercado", 1) || v.Pode("mapa_km", 1) || v.Nivel("mapa") != 1 || o.Pode("mapa_km", 1) || ad.Pode("mapa_busca", 1) {
+	if !v.Pode("mapa_busca", 1) || !v.Pode("mapa_mi", 1) || !v.Pode("mapa_me", 1) || v.Pode("mapa_km", 1) || v.Nivel("mapa") != 1 || o.Pode("mapa_km", 1) || ad.Pode("mapa_busca", 1) {
 		t.Errorf("gravado: vis %v, oper %v, adm %v", v.Acessos, o.Acessos, ad.Acessos)
 	}
 	b = a.req(&vis, "GET", "/mapa?mi=0", "", nil).Body.String()
@@ -148,4 +148,30 @@ func mustTela(t *testing.T, k string) store.Tela {
 		t.Fatalf("tela %s", k)
 	}
 	return tl
+}
+
+// MI e ME separados: cada item libera só a sua caixinha; o mercado da
+// caixinha que o usuário não tem fica sempre no mapa.
+func TestMapaCaixinhaMI(t *testing.T) {
+	noFimDeJunho(t)
+	a := novoAmbiente(t, Config{})
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	a.itensMapa(vis, "mapa_mi")
+	b := a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	if !strings.Contains(b, `data-mpa-mercado="mi" checked`) || strings.Contains(b, `data-mpa-mercado="me"`) || !strings.Contains(b, `class="mpa-merc"`) {
+		t.Error("só a caixinha MI deveria aparecer")
+	}
+	// Desmarcar MI tira o mercado interno; o ME do endereço não vale.
+	if b := a.req(&vis, "GET", "/mapa?mi=0", "", nil).Body.String(); !strings.Contains(b, `data-mi="0"`) || !strings.Contains(b, `data-me="1"`) {
+		t.Error("MI desmarcado não vale para quem tem a caixinha")
+	}
+	if b := a.req(&vis, "GET", "/mapa?me=0", "", nil).Body.String(); !strings.Contains(b, `data-me="1"`) {
+		t.Error("ME desmarcado no endereço valeu sem a caixinha ME")
+	}
+	// O painel tem as duas colunas.
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	if b := a.req(&adm, "GET", "/mapa/admin", "", nil).Body.String(); !strings.Contains(b, `value="mapa_mi" checked`) || !strings.Contains(b, `value="mapa_me"`) ||
+		!strings.Contains(b, ">MI</th>") || !strings.Contains(b, ">ME</th>") || strings.Contains(b, ">MI e ME</th>") {
+		t.Error("painel sem as colunas MI e ME separadas")
+	}
 }

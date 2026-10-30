@@ -198,7 +198,7 @@ func TestItensMapa(t *testing.T) {
 	for _, it := range ItensMapa() {
 		chaves = append(chaves, it.Key)
 	}
-	if strings.Join(chaves, ",") != "mapa_busca,mapa_mercado,mapa_km,mapa_relatorio" || u.Pode("mapa_busca", Visualizacao) {
+	if strings.Join(chaves, ",") != "mapa_busca,mapa_mi,mapa_me,mapa_km,mapa_relatorio" || u.Pode("mapa_busca", Visualizacao) {
 		t.Errorf("itens do mapa: %v (novo usuário: %v)", chaves, u.Acessos)
 	}
 	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa_busca": true, "mapa_km": true}); err != nil {
@@ -212,7 +212,7 @@ func TestItensMapa(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := s.UserByID(ctx, u.ID)
-	if !v.Pode("mapa_busca", Visualizacao) || !v.Pode("mapa_km", Visualizacao) || v.Pode("mapa_mercado", Visualizacao) || !v.Pode("relatorios", Visualizacao) ||
+	if !v.Pode("mapa_busca", Visualizacao) || !v.Pode("mapa_km", Visualizacao) || v.Pode("mapa_mi", Visualizacao) || !v.Pode("relatorios", Visualizacao) ||
 		v.PerfilNome() != "visualização (ajustado)" {
 		t.Errorf("depois da grade: %v %s", v.Acessos, v.PerfilNome())
 	}
@@ -230,5 +230,42 @@ func TestItensMapa(t *testing.T) {
 	log, _, _ := s.AuditLog(ctx, AuditFilter{Texto: "acesso", Limit: 10})
 	if len(log) != 2 || log[0].Depois != "Mapa de Entregas: nada" || log[1].Depois != "Mapa de Entregas: Buscar entrega, Km percorrido" {
 		t.Errorf("auditoria dos itens do mapa: %+v", log)
+	}
+}
+
+// Migração 012: quem tinha o item "MI e ME" (mapa_mercado) fica com as duas
+// caixinhas, MI e ME.
+func TestMigracaoMIME(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "aslam.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.CreateUser(ctx, Actor{Nome: "t"}, "vis", "Vis", "senha-de-teste-1", PerfilVisualizacao, false); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"UPDATE usuarios SET acessos = 'mapa=1;mapa_mercado=1;mapa_km=1'", "PRAGMA user_version = 11"} {
+		if _, err := raw.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	u, err := s.UserByLogin(ctx, "vis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.Pode("mapa_mi", Visualizacao) || !u.Pode("mapa_me", Visualizacao) || !u.Pode("mapa_km", Visualizacao) || !u.Pode("mapa", Visualizacao) {
+		t.Errorf("depois da migração 012: %v", u.Acessos)
 	}
 }

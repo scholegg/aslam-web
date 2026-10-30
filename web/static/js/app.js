@@ -1730,7 +1730,8 @@
             const cb = e.target.closest('[data-mpa-mercado]');
             const c = $('#mapa');
             if (!cb || !c) return;
-            const marcado = k => { const i = $('[data-mpa-mercado="' + k + '"]', raiz); return !!(i && i.checked); };
+            // Caixinha que o usuário não tem: o mercado fica sempre no mapa.
+            const marcado = k => { const i = $('[data-mpa-mercado="' + k + '"]', raiz); return i ? i.checked : c.dataset[k] !== '0'; };
             const url = urlMapa(c, marcado('mi'), marcado('me'));
             raiz.classList.add('carregando');
             const fim = () => raiz.classList.remove('carregando');
