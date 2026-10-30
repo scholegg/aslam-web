@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/municipios"
 	"aslam/internal/ops"
 	"aslam/internal/rastreio"
 	"aslam/internal/store"
@@ -389,10 +390,10 @@ func TestMapaPosicaoReal(t *testing.T) {
 	a.srv.UsarRastreio(rb)
 	jun := store.Comp{Ano: 2026, Mes: 6}
 	docs := [][3]string{ // AE, origem, UF de destino
-		{"37794393", "SINOP", "SP"},  // com posição da OpenTech
-		{"37794394", "MATUPÁ", "PR"}, // sem posição: na origem
-		{"37794395", "MATUPA", "RS"}, // mesma origem: espalha
-		{"37794396", "CUIABÁ", "GO"}, // origem desconhecida: no estado
+		{"37794393", "SINOP", "SP"},              // com posição da OpenTech
+		{"37794394", "MATUPÁ", "PR"},             // sem posição: na origem
+		{"37794395", "MATUPA", "RS"},             // mesma origem: espalha
+		{"37794396", "CIDADE INEXISTENTE", "GO"}, // origem desconhecida: no estado
 	}
 	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
 		if err := tx.EnsureComp(jun); err != nil {
@@ -433,12 +434,17 @@ func TestMapaPosicaoReal(t *testing.T) {
 		t.Fatalf("caminhões: %d", len(cam))
 	}
 	x, y := projetar(lat, lng)
-	if c := cam["37794393"]; c.Left != pctDe(x, brMapW) || c.Top != pctDe(y, brMapH) || c.V.Pos == nil || c.V.Pos.Origem || c.V.Pos.Em != "10/06 09:30" {
+	if c := cam["37794393"]; c.Left != pctDe(x, brMapW) || c.Top != pctDe(y, brMapH) || c.V.Pos == nil || c.V.Pos.Origem || c.V.Pos.Em != "10/06 09:30" ||
+		c.V.Pos.Cidade != "SÃO PAULO/SP" {
 		t.Errorf("caminhão com posição da OpenTech: %+v %+v", c, c.V.Pos)
 	}
-	ox, oy := projetar(origensMapa["MATUPA"][0], origensMapa["MATUPA"][1])
+	mat, ok := municipios.PorNome("MATUPÁ", "MT")
+	if !ok {
+		t.Fatal("Matupá fora da base de municípios")
+	}
+	ox, oy := projetar(mat.Lat, mat.Lng)
 	c1, c2 := cam["37794394"], cam["37794395"]
-	if c1.V.Pos == nil || !c1.V.Pos.Origem || c2.V.Pos == nil || !c2.V.Pos.Origem {
+	if c1.V.Pos == nil || !c1.V.Pos.Origem || c2.V.Pos == nil || !c2.V.Pos.Origem || c1.V.Pos.Cidade != "" {
 		t.Errorf("sem posição: na origem (%+v, %+v)", c1.V.Pos, c2.V.Pos)
 	}
 	if (c1.Left != pctDe(ox, brMapW) || c1.Top != pctDe(oy, brMapH)) && (c2.Left != pctDe(ox, brMapW) || c2.Top != pctDe(oy, brMapH)) {
@@ -460,6 +466,7 @@ func TestMapaPosicaoReal(t *testing.T) {
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
 	b := a.req(&vis, "GET", "/mapa?c=2026-06", "", nil).Body.String()
 	if !strings.Contains(b, "Posição OpenTech de 10/06 09:30") || !strings.Contains(b, "Sem posição da OpenTech: na cidade de origem") ||
+		!strings.Contains(b, "Cidade de referência: <b>SÃO PAULO/SP</b>") ||
 		!strings.Contains(b, "left:"+pctDe(x, brMapW)+";top:"+pctDe(y, brMapH)) {
 		t.Error("a visualização não vê os caminhões na posição real")
 	}

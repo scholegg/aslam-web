@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"aslam/internal/domain"
+	"aslam/internal/municipios"
 	"aslam/internal/rastreio"
 	"aslam/internal/store"
 )
@@ -165,9 +166,10 @@ func (v *mapaViagem) Busca() string {
 }
 
 // mapaPos: a posição do caminhão no mapa (dica): a da OpenTech, com o
-// horário, ou a cidade de origem.
+// horário e a cidade de referência, ou a cidade de origem.
 type mapaPos struct {
 	Em     string // horário da posição da OpenTech ("30/10 10:45")
+	Cidade string // cidade de referência: a mais próxima da posição ("RIBEIRÃO PRETO/SP")
 	Origem bool   // sem posição da OpenTech: na cidade de origem
 }
 
@@ -383,7 +385,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	}
 
 	// Caminhões (viagens não entregues): na última posição da OpenTech; sem
-	// ela, na cidade de origem; com a origem fora de origensMapa, em espiral
+	// ela, na cidade de origem; com a origem fora da base de municípios, em espiral
 	// no estado da próxima entrega. Os mais graves vão por último (por cima);
 	// caminhões no mesmo ponto se espalham numa espiral pequena.
 	var abertas []*mapaViagem
@@ -409,9 +411,10 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		var x, y float64
 		if p, ok := posicoes[domain.AeKey(mv.AE)]; ok {
 			x, y = projetar(p.Lat, p.Lng)
-			mv.Pos = &mapaPos{Em: domain.FmtDate(&p.Em)}
-		} else if o, ok := origensMapa[chaveCidade(mv.Origem)]; ok {
-			x, y = projetar(o[0], o[1])
+			cid, _ := municipios.MaisProximo(p.Lat, p.Lng)
+			mv.Pos = &mapaPos{Em: domain.FmtDate(&p.Em), Cidade: cid.String()}
+		} else if o, ok := municipios.PorNome(mv.Origem, ufOrigemPreferida); ok {
+			x, y = projetar(o.Lat, o.Lng)
 			mv.Pos = &mapaPos{Origem: true}
 		} else {
 			if mv.CamUF != "" {
@@ -492,18 +495,10 @@ func projetar(lat, lng float64) (x, y float64) {
 	return (lng + 73.99) / 39.2 * brMapW, (5.27 - lat) / 39.02 * brMapH
 }
 
-// origensMapa: latitude e longitude das cidades de origem (as unidades),
-// para o caminhão sem posição da OpenTech. Cidade nova no painel: acrescente
-// aqui (chave sem acento, em maiúsculas).
-var origensMapa = map[string][2]float64{
-	"SINOP":               {-11.8642, -55.5025},
-	"MATUPA":              {-10.1722, -54.9364},
-	"NOVA CANAA DO NORTE": {-10.5581, -55.7189},
-}
-
-func chaveCidade(c string) string {
-	return strings.Join(strings.Fields(domain.NormalizeStatus(c)), " ")
-}
+// ufOrigemPreferida: a cidade de origem vem sem UF no painel; nome que
+// existe em mais de um estado vale o de MT (as unidades: Sinop, Matupá,
+// Nova Canaã do Norte).
+const ufOrigemPreferida = "MT"
 
 // posicoesMapa: a última posição conhecida (OpenTech) de cada viagem aberta;
 // sem o rastreio ligado (ou com erro), nenhuma.
