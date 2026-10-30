@@ -100,3 +100,37 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   O `sgrRetornaDocumentosReferenciaTempo` trouxe 63 delas. A cidade da trilha (`sgrRelHistViagem` com `Cidade`) e o
   `CIDADE` do `sgrRetornaDataUltimaPosicaoVeiculoV3` foram iguais nas 69, no mesmo horário. Das 71 AEs abertas no painel,
   9 já estavam concluídas (8) ou canceladas (1) na OpenTech.
+
+## Painel de Entregas do portal (SIL) × integração (conferido em 30/10/2026)
+Exportação "Acompanhamento dos documentos" do portal (`PainelEntregas.aspx`, 30/10 20h19, 724 notas de 474 AEs) comparada,
+nota a nota, com a integração em 10 AEs de amostra (20 notas: em viagem, no cliente, em entrega, entregues, exportação).
+As colunas são as mesmas da planilha que o Aslam importa no painel.
+
+| Coluna do portal | Método (campo) | Conferência |
+|---|---|---|
+| Cidade origem | `sgrRetornaAEV3` sgrViagem (DSCIDORIGEM) | 20/20 |
+| Aut. de embarque | `sgrRetornaAEV3` (CDVIAG) | 20/20 |
+| Situação | `sgrRetornaAEV3` sgrDocumentos (DSSITUACAO); também `sgrRelColetaEntregaListaEntregas` (DSSITUACAO) | 20/20; lista: 623/623 notas encontradas |
+| Situação tempo entrega/tratativa | não existe na integração: o portal calcula (abaixo) | — |
+| Documento | `sgrRetornaAEV3` sgrDocumentos (NRDOC, texto livre: "202885 E 90444", "89763/ZMOU8897019") | 20/20 |
+| Destinatário | `sgrRetornaAEV3` sgrDocumentos (DSNOME, nome do local de entrega) | 18/20: o portal mostra "FRILARA" e "...SÃO PAULO" onde a integração, o `sgrRetornaPJ` e o `sgrListaDestinatarios` têm "FRIGORIFICO FRILARA" e "...SÃO APULO" |
+| Cidade / Estado destinatário | `sgrRetornaAEV3` sgrDocumentos (DSNOMECID: cidade e UF) | 20/20 |
+| Motorista 1 | `sgrRetornaAEV3` (DSMOTORISTA1) | 20/20 |
+| Placa veículo / Placa carreta | `sgrRetornaAEV3` (NRPLACACAVALO / NRPLACACARRETA; char com espaços, como no portal) | 20/20 |
+| Transportadora | `sgrRelRelacaoAutorizacaoEmbarqueV2` (DSTRANSPORTADORA) | 20/20 (o DSNOMETRANSP do AEV3 vem abreviado: 15/20) |
+| Previsão início | `sgrRetornaAEV3` (DTPREVINI) | 20/20 |
+| Início da primeira viagem | `sgrRetornaAEV3` (DTINI) | 19/20 (nota incluída depois do início fica vazia no portal) |
+| Previsão entrega | `sgrRetornaAEV3` sgrDocumentos (DTPREVISTA); em andamento, também `sgrRetornaDocumentosReferenciaTempo` (DATAPREVENTREGA) | 20/20; 4/4 |
+| Chegada no cliente | `sgrRelColetaseEntregas` (dtChegadaCli; por placa e período, tipo P) | 20/20 |
+| Saída do cliente | `sgrRelColetaseEntregas` (dtSaidaCli) | 20/20 (o DTREALIZADA do AEV3 é a baixa, não a saída: 10/20) |
+| Observação | não existe na integração (texto do portal) | — |
+
+- **Situação tempo entrega/tratativa** (regra inferida das 724 linhas, não documentada): com chegada no cliente, compara a
+  chegada com a previsão de entrega; até 30 min antes ou depois é NO PRAZO, antes disso ADIANTADA, depois ATRASADA. Entregue sem
+  chegada registrada: a data realizada (DTREALIZADA) no lugar da chegada. Em viagem: ATRASADA com a previsão já vencida;
+  POSSÍVEL ATRASO quando a distância restante (`sgrRetornaDocumentosReferenciaTempo`, VLDISTANCIARESTANTE) dividida pelas horas até
+  a previsão passa de uns 25 km/h (no prazo: até 25,1 km/h; possível atraso: a partir de 25,2 km/h); senão, NO PRAZO.
+- O `sgrRetornaAEV3` traz campos fora da documentação: DTPREVFIMRECALC (previsão de fim recalculada), VLDISTPREV (km previsto),
+  vlKMPercorrido, vlTempoTotalViagem.
+- `sgrRelDesempenhoViagem` (com cdviagem) veio vazio. `sgrRelColetaEntregaListaEntregas` ignorou o filtro de placa (devolveu as
+  792 notas do período). `sgrRetornaAtualizacoesEntregasv1` não foi chamado: é uma fila que avança a cada leitura.
