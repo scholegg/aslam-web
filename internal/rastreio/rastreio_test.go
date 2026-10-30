@@ -66,7 +66,7 @@ func (f *fonteFalsa) UltimaPosicao(_ context.Context, placa string) (*opentech.P
 
 func (f *fonteFalsa) PosicaoFrota(context.Context) ([]opentech.Posicao, error) { return f.frota, nil }
 
-func (f *fonteFalsa) Trilha(_ context.Context, placa string, desde time.Time) ([]opentech.Posicao, error) {
+func (f *fonteFalsa) Trilha(_ context.Context, placa, _ string, desde time.Time) ([]opentech.Posicao, error) {
 	f.desde[placa] = desde
 	var out []opentech.Posicao
 	for _, p := range f.trilha[placa] {
@@ -153,8 +153,8 @@ func TestColetor(t *testing.T) {
 	if _, ok := ls["300"]; ok {
 		t.Error("AE entregue sem leitura anterior não é consultada")
 	}
-	if d := f.desde["ABC1D23"]; !d.Equal(inicio) {
-		t.Errorf("1ª trilha desde o início da viagem: %v", d)
+	if d := f.desde["ABC1D23"]; !d.Equal(inicio.Add(-folgaKm)) {
+		t.Errorf("1ª trilha desde antes do início da viagem: %v", d)
 	}
 
 	// 2ª consulta: continua do último ponto; sem o km da OpenTech nesta,

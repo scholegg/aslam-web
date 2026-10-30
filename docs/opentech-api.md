@@ -63,3 +63,14 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
 ## Limites citados
 - sgrRetornaPosicaoVeiculo: data até 24 h atrás. sgrRetornaJornadaMotorista: ≤ 31 dias. sgrRetornaReservasCliente: ≤ 60 dias.
   sgrRetornaTrocaVeic: ≤ 30 dias. sgrRetornaRotasAlteradas: ≤ 365 dias. AE: previsão de início até 7 dias à frente.
+
+## Conferido em produção (30/10/2026)
+- WSDL de produção (`https://ws2.opentechgr.com.br/sgropentech/sgropentech.asmx?WSDL`): namespace `http://tempuri.org/`;
+  os parâmetros de sgrLogin, sgrListaPASUsuario, sgrListaEmpresasPASUsuario, sgrRetornaPosicaoFrota,
+  sgrRetornaPosicaoVeiculo, sgrRetornaUltimaPosicaoVeiculo, sgrRetornaQuilometragemVeiculo, sgrRetornaAEV3,
+  sgrConsultaVeic e sgrRelHistViagem batem com a documentação (nomes, ordem e tipos).
+- `sgrRetornaPosicaoVeiculo` devolve só uns 5 minutos de posições a partir de `data` (não "desde a data até agora").
+- `sgrRelHistViagem` (cdVeic do `sgrConsultaVeic`, cdViag, DtInicial, DtFinal) devolve o histórico inteiro do período numa
+  chamada, tabela `sgrTB`: CDVIAG, NRPLACACAVALO, NRPLACACARRETA, DTPOS, VLLAT, VLLONG, VLVELOCIDADE, FLIGNICAO/IGNICAO (posições a cada ~2 min).
+- `sgrRetornaPosicaoFrota` responde "OK" sem linhas para este cliente.
+- A AE do painel é o CDVIAG da OpenTech.

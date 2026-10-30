@@ -15,8 +15,9 @@ import (
 // Intervalo padrão entre as consultas à OpenTech.
 const IntervaloPadrao = 40 * time.Minute
 
-// janelaTrilha: a OpenTech só devolve posições de até 24 h para trás.
-const janelaTrilha = 23*time.Hour + 30*time.Minute
+// limiteTrilha: até onde a trilha volta no histórico da viagem (a 1ª
+// leitura de uma AE pega a viagem desde o início, até este limite).
+const limiteTrilha = 7 * 24 * time.Hour
 
 // folgaKm: o km da OpenTech é pedido desde um pouco antes do início da
 // viagem do painel (a AE pode ter começado antes do registro).
@@ -34,7 +35,7 @@ type AE struct {
 type Fonte interface {
 	PosicaoFrota(ctx context.Context) ([]opentech.Posicao, error)
 	UltimaPosicao(ctx context.Context, placa string) (*opentech.Posicao, error)
-	Trilha(ctx context.Context, placa string, desde time.Time) ([]opentech.Posicao, error)
+	Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error)
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
 }
 
@@ -306,16 +307,18 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		l.UltimaEm, l.UltimaLat, l.UltimaLng = &em, &lat, &lng
 	}
 
-	// Trilha desde o último ponto aceito (até 24 h para trás).
+	// Trilha da AE desde o último ponto aceito; na 1ª leitura, desde um
+	// pouco antes do início da viagem no painel (a OpenTech filtra pela AE).
 	var pontos []opentech.Posicao
 	if v.Placa != "" {
-		desde := agora.Add(-janelaTrilha)
-		if v.Ultimo != nil && v.Ultimo.Em.After(desde) {
+		desde := agora.Add(-limiteTrilha)
+		switch {
+		case v.Ultimo != nil && v.Ultimo.Em.After(desde):
 			desde = v.Ultimo.Em
-		} else if v.Ultimo == nil && ae.Inicio.After(desde) {
-			desde = ae.Inicio
+		case v.Ultimo == nil && ae.Inicio.Add(-folgaKm).After(desde):
+			desde = ae.Inicio.Add(-folgaKm)
 		}
-		ps, err := c.fonte.Trilha(ctx, v.Placa, desde)
+		ps, err := c.fonte.Trilha(ctx, v.Placa, ae.Numero, desde)
 		if err != nil {
 			erros = append(erros, "trilha: "+err.Error())
 		}

@@ -46,6 +46,9 @@ type Cliente struct {
 	chave   string
 	pas     int
 	cliente int
+
+	vmu   sync.Mutex
+	veics map[string]int // placa → código do veículo (sgrConsultaVeic)
 }
 
 // Novo monta o cliente (não conecta: o login acontece na primeira chamada).
@@ -95,6 +98,8 @@ func fmtValor(v any) string {
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	case string:
 		return x
+	case bool:
+		return strconv.FormatBool(x)
 	}
 	return fmt.Sprint(v)
 }
@@ -480,10 +485,45 @@ func (c *Cliente) UltimaPosicao(ctx context.Context, placa string) (*Posicao, er
 	return ult, nil
 }
 
-// Trilha: as posições do veículo desde a data (a OpenTech aceita até 24 h
-// para trás), em ordem cronológica (sgrRetornaPosicaoVeiculo).
-func (c *Cliente) Trilha(ctx context.Context, placa string, desde time.Time) ([]Posicao, error) {
-	ls, err := c.consultar(ctx, "sgrRetornaPosicaoVeiculo", Param{"data", desde}, Param{"nrplaca", Placa(placa)})
+// codigoVeiculo: o código do veículo na OpenTech (sgrConsultaVeic),
+// guardado por placa enquanto o servidor roda.
+func (c *Cliente) codigoVeiculo(ctx context.Context, placa string) (int, error) {
+	placa = Placa(placa)
+	c.vmu.Lock()
+	cod, ok := c.veics[placa]
+	c.vmu.Unlock()
+	if ok {
+		return cod, nil
+	}
+	ls, err := c.consultar(ctx, "sgrConsultaVeic", Param{"cdpaisorigem", 1}, Param{"nrplaca", placa})
+	if err != nil {
+		return 0, err
+	}
+	if cod = primeiroCodigo(ls, "CDVEIC"); cod == 0 {
+		return 0, &Erro{"sgrConsultaVeic", "veículo " + placa + " não encontrado"}
+	}
+	c.vmu.Lock()
+	if c.veics == nil {
+		c.veics = map[string]int{}
+	}
+	c.veics[placa] = cod
+	c.vmu.Unlock()
+	return cod, nil
+}
+
+// Trilha: as posições do veículo na viagem (AE) desde a data até agora, em
+// ordem cronológica, com a velocidade (sgrRelHistViagem: o histórico do
+// período numa chamada só; o sgrRetornaPosicaoVeiculo devolve só uns 5
+// minutos a partir da data). ae vazio: o veículo em qualquer viagem.
+func (c *Cliente) Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]Posicao, error) {
+	veic, err := c.codigoVeiculo(ctx, placa)
+	if err != nil {
+		return nil, err
+	}
+	viag, _ := strconv.Atoi(strings.TrimSpace(ae))
+	ls, err := c.consultar(ctx, "sgrRelHistViagem", Param{"cdVeic", veic}, Param{"cdCarreta1", 0}, Param{"cdViag", viag},
+		Param{"nrControleCarga", ""}, Param{"Cidade", false}, Param{"PtoApoio", false}, Param{"PtoRef", false},
+		Param{"DtInicial", desde}, Param{"DtFinal", domain.Now()}, Param{"cdtransp", 0})
 	if err != nil {
 		return nil, err
 	}

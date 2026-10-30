@@ -35,6 +35,7 @@ func resposta(metodo, linhas, desc, chave string) string {
 type falso struct {
 	mu      sync.Mutex
 	logins  int
+	veics   int // chamadas a sgrConsultaVeic
 	chave   string
 	params  map[string]map[string]string // método → parâmetros da última chamada
 	recusar bool                         // recusa a chave uma vez
@@ -101,14 +102,25 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`<Table><NRPLACACAVALO>ABC1D23</NRPLACACAVALO><CDVIAG>37794393</CDVIAG><DTPOSICAO>2026-10-29T10:15:00-03:00</DTPOSICAO><POSICAO>2 km de Itu/SP</POSICAO><VLLAT>-23.264</VLLAT><VLLONG>-47.299</VLLONG></Table>`+
 				`<Table><NRPLACACAVALO>XYZ9K88</NRPLACACAVALO><CDVIAG>0</CDVIAG><DTPOSICAO>2026-10-29T10:10:00</DTPOSICAO><VLLAT>-22.9</VLLAT><VLLONG>-43.2</VLLONG></Table>`+
 				`<Table><NRPLACACAVALO>SEM0000</NRPLACACAVALO><DTPOSICAO>2026-10-29T10:10:00</DTPOSICAO><VLLAT>0</VLLAT><VLLONG>0</VLLONG></Table>`, "", ""))
-	case "sgrRetornaPosicaoVeiculo":
-		if ps["nrplaca"] == "NADA000" {
-			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
+	case "sgrConsultaVeic":
+		f.veics++
+		switch ps["nrplaca"] {
+		case "ABC1D23":
+			io.WriteString(w, resposta(metodo, `<Table><CDVEIC>1356075</CDVEIC><NRPLACA>ABC1D23</NRPLACA></Table>`, "", ""))
+		case "NADA000":
+			io.WriteString(w, resposta(metodo, `<Table><CDVEIC>999</CDVEIC><NRPLACA>NADA000</NRPLACA></Table>`, "", ""))
+		default:
+			io.WriteString(w, resposta(metodo, "", "Não foram encontrados veículos para a placa informada.", ""))
+		}
+	case "sgrRelHistViagem":
+		// Histórico da viagem (tabela sgrTB), como a OpenTech devolve.
+		if ps["cdVeic"] == "999" {
+			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para o período informado.", ""))
 			return
 		}
 		io.WriteString(w, resposta(metodo,
-			`<Table><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><CDVIAG>37794393</CDVIAG><CDROTA>5</CDROTA></Table>`+
-				`<Table><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><CDVIAG>37794393</CDVIAG></Table>`, "", ""))
+			`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><FLIGNICAO>1</FLIGNICAO><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><IGNICAO>LIGADO</IGNICAO><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE></sgrTB>`+
+				`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><VLVELOCIDADE>0</VLVELOCIDADE></sgrTB>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
 		switch ps["cdviag"] {
@@ -190,19 +202,32 @@ func TestTrilhaEKm(t *testing.T) {
 	c, f := novoFalso(t, "s3nha")
 	ctx := context.Background()
 	desde := time.Date(2026, 10, 29, 8, 0, 0, 0, domain.Loc)
-	ps, err := c.Trilha(ctx, "abc-1d23", desde)
+	ps, err := c.Trilha(ctx, "abc-1d23", "37794393", desde)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 2 || !ps[0].Em.Before(ps[1].Em) || ps[1].Velocidade == nil || *ps[1].Velocidade != 72 || ps[0].AE != "37794393" {
+	if len(ps) != 2 || !ps[0].Em.Before(ps[1].Em) || ps[1].Velocidade == nil || *ps[1].Velocidade != 72 || ps[0].AE != "37794393" || ps[0].Placa != "ABC1D23" {
 		t.Errorf("trilha (em ordem cronológica): %+v", ps)
 	}
-	if p := f.params["sgrRetornaPosicaoVeiculo"]; p["nrplaca"] != "ABC1D23" || p["data"] != "2026-10-29T08:00:00" {
+	// Histórico da viagem: o código do veículo (sgrConsultaVeic), a AE e o
+	// período, nos parâmetros do WSDL.
+	if p := f.params["sgrRelHistViagem"]; p["cdVeic"] != "1356075" || p["cdViag"] != "37794393" || p["DtInicial"] != "2026-10-29T08:00:00" ||
+		p["DtFinal"] == "" || p["Cidade"] != "false" || p["cdCarreta1"] != "0" || p["cdtransp"] != "0" || p["cdcliente"] != "4321" {
 		t.Errorf("parâmetros da trilha: %v", p)
 	}
-	// "Nada encontrado" não é erro.
-	if ps, err := c.Trilha(ctx, "NADA000", desde); err != nil || len(ps) != 0 {
+	if p := f.params["sgrConsultaVeic"]; p["nrplaca"] != "ABC1D23" || p["cdpaisorigem"] != "1" {
+		t.Errorf("parâmetros do veículo: %v", p)
+	}
+	// O código do veículo fica guardado: a 2ª trilha não consulta de novo.
+	if _, err := c.Trilha(ctx, "ABC1D23", "37794393", desde); err != nil || f.veics != 1 {
+		t.Errorf("código do veículo consultado %d vezes (%v)", f.veics, err)
+	}
+	// "Nada encontrado" não é erro; veículo desconhecido, sim.
+	if ps, err := c.Trilha(ctx, "NADA000", "", desde); err != nil || len(ps) != 0 {
 		t.Errorf("sem posições: %v %v", ps, err)
+	}
+	if _, err := c.Trilha(ctx, "ZZZ9Z99", "", desde); err == nil {
+		t.Error("trilha de veículo desconhecido sem erro")
 	}
 
 	ult, err := c.UltimaPosicao(ctx, "abc-1d23")
