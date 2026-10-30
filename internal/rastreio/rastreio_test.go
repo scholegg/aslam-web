@@ -217,6 +217,37 @@ func TestColetor(t *testing.T) {
 	}
 }
 
+// A cidade de referência da última posição: a do último texto gravado;
+// texto sem cidade (o nome do cliente) vai inteiro.
+func TestUltimasPosicoesCidade(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	em := time.Date(2026, 10, 30, 12, 3, 0, 0, domain.Loc)
+	lat, lng := -21.7468, -48.135
+	for i, ref := range []string{"4882 - AMERICO BRASILIENSE/SP À UMA DISTÂNCIA DE 4,455 KM (SO)", "  MINERVA   S.A ", ""} {
+		id, err := b.IniciarConsulta(ctx, em.Add(time.Duration(i)*40*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ae := range []string{"100", "200"} {
+			l := Leitura{AE: ae, LidaEm: em, UltimaEm: &em, UltimaLat: &lat, UltimaLng: &lng}
+			if ae == "200" || i == 0 { // a AE 100 só tem o texto da 1ª consulta
+				l.Referencia = ref
+			}
+			if _, err := b.Gravar(ctx, id, l, Viagem{AE: ae}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ps, err := b.UltimasPosicoes(ctx, []string{"100", "200", "300"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 2 || ps["100"].Cidade != "AMERICO BRASILIENSE/SP" || ps["200"].Cidade != "MINERVA S.A" || ps["200"].Lat != lat {
+		t.Errorf("posições: %+v", ps)
+	}
+}
+
 // Horários das consultas: das 05:00 às 19:00 (Brasília), de 40 em 40
 // minutos (05:00, 05:40... 18:20, 19:00).
 func TestProximaConsulta(t *testing.T) {

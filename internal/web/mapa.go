@@ -168,7 +168,7 @@ func (v *mapaViagem) Busca() string {
 // horário e a cidade de referência, ou a cidade de origem.
 type mapaPos struct {
 	Em     string // horário da posição da OpenTech ("30/10 10:45")
-	Cidade string // cidade de referência, do texto da posição da OpenTech ("AMPERE/PR")
+	Cidade string // cidade de referência, do texto da posição da OpenTech ("AMPERE/PR"), ou o texto sem cidade ("MINERVA S.A")
 	Origem bool   // sem posição da OpenTech: na cidade de origem
 }
 

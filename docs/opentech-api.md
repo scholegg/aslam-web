@@ -81,5 +81,16 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
     `Cidade` acrescenta uns 2 s a 48 h de histórico (771 pontos).
   - `sgrRetornaDocumentosReferenciaTempo`, `REFERENCIAPOSICAO` (todas as viagens em andamento numa chamada), em minúsculas:
     "POSTO MASUT / TREVÃO / SHELL - RONDONOPOLIS/MT à uma distância de 0,434 km's (L)"; no cliente, só o nome ("MINERVA S.A").
+  - Com os três parâmetros, o caminhão no cliente vem com o nome dele e a cidade do cliente:
+    "FRIGORIFICO MINERVA SA - ARARAQUARA/SP À UMA DISTÂNCIA DE 0,015 KM ()" (só com `Cidade`, no mesmo ponto:
+    "4882 - AMERICO BRASILIENSE/SP À UMA DISTÂNCIA DE 4,455 KM (SO)").
   - O Aslam usa o `Cidade` da trilha: a cidade/UF é o trecho antes de "À UMA DISTÂNCIA", depois do último " - "
-    (`opentech.CidadeReferencia`).
+    (`opentech.CidadeReferencia`); texto sem cidade aparece inteiro.
+- Outros campos com a posição da viagem (30/10/2026):
+  - `sgrRetornaDocumentosReferenciaTempo`: `REFERENCIAPOSICAO` preenchido em 18 das 97 linhas (documentos); no cliente,
+    só o nome ("MINERVA S.A", "GMAP SUPERMERCADOS", "VALE GRANDE INDUSTRIA E COMERCIO DE ALIMENTOS S/A"); traz também
+    DATAULTIMAPOSICAO, FLVEICMOV (P/M) e VLDISTANCIARESTANTE (km).
+  - `sgrRetornaDataUltimaPosicaoVeiculoV3(rastreador, cdEmpRastrea)` (CDENDRASTR e CDEMPRASTREA do `sgrRetornaAEV3`):
+    DTPOSICAO, VLLAT, VLLONG, **CIDADE** já como "AMERICO BRASILIENSE/SP" e CodIBGE; o `referencia` (nome do cliente) da
+    documentação não veio, nem com o caminhão no cliente.
+  - `sgrRelPosicaoVeiculoV2` (REFERENCIA): HTTP 500 com a lista de cavalos. `sgrRetornaAEV3`: `SituacaoAtualViagem` vazio.

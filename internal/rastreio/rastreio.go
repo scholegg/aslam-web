@@ -309,14 +309,14 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 type PosicaoAE struct {
 	Lat, Lng float64
 	Em       time.Time
-	Cidade   string // cidade de referência ("AMPERE/PR"; vazio: a OpenTech não informou)
+	Cidade   string // cidade de referência ("AMPERE/PR"), ou o texto sem cidade ("MINERVA S.A"); vazio: sem texto
 }
 
 // UltimasPosicoes: para cada AE pedida, a posição da leitura mais recente
 // que teve posição (a Última posição da OpenTech ou o último ponto da
 // trilha, o que for mais recente) e a cidade de referência do último texto
-// de posição gravado (a consulta sem ponto novo não traz texto). AE sem
-// nenhuma posição fica de fora.
+// de posição gravado (a consulta sem ponto novo não traz texto); texto sem
+// cidade vai inteiro. AE sem nenhuma posição fica de fora.
 func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]PosicaoAE, error) {
 	out := map[string]PosicaoAE{}
 	for len(aes) > 0 {
@@ -355,7 +355,11 @@ func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]P
 				}
 			}
 			if p != nil {
-				p.Cidade = opentech.CidadeReferencia(ref)
+				// Texto sem cidade (só o nome do cliente, que pode ser o da
+				// entrega): vai inteiro.
+				if p.Cidade = opentech.CidadeReferencia(ref); p.Cidade == "" {
+					p.Cidade = strings.Join(strings.Fields(ref), " ")
+				}
 				out[ae] = *p
 			}
 		}

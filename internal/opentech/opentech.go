@@ -406,7 +406,8 @@ var distanciaRef = regexp.MustCompile(`(?i)\s+[àa]\s+uma\s+dist[âa]ncia\b`)
 // ("<referência> - CIDADE/UF À UMA DISTÂNCIA DE X KM (S)"): o trecho antes
 // da distância, depois do último " - ". "MIGUEL ANTONIO DE OLIVEIRA AMPERE
 // M E - AMPERE/PR À UMA DISTÂNCIA DE 3,381 KM" → "AMPERE/PR". Texto sem
-// cidade (só o nome do cliente, por exemplo): vazio.
+// cidade (só o nome do cliente, "MINERVA S.A", por exemplo): vazio; o Mapa
+// mostra o texto.
 func CidadeReferencia(texto string) string {
 	s := texto
 	if loc := distanciaRef.FindStringIndex(s); loc != nil {
