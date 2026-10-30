@@ -1,43 +1,29 @@
 {{define "mpa_caminhao"}}<svg class="mpa-cam" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="15" height="10.4" rx="1.4"/><path d="M16.6 4.2h4.5l3.7 3.8v3.4h-8.2z"/><path class="mpa-cam-vidro" d="M18 5.4h2.6l2.3 2.5H18z"/><circle cx="6" cy="12.7" r="2.3"/><circle cx="20.3" cy="12.7" r="2.3"/></svg>{{end}}
 
 {{define "mapa_corpo"}}{{$v := .Data}}
-<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}" data-mi="{{if $v.MI}}1{{else}}0{{end}}" data-me="{{if $v.ME}}1{{else}}0{{end}}">
+<div id="mapa" class="mpa-corpo" data-comps="{{$v.Comps}}" data-mi="{{if $v.MI}}1{{else}}0{{end}}" data-me="{{if $v.ME}}1{{else}}0{{end}}">
 
     <!-- SELETORES -->
-    <section class="mpa-sel" aria-label="Período">
-        <div class="mpa-sel-g">
-            <span class="mpa-lbl">Mês</span>
-            <div class="mpa-chips">
-                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
-                {{if not $v.Anos}}<span class="mpa-nota">Nenhuma competência cadastrada.</span>{{end}}
-            </div>
-        </div>
-        <div class="mpa-sel-g">
-            <span class="mpa-lbl">Semana de embarque</span>
-            <div class="mpa-chips">
-                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{$v.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
-                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
-            </div>
-        </div>
-        <div class="mpa-sel-g mpa-busca-g">
-            <span class="mpa-lbl">Buscar entrega</span>
+    <section class="mpa-sel" aria-label="Busca e atualização">
+        {{if or $v.Busca $v.Mercado}}<div class="mpa-sel-g mpa-busca-g">
+            <span class="mpa-lbl">{{if $v.Busca}}Buscar entrega{{else}}Mercado{{end}}</span>
             <div class="mpa-busca-l">
-                <span class="tsearch">{{icon "search"}}
+                {{if $v.Busca}}<span class="tsearch">{{icon "search"}}
                     <input id="mpaBusca" type="text" autocomplete="off" aria-label="Buscar entrega no mapa"
                            placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
                     <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
-                </span>
-                <span class="mpa-merc" role="group" aria-label="Mercado">
+                </span>{{end}}
+                {{if $v.Mercado}}<span class="mpa-merc" role="group" aria-label="Mercado">
                     <label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>
                     <label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>
-                </span>
-                <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
+                </span>{{end}}
+                {{if $v.Busca}}<span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
                 <span class="mpa-busca-nav" data-mpa-busca-nav hidden>
                     <button type="button" class="mpa-btn sm" data-mpa-busca-ir="-1" title="Veículo anterior (Shift+Enter)" aria-label="Veículo anterior">{{icon "chevL"}}</button>
                     <button type="button" class="mpa-btn sm" data-mpa-busca-ir="1" title="Próximo veículo (Enter)" aria-label="Próximo veículo">{{icon "chevR"}}</button>
-                </span>
+                </span>{{end}}
             </div>
-        </div>
+        </div>{{end}}
         {{with $v.Paradas}}<div class="mpa-paradas" role="status" aria-label="AEs com a Última posição sem atualização">{{range .}}<span title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}})">{{.AE}}</span>{{end}}</div>{{end}}
         <div class="mpa-upd">
             {{if $v.RelatorioKm}}<button type="button" class="mpa-rel" data-mpa-relatorio-km title="Baixa o Relatório de Km (PDF): km rodado da OpenTech desde a primeira consulta do dia e as viagens encerradas hoje">{{icon "download"}}<span>Relatório de Km</span></button>{{end}}
@@ -85,9 +71,9 @@
                     {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-sub="{{.V.Sub}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
                 </div>
                 <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
-                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>{{if $v.MesSemDados}}Nenhuma viagem em {{$v.Comp.Label}}{{else}}Nenhuma viagem nesta seleção{{end}}</b>Escolha outro mês, semana ou mercado (MI/ME).</div>{{end}}
+                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>Nenhuma viagem{{if not (and $v.MI $v.ME)}} neste mercado{{end}}</b>{{$v.Escopo}}{{if not (and $v.MI $v.ME)}}: marque MI e ME para ver tudo{{end}}.</div>{{end}}
             </div>
-            <p class="mpa-nota">Caminhões: viagens ainda não entregues, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse para ver as notas, os clientes e o horário da posição; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora da contagem dos estados.{{end}}</p>
+            <p class="mpa-nota">Caminhões: viagens ainda não entregues, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse para ver as notas, os clientes e a cidade de referência; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora da contagem dos estados.{{end}}</p>
         </section>
     </div>
 
@@ -97,8 +83,7 @@
         <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}</div>
         {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
-        {{if .Concluida}}<div class="mpa-t-m mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-m mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
-        <div class="mpa-t-m mpa-t-pos">{{with .Pos}}{{if .Origem}}Sem posição da OpenTech: na cidade de origem{{else}}Posição OpenTech de {{.Em}}{{end}}{{else}}Sem posição da OpenTech: no estado da próxima entrega{{end}}</div>
+        {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
         {{with .Km}}<div class="mpa-t-km">{{if .Sem}}Km percorrido: ainda sem leitura da OpenTech{{else}}Km percorrido: OpenTech <b>{{if .OpenTech}}{{.OpenTech}}{{else}}—{{end}}</b> · calculado <b>{{.Calculado}}</b> <small>({{.Em}})</small>{{end}}</div>{{end}}
         {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
         <table class="mpa-t-docs">

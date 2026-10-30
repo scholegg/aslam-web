@@ -91,23 +91,6 @@ func subNoCliente(docs []*domain.Trip) string {
 	return ""
 }
 
-type mapaMes struct {
-	Comp, Nome string
-	Docs       int
-	On         bool
-}
-
-type mapaAno struct {
-	Ano   int
-	Meses []mapaMes
-}
-
-type mapaSemana struct {
-	N       int
-	Viagens int
-	On      bool
-}
-
 type mapaKpi struct {
 	mapaStatus
 	N     int
@@ -195,34 +178,44 @@ type mapaUF struct {
 }
 
 type mapaView struct {
-	Comp        store.Comp
-	Anos        []mapaAno
-	Semanas     []mapaSemana
-	Semana      int
-	AlertaH     string
-	Total       int
-	Kpis        []mapaKpi
-	Diarias     string // soma das diárias correndo agora
-	DiariasN    int
-	UFs         []*mapaUF
-	Trucks      []mapaTruck
-	Viagens     []*mapaViagem
-	SemUF       int
-	Atualizado  string
-	Escopo      string
-	MapW, MapH  float64
-	Vazio       bool
-	MesSemDados bool
-	MI, ME      bool         // checkboxes de mercado (os dois ou nenhum: tudo)
-	Paradas     []mapaParada // AEs com a Última posição parada (só com o acesso "mapa_km")
-	RelatorioKm bool         // botão do Relatório de Km (acesso "mapa_km")
+	Comps      string // competências do mapa ("2026-09 2026-10"): o tempo real recarrega com elas
+	AlertaH    string
+	Total      int
+	Kpis       []mapaKpi
+	Diarias    string // soma das diárias correndo agora
+	DiariasN   int
+	UFs        []*mapaUF
+	Trucks     []mapaTruck
+	Viagens    []*mapaViagem
+	SemUF      int
+	Atualizado string
+	Escopo     string
+	MapW, MapH float64
+	Vazio      bool
+	MI, ME     bool         // checkboxes de mercado (os dois ou nenhum: tudo)
+	Paradas    []mapaParada // AEs com a Última posição parada (só com o item "Km percorrido")
+	// O que o usuário vê (itens do painel de administração do mapa).
+	Busca       bool // Buscar entrega
+	Mercado     bool // MI e ME
+	RelatorioKm bool // botão do Relatório de Km
 }
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
-	v, err := s.buildMapa(r.Context(), r.URL.Query())
-	if err == nil && s.ras != nil && userOf(r).Pode("mapa_km", store.Visualizacao) {
-		v.RelatorioKm = true
-		err = s.preencherKm(r.Context(), v)
+	u := userOf(r)
+	ver := func(item string) bool { return u.Pode(item, store.Visualizacao) }
+	// Sem o item MI e ME, o mapa mostra os dois mercados.
+	q := r.URL.Query()
+	if !ver("mapa_mercado") {
+		q.Del("mi")
+		q.Del("me")
+	}
+	v, err := s.buildMapa(r.Context(), q)
+	if err == nil {
+		v.Busca, v.Mercado = ver("mapa_busca"), ver("mapa_mercado")
+		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
+		if s.ras != nil && ver("mapa_km") {
+			err = s.preencherKm(r.Context(), v)
+		}
 	}
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -236,16 +229,25 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error) {
-	comp := s.resolveComp(ctx, q.Get("c"))
-	trips, err := s.st.Trips(ctx, comp)
+	// Período: as viagens do mês atual e as do mês anterior ainda não
+	// entregues (a AE inteira), sem escolha de mês nem de semana.
+	rc := domain.NewCtx(s.st.Params)
+	cur := store.CompOf(rc.Now)
+	ant := cur.Prev()
+	trips, err := s.st.Trips(ctx, cur)
 	if err != nil {
 		return nil, err
 	}
-	comps, err := s.st.Competencias(ctx)
+	doAnterior, err := s.st.Trips(ctx, ant)
 	if err != nil {
 		return nil, err
 	}
-	mesSemDados := len(trips) == 0
+	idxAnt := domain.BuildAeIndex(doAnterior, rc)
+	for _, k := range idxAnt.Order {
+		if g := idxAnt.Groups[k]; g.Status != domain.StEntregue {
+			trips = append(trips, g.Trips...)
+		}
+	}
 	// MI/ME: só as notas do mercado escolhido (mercado externo: os terminais
 	// de exportação, domain.ExternalTerminals); os dois ou nenhum, tudo. Ao
 	// abrir o mapa os dois vêm marcados: só o desmarcado vai no endereço (=0).
@@ -271,51 +273,15 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		}
 		trips = so
 	}
-	rc := domain.NewCtx(s.st.Params)
 	alertaH := domain.FormatNumberBR(rc.AlertHours, 0)
 	sts := mapaStatuses(alertaH)
 	stByID := map[string]mapaStatus{}
 	for _, st := range sts {
 		stByID[st.ID] = st
 	}
-	v := &mapaView{Comp: comp, AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH, MI: mi, ME: me}
-
-	// Seletor de meses: as competências existentes, por ano.
-	for _, c := range comps {
-		if len(v.Anos) == 0 || v.Anos[len(v.Anos)-1].Ano != c.Ano {
-			v.Anos = append(v.Anos, mapaAno{Ano: c.Ano})
-		}
-		a := &v.Anos[len(v.Anos)-1]
-		a.Meses = append(a.Meses, mapaMes{Comp: c.String(), Nome: domain.MonthName(c.Mes), Docs: c.Docs, On: c.Comp == comp})
-	}
-
-	// Semana de embarque (como em Relatórios): a da 1ª nota vale para a AE.
+	v := &mapaView{Comps: ant.String() + " " + cur.String(), AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH, MI: mi, ME: me,
+		Escopo: mesNome(cur.Mes) + " e abertas de " + strings.ToLower(mesNome(ant.Mes))}
 	idx := domain.BuildAeIndex(trips, rc)
-	semanaDe := func(g *domain.AeGroup) int {
-		if w := domain.RecordWeek(g.Trips[0]); w != nil {
-			return *w
-		}
-		return 0
-	}
-	porSemana := map[int]int{}
-	for _, k := range idx.Order {
-		porSemana[semanaDe(idx.Groups[k])]++
-	}
-	sem, _ := strconv.Atoi(q.Get("sem"))
-	if sem == 0 || porSemana[sem] == 0 {
-		sem = 0
-	}
-	v.Semana = sem
-	for n, qtd := range porSemana {
-		if n > 0 {
-			v.Semanas = append(v.Semanas, mapaSemana{N: n, Viagens: qtd, On: n == sem})
-		}
-	}
-	sort.Slice(v.Semanas, func(i, j int) bool { return v.Semanas[i].N < v.Semanas[j].N })
-	v.Escopo = comp.Label()
-	if sem > 0 {
-		v.Escopo += " · semana " + strconv.Itoa(sem)
-	}
 
 	geo := mapaGeo()
 	ufs := map[string]*mapaUF{}
@@ -330,9 +296,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	diarias := 0.0
 	for _, k := range idx.Order {
 		g := idx.Groups[k]
-		if sem > 0 && semanaDe(g) != sem {
-			continue
-		}
 		st := stByID[statusMapa(g.Status)]
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
 		if sit := sits[domain.AeKey(mv.AE)]; sit.Concluida() {
@@ -374,7 +337,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	}
 	v.Total = len(v.Viagens)
 	v.Vazio = v.Total == 0
-	v.MesSemDados = mesSemDados
 	v.Diarias = domain.FmtCurrency(diarias)
 
 	for _, st := range sts {
@@ -563,6 +525,15 @@ func (s *Server) situacoesMapa(ctx context.Context, trips []*domain.Trip) map[st
 		return nil
 	}
 	return ss
+}
+
+// mesNome: "Outubro".
+func mesNome(m int) string {
+	n := domain.MonthName(m)
+	if n == "" {
+		return ""
+	}
+	return n[:1] + strings.ToLower(n[1:])
 }
 
 func pctDe(v, total float64) string { return strconv.FormatFloat(v/total*100, 'f', 2, 64) + "%" }

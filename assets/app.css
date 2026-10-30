@@ -813,23 +813,23 @@
     .mpa.carregando .mpa-btn svg { animation: mpa-gira .8s linear infinite; }
 
     /* Indicadores: clicar recolore o mapa por aquele status */
-    .mpa-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; flex: none; }
-    .mpa-kpi { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 9px 14px; border-radius: 11px; background: var(--card); border: 1px solid var(--border);
+    .mpa-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; flex: none; }
+    .mpa-kpi { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 6px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
         position: relative; overflow: hidden; cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
     .mpa-kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); opacity: .85; }
     .mpa-kpi:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--tone) 55%, var(--border)); }
     .mpa-kpi.on { background: color-mix(in srgb, var(--tone) 12%, var(--card)); border-color: var(--tone); }
-    .mpa-kpi-l { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 600; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mpa-kpi-l { display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 600; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mpa-kpi-l i, .mpa-leg i, .mpa-barras i, .mpa-t-docs i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; display: inline-block; }
-    .mpa-kpi b { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .mpa-kpi small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mpa-kpi b { font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .mpa-kpi small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mpa-kpi small strong { color: var(--crit); font-weight: 700; font-variant-numeric: tabular-nums; }
     /* Entregues: no prazo × atrasadas, do lado direito do card */
-    .mpa-kpi-com-prazo { padding-right: 88px; }
-    .mpa-prazo { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+    .mpa-kpi-com-prazo { padding-right: 80px; }
+    .mpa-prazo { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
         padding-left: 10px; border-left: 1px solid var(--border); }
     .mpa-prazo > span { display: flex; flex-direction: column; align-items: flex-end; font-size: 9.5px; font-weight: 600; line-height: 1.15; color: var(--label); white-space: nowrap; }
-    .mpa-prazo em { font-style: normal; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .mpa-prazo em { font-style: normal; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .mpa-prazo-ok em { color: var(--pos); }
     .mpa-prazo-at em { color: var(--warn); }
     /* No cliente: Aguardando × Descarregando, no lugar do prazo; cada um filtra o mapa */
@@ -969,6 +969,9 @@
     .mpa-t-km { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(59,130,246,.12); color: #BFD7FF; }
     .mpa-t-km b { color: #fff; font-variant-numeric: tabular-nums; }
     .mpa-t-km small { color: var(--muted); font-size: 10.5px; }
+    /* Cidade de referência (ou viagem concluída): o mesmo destaque do km, em verde */
+    .mpa-t-cid { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; line-height: 1.45; background: rgba(34,197,94,.12); color: #BBF7D0; }
+    .mpa-t-cid b { color: #fff; }
     .mpa-t-docs { width: 100%; margin-top: 7px; border-collapse: collapse; font-size: 11px; }
     .mpa-t-docs th { text-align: left; font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 8px 3px 0; }
     .mpa-t-docs td { padding: 4px 8px 4px 0; border-top: 1px solid rgba(255,255,255,.05); vertical-align: top; }

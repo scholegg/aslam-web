@@ -14,7 +14,9 @@ import (
 
 // A migração 007 dá a cada usuário a grade do perfil que ele tinha, igual
 // aos modelos do código (os dois precisam andar juntos); a 009 acrescenta
-// Clientes e a 010 o km percorrido do mapa ao administrador.
+// Clientes, a 010 o km percorrido do mapa ao administrador e a 011 o
+// acesso total ao mapa (a administração dele) e o Relatório de Km a quem
+// tinha o km. Os itens do mapa ficam fora da grade (e do modelo).
 func TestMigracaoAcessos(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "aslam.db")
 	bancoV5(t, path, nil)
@@ -42,8 +44,11 @@ func TestMigracaoAcessos(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if FormatAcessos(u.Acessos) != FormatAcessos(Modelos[p]) || u.PerfilNome() != strings.ToLower(NomeModelo(p)) {
+		if FormatAcessos(daGrade(u.Acessos)) != FormatAcessos(Modelos[p]) || u.PerfilNome() != strings.ToLower(NomeModelo(p)) {
 			t.Errorf("%s: grade %q, quer %q (%s)", p, FormatAcessos(u.Acessos), FormatAcessos(Modelos[p]), u.PerfilNome())
+		}
+		if adm := p == PerfilAdmin; u.Pode("mapa_km", Visualizacao) != adm || u.Pode("mapa_relatorio", Visualizacao) != adm || u.Pode("mapa_busca", Visualizacao) {
+			t.Errorf("%s: itens do mapa %q", p, FormatAcessos(u.Acessos))
 		}
 	}
 }
@@ -172,5 +177,58 @@ func TestApresentacoes(t *testing.T) {
 	}
 	if err := s.MarcarApresentacoes(ctx, 999, []string{"painel"}); err == nil {
 		t.Error("usuário inexistente")
+	}
+}
+
+// Itens do Mapa de Entregas: marcados no painel do mapa (com auditoria),
+// fora da grade de Usuários, que os preserva ao gravar.
+func TestItensMapa(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ator := Actor{Nome: "t"}
+	u, err := s.CreateUser(ctx, ator, "vis", "Vis", "senha-de-teste-1", PerfilVisualizacao, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chaves []string
+	for _, it := range ItensMapa() {
+		chaves = append(chaves, it.Key)
+	}
+	if strings.Join(chaves, ",") != "mapa_busca,mapa_mercado,mapa_km,mapa_relatorio" || u.Pode("mapa_busca", Visualizacao) {
+		t.Errorf("itens do mapa: %v (novo usuário: %v)", chaves, u.Acessos)
+	}
+	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa_busca": true, "mapa_km": true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa": true}); err == nil {
+		t.Error("tela da grade aceita como item do mapa")
+	}
+	// A grade de Usuários não tem os itens: gravar não os apaga.
+	if err := s.UpdateUser(ctx, ator, u.ID, "Vis", PerfilVisualizacao, true, map[string]int{"mapa": Visualizacao, "relatorios": Visualizacao}); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := s.UserByID(ctx, u.ID)
+	if !v.Pode("mapa_busca", Visualizacao) || !v.Pode("mapa_km", Visualizacao) || v.Pode("mapa_mercado", Visualizacao) || !v.Pode("relatorios", Visualizacao) ||
+		v.PerfilNome() != "visualização (ajustado)" {
+		t.Errorf("depois da grade: %v %s", v.Acessos, v.PerfilNome())
+	}
+	// Desmarcar tudo; gravar de novo sem mudança não audita.
+	if err := s.DefinirItensMapa(ctx, ator, u.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DefinirItensMapa(ctx, ator, u.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = s.UserByID(ctx, u.ID)
+	if v.Pode("mapa_busca", Visualizacao) || v.Pode("mapa_km", Visualizacao) || !v.Pode("mapa", Visualizacao) {
+		t.Errorf("itens desmarcados: %v", v.Acessos)
+	}
+	log, _, _ := s.AuditLog(ctx, AuditFilter{Texto: "acesso", Limit: 10})
+	if len(log) != 2 || log[0].Depois != "Mapa de Entregas: nada" || log[1].Depois != "Mapa de Entregas: Buscar entrega, Km percorrido" {
+		t.Errorf("auditoria dos itens do mapa: %+v", log)
 	}
 }

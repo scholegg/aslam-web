@@ -47,9 +47,13 @@ type Tela struct {
 var Telas = []Tela{
 	{"painel", "Painel", "Controle de Viagens", "/", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: grava observações, devolução, descarga, datas e cálculo. Acesso total: também importa CSV e DANFE."},
-	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1}, "Visualização: abre o mapa."},
-	{"mapa_km", "Km percorrido no trajeto", "Controle de Viagens", "", []int{0, 1},
-		"Visualização: vê, no card de cada caminhão do Mapa de Entregas, o km percorrido da viagem (o da OpenTech e o calculado pelas posições) e, em vermelho, as AEs com a Última posição sem atualização; pode ativar a notificação do Windows de cada consulta à OpenTech e gera o Relatório de Km (PDF) pelo botão do mapa."},
+	{"mapa", "Mapa de Entregas", "Controle de Viagens", "/mapa", []int{0, 1, 3},
+		"Visualização: abre o mapa. Acesso total: também administra, no próprio mapa, o que cada usuário vê nele (busca, MI e ME, km percorrido e Relatório de Km)."},
+	{"mapa_busca", "Buscar entrega", GrupoMapa, "", []int{0, 1}, "Usa o campo Buscar entrega do Mapa de Entregas."},
+	{"mapa_mercado", "MI e ME", GrupoMapa, "", []int{0, 1}, "Filtra o Mapa de Entregas pelos checkboxes MI (mercado interno) e ME (mercado externo)."},
+	{"mapa_km", "Km percorrido", GrupoMapa, "", []int{0, 1},
+		"Vê, no balão de cada caminhão, o km percorrido da viagem (o da OpenTech e o calculado pelas posições) e, em vermelho, as AEs com a Última posição sem atualização; pode ativar a notificação do Windows de cada consulta à OpenTech."},
+	{"mapa_relatorio", "Relatório de Km", GrupoMapa, "", []int{0, 1}, "Gera o Relatório de Km (PDF) pelo botão do mapa."},
 	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
 	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},
 		"Visualização: consulta. Edição: trabalha conforme o grupo do cadastro no WMS. Acesso total: administra o WMS."},
@@ -77,6 +81,33 @@ var Telas = []Tela{
 // GruposTelas: os grupos da grade, na ordem.
 var GruposTelas = []string{"Controle de Viagens", "Módulos", "Administração"}
 
+// GrupoMapa: o que cada usuário vê no Mapa de Entregas. Fica fora da grade
+// de Administração → Usuários: quem tem acesso total ao mapa marca no
+// painel de administração do próprio mapa.
+const GrupoMapa = "Mapa de Entregas"
+
+// ItensMapa: os itens do painel de administração do mapa, na ordem.
+func ItensMapa() []Tela {
+	var out []Tela
+	for _, t := range Telas {
+		if t.Grupo == GrupoMapa {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// daGrade: só as telas da grade de Usuários (sem os itens do mapa).
+func daGrade(m map[string]int) map[string]int {
+	out := map[string]int{}
+	for k, n := range m {
+		if telaPorKey[k].Grupo != GrupoMapa {
+			out[k] = n
+		}
+	}
+	return out
+}
+
 var telaPorKey = func() map[string]Tela {
 	m := map[string]Tela{}
 	for _, t := range Telas {
@@ -100,7 +131,7 @@ func (t Tela) NivelValido(n int) bool {
 
 // Modelos: a grade de cada perfil antigo, como cada um funcionava.
 var Modelos = map[string]map[string]int{
-	PerfilAdmin: {"painel": 3, "mapa": 1, "mapa_km": 1, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
+	PerfilAdmin: {"painel": 3, "mapa": 3, "relatorios": 1, "wms": 3, "admin_usuarios": 3, "admin_acessos": 1, "admin_parametros": 3,
 		"admin_auditoria": 1, "admin_dados": 3, "admin_fiscais": 2, "admin_clientes": 3, "admin_migracao": 3, "admin_backup": 3},
 	PerfilOperador:               {"painel": 3, "relatorios": 1},
 	PerfilVisualizacao:           {"mapa": 1},
@@ -228,10 +259,11 @@ func (u *User) PrimeiraAdministracao() string {
 	return ""
 }
 
-// PerfilNome: o modelo do usuário, com "ajustado" quando a grade foi mudada.
+// PerfilNome: o modelo do usuário, com "ajustado" quando a grade foi mudada
+// (os itens do mapa não contam: não estão na grade).
 func (u *User) PerfilNome() string {
 	nome := strings.ToLower(NomeModelo(u.Perfil))
-	if FormatAcessos(u.Acessos) != FormatAcessos(Modelos[u.Perfil]) {
+	if FormatAcessos(daGrade(u.Acessos)) != FormatAcessos(Modelos[u.Perfil]) {
 		nome += " (ajustado)"
 	}
 	return nome

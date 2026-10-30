@@ -1,0 +1,39 @@
+{{define "content"}}{{$v := .Data}}
+<div class="canvas-bg h-full"><div class="absolute inset-0 overflow-auto">
+<div class="relative flex flex-col gap-4 px-[26px] py-5 max-w-[1100px] mx-auto">
+    <div class="glass flex items-center gap-3 px-[13px] py-[9px] min-h-[54px] flex-none">
+        <a class="icon-btn" href="/mapa" title="Voltar ao mapa" aria-label="Voltar ao mapa">{{icon "back"}}</a>
+        <div>
+            <div class="text-[15px] font-semibold">Administração</div>
+            <div class="text-[11px] text-ink-faint">Mapa de Entregas</div>
+        </div>
+        <div class="ml-auto flex items-center gap-2">{{template "usermenu" .}}</div>
+    </div>
+    {{if $v.Ok}}<div class="alert-ok">{{$v.Ok}}</div>{{end}}
+    {{if $v.Erro}}<div class="alert-err" role="alert">{{$v.Erro}}</div>{{end}}
+    <section class="card-plain p-5">
+        <h2 class="text-[15px] font-semibold mb-1">O que cada usuário vê no mapa</h2>
+        <p class="text-[11.5px] text-ink-faint mb-4">Aparecem só os usuários ativos com acesso ao Mapa de Entregas na Administração → Usuários. O mapa, os cards e os caminhões todos veem; os itens abaixo, só quem estiver marcado. Passe o mouse no nome do item para ver o que ele libera.</p>
+        {{if $v.Linhas}}
+        <form method="post" action="/mapa/admin">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <div class="overflow-x-auto">
+            <table class="data-table mpa-adm">
+                <thead><tr><th>Usuário</th>{{range $v.Itens}}<th class="text-center" title="{{.Ajuda}}">{{.Nome}}</th>{{end}}</tr></thead>
+                <tbody>
+                {{range $l := $v.Linhas}}<tr>
+                    <td class="font-semibold text-ink whitespace-nowrap">{{$l.Nome}}<input type="hidden" name="u" value="{{$l.ID}}">
+                        <div class="text-[10.5px] font-normal text-ink-faint">{{$l.Login}} · {{$l.Nivel}} no mapa</div></td>
+                    {{range $l.Itens}}<td class="text-center"><input type="checkbox" name="i_{{$l.ID}}" value="{{.Key}}"{{if .On}} checked{{end}} aria-label="{{$l.Nome}}: {{.Nome}}"></td>{{end}}
+                </tr>{{end}}
+                </tbody>
+            </table>
+            </div>
+            <div class="flex justify-end mt-4"><button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar</button></div>
+        </form>
+        {{else}}<p class="text-[12px] text-ink-faint">Nenhum usuário ativo com acesso ao Mapa de Entregas.</p>{{end}}
+    </section>
+</div>
+</div>
+</div>
+{{end}}

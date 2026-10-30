@@ -249,6 +249,13 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 			return ErrNotFound
 		}
 		antes := ParseAcessos(antesAcessos)
+		// Os itens do mapa não estão na grade: ficam como estavam (o painel
+		// de administração do mapa é que os muda).
+		for k, n := range antes {
+			if telaPorKey[k].Grupo == GrupoMapa {
+				grade[k] = n
+			}
+		}
 		if temAdministracao(grade) && antesSemSenha {
 			return msgErro("cadastre uma senha para este usuário antes de liberar a Administração")
 		}
@@ -271,6 +278,50 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "alterar", Detalhe: nome,
 			Antes:  NomeModelo(antesPerfil) + boolTxt(antesAtivo) + " · " + DescreverAcessos(antes),
 			Depois: NomeModelo(perfil) + boolTxt(ativo) + " · " + DescreverAcessos(grade)})
+	})
+}
+
+// DefinirItensMapa grava o que o usuário vê no Mapa de Entregas (os itens
+// de ItensMapa marcados; os demais ficam sem acesso), com auditoria. Sem
+// mudança, não grava nada.
+func (s *Store) DefinirItensMapa(ctx context.Context, actor Actor, id int64, marcados map[string]bool) error {
+	for k := range marcados {
+		if telaPorKey[k].Grupo != GrupoMapa {
+			return msgErro("item do mapa inválido: %s", k)
+		}
+	}
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var nome, acessos string
+		if err := tx.QueryRowContext(ctx, "SELECT nome, acessos FROM usuarios WHERE id = ?", id).Scan(&nome, &acessos); err != nil {
+			return ErrNotFound
+		}
+		grade := ParseAcessos(acessos)
+		var antes, depois []string
+		for _, t := range ItensMapa() {
+			if grade[t.Key] > 0 {
+				antes = append(antes, t.Nome)
+			}
+			if marcados[t.Key] {
+				grade[t.Key] = Visualizacao
+				depois = append(depois, t.Nome)
+			} else {
+				delete(grade, t.Key)
+			}
+		}
+		if strings.Join(antes, ", ") == strings.Join(depois, ", ") {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET acessos = ?, atualizado_em = ? WHERE id = ?", FormatAcessos(grade), fmtTime(tx.now), id); err != nil {
+			return err
+		}
+		lista := func(xs []string) string {
+			if len(xs) == 0 {
+				return "Mapa de Entregas: nada"
+			}
+			return "Mapa de Entregas: " + strings.Join(xs, ", ")
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "acesso", Detalhe: nome, Antes: lista(antes), Depois: lista(depois)})
 	})
 }
 

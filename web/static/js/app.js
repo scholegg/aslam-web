@@ -1700,7 +1700,7 @@
                 ? [input.selectionStart, input.selectionEnd] : null;
         });
 
-        // ── Recarga (troca de mês/semana, ao vivo e a cada 2 minutos) ──
+        // ── Recarga (MI/ME, ao vivo e a cada 2 minutos) ──
         function preparar() {
             const reabrir = fixoBusca && fixo ? fixo.dataset.busca : null;
             atual = null;
@@ -1717,14 +1717,13 @@
             }
             contarDiarias();
         }
-        // URL do mapa com o mês, a semana e o mercado (MI/ME) da tela. MI e
-        // ME marcados são o padrão: só o desmarcado vai no endereço (=0).
+        // URL do mapa com o mercado (MI/ME) da tela. MI e ME marcados são o
+        // padrão: só o desmarcado vai no endereço (=0).
         function urlMapa(c, mi, me) {
-            let url = '/mapa?c=' + encodeURIComponent(c.dataset.comp);
-            if (c.dataset.sem && c.dataset.sem !== '0') url += '&sem=' + encodeURIComponent(c.dataset.sem);
-            if (!(mi === undefined ? c.dataset.mi !== '0' : mi)) url += '&mi=0';
-            if (!(me === undefined ? c.dataset.me !== '0' : me)) url += '&me=0';
-            return url;
+            const p = [];
+            if (!(mi === undefined ? c.dataset.mi !== '0' : mi)) p.push('mi=0');
+            if (!(me === undefined ? c.dataset.me !== '0' : me)) p.push('me=0');
+            return '/mapa' + (p.length ? '?' + p.join('&') : '');
         }
         // MI / ME: o servidor refaz o mapa só com as entregas do mercado.
         raiz.addEventListener('change', e => {
@@ -1786,7 +1785,8 @@
         onLive(data => {
             const c = $('#mapa');
             if (data && data.kind === 'notas') return; // CTe/unidade das notas: o mapa não mostra
-            if (!c || (data && data.comps && data.comps.length && data.comps.indexOf(c.dataset.comp) < 0)) return;
+            const meses = c ? (c.dataset.comps || '').split(' ') : [];
+            if (!c || (data && data.comps && data.comps.length && !data.comps.some(x => meses.indexOf(x) >= 0))) return;
             recarregarLogo();
         });
         const recarregarLogo = debounce(recarregar, 700);

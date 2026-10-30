@@ -76,8 +76,10 @@ func TestMapaKm(t *testing.T) {
 	gravar(id, "37794393", rastreio.Leitura{Placa: "ABC1D23", KmOpenTech: &km, KmCalculado: 1198.04})
 	// A AE 37794395 (entregue) também ficou parada, mas não tem caminhão no mapa.
 	gravar(id, "37794395", rastreio.Leitura{})
+	// O km, as AEs paradas e o Relatório de Km são itens do painel do mapa.
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	if b := a.req(&adm, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); strings.Contains(b, "mpa-paradas") {
+	a.itensMapa(adm, "mapa_busca", "mapa_km", "mapa_relatorio")
+	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, "mpa-paradas") {
 		t.Error("AE em vermelho já na 1ª leitura (sem consulta anterior para comparar)")
 	}
 	// 2ª consulta com a Última posição no mesmo horário: a AE fica em vermelho.
@@ -89,7 +91,7 @@ func TestMapaKm(t *testing.T) {
 	gravar(id, "37794395", rastreio.Leitura{})
 
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
-	b := a.req(&adm, "GET", "/mapa?c="+cur.String(), "", nil).Body.String()
+	b := a.req(&adm, "GET", "/mapa", "", nil).Body.String()
 	if !strings.Contains(b, "OpenTech <b>1.234,5 km</b> · calculado <b>1.198,0 km</b>") || !strings.Contains(b, "ainda sem leitura da OpenTech") {
 		t.Error("o administrador não vê o km percorrido nos cards do mapa")
 	}
@@ -97,12 +99,15 @@ func TestMapaKm(t *testing.T) {
 	if i < 0 || j < i || !strings.Contains(b[i:j], ">37794393</span>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
 		t.Error("AE com a Última posição parada fora do lugar (entre a busca e o Atualizado) ou com AE entregue")
 	}
-	if b := a.req(&vis, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") || strings.Contains(b, "mpa-paradas") {
+	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") || strings.Contains(b, "mpa-paradas") {
 		t.Error("o km percorrido ou as AEs paradas aparecem para quem não tem o acesso")
 	}
-	// A grade de Administração → Usuários tem o acesso.
-	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); !strings.Contains(b, `name="n_mapa_km"`) {
-		t.Error("grade sem o acesso Km percorrido no trajeto")
+	// O km saiu da grade de Administração → Usuários: está no painel do mapa.
+	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); strings.Contains(b, `name="n_mapa_km"`) || strings.Contains(b, `name="n_mapa_busca"`) {
+		t.Error("itens do mapa na grade de Usuários")
+	}
+	if b := a.req(&adm, "GET", "/mapa/admin", "", nil).Body.String(); !strings.Contains(b, `value="mapa_km" checked`) || !strings.Contains(b, `value="mapa_relatorio" checked`) {
+		t.Error("painel do mapa sem o km e o Relatório de Km do administrador")
 	}
 
 	// Relatório de Km: o botão e o PDF só para quem tem o acesso (sem a
@@ -115,7 +120,7 @@ func TestMapaKm(t *testing.T) {
 		!strings.Contains(rec.Header().Get("Content-Disposition"), `filename="relatorio-km-`) {
 		t.Errorf("Relatório de Km: %d %q", rec.Code, rec.Header().Get("Content-Disposition"))
 	}
-	if b := a.req(&vis, "GET", "/mapa?c="+cur.String(), "", nil).Body.String(); strings.Contains(b, "data-mpa-relatorio-km") {
+	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, "data-mpa-relatorio-km") {
 		t.Error("botão do Relatório de Km para quem não tem o acesso")
 	}
 	if rec := a.req(&vis, "POST", "/mapa/relatorio-km", "", nil); rec.Code == 200 {
@@ -127,11 +132,12 @@ func TestMapaKm(t *testing.T) {
 }
 
 // Cada consulta à OpenTech vira um evento de tempo real (a notificação do
-// Windows) só para quem tem o acesso "Km percorrido no trajeto"; o botão de
+// Windows) só para quem tem o item "Km percorrido" do mapa; o botão de
 // ativar fica no menu dessas pessoas.
 func TestAvisoRastreio(t *testing.T) {
 	a := novoAmbiente(t, Config{})
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	a.itensMapa(adm, "mapa_km")
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
 	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "data-notif-rastreio") {
 		t.Error("menu sem o botão das notificações para quem tem o acesso")

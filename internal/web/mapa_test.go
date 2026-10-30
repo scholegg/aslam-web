@@ -23,9 +23,31 @@ import (
 	webassets "aslam/web"
 )
 
+// noFimDeJunho: o relógio em 30/06/2026 (o mapa mostra o mês atual e as
+// abertas do anterior; os testes têm as viagens em junho).
+func noFimDeJunho(t *testing.T) {
+	t.Helper()
+	velho := domain.Now
+	domain.Now = func() time.Time { return time.Date(2026, 6, 30, 18, 0, 0, 0, domain.Loc) }
+	t.Cleanup(func() { domain.Now = velho })
+}
+
+// itensMapa: marca o que o usuário vê no mapa (painel de administração).
+func (a *ambiente) itensMapa(s sessaoTeste, itens ...string) {
+	a.t.Helper()
+	m := map[string]bool{}
+	for _, it := range itens {
+		m[it] = true
+	}
+	if err := a.st.DefinirItensMapa(context.Background(), store.Actor{Nome: "t"}, s.u.ID, m); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
 // Mapa de Entregas: contagem por AE e por estado, caminhões das abertas,
 // balão das diárias e o acesso (administrador e visualização).
 func TestMapa(t *testing.T) {
+	noFimDeJunho(t)
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "m.db"))
 	if err != nil {
@@ -94,7 +116,7 @@ func TestMapa(t *testing.T) {
 		t.Fatalf("confirmar: %s", rec.Header().Get("HX-Trigger"))
 	}
 
-	v, err := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	v, err := srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,16 +167,13 @@ func TestMapa(t *testing.T) {
 		!strings.Contains(b, "202") || !strings.Contains(b, "CLIENTE PR") || !strings.Contains(b, "CURITIBA") {
 		t.Errorf("texto de busca da AE2: %q", b)
 	}
-	if v2, _ := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}, "sem": {"52"}}); v2.Semana != 0 || v2.Total != 3 {
-		t.Errorf("semana inexistente volta para todas: %d %d", v2.Semana, v2.Total)
-	}
 
 	// Página e fragmento renderizam e escapam o dado.
 	for _, p := range []struct {
 		c  conta
 		hx bool
 	}{{adm, false}, {vis, false}, {vis, true}, {vr, false}} {
-		req := httptest.NewRequest("GET", "/mapa?c=2026-06", nil)
+		req := httptest.NewRequest("GET", "/mapa", nil)
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: p.c.tok})
 		if p.hx {
 			req.Header.Set("HX-Request", "true")
@@ -164,7 +183,8 @@ func TestMapa(t *testing.T) {
 		h.ServeHTTP(rr, req)
 		b := rr.Body.String()
 		if rr.Code != 200 || !strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `data-cam="MT"`) || !strings.Contains(b, `data-ini=`) ||
-			!strings.Contains(b, `<td class="mpa-t-data">12/06 10:00</td>`) || !strings.Contains(b, `id="mpaBusca"`) || !strings.Contains(b, `data-busca="AE AE1 | ABC1D23`) {
+			!strings.Contains(b, `<td class="mpa-t-data">12/06 10:00</td>`) || !strings.Contains(b, `data-busca="AE AE1 | ABC1D23`) ||
+			strings.Contains(b, "Semana de embarque") || strings.Contains(b, "mpa-chip") || !strings.Contains(b, `data-comps="2026-05 2026-06"`) {
 			t.Errorf("GET /mapa (hx=%v): %d", p.hx, rr.Code)
 		}
 		if strings.Contains(b, "<b>X</b>") {
@@ -235,6 +255,7 @@ func TestMapa(t *testing.T) {
 // Card Entregues: % no prazo e atrasadas pela Situação tempo da 1ª nota
 // da viagem (regra dos Relatórios); viagem sem ela fica fora da conta.
 func TestMapaPontualidadeEntregues(t *testing.T) {
+	noFimDeJunho(t)
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
 	if err != nil {
@@ -259,7 +280,7 @@ func TestMapaPontualidadeEntregues(t *testing.T) {
 	if _, err := ops.ImportCSV(ctx, st, store.Actor{Nome: "t"}, f, store.Comp{Ano: 2026, Mes: 6}, "p.csv"); err != nil {
 		t.Fatal(err)
 	}
-	v, err := srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	v, err := srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,6 +305,7 @@ func TestMapaPontualidadeEntregues(t *testing.T) {
 // Mapa: Possível atraso conta em Em viagem; No cliente se divide em
 // Aguardando e Descarregando (por viagem); MI/ME filtram o mercado.
 func TestMapaNoClienteEMercado(t *testing.T) {
+	noFimDeJunho(t)
 	ctx := context.Background()
 	a := novoAmbiente(t, Config{})
 	jun := store.Comp{Ano: 2026, Mes: 6}
@@ -315,7 +337,7 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	v, err := a.srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +368,6 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 
 	total := func(q url.Values) int {
 		t.Helper()
-		q.Set("c", "2026-06")
 		v, err := a.srv.buildMapa(ctx, q)
 		if err != nil {
 			t.Fatal(err)
@@ -363,14 +384,15 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 		t.Errorf("MI e ME marcados (padrão) / nenhum: %d / %d", n, m)
 	}
 
-	// Ao abrir o mapa, MI e ME vêm marcados.
+	// Ao abrir o mapa, MI e ME vêm marcados (para quem tem o item MI e ME).
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	a.itensMapa(adm, "mapa_busca", "mapa_mercado")
 	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `data-mpa-mercado="mi" checked`) || !strings.Contains(b, `data-mpa-mercado="me" checked`) {
 		t.Error("ao abrir o mapa, MI e ME não vieram marcados")
 	}
-	b := a.req(&adm, "GET", "/mapa?c=2026-06&mi=0", "", nil).Body.String()
+	b := a.req(&adm, "GET", "/mapa?mi=0", "", nil).Body.String()
 	if !strings.Contains(b, "Buscar entrega") || !strings.Contains(b, `data-mpa-mercado="me" checked`) || strings.Contains(b, `data-mpa-mercado="mi" checked`) ||
-		!strings.Contains(b, `href="/mapa?c=2026-06&amp;mi=0"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
+		!strings.Contains(b, `data-mi="0"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
 		!strings.Contains(b, `data-nv-cli-aguardando=`) || strings.Contains(b, "Possível atraso") {
 		t.Error("tela do mapa sem a busca de entrega, MI/ME, os filtros do No cliente ou ainda com Possível atraso")
 	}
@@ -380,6 +402,7 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 // abrem o mapa); sem ela, a cidade de origem; origem desconhecida, o estado
 // da próxima entrega.
 func TestMapaPosicaoReal(t *testing.T) {
+	noFimDeJunho(t)
 	ctx := context.Background()
 	a := novoAmbiente(t, Config{})
 	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
@@ -428,7 +451,7 @@ func TestMapaPosicaoReal(t *testing.T) {
 		}
 	}
 
-	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	v, err := a.srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,9 +488,10 @@ func TestMapaPosicaoReal(t *testing.T) {
 	}
 	// Todos que abrem o mapa veem a posição real.
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
-	b := a.req(&vis, "GET", "/mapa?c=2026-06", "", nil).Body.String()
-	if !strings.Contains(b, "Posição OpenTech de 10/06 10:10") || !strings.Contains(b, "Sem posição da OpenTech: na cidade de origem") ||
-		!strings.Contains(b, "Cidade de referência: <b>SAO PAULO/SP</b>") || strings.Count(b, "mpa-t-cid") != 1 ||
+	b := a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	// O balão não tem mais a linha do horário da posição.
+	if strings.Contains(b, "Posição OpenTech de") || strings.Contains(b, "Sem posição da OpenTech") ||
+		!strings.Contains(b, "Cidade de referência: <b>SAO PAULO/SP</b>") || strings.Count(b, `class="mpa-t-cid"`) != 1 ||
 		!strings.Contains(b, "left:"+pctDe(x, brMapW)+";top:"+pctDe(y, brMapH)) {
 		t.Error("a visualização não vê os caminhões na posição real")
 	}
@@ -477,6 +501,7 @@ func TestMapaPosicaoReal(t *testing.T) {
 // mapa (cards, estados e caminhões); a concluída fica, com o aviso no
 // balão no lugar da cidade, e fora das AEs com a Última posição parada.
 func TestMapaSituacaoOpenTech(t *testing.T) {
+	noFimDeJunho(t)
 	ctx := context.Background()
 	a := novoAmbiente(t, Config{})
 	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
@@ -525,7 +550,7 @@ func TestMapaSituacaoOpenTech(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	v, err := a.srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +567,8 @@ func TestMapaSituacaoOpenTech(t *testing.T) {
 		}
 	}
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	b := a.req(&adm, "GET", "/mapa?c=2026-06", "", nil).Body.String()
+	a.itensMapa(adm, "mapa_km")
+	b := a.req(&adm, "GET", "/mapa", "", nil).Body.String()
 	if !strings.Contains(b, "Viagem concluída na OpenTech em <b>12/06 16:36</b>") || strings.Count(b, "Cidade de referência: <b>SAO PAULO/SP</b>") != 1 {
 		t.Error("balão da viagem concluída sem o aviso (ou com a cidade)")
 	}
