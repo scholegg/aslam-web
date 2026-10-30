@@ -188,7 +188,6 @@ type mapaView struct {
 	Trucks     []mapaTruck
 	Viagens    []*mapaViagem
 	SemUF      int
-	Atualizado string
 	Escopo     string
 	MapW, MapH float64
 	Vazio      bool
@@ -279,7 +278,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	for _, st := range sts {
 		stByID[st.ID] = st
 	}
-	v := &mapaView{Comps: ant.String() + " " + cur.String(), AlertaH: alertaH, Atualizado: rc.Now.Format("15:04"), MapW: brMapW, MapH: brMapH, MI: mi, ME: me,
+	v := &mapaView{Comps: ant.String() + " " + cur.String(), AlertaH: alertaH, MapW: brMapW, MapH: brMapH, MI: mi, ME: me,
 		Escopo: mesNome(cur.Mes) + " e abertas de " + strings.ToLower(mesNome(ant.Mes))}
 	idx := domain.BuildAeIndex(trips, rc)
 

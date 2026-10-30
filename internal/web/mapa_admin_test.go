@@ -91,6 +91,11 @@ func TestMapaAdmin(t *testing.T) {
 		strings.Contains(b, "data-mpa-relatorio-km") || strings.Contains(b, `href="/mapa/admin"`) {
 		t.Error("usuário não configurado vê itens do mapa")
 	}
+	// Sem item nenhum, a barra de cima some; o mapa tem a tela cheia e não
+	// tem mais o Atualizado nem o botão de recarregar.
+	if strings.Contains(b, `class="mpa-sel"`) || !strings.Contains(b, "data-mpa-tela-cheia") || strings.Contains(b, "Atualizado às") || strings.Contains(b, "data-mpa-recarregar") {
+		t.Error("barra de cima, tela cheia ou Atualizado do mapa")
+	}
 	if rec := a.req(&vis, "POST", "/mapa/relatorio-km", "", nil); rec.Code == 200 {
 		t.Error("Relatório de Km sem o item")
 	}

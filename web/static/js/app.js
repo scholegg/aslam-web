@@ -1781,7 +1781,33 @@
                 marcarRelKm();
             }
         }
-        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) { preparar(); marcarRelKm(); } });
+        // Tela cheia: a página do mapa vai para a tela inteira e só o card do
+        // mapa fica (a recarga troca só o miolo, a tela cheia continua). Sem
+        // a tela cheia do navegador (iPhone), ocupa a janela.
+        function rotuloTelaCheia() {
+            const b = $('[data-mpa-tela-cheia]', raiz);
+            if (!b) return;
+            const on = raiz.classList.contains('tela-cheia');
+            b.title = on ? 'Sair da tela cheia [Esc]' : 'Tela cheia: só o mapa';
+            b.setAttribute('aria-label', on ? 'Sair da tela cheia' : 'Tela cheia');
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        function marcarTelaCheia(on) {
+            raiz.classList.toggle('tela-cheia', on);
+            rotuloTelaCheia();
+            requestAnimationFrame(zoom);
+        }
+        function alternarTelaCheia() {
+            const on = raiz.classList.contains('tela-cheia');
+            if (!document.fullscreenEnabled) { marcarTelaCheia(!on); return; }
+            if (document.fullscreenElement) document.exitFullscreen();
+            else raiz.requestFullscreen().catch(() => marcarTelaCheia(true));
+        }
+        document.addEventListener('fullscreenchange', () => marcarTelaCheia(document.fullscreenElement === raiz));
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && raiz.classList.contains('tela-cheia') && !document.fullscreenElement) marcarTelaCheia(false);
+        });
+        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) { preparar(); marcarRelKm(); rotuloTelaCheia(); } });
         onLive(data => {
             const c = $('#mapa');
             if (data && data.kind === 'notas') return; // CTe/unidade das notas: o mapa não mostra
@@ -1809,7 +1835,7 @@
             if (sub) { setMetrica(sub.dataset.mpaSub === metrica ? '' : sub.dataset.mpaSub); return; }
             const kpi = t.closest('.mpa-kpi');
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
-            if (t.closest('[data-mpa-recarregar]')) { recarregar(); return; }
+            if (t.closest('[data-mpa-tela-cheia]')) { alternarTelaCheia(); return; }
             if (t.closest('[data-mpa-relatorio-km]')) { relatorioKm(); return; }
             if (t.closest('[data-mpa-busca-limpar]')) { setBusca(''); const i = $('#mpaBusca', raiz); if (i) i.focus(); return; }
             const ir = t.closest('[data-mpa-busca-ir]');
