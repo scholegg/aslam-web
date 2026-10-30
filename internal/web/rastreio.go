@@ -95,6 +95,10 @@ func plural(n int, um, varios string) string {
 	return strconv.Itoa(n) + " " + varios
 }
 
+// emTransito: os status do mapa com o caminhão na estrada (Em viagem, que
+// inclui Possível atraso, e Em atraso).
+var emTransito = map[string]bool{string(domain.StEmViagem): true, string(domain.StEmAtraso): true}
+
 // mapaKm: o km percorrido no card do caminhão.
 type mapaKm struct {
 	OpenTech, Calculado string // "1.234,5 km" (vazio: sem valor)
@@ -109,8 +113,9 @@ type mapaParada struct {
 }
 
 // preencherKm põe a última leitura de cada viagem aberta nos cards e lista
-// as AEs com a Última posição sem mudança de horário (a concluída na
-// OpenTech não é mais lida: fica fora da lista).
+// as AEs em trânsito (Em viagem ou Em atraso) com a Última posição sem
+// mudança de horário: no cliente o caminhão fica parado mesmo, e a
+// concluída na OpenTech não é mais lida.
 func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 	var aes []string
 	porAE := map[string][]*mapaViagem{}
@@ -129,8 +134,8 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 		return err
 	}
 	for _, ae := range aes {
-		if l := ls[ae]; l.UltimaParada && !porAE[ae][0].Concluida {
-			v.Paradas = append(v.Paradas, mapaParada{AE: porAE[ae][0].AE, Desde: domain.FmtDate(l.UltimaEm)})
+		if l, mv := ls[ae], porAE[ae][0]; l.UltimaParada && !mv.Concluida && emTransito[mv.St.ID] {
+			v.Paradas = append(v.Paradas, mapaParada{AE: mv.AE, Desde: domain.FmtDate(l.UltimaEm)})
 		}
 	}
 	for ae, mvs := range porAE {

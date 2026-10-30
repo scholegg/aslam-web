@@ -4,31 +4,34 @@
 <div id="mapa" class="mpa-corpo" data-comps="{{$v.Comps}}" data-mi="{{if $v.MI}}1{{else}}0{{end}}" data-me="{{if $v.ME}}1{{else}}0{{end}}">
 
     <!-- SELETORES -->
-    {{if or $v.Busca $v.CaixaMI $v.CaixaME $v.Paradas $v.RelatorioKm}}<section class="mpa-sel" aria-label="Busca e Relatório de Km">
-        {{if or $v.Busca $v.CaixaMI $v.CaixaME}}<div class="mpa-sel-g mpa-busca-g">
-            <span class="mpa-lbl">{{if $v.Busca}}Buscar entrega{{else}}Mercado{{end}}</span>
+    <section class="mpa-sel" aria-label="Busca">
+        <div class="mpa-sel-g mpa-busca-g">
+            <span class="mpa-lbl">Buscar entrega</span>
             <div class="mpa-busca-l">
-                {{if $v.Busca}}<span class="tsearch">{{icon "search"}}
+                <span class="tsearch">{{icon "search"}}
                     <input id="mpaBusca" type="text" autocomplete="off" aria-label="Buscar entrega no mapa"
                            placeholder="AE, placa, motorista, transportadora, cliente, nota, cidade…">
                     <button type="button" class="tsearch-clear" data-mpa-busca-limpar title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
+                </span>
+                {{if $v.Mercado}}<span class="mpa-merc" role="group" aria-label="Mercado">
+                    <label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>
+                    <label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>
                 </span>{{end}}
-                {{if or $v.CaixaMI $v.CaixaME}}<span class="mpa-merc" role="group" aria-label="Mercado">
-                    {{if $v.CaixaMI}}<label title="Mercado interno: sem as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="mi"{{if $v.MI}} checked{{end}}>MI</label>{{end}}
-                    {{if $v.CaixaME}}<label title="Mercado externo: só as entregas para a Companhia Docas do Estado de São Paulo e o Terminal CTNRS de Paranaguá"><input type="checkbox" data-mpa-mercado="me"{{if $v.ME}} checked{{end}}>ME</label>{{end}}
-                </span>{{end}}
-                {{if $v.Busca}}<span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
+                <span class="mpa-busca-n" data-mpa-busca-n aria-live="polite" title="Mostrar o veículo no mapa"></span>
                 <span class="mpa-busca-nav" data-mpa-busca-nav hidden>
                     <button type="button" class="mpa-btn sm" data-mpa-busca-ir="-1" title="Veículo anterior (Shift+Enter)" aria-label="Veículo anterior">{{icon "chevL"}}</button>
                     <button type="button" class="mpa-btn sm" data-mpa-busca-ir="1" title="Próximo veículo (Enter)" aria-label="Próximo veículo">{{icon "chevR"}}</button>
-                </span>{{end}}
+                </span>
             </div>
+        </div>
+        {{with $v.Paradas}}<div class="mpa-sel-g mpa-paradas-g">
+            <span class="mpa-lbl" title="Viagens em trânsito (Em viagem ou Em atraso) cuja Última posição da OpenTech não mudou desde a consulta anterior">Posição sem atualização</span>
+            <div class="mpa-paradas" role="status" aria-label="AEs em trânsito com a Última posição sem atualização">{{range .}}<span class="mpa-ae" title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}})">{{.AE}}{{with .Desde}}<small>{{.}}</small>{{end}}</span>{{end}}</div>
         </div>{{end}}
-        {{with $v.Paradas}}<div class="mpa-paradas" role="status" aria-label="AEs com a Última posição sem atualização">{{range .}}<span title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}})">{{.AE}}</span>{{end}}</div>{{end}}
         <div class="mpa-upd">
             {{if $v.RelatorioKm}}<button type="button" class="mpa-rel" data-mpa-relatorio-km title="Baixa o Relatório de Km (PDF): km rodado da OpenTech desde a primeira consulta do dia e as viagens encerradas hoje">{{icon "download"}}<span>Relatório de Km</span></button>{{end}}
         </div>
-    </section>{{end}}
+    </section>
 
     <!-- INDICADORES (clicar recolore o mapa por aquele status) -->
     <section class="mpa-kpis" aria-label="Status das viagens">
@@ -70,7 +73,7 @@
                 </div>
                 <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
                 <button type="button" class="mpa-tela-cheia" data-mpa-tela-cheia title="Tela cheia: só o mapa" aria-label="Tela cheia" aria-pressed="false">{{icon "telaCheia"}}{{icon "sairTela"}}</button>
-                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>Nenhuma viagem{{if not (and $v.MI $v.ME)}} neste mercado{{end}}</b>{{$v.Escopo}}{{if not (and $v.MI $v.ME)}}: marque MI e ME para ver tudo{{end}}.</div>{{end}}
+                {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>Nenhuma viagem{{if not (and $v.MI $v.ME)}} neste mercado{{end}}</b>{{$v.Escopo}}{{if and $v.Mercado (not (and $v.MI $v.ME))}}: marque MI e ME para ver tudo{{end}}.</div>{{end}}
             </div>
             <p class="mpa-nota">Caminhões: viagens ainda não entregues, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse para ver as notas, os clientes e a cidade de referência; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora da contagem dos estados.{{end}}</p>
         </section>

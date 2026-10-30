@@ -121,7 +121,7 @@
             { alvo: '.mpa-merc', titulo: 'MI e ME',
                 texto: 'MI é o mercado interno e ME o externo (as entregas para a Docas de São Paulo e o Terminal CTNRS de Paranaguá). Desmarcar uma caixinha tira aquele mercado do mapa; o mapa abre com as duas marcadas (tudo).' },
             { alvo: '.mpa-admin', titulo: 'Administração do Mapa',
-                texto: 'Escolhe o que cada usuário com acesso ao mapa vê nesta tela: a busca, as caixinhas MI e ME (cada uma separada), o km percorrido e o Relatório de Km.' },
+                texto: 'Escolhe o que cada usuário com acesso ao mapa vê nesta tela: a busca, os mercados (MI e ME: com os dois, as caixinhas para filtrar; com um, só aquele mercado), o km percorrido e o Relatório de Km.' },
             { alvo: '.mpa-kpis', titulo: 'Indicadores',
                 texto: 'As viagens por status (Possível atraso conta em Em viagem). Clique num indicador para recolorir o mapa e deixar só os caminhões daquele status; clique de novo para voltar. Em No cliente, Aguardando e Descarregando filtram as viagens no cliente; em Entregues, a pontualidade: no prazo e atrasadas.' },
             { alvo: '.mpa-palco', titulo: 'Mapa',
