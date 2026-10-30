@@ -265,8 +265,8 @@ func TestMapaParadasEmTransito(t *testing.T) {
 		t.Fatal("mapa sem as AEs paradas")
 	}
 	p := b[i:j]
-	if strings.Count(p, `class="mpa-ae"`) != 3 || !strings.Contains(p, ">37000001<small>30/06 09:00</small>") || !strings.Contains(p, ">37000002<small>") ||
-		!strings.Contains(p, ">37000004<small>") || strings.Contains(p, "37000003") || !strings.Contains(b, "Posição sem atualização") {
+	if strings.Count(p, `class="mpa-ae"`) != 3 || !strings.Contains(p, "(posição de 30/06 09:00)\">37000001</span>") || !strings.Contains(p, ">37000002</span>") ||
+		!strings.Contains(p, ">37000004</span>") || strings.Contains(p, "37000003") || !strings.Contains(b, "Posição sem atualização") {
 		t.Errorf("AEs paradas no topo: %s", p)
 	}
 }

@@ -96,7 +96,7 @@ func TestMapaKm(t *testing.T) {
 		t.Error("o administrador não vê o km percorrido nos cards do mapa")
 	}
 	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
-	if i < 0 || j < i || !strings.Contains(b[i:j], `class="mpa-ae"`) || !strings.Contains(b[i:j], ">37794393<small>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
+	if i < 0 || j < i || !strings.Contains(b[i:j], `class="mpa-ae"`) || !strings.Contains(b[i:j], ">37794393</span>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
 		t.Error("AE com a Última posição parada fora do lugar (entre a busca e o Atualizado) ou com AE entregue")
 	}
 	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") || strings.Contains(b, "mpa-paradas") {
