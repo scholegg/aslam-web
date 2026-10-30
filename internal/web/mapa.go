@@ -235,8 +235,9 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	}
 	mesSemDados := len(trips) == 0
 	// MI/ME: só as notas do mercado escolhido (mercado externo: os terminais
-	// de exportação, domain.ExternalTerminals); os dois ou nenhum, tudo.
-	mi, me := q.Get("mi") == "1", q.Get("me") == "1"
+	// de exportação, domain.ExternalTerminals); os dois ou nenhum, tudo. Ao
+	// abrir o mapa os dois vêm marcados: só o desmarcado vai no endereço (=0).
+	mi, me := q.Get("mi") != "0", q.Get("me") != "0"
 	if mi != me {
 		var so []*domain.Trip
 		for _, t := range trips {

@@ -351,20 +351,24 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 		}
 		return v.Total
 	}
-	if n := total(url.Values{"mi": {"1"}}); n != 5 {
-		t.Errorf("MI: %d viagens", n)
+	if n := total(url.Values{"me": {"0"}}); n != 5 {
+		t.Errorf("só MI: %d viagens", n)
 	}
-	if n := total(url.Values{"me": {"1"}}); n != 2 {
-		t.Errorf("ME: %d viagens", n)
+	if n := total(url.Values{"mi": {"0"}}); n != 2 {
+		t.Errorf("só ME: %d viagens", n)
 	}
-	if n, m := total(url.Values{"mi": {"1"}, "me": {"1"}}), total(url.Values{}); n != 7 || m != 7 {
-		t.Errorf("MI e ME juntos / nenhum: %d / %d", n, m)
+	if n, m := total(url.Values{}), total(url.Values{"mi": {"0"}, "me": {"0"}}); n != 7 || m != 7 {
+		t.Errorf("MI e ME marcados (padrão) / nenhum: %d / %d", n, m)
 	}
 
+	// Ao abrir o mapa, MI e ME vêm marcados.
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	b := a.req(&adm, "GET", "/mapa?c=2026-06&me=1", "", nil).Body.String()
+	if b := a.req(&adm, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `data-mpa-mercado="mi" checked`) || !strings.Contains(b, `data-mpa-mercado="me" checked`) {
+		t.Error("ao abrir o mapa, MI e ME não vieram marcados")
+	}
+	b := a.req(&adm, "GET", "/mapa?c=2026-06&mi=0", "", nil).Body.String()
 	if !strings.Contains(b, "Buscar entrega") || !strings.Contains(b, `data-mpa-mercado="me" checked`) || strings.Contains(b, `data-mpa-mercado="mi" checked`) ||
-		!strings.Contains(b, `href="/mapa?c=2026-06&amp;me=1"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
+		!strings.Contains(b, `href="/mapa?c=2026-06&amp;mi=0"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
 		!strings.Contains(b, `data-nv-cli-aguardando=`) || strings.Contains(b, "Possível atraso") {
 		t.Error("tela do mapa sem a busca de entrega, MI/ME, os filtros do No cliente ou ainda com Possível atraso")
 	}

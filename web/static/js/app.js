@@ -1717,12 +1717,13 @@
             }
             contarDiarias();
         }
-        // URL do mapa com o mês, a semana e o mercado (MI/ME) da tela.
+        // URL do mapa com o mês, a semana e o mercado (MI/ME) da tela. MI e
+        // ME marcados são o padrão: só o desmarcado vai no endereço (=0).
         function urlMapa(c, mi, me) {
             let url = '/mapa?c=' + encodeURIComponent(c.dataset.comp);
             if (c.dataset.sem && c.dataset.sem !== '0') url += '&sem=' + encodeURIComponent(c.dataset.sem);
-            if (mi === undefined ? c.dataset.mi === '1' : mi) url += '&mi=1';
-            if (me === undefined ? c.dataset.me === '1' : me) url += '&me=1';
+            if (!(mi === undefined ? c.dataset.mi !== '0' : mi)) url += '&mi=0';
+            if (!(me === undefined ? c.dataset.me !== '0' : me)) url += '&me=0';
             return url;
         }
         // MI / ME: o servidor refaz o mapa só com as entregas do mercado.

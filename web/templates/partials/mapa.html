@@ -1,22 +1,22 @@
 {{define "mpa_caminhao"}}<svg class="mpa-cam" viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="15" height="10.4" rx="1.4"/><path d="M16.6 4.2h4.5l3.7 3.8v3.4h-8.2z"/><path class="mpa-cam-vidro" d="M18 5.4h2.6l2.3 2.5H18z"/><circle cx="6" cy="12.7" r="2.3"/><circle cx="20.3" cy="12.7" r="2.3"/></svg>{{end}}
 
 {{define "mapa_corpo"}}{{$v := .Data}}
-<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}" data-mi="{{if $v.MI}}1{{end}}" data-me="{{if $v.ME}}1{{end}}">
+<div id="mapa" class="mpa-corpo" data-comp="{{$v.Comp}}" data-sem="{{$v.Semana}}" data-mi="{{if $v.MI}}1{{else}}0{{end}}" data-me="{{if $v.ME}}1{{else}}0{{end}}">
 
     <!-- SELETORES -->
     <section class="mpa-sel" aria-label="Período">
         <div class="mpa-sel-g">
             <span class="mpa-lbl">Mês</span>
             <div class="mpa-chips">
-                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
+                {{range $v.Anos}}<span class="mpa-ano">{{.Ano}}</span>{{range .Meses}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Docs}} nota(s)">{{.Nome}}</a>{{end}}{{end}}
                 {{if not $v.Anos}}<span class="mpa-nota">Nenhuma competência cadastrada.</span>{{end}}
             </div>
         </div>
         <div class="mpa-sel-g">
             <span class="mpa-lbl">Semana de embarque</span>
             <div class="mpa-chips">
-                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{$v.Comp}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
-                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if $v.MI}}&amp;mi=1{{end}}{{if $v.ME}}&amp;me=1{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
+                <a class="mpa-chip{{if eq $v.Semana 0}} on{{end}}" href="/mapa?c={{$v.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{$v.Comp}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true">Todas</a>
+                {{range $v.Semanas}}<a class="mpa-chip{{if .On}} on{{end}}" href="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-get="/mapa?c={{$v.Comp}}&amp;sem={{.N}}{{if not $v.MI}}&amp;mi=0{{end}}{{if not $v.ME}}&amp;me=0{{end}}" hx-target="#mapa" hx-swap="outerHTML" hx-push-url="true" title="{{.Viagens}} viagem(ns)">S{{.N}}<em>{{.Viagens}}</em></a>{{end}}
             </div>
         </div>
         <div class="mpa-sel-g mpa-busca-g">

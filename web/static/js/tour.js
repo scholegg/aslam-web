@@ -120,7 +120,7 @@
             { alvo: '.mpa-sel-g + .mpa-sel-g', titulo: 'Semana de embarque',
                 texto: 'Filtra por semana de embarque. O número ao lado de cada semana é a quantidade de viagens.' },
             { alvo: '.mpa-busca-g', titulo: 'Buscar entrega',
-                texto: 'Digite AE, placa, motorista, transportadora, cliente, nota ou cidade: os caminhões encontrados ficam em destaque e o balão de informações abre no primeiro. [Enter] e [Shift+Enter] (ou as setas) passam para o próximo e o anterior; [Esc] limpa. MI mostra só o mercado interno (sem as entregas para a Docas de São Paulo e o Terminal CTNRS de Paranaguá) e ME só essas; os dois marcados, ou nenhum, mostram tudo.' },
+                texto: 'Digite AE, placa, motorista, transportadora, cliente, nota ou cidade: os caminhões encontrados ficam em destaque e o balão de informações abre no primeiro. [Enter] e [Shift+Enter] (ou as setas) passam para o próximo e o anterior; [Esc] limpa. MI mostra o mercado interno (sem as entregas para a Docas de São Paulo e o Terminal CTNRS de Paranaguá) e ME só essas; o mapa abre com os dois marcados (tudo).' },
             { alvo: '.mpa-upd', titulo: 'Atualização',
                 texto: 'O mapa se atualiza sozinho (ao vivo e a cada 2 minutos). O botão recarrega na hora.' },
             { alvo: '.mpa-kpis', titulo: 'Indicadores',
