@@ -63,7 +63,7 @@ func TestRelatorioKm(t *testing.T) {
 	if _, err := GerarRelatorio(ctx, b, nil, nil, "op", "Op", h(29, 4, 0)); !errors.Is(err, ErrSemConsulta) {
 		t.Errorf("sem consulta: %v", err)
 	}
-	consulta(h(28, 18, 20), Leitura{AE: "100", KmOpenTech: f(50)}) // ontem: não é base do Kms
+	consulta(h(28, 18, 20), Leitura{AE: "100", KmOpenTech: f(50)}, Leitura{AE: "950", KmOpenTech: f(700)}) // ontem: não é base do Kms
 	consulta(h(29, 5, 0),
 		Leitura{AE: "100", KmOpenTech: f(100)}, Leitura{AE: "200", KmOpenTech: f(500)}, Leitura{AE: "400", KmOpenTech: f(10)})
 	consulta(h(29, 10, 0), Leitura{AE: "100", KmOpenTech: f(250)}, Leitura{AE: "500", KmOpenTech: f(900)})
@@ -88,6 +88,13 @@ func TestRelatorioKm(t *testing.T) {
 		"700": {Codigo: opentech.AEEncerrada, Fim: &fimOntem}, // encerrada ontem: fora
 		"900": {Codigo: opentech.AEEncerrada, Fim: &fimHoje2}, // encerrada hoje, ainda aberta no painel
 		// 800: a OpenTech não respondeu
+	}
+	// 950: concluída hoje antes da 1ª consulta; o coletor a conferiu e não a
+	// lê mais (sem leitura no dia), mas entra nas concluídas.
+	fimCedo := h(29, 4, 30)
+	ot["950"] = &opentech.SituacaoAE{Codigo: opentech.AEEncerrada, Fim: &fimCedo}
+	if err := b.GravarSituacao(ctx, "950", Situacao{Codigo: opentech.AEEncerrada, Fim: &fimCedo, Em: h(29, 5, 0)}); err != nil {
+		t.Fatal(err)
 	}
 	painel := []ViagemPainel{{AE: "900", Placa: "PLA9999"}, {AE: "100", Placa: "ABC1D23", Motorista: "JOÃO", Destinatario: "CLIENTE A - CUIABÁ/MT", Previsao: "30/10 10:00"},
 		{AE: "200"}, {AE: "400"}, {AE: "500", Placa: "PLA5555"}, {AE: "600"}, {AE: "700"}, {AE: "800"}}
@@ -126,14 +133,14 @@ func TestRelatorioKm(t *testing.T) {
 	for _, l := range rel.Concluidas {
 		conc = append(conc, l.AE)
 	}
-	if strings.Join(conc, ",") != "900,500" || rel.Concluidas[1].Fim == nil || rel.Concluidas[1].Placa != "PLA5555" {
+	if strings.Join(conc, ",") != "900,500,950" || rel.Concluidas[1].Fim == nil || rel.Concluidas[1].Placa != "PLA5555" || rel.Concluidas[2].TextoKms() != "700,0" {
 		t.Errorf("concluídas (encerradas hoje): %v", conc)
 	}
 
 	pdf := rel.PDF()
 	txt := textoPDF(t, pdf)
 	if !bytes.HasPrefix(pdf, []byte("%PDF-1.4")) || !strings.Contains(txt, "(Relat\xf3rio de Km rodado)") || !strings.Contains(txt, "(300,0)") ||
-		!strings.Contains(txt, "(Viagens conclu\xeddas \\(2\\))") || !strings.Contains(txt, "primeira consulta do dia \\(05:00\\)") ||
+		!strings.Contains(txt, "(Viagens conclu\xeddas \\(3\\))") || !strings.Contains(txt, "primeira consulta do dia \\(05:00\\)") ||
 		!strings.Contains(txt, "(CLIENTE A - CUIAB\xc1/MT)") || !bytes.Contains(pdf, []byte("/MediaBox [0 0 841.89 595.28]")) {
 		t.Errorf("PDF sem o conteúdo esperado:\n%s", txt)
 	}
@@ -143,7 +150,7 @@ func TestRelatorioKm(t *testing.T) {
 	if rel2, err := GerarRelatorio(ctx, b, ot, painel, "op", "Operador", agora.Add(10*time.Minute)); err != nil || len(rel2.Concluidas) != 0 || len(rel2.Linhas) != 5 {
 		t.Errorf("2º relatório do mesmo usuário: %+v %v", rel2, err)
 	}
-	if rel3, err := GerarRelatorio(ctx, b, ot, painel, "outro", "Outro", agora.Add(20*time.Minute)); err != nil || len(rel3.Concluidas) != 2 {
+	if rel3, err := GerarRelatorio(ctx, b, ot, painel, "outro", "Outro", agora.Add(20*time.Minute)); err != nil || len(rel3.Concluidas) != 3 {
 		t.Errorf("relatório de outro usuário: %+v %v", rel3, err)
 	}
 

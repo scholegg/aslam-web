@@ -109,7 +109,8 @@ type mapaParada struct {
 }
 
 // preencherKm põe a última leitura de cada viagem aberta nos cards e lista
-// as AEs com a Última posição sem mudança de horário.
+// as AEs com a Última posição sem mudança de horário (a concluída na
+// OpenTech não é mais lida: fica fora da lista).
 func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 	var aes []string
 	porAE := map[string][]*mapaViagem{}
@@ -128,7 +129,7 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 		return err
 	}
 	for _, ae := range aes {
-		if l := ls[ae]; l.UltimaParada {
+		if l := ls[ae]; l.UltimaParada && !porAE[ae][0].Concluida {
 			v.Paradas = append(v.Paradas, mapaParada{AE: porAE[ae][0].AE, Desde: domain.FmtDate(l.UltimaEm)})
 		}
 	}

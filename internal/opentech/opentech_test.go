@@ -121,6 +121,16 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, resposta(metodo,
 			`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><FLIGNICAO>1</FLIGNICAO><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><IGNICAO>LIGADO</IGNICAO><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><DISTANCIA>4810 - ITU/SP À UMA DISTÂNCIA DE 2,104 KM (NO)</DISTANCIA></sgrTB>`+
 				`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><VLVELOCIDADE>0</VLVELOCIDADE></sgrTB>`, "", ""))
+	case "sgrRelRelacaoAutorizacaoEmbarqueV2":
+		// Relatório das AEs (tabela sgrTB), como a OpenTech devolve com flAndamento.
+		if ps["flAndamento"] != "true" {
+			io.WriteString(w, resposta(metodo, "", "Não existem Autorizações para o período informado!", ""))
+			return
+		}
+		io.WriteString(w, resposta(metodo,
+			`<sgrTB><CLIENTE>VALE GRANDE</CLIENTE><NRAE>37705219</NRAE><NRPLACACAVALO>STK6A67    </NRPLACACAVALO><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>`+
+				`<sgrTB><NRAE>37752126</NRAE><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>`+
+				`<sgrTB><NRAE>0</NRAE></sgrTB>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
 		switch ps["cdviag"] {
@@ -300,6 +310,24 @@ func TestSituacaoDaAE(t *testing.T) {
 	}
 	if _, err := c.SituacaoDaAE(ctx, "AE001"); err == nil {
 		t.Error("AE não numérica aceita")
+	}
+}
+
+// As AEs em andamento numa chamada (sgrRelRelacaoAutorizacaoEmbarqueV2):
+// só o filtro de em andamento, e o período da previsão de início.
+func TestAEsEmAndamento(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	aes, err := c.AEsEmAndamento(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(aes) != 2 || !aes["37705219"] || !aes["37752126"] {
+		t.Errorf("AEs em andamento: %v", aes)
+	}
+	p := f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"]
+	if p["flAndamento"] != "true" || p["flAguardandoIni"] != "false" || p["flConcluida"] != "false" || p["flCancelada"] != "false" ||
+		p["nrAE"] != "0" || p["cdCavalo"] != "0" || p["dtPrevInicio"] == "" || p["dtPrevInicio"] >= p["dtPrevFim"] || p["cdcliente"] != "4321" {
+		t.Errorf("parâmetros: %v", p)
 	}
 }
 

@@ -152,6 +152,8 @@ type mapaViagem struct {
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm  // km percorrido (só com o acesso "mapa_km")
+	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
+	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
 
 // Busca: o texto em que a barra de pesquisa do mapa procura o caminhão (AE,
@@ -257,6 +259,18 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		}
 		trips = so
 	}
+	// Viagens canceladas na OpenTech não aparecem no mapa; as concluídas
+	// ficam, com o aviso no balão do caminhão.
+	sits := s.situacoesMapa(ctx, trips)
+	if len(sits) > 0 {
+		var so []*domain.Trip
+		for _, t := range trips {
+			if !sits[domain.AeKey(t.AutEmbarque)].Cancelada() {
+				so = append(so, t)
+			}
+		}
+		trips = so
+	}
 	rc := domain.NewCtx(s.st.Params)
 	alertaH := domain.FormatNumberBR(rc.AlertHours, 0)
 	sts := mapaStatuses(alertaH)
@@ -321,6 +335,9 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		}
 		st := stByID[statusMapa(g.Status)]
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
+		if sit := sits[domain.AeKey(mv.AE)]; sit.Concluida() {
+			mv.Concluida, mv.ConcluidaEm = true, domain.FmtDate(sit.Fim)
+		}
 		if st.ID == string(domain.StAguardandoDescarga) {
 			mv.Sub = subNoCliente(g.Trips)
 		}
@@ -524,6 +541,28 @@ func (s *Server) posicoesMapa(ctx context.Context, vs []*mapaViagem) map[string]
 		return nil
 	}
 	return ps
+}
+
+// situacoesMapa: as AEs das viagens que o rastreio gravou como concluídas
+// ou canceladas na OpenTech; sem o rastreio ligado (ou com erro), nenhuma.
+func (s *Server) situacoesMapa(ctx context.Context, trips []*domain.Trip) map[string]rastreio.Situacao {
+	if s.ras == nil || len(trips) == 0 {
+		return nil
+	}
+	var aes []string
+	vistas := map[string]bool{}
+	for _, t := range trips {
+		if ae := domain.AeKey(t.AutEmbarque); ae != "" && !vistas[ae] {
+			vistas[ae] = true
+			aes = append(aes, ae)
+		}
+	}
+	ss, err := s.ras.Situacoes(ctx, aes)
+	if err != nil {
+		s.log.Printf("mapa: situações do rastreio: %v", err)
+		return nil
+	}
+	return ss
 }
 
 func pctDe(v, total float64) string { return strconv.FormatFloat(v/total*100, 'f', 2, 64) + "%" }

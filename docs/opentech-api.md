@@ -94,3 +94,9 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
     DTPOSICAO, VLLAT, VLLONG, **CIDADE** já como "AMERICO BRASILIENSE/SP" e CodIBGE; o `referencia` (nome do cliente) da
     documentação não veio, nem com o caminhão no cliente.
   - `sgrRelPosicaoVeiculoV2` (REFERENCIA): HTTP 500 com a lista de cavalos. `sgrRetornaAEV3`: `SituacaoAtualViagem` vazio.
+- Viagens em andamento (30/10/2026): `sgrRelRelacaoAutorizacaoEmbarqueV2` só com `flAndamento = true` (os outros filtros
+  false, códigos 0, previsão de início num período largo) devolve numa chamada (0,3 s), tabela `sgrTB`, as 69 AEs em
+  andamento (NRAE, placas, motorista, transportadora, SITUACAO "EM ANDAMENTO"); as 69 conferem com o `sgrRetornaAEV3`.
+  O `sgrRetornaDocumentosReferenciaTempo` trouxe 63 delas. A cidade da trilha (`sgrRelHistViagem` com `Cidade`) e o
+  `CIDADE` do `sgrRetornaDataUltimaPosicaoVeiculoV3` foram iguais nas 69, no mesmo horário. Das 71 AEs abertas no painel,
+  9 já estavam concluídas (8) ou canceladas (1) na OpenTech.

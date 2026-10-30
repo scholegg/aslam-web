@@ -33,6 +33,8 @@ type AE struct {
 
 // Fonte: de onde vêm as posições e o km (a OpenTech; nos testes, um falso).
 type Fonte interface {
+	FonteSituacao
+	AEsEmAndamento(ctx context.Context) (map[string]bool, error)
 	PosicaoFrota(ctx context.Context) ([]opentech.Posicao, error)
 	UltimaPosicao(ctx context.Context, placa string) (*opentech.Posicao, error)
 	Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error)
@@ -199,8 +201,8 @@ type Resumo struct {
 }
 
 // Consultar faz uma consulta agora: a posição da frota e, para cada AE
-// aberta (ou recém-entregue), a trilha desde o último ponto e o km da
-// OpenTech. Grava uma leitura por AE.
+// aberta (ou recém-entregue) que está em andamento na OpenTech, a trilha
+// desde o último ponto e o km da OpenTech. Grava uma leitura por AE.
 func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -214,6 +216,17 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		return nil, err
 	}
 	res := &Resumo{Consulta: id, Em: inicio}
+	// As viagens em andamento na OpenTech (uma chamada): só elas são lidas.
+	// Sem a lista (erro da OpenTech), todas as do painel, como antes.
+	andamento, errAndamento := c.fonte.AEsEmAndamento(ctx)
+	var numeros []string
+	for _, ae := range aes {
+		numeros = append(numeros, domain.AeKey(ae.Numero))
+	}
+	finais, err := c.b.Situacoes(ctx, numeros)
+	if err != nil {
+		return nil, err
+	}
 	frota, errFrota := c.fonte.PosicaoFrota(ctx)
 	porAE, porPlaca := map[string]opentech.Posicao{}, map[string]opentech.Posicao{}
 	for _, p := range frota {
@@ -241,6 +254,16 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if ctx.Err() != nil {
 			break
 		}
+		if errAndamento == nil {
+			if _, final := finais[ae.Numero]; andamento[ae.Numero] && final {
+				// Voltou a andar na OpenTech.
+				if err := c.b.ApagarSituacao(ctx, ae.Numero); err != nil {
+					return nil, err
+				}
+			} else if !andamento[ae.Numero] && (final || !c.emAndamento(ctx, ae.Numero)) {
+				continue
+			}
+		}
 		erro, parada := c.lerAE(ctx, id, ae, v, porAE, porPlaca)
 		res.AEs++
 		if parada && !ae.Entregue {
@@ -253,10 +276,15 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 			}
 		}
 	}
-	msg := ""
-	if errFrota != nil {
-		msg = "posição da frota: " + errFrota.Error()
+	var msgs []string
+	if errAndamento != nil {
+		c.logf("rastreio: viagens em andamento na OpenTech: %v (todas as AEs do painel lidas)", errAndamento)
+		msgs = append(msgs, "viagens em andamento: "+errAndamento.Error())
 	}
+	if errFrota != nil {
+		msgs = append(msgs, "posição da frota: "+errFrota.Error())
+	}
+	msg := strings.Join(msgs, "; ")
 	if err := c.b.TerminarConsulta(context.WithoutCancel(ctx), id, c.agora(), res.AEs, msg); err != nil {
 		return res, err
 	}
@@ -264,6 +292,28 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		return res, errors.New(msg)
 	}
 	return res, nil
+}
+
+// emAndamento confere na OpenTech (sgrRetornaAEV3) a AE do painel que não
+// veio na lista das em andamento. Concluída ou cancelada fica gravada e não
+// é mais lida; nova (ainda não iniciada) espera a próxima consulta. Sem a
+// situação (erro), é lida, como antes.
+func (c *Coletor) emAndamento(ctx context.Context, ae string) bool {
+	s, err := c.fonte.SituacaoDaAE(ctx, ae)
+	if err != nil {
+		c.logf("rastreio: situação da AE %s: %v", ae, err)
+		return true
+	}
+	switch s.Codigo {
+	case opentech.AEEncerrada, opentech.AECancelada:
+		if err := c.b.GravarSituacao(context.WithoutCancel(ctx), ae, Situacao{Codigo: s.Codigo, Descricao: s.Descricao, Fim: s.Fim, Em: c.agora()}); err != nil {
+			c.logf("rastreio: gravar a situação da AE %s: %v", ae, err)
+		}
+		return false
+	case opentech.AENova:
+		return false
+	}
+	return true
 }
 
 // lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto) e

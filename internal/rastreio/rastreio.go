@@ -420,6 +420,72 @@ func nulo(n sql.NullFloat64) *float64 {
 	return &v
 }
 
+// Situacao: a AE do painel concluída ou cancelada na OpenTech (deixou de
+// ser lida).
+type Situacao struct {
+	Codigo    int    // opentech.AEEncerrada ou opentech.AECancelada
+	Descricao string // "CONCLUÍDA", "CANCELADA"
+	Fim       *time.Time
+	Em        time.Time // quando foi conferida
+}
+
+// Concluida: a viagem terminou na OpenTech.
+func (s Situacao) Concluida() bool { return s.Codigo == opentech.AEEncerrada }
+
+// Cancelada: a viagem foi cancelada na OpenTech.
+func (s Situacao) Cancelada() bool { return s.Codigo == opentech.AECancelada }
+
+// GravarSituacao guarda a AE concluída ou cancelada.
+func (b *Banco) GravarSituacao(ctx context.Context, ae string, s Situacao) error {
+	_, err := b.w.ExecContext(ctx, `INSERT INTO situacoes (ae, codigo, descricao, fim, conferida_em) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (ae) DO UPDATE SET codigo = excluded.codigo, descricao = excluded.descricao, fim = excluded.fim, conferida_em = excluded.conferida_em`,
+		ae, s.Codigo, s.Descricao, horaOuVazio(s.Fim), fmtHora(s.Em))
+	return err
+}
+
+// ApagarSituacao: a AE voltou a andar na OpenTech.
+func (b *Banco) ApagarSituacao(ctx context.Context, ae string) error {
+	_, err := b.w.ExecContext(ctx, "DELETE FROM situacoes WHERE ae = ?", ae)
+	return err
+}
+
+// Situacoes: as AEs pedidas que estão gravadas como concluídas ou canceladas.
+func (b *Banco) Situacoes(ctx context.Context, aes []string) (map[string]Situacao, error) {
+	out := map[string]Situacao{}
+	for len(aes) > 0 {
+		lote := aes[:min(len(aes), 500)]
+		aes = aes[len(lote):]
+		marcas := strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")
+		args := make([]any, len(lote))
+		for i, ae := range lote {
+			args[i] = ae
+		}
+		rows, err := b.r.QueryContext(ctx, `SELECT ae, codigo, descricao, fim, conferida_em FROM situacoes WHERE ae IN (`+marcas+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var (
+				ae, fim, em string
+				s           Situacao
+			)
+			if err := rows.Scan(&ae, &s.Codigo, &s.Descricao, &fim, &em); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if t, ok := parseHora(fim); ok {
+				s.Fim = &t
+			}
+			s.Em, _ = parseHora(em)
+			out[ae] = s
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func ptrOuNulo(v *float64) any {
 	if v == nil {
 		return nil

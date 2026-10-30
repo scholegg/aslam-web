@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,12 +53,28 @@ func TestSomar(t *testing.T) {
 }
 
 type fonteFalsa struct {
-	frota  []opentech.Posicao
-	trilha map[string][]opentech.Posicao // placa → pontos
-	km     map[string]map[string]float64 // placa → AE → km
-	erroKm error
-	desde  map[string]time.Time
-	ultima map[string]*opentech.Posicao // placa → última posição
+	frota      []opentech.Posicao
+	trilha     map[string][]opentech.Posicao // placa → pontos
+	km         map[string]map[string]float64 // placa → AE → km
+	erroKm     error
+	desde      map[string]time.Time
+	ultima     map[string]*opentech.Posicao // placa → última posição
+	andamento  map[string]bool              // AEs em andamento (nil: a lista falha)
+	situacoes  situacoesFalsas              // sgrRetornaAEV3
+	conferidas []string                     // AEs conferidas no sgrRetornaAEV3
+	trilhas    []string                     // AEs com a trilha pedida
+}
+
+func (f *fonteFalsa) AEsEmAndamento(context.Context) (map[string]bool, error) {
+	if f.andamento == nil {
+		return nil, errors.New("OpenTech fora do ar")
+	}
+	return f.andamento, nil
+}
+
+func (f *fonteFalsa) SituacaoDaAE(ctx context.Context, ae string) (*opentech.SituacaoAE, error) {
+	f.conferidas = append(f.conferidas, ae)
+	return f.situacoes.SituacaoDaAE(ctx, ae)
 }
 
 func (f *fonteFalsa) UltimaPosicao(_ context.Context, placa string) (*opentech.Posicao, error) {
@@ -66,8 +83,9 @@ func (f *fonteFalsa) UltimaPosicao(_ context.Context, placa string) (*opentech.P
 
 func (f *fonteFalsa) PosicaoFrota(context.Context) ([]opentech.Posicao, error) { return f.frota, nil }
 
-func (f *fonteFalsa) Trilha(_ context.Context, placa, _ string, desde time.Time) ([]opentech.Posicao, error) {
+func (f *fonteFalsa) Trilha(_ context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error) {
 	f.desde[placa] = desde
+	f.trilhas = append(f.trilhas, ae)
 	var out []opentech.Posicao
 	for _, p := range f.trilha[placa] {
 		if !p.Em.Before(desde) {
@@ -111,7 +129,8 @@ func TestColetor(t *testing.T) {
 		km:    map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}},
 		frota: []opentech.Posicao{{AE: "100", Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47, Referencia: "Itu/SP"}},
 		// Última posição só do cavalo da AE 400; a AE 100 usa a da frota.
-		ultima: map[string]*opentech.Posicao{"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45}},
+		ultima:    map[string]*opentech.Posicao{"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45}},
+		andamento: map[string]bool{"100": true, "200": true, "300": true, "400": true},
 	}
 	aes := []AE{
 		{Numero: "100", Placa: "ABC-1D23", Inicio: inicio},
@@ -214,6 +233,73 @@ func TestColetor(t *testing.T) {
 	}
 	if st, err := os.Stat(dest); err != nil || st.Size() == 0 {
 		t.Errorf("backup: %v", err)
+	}
+}
+
+// Só as AEs em andamento na OpenTech são lidas. A do painel fora da lista
+// é conferida uma vez: concluída ou cancelada fica gravada e não é mais
+// lida (nem conferida); nova espera a próxima consulta. Sem a lista, todas
+// são lidas.
+func TestColetorEmAndamento(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	agora := time.Date(2026, 10, 30, 9, 0, 0, 0, domain.Loc)
+	fim := agora.Add(-20 * time.Hour)
+	f := &fonteFalsa{
+		desde:     map[string]time.Time{},
+		andamento: map[string]bool{"100": true, "999": true},
+		situacoes: situacoesFalsas{
+			"200": {Codigo: opentech.AEEncerrada, Descricao: "CONCLUÍDA", Fim: &fim},
+			"300": {Codigo: opentech.AECancelada, Descricao: "CANCELADA"},
+			"400": {Codigo: opentech.AENova, Descricao: "NOVA"},
+			// 500: sem situação (erro da OpenTech): é lida.
+		},
+	}
+	var aes []AE
+	for _, n := range []string{"100", "200", "300", "400", "500"} {
+		aes = append(aes, AE{Numero: n, Placa: "ABC" + n[:1] + "D23", Inicio: agora.Add(-time.Hour)})
+	}
+	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return aes, nil }, 0, t.Logf)
+	c.agora = func() time.Time { return agora }
+	consultar := func() *Resumo {
+		t.Helper()
+		f.conferidas, f.trilhas = nil, nil
+		r, err := c.Consultar(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	if r := consultar(); r.AEs != 2 || strings.Join(f.trilhas, ",") != "100,500" || strings.Join(f.conferidas, ",") != "200,300,400,500" {
+		t.Errorf("1ª consulta: %d AEs lidas (%v), conferidas %v", r.AEs, f.trilhas, f.conferidas)
+	}
+	ss, err := b.Situacoes(ctx, []string{"100", "200", "300", "400", "500"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ss) != 2 || !ss["200"].Concluida() || ss["200"].Fim == nil || !ss["200"].Fim.Equal(fim) || !ss["300"].Cancelada() || ss["300"].Fim != nil {
+		t.Errorf("situações gravadas: %+v", ss)
+	}
+	// 2ª: a concluída e a cancelada nem são conferidas; a nova é de novo.
+	agora = agora.Add(40 * time.Minute)
+	if consultar(); strings.Join(f.conferidas, ",") != "400,500" || strings.Join(f.trilhas, ",") != "100,500" {
+		t.Errorf("2ª consulta: conferidas %v, lidas %v", f.conferidas, f.trilhas)
+	}
+	// 3ª: a 200 voltou a andar na OpenTech (lida, situação apagada) e a
+	// lista falha (todas lidas, sem conferir).
+	agora = agora.Add(40 * time.Minute)
+	f.andamento["200"] = true
+	if consultar(); !strings.Contains(strings.Join(f.trilhas, ","), "200") {
+		t.Errorf("AE de volta ao andamento não lida: %v", f.trilhas)
+	}
+	if ss, _ := b.Situacoes(ctx, []string{"200"}); len(ss) != 0 {
+		t.Errorf("situação da AE de volta ao andamento: %+v", ss)
+	}
+	agora = agora.Add(40 * time.Minute)
+	f.andamento = nil
+	if r := consultar(); r.AEs != 5 || len(f.conferidas) != 0 {
+		t.Errorf("sem a lista: %d AEs lidas, conferidas %v", r.AEs, f.conferidas)
 	}
 }
 

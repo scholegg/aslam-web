@@ -97,7 +97,7 @@
         <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}</div>
         {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
-        {{with .Pos}}{{with .Cidade}}<div class="mpa-t-m mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}
+        {{if .Concluida}}<div class="mpa-t-m mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-m mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
         <div class="mpa-t-m mpa-t-pos">{{with .Pos}}{{if .Origem}}Sem posição da OpenTech: na cidade de origem{{else}}Posição OpenTech de {{.Em}}{{end}}{{else}}Sem posição da OpenTech: no estado da próxima entrega{{end}}</div>
         {{with .Km}}<div class="mpa-t-km">{{if .Sem}}Km percorrido: ainda sem leitura da OpenTech{{else}}Km percorrido: OpenTech <b>{{if .OpenTech}}{{.OpenTech}}{{else}}—{{end}}</b> · calculado <b>{{.Calculado}}</b> <small>({{.Em}})</small>{{end}}</div>{{end}}
         {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}

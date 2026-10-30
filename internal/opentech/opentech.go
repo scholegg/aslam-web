@@ -502,6 +502,28 @@ func (c *Cliente) SituacaoDaAE(ctx context.Context, ae string) (*SituacaoAE, err
 	return s, nil
 }
 
+// AEsEmAndamento: as AEs em andamento na OpenTech, numa chamada
+// (sgrRelRelacaoAutorizacaoEmbarqueV2 só com flAndamento; a previsão de
+// início entre 180 dias atrás e 30 dias à frente). Em produção, todas as que
+// a lista traz estão em andamento no sgrRetornaAEV3.
+func (c *Cliente) AEsEmAndamento(ctx context.Context) (map[string]bool, error) {
+	agora := domain.Now()
+	ls, err := c.consultar(ctx, "sgrRelRelacaoAutorizacaoEmbarqueV2", Param{"nrAE", 0}, Param{"cdCidadeOrigem", 0}, Param{"cdCidadeDestino", 0},
+		Param{"cdMot1", 0}, Param{"cdCavalo", 0}, Param{"cdCarreta1", 0}, Param{"cdCarreta2", 0},
+		Param{"flAndamento", true}, Param{"flAguardandoIni", false}, Param{"flConcluida", false}, Param{"flCancelada", false},
+		Param{"dtPrevInicio", agora.AddDate(0, 0, -180)}, Param{"dtPrevFim", agora.AddDate(0, 0, 30)}, Param{"flVinculo", ""})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, l := range ls {
+		if n, err := strconv.Atoi(strings.TrimSpace(l["NRAE"])); err == nil && n > 0 {
+			out[strconv.Itoa(n)] = true
+		}
+	}
+	return out, nil
+}
+
 // UltimaPosicao: a última posição do veículo (sgrRetornaUltimaPosicaoVeiculo);
 // nil quando a OpenTech não tem posição da placa.
 func (c *Cliente) UltimaPosicao(ctx context.Context, placa string) (*Posicao, error) {

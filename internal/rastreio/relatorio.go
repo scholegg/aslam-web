@@ -119,13 +119,20 @@ func GerarRelatorio(ctx context.Context, b *Banco, fonte FonteSituacao, painel [
 	if err != nil {
 		return nil, err
 	}
-	naUltima := map[string]bool{}
+	// As concluídas hoje na OpenTech que o coletor deixou de ler (sem
+	// leitura no dia) também vão para as concluídas.
+	concluidasHoje, err := b.listaAEs(ctx, "SELECT ae FROM situacoes WHERE codigo = ? AND fim >= ? ORDER BY fim", opentech.AEEncerrada, fmtHora(dia))
+	if err != nil {
+		return nil, err
+	}
+	naUltima, vista := map[string]bool{}, map[string]bool{}
 	for _, ae := range principais {
-		naUltima[ae] = true
+		naUltima[ae], vista[ae] = true, true
 	}
 	candidatas := append([]string(nil), principais...)
-	for _, ae := range doDia {
-		if !naUltima[ae] {
+	for _, ae := range append(doDia, concluidasHoje...) {
+		if !vista[ae] {
+			vista[ae] = true
 			candidatas = append(candidatas, ae)
 		}
 	}

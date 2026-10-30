@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/opentech"
 	"aslam/internal/ops"
 	"aslam/internal/rastreio"
 	"aslam/internal/store"
@@ -469,5 +470,84 @@ func TestMapaPosicaoReal(t *testing.T) {
 		!strings.Contains(b, "Cidade de referência: <b>SAO PAULO/SP</b>") || strings.Count(b, "mpa-t-cid") != 1 ||
 		!strings.Contains(b, "left:"+pctDe(x, brMapW)+";top:"+pctDe(y, brMapH)) {
 		t.Error("a visualização não vê os caminhões na posição real")
+	}
+}
+
+// Situação na OpenTech gravada pelo rastreio: a viagem cancelada some do
+// mapa (cards, estados e caminhões); a concluída fica, com o aviso no
+// balão no lugar da cidade, e fora das AEs com a Última posição parada.
+func TestMapaSituacaoOpenTech(t *testing.T) {
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rb.Fechar()
+	a.srv.UsarRastreio(rb)
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	docs := [][2]string{{"37794393", "SP"}, {"37794394", "PR"}, {"37618703", "SP"}} // em andamento, concluída, cancelada
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for i, d := range docs {
+			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 6, Ordem: int64(i + 1), CidadeOrigem: "SINOP", AutEmbarque: d[0], Situacao: "EM VIAGEM",
+				SituacaoTempoEntregaTratativa: "NO PRAZO", Documento: strconv.Itoa(700 + i), Destinatario: "CLIENTE", EstadoDestinatario: d[1]}, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Duas consultas com a Última posição no mesmo horário: as duas AEs
+	// ficariam paradas; as duas com o texto da posição.
+	em := time.Date(2026, 6, 10, 9, 30, 0, 0, domain.Loc)
+	lat, lng := -23.5505, -46.6333
+	for i := 0; i < 2; i++ {
+		id, err := rb.IniciarConsulta(ctx, em.Add(time.Duration(i)*40*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ae := range []string{"37794393", "37794394"} {
+			l := rastreio.Leitura{AE: ae, LidaEm: em, UltimaEm: &em, UltimaLat: &lat, UltimaLng: &lng, Referencia: "4964 - SAO PAULO/SP À UMA DISTÂNCIA DE 1,204 KM (S)"}
+			if _, err := rb.Gravar(ctx, id, l, rastreio.Viagem{AE: ae}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	fim := time.Date(2026, 6, 12, 16, 36, 0, 0, domain.Loc)
+	if err := rb.GravarSituacao(ctx, "37794394", rastreio.Situacao{Codigo: opentech.AEEncerrada, Descricao: "CONCLUÍDA", Fim: &fim, Em: em}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rb.GravarSituacao(ctx, "37618703", rastreio.Situacao{Codigo: opentech.AECancelada, Descricao: "CANCELADA", Em: em}); err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aes []string
+	for _, mv := range v.Viagens {
+		aes = append(aes, mv.AE)
+	}
+	if v.Total != 2 || len(v.Trucks) != 2 || strings.Contains(strings.Join(aes, ","), "37618703") {
+		t.Errorf("viagem cancelada no mapa: total %d, %d caminhões, %v", v.Total, len(v.Trucks), aes)
+	}
+	for _, u := range v.UFs {
+		if u.UF == "SP" && u.Total != 1 {
+			t.Errorf("SP com %d viagens (a cancelada contou)", u.Total)
+		}
+	}
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	b := a.req(&adm, "GET", "/mapa?c=2026-06", "", nil).Body.String()
+	if !strings.Contains(b, "Viagem concluída na OpenTech em <b>12/06 16:36</b>") || strings.Count(b, "Cidade de referência: <b>SAO PAULO/SP</b>") != 1 {
+		t.Error("balão da viagem concluída sem o aviso (ou com a cidade)")
+	}
+	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
+	if i < 0 || j < i || !strings.Contains(b[i:j], "37794393") || strings.Contains(b[i:j], "37794394") {
+		t.Error("AE concluída na lista das paradas (ou a em andamento fora dela)")
 	}
 }
