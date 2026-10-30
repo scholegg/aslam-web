@@ -17,6 +17,7 @@ import (
 
 	"aslam/internal/domain"
 	"aslam/internal/ops"
+	"aslam/internal/rastreio"
 	"aslam/internal/store"
 	webassets "aslam/web"
 )
@@ -371,5 +372,95 @@ func TestMapaNoClienteEMercado(t *testing.T) {
 		!strings.Contains(b, `href="/mapa?c=2026-06&amp;mi=0"`) || !strings.Contains(b, `data-mpa-sub="cli-descarregando"`) ||
 		!strings.Contains(b, `data-nv-cli-aguardando=`) || strings.Contains(b, "Possível atraso") {
 		t.Error("tela do mapa sem a busca de entrega, MI/ME, os filtros do No cliente ou ainda com Possível atraso")
+	}
+}
+
+// Caminhões na posição real: a última posição da OpenTech (para todos que
+// abrem o mapa); sem ela, a cidade de origem; origem desconhecida, o estado
+// da próxima entrega.
+func TestMapaPosicaoReal(t *testing.T) {
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rb.Fechar()
+	a.srv.UsarRastreio(rb)
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	docs := [][3]string{ // AE, origem, UF de destino
+		{"37794393", "SINOP", "SP"},  // com posição da OpenTech
+		{"37794394", "MATUPÁ", "PR"}, // sem posição: na origem
+		{"37794395", "MATUPA", "RS"}, // mesma origem: espalha
+		{"37794396", "CUIABÁ", "GO"}, // origem desconhecida: no estado
+	}
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for i, d := range docs {
+			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 6, Ordem: int64(i + 1), CidadeOrigem: d[1], AutEmbarque: d[0], Situacao: "EM VIAGEM",
+				SituacaoTempoEntregaTratativa: "NO PRAZO", Documento: strconv.Itoa(500 + i), Destinatario: "CLIENTE", EstadoDestinatario: d[2]}, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Duas leituras: a mais recente sem posição; vale a última que teve.
+	em := time.Date(2026, 6, 10, 9, 30, 0, 0, domain.Loc)
+	lat, lng := -23.5505, -46.6333
+	for i, l := range []rastreio.Leitura{{AE: "37794393", UltimaEm: &em, UltimaLat: &lat, UltimaLng: &lng, LidaEm: em}, {AE: "37794393", LidaEm: em.Add(40 * time.Minute)}} {
+		id, err := rb.IniciarConsulta(ctx, l.LidaEm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := rb.Gravar(ctx, id, l, rastreio.Viagem{AE: l.AE}); err != nil {
+			t.Fatalf("leitura %d: %v", i, err)
+		}
+	}
+
+	v, err := a.srv.buildMapa(ctx, url.Values{"c": {"2026-06"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cam := map[string]mapaTruck{}
+	for _, tr := range v.Trucks {
+		cam[tr.V.AE] = tr
+	}
+	if len(cam) != 4 {
+		t.Fatalf("caminhões: %d", len(cam))
+	}
+	x, y := projetar(lat, lng)
+	if c := cam["37794393"]; c.Left != pctDe(x, brMapW) || c.Top != pctDe(y, brMapH) || c.V.Pos == nil || c.V.Pos.Origem || c.V.Pos.Em != "10/06 09:30" {
+		t.Errorf("caminhão com posição da OpenTech: %+v %+v", c, c.V.Pos)
+	}
+	ox, oy := projetar(origensMapa["MATUPA"][0], origensMapa["MATUPA"][1])
+	c1, c2 := cam["37794394"], cam["37794395"]
+	if c1.V.Pos == nil || !c1.V.Pos.Origem || c2.V.Pos == nil || !c2.V.Pos.Origem {
+		t.Errorf("sem posição: na origem (%+v, %+v)", c1.V.Pos, c2.V.Pos)
+	}
+	if (c1.Left != pctDe(ox, brMapW) || c1.Top != pctDe(oy, brMapH)) && (c2.Left != pctDe(ox, brMapW) || c2.Top != pctDe(oy, brMapH)) {
+		t.Errorf("nenhum dos dois na cidade de origem: %s,%s e %s,%s (origem %s,%s)", c1.Left, c1.Top, c2.Left, c2.Top, pctDe(ox, brMapW), pctDe(oy, brMapH))
+	}
+	if c1.Left == c2.Left && c1.Top == c2.Top {
+		t.Error("caminhões no mesmo ponto não se espalharam")
+	}
+	if c := cam["37794396"]; c.V.Pos != nil || c.V.CamUF != "GO" {
+		t.Errorf("origem desconhecida: %+v", c.V)
+	}
+	// A contagem por estado segue o destino.
+	for _, u := range v.UFs {
+		if u.UF == "SP" && u.Total != 1 || u.UF == "MT" && u.Total != 0 {
+			t.Errorf("estado %s com %d viagens", u.UF, u.Total)
+		}
+	}
+	// Todos que abrem o mapa veem a posição real.
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	b := a.req(&vis, "GET", "/mapa?c=2026-06", "", nil).Body.String()
+	if !strings.Contains(b, "Posição OpenTech de 10/06 09:30") || !strings.Contains(b, "Sem posição da OpenTech: na cidade de origem") ||
+		!strings.Contains(b, "left:"+pctDe(x, brMapW)+";top:"+pctDe(y, brMapH)) {
+		t.Error("a visualização não vê os caminhões na posição real")
 	}
 }

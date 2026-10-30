@@ -304,6 +304,61 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 	return out, nil
 }
 
+// PosicaoAE: a última posição conhecida do caminhão da AE.
+type PosicaoAE struct {
+	Lat, Lng float64
+	Em       time.Time
+}
+
+// UltimasPosicoes: para cada AE pedida, a posição da leitura mais recente
+// que teve posição (a Última posição da OpenTech ou o último ponto da
+// trilha, o que for mais recente). AE sem nenhuma posição fica de fora.
+func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]PosicaoAE, error) {
+	out := map[string]PosicaoAE{}
+	for len(aes) > 0 {
+		lote := aes[:min(len(aes), 500)]
+		aes = aes[len(lote):]
+		marcas := strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")
+		args := make([]any, len(lote))
+		for i, ae := range lote {
+			args[i] = ae
+		}
+		rows, err := b.r.QueryContext(ctx, `SELECT ae, ultima_lat, ultima_lng, ultima_posicao_em, lat, lng, posicao_em FROM leituras
+			WHERE id IN (SELECT MAX(id) FROM leituras WHERE ae IN (`+marcas+`) AND (ultima_lat IS NOT NULL OR lat IS NOT NULL) GROUP BY ae)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var (
+				ae, uEm, pEm         string
+				uLat, uLng, lat, lng sql.NullFloat64
+			)
+			if err := rows.Scan(&ae, &uLat, &uLng, &uEm, &lat, &lng, &pEm); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			var p *PosicaoAE
+			if uLat.Valid && uLng.Valid {
+				t, _ := parseHora(uEm)
+				p = &PosicaoAE{uLat.Float64, uLng.Float64, t}
+			}
+			if lat.Valid && lng.Valid {
+				t, _ := parseHora(pEm)
+				if p == nil || t.After(p.Em) {
+					p = &PosicaoAE{lat.Float64, lng.Float64, t}
+				}
+			}
+			if p != nil {
+				out[ae] = *p
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // Leituras: as leituras de uma AE, da mais recente para a mais antiga.
 func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura, error) {
 	rows, err := b.r.QueryContext(ctx, `SELECT ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro,

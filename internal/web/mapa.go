@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"aslam/internal/domain"
+	"aslam/internal/rastreio"
 	"aslam/internal/store"
 )
 
@@ -146,10 +147,11 @@ type mapaViagem struct {
 	UFs                              string // estados da viagem, separados por espaço
 	Docs                             []mapaDoc
 	Balao                            *mapaBalao
-	Local                            string  // destino da nota de referência (dica)
-	CamUF                            string  // estado onde fica o caminhão
-	Sub                              string  // divisão do No cliente (subAguardando ou subDescarregando)
-	Km                               *mapaKm // km percorrido (só com o acesso "mapa_km")
+	Local                            string   // destino da nota de referência (dica)
+	CamUF                            string   // estado da próxima entrega (zoom do estado; sem posição nem origem, o caminhão fica nele)
+	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
+	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
+	Km                               *mapaKm  // km percorrido (só com o acesso "mapa_km")
 }
 
 // Busca: o texto em que a barra de pesquisa do mapa procura o caminhão (AE,
@@ -160,6 +162,13 @@ func (v *mapaViagem) Busca() string {
 		partes = append(partes, d.Documento, d.Cliente, d.Local)
 	}
 	return strings.Join(partes, " | ")
+}
+
+// mapaPos: a posição do caminhão no mapa (dica): a da OpenTech, com o
+// horário, ou a cidade de origem.
+type mapaPos struct {
+	Em     string // horário da posição da OpenTech ("30/10 10:45")
+	Origem bool   // sem posição da OpenTech: na cidade de origem
 }
 
 type mapaTruck struct {
@@ -304,7 +313,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	contagem := map[string]int{}
 	prazo := &mapaPrazo{}
 	diarias := 0.0
-	porUF := map[string][]*mapaViagem{}
 	for _, k := range idx.Order {
 		g := idx.Groups[k]
 		if sem > 0 && semanaDe(g) != sem {
@@ -345,9 +353,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 			diarias += mv.Balao.valor
 			v.DiariasN++
 		}
-		if mv.CamUF != "" {
-			porUF[mv.CamUF] = append(porUF[mv.CamUF], mv)
-		}
 	}
 	v.Total = len(v.Viagens)
 	v.Vazio = v.Total == 0
@@ -377,21 +382,58 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		v.Kpis = append(v.Kpis, k)
 	}
 
-	// Caminhões: espiral de Vogel em volta da âncora do estado, os mais
-	// graves no centro.
+	// Caminhões (viagens não entregues): na última posição da OpenTech; sem
+	// ela, na cidade de origem; com a origem fora de origensMapa, em espiral
+	// no estado da próxima entrega. Os mais graves vão por último (por cima);
+	// caminhões no mesmo ponto se espalham numa espiral pequena.
+	var abertas []*mapaViagem
+	for _, mv := range v.Viagens {
+		if mv.St.ID != string(domain.StEntregue) {
+			abertas = append(abertas, mv)
+		}
+	}
+	posicoes := s.posicoesMapa(ctx, abertas)
+	sort.SliceStable(abertas, func(i, j int) bool { return mapaGravidade[abertas[i].St.ID] > mapaGravidade[abertas[j].St.ID] })
 	n := 0
-	for _, uf := range geo.ordem {
-		vs := porUF[uf]
-		sort.SliceStable(vs, func(i, j int) bool { return mapaGravidade[vs[i].St.ID] < mapaGravidade[vs[j].St.ID] })
-		u := ufs[uf]
-		for i, mv := range vs {
-			r := mapaPasso * math.Sqrt(float64(i)+mapaFolga)
-			a := float64(i) * 2.399963229728653 // ângulo de ouro
-			x, y := u.x+r*math.Cos(a), u.y+r*math.Sin(a)
+	caminhao := func(mv *mapaViagem, x, y float64) {
+		if u := ufs[mv.CamUF]; u != nil { // o zoom do estado mostra os caminhões dele
 			u.minX, u.maxX = math.Min(u.minX, x-1.5), math.Max(u.maxX, x+1.5)
 			u.minY, u.maxY = math.Min(u.minY, y-2.5), math.Max(u.maxY, y+1.5)
-			v.Trucks = append(v.Trucks, mapaTruck{V: mv, Left: pctDe(x, brMapW), Top: pctDe(y, brMapH), Delay: strconv.Itoa(min(n, 40)*25) + "ms"})
-			n++
+		}
+		v.Trucks = append(v.Trucks, mapaTruck{V: mv, Left: pctDe(x, brMapW), Top: pctDe(y, brMapH), Delay: strconv.Itoa(min(n, 40)*25) + "ms"})
+		n++
+	}
+	noPonto := map[[2]int]int{}
+	porUF := map[string][]*mapaViagem{}
+	for _, mv := range abertas {
+		var x, y float64
+		if p, ok := posicoes[domain.AeKey(mv.AE)]; ok {
+			x, y = projetar(p.Lat, p.Lng)
+			mv.Pos = &mapaPos{Em: domain.FmtDate(&p.Em)}
+		} else if o, ok := origensMapa[chaveCidade(mv.Origem)]; ok {
+			x, y = projetar(o[0], o[1])
+			mv.Pos = &mapaPos{Origem: true}
+		} else {
+			if mv.CamUF != "" {
+				porUF[mv.CamUF] = append(porUF[mv.CamUF], mv)
+			}
+			continue
+		}
+		k := [2]int{int(math.Round(x)), int(math.Round(y))}
+		if i := noPonto[k]; i > 0 {
+			r := mapaPassoPonto * math.Sqrt(float64(i))
+			a := float64(i) * anguloOuro
+			x, y = x+r*math.Cos(a), y+r*math.Sin(a)
+		}
+		noPonto[k]++
+		caminhao(mv, x, y)
+	}
+	for _, uf := range geo.ordem {
+		u := ufs[uf]
+		for i, mv := range porUF[uf] {
+			r := mapaPasso * math.Sqrt(float64(i)+mapaFolga)
+			a := float64(i) * anguloOuro
+			caminhao(mv, u.x+r*math.Cos(a), u.y+r*math.Sin(a))
 		}
 	}
 
@@ -436,11 +478,52 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	return v, nil
 }
 
-// Espiral dos caminhões, em unidades do mapa (100 de largura).
+// Espirais dos caminhões, em unidades do mapa (100 de largura): a do estado
+// (sem posição nem origem conhecida) e a dos caminhões no mesmo ponto.
 const (
-	mapaPasso = 1.7
-	mapaFolga = 5 // deixa o centro para o rótulo do estado
+	mapaPasso      = 1.7
+	mapaFolga      = 5 // deixa o centro para o rótulo do estado
+	mapaPassoPonto = 1.3
+	anguloOuro     = 2.399963229728653
 )
+
+// projetar: latitude e longitude → unidades do mapa do Brasil (brMapPaths).
+func projetar(lat, lng float64) (x, y float64) {
+	return (lng + 73.99) / 39.2 * brMapW, (5.27 - lat) / 39.02 * brMapH
+}
+
+// origensMapa: latitude e longitude das cidades de origem (as unidades),
+// para o caminhão sem posição da OpenTech. Cidade nova no painel: acrescente
+// aqui (chave sem acento, em maiúsculas).
+var origensMapa = map[string][2]float64{
+	"SINOP":               {-11.8642, -55.5025},
+	"MATUPA":              {-10.1722, -54.9364},
+	"NOVA CANAA DO NORTE": {-10.5581, -55.7189},
+}
+
+func chaveCidade(c string) string {
+	return strings.Join(strings.Fields(domain.NormalizeStatus(c)), " ")
+}
+
+// posicoesMapa: a última posição conhecida (OpenTech) de cada viagem aberta;
+// sem o rastreio ligado (ou com erro), nenhuma.
+func (s *Server) posicoesMapa(ctx context.Context, vs []*mapaViagem) map[string]rastreio.PosicaoAE {
+	if s.ras == nil || len(vs) == 0 {
+		return nil
+	}
+	aes := make([]string, 0, len(vs))
+	for _, mv := range vs {
+		if ae := domain.AeKey(mv.AE); ae != "" {
+			aes = append(aes, ae)
+		}
+	}
+	ps, err := s.ras.UltimasPosicoes(ctx, aes)
+	if err != nil {
+		s.log.Printf("mapa: posições do rastreio: %v", err)
+		return nil
+	}
+	return ps
+}
 
 func pctDe(v, total float64) string { return strconv.FormatFloat(v/total*100, 'f', 2, 64) + "%" }
 
