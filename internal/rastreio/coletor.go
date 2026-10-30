@@ -350,8 +350,12 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		lat, lng, em := ult.Lat, ult.Lng, ult.Em
 		l.Lat, l.Lng, l.PosicaoEm = &lat, &lng, &em
 	}
-	if temAtual {
-		l.Referencia = atual.Referencia
+	// O texto da posição (a cidade de referência do Mapa): o do ponto mais
+	// recente que o trouxe.
+	for _, p := range pontos {
+		if p.Referencia != "" {
+			l.Referencia = p.Referencia
+		}
 	}
 
 	// Km da OpenTech para a viagem (soma de todas as linhas desta AE).

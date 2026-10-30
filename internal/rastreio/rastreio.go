@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/opentech"
 
 	_ "modernc.org/sqlite"
 )
@@ -308,11 +309,14 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 type PosicaoAE struct {
 	Lat, Lng float64
 	Em       time.Time
+	Cidade   string // cidade de referência ("AMPERE/PR"; vazio: a OpenTech não informou)
 }
 
 // UltimasPosicoes: para cada AE pedida, a posição da leitura mais recente
 // que teve posição (a Última posição da OpenTech ou o último ponto da
-// trilha, o que for mais recente). AE sem nenhuma posição fica de fora.
+// trilha, o que for mais recente) e a cidade de referência do último texto
+// de posição gravado (a consulta sem ponto novo não traz texto). AE sem
+// nenhuma posição fica de fora.
 func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]PosicaoAE, error) {
 	out := map[string]PosicaoAE{}
 	for len(aes) > 0 {
@@ -323,32 +327,35 @@ func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]P
 		for i, ae := range lote {
 			args[i] = ae
 		}
-		rows, err := b.r.QueryContext(ctx, `SELECT ae, ultima_lat, ultima_lng, ultima_posicao_em, lat, lng, posicao_em FROM leituras
+		rows, err := b.r.QueryContext(ctx, `SELECT ae, ultima_lat, ultima_lng, ultima_posicao_em, lat, lng, posicao_em,
+				COALESCE((SELECT r.referencia FROM leituras r WHERE r.ae = l.ae AND r.referencia <> '' ORDER BY r.id DESC LIMIT 1), '')
+			FROM leituras l
 			WHERE id IN (SELECT MAX(id) FROM leituras WHERE ae IN (`+marcas+`) AND (ultima_lat IS NOT NULL OR lat IS NOT NULL) GROUP BY ae)`, args...)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var (
-				ae, uEm, pEm         string
+				ae, uEm, pEm, ref    string
 				uLat, uLng, lat, lng sql.NullFloat64
 			)
-			if err := rows.Scan(&ae, &uLat, &uLng, &uEm, &lat, &lng, &pEm); err != nil {
+			if err := rows.Scan(&ae, &uLat, &uLng, &uEm, &lat, &lng, &pEm, &ref); err != nil {
 				rows.Close()
 				return nil, err
 			}
 			var p *PosicaoAE
 			if uLat.Valid && uLng.Valid {
 				t, _ := parseHora(uEm)
-				p = &PosicaoAE{uLat.Float64, uLng.Float64, t}
+				p = &PosicaoAE{Lat: uLat.Float64, Lng: uLng.Float64, Em: t}
 			}
 			if lat.Valid && lng.Valid {
 				t, _ := parseHora(pEm)
 				if p == nil || t.After(p.Em) {
-					p = &PosicaoAE{lat.Float64, lng.Float64, t}
+					p = &PosicaoAE{Lat: lat.Float64, Lng: lng.Float64, Em: t}
 				}
 			}
 			if p != nil {
+				p.Cidade = opentech.CidadeReferencia(ref)
 				out[ae] = *p
 			}
 		}

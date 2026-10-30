@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -389,7 +390,41 @@ type Posicao struct {
 	Em         time.Time
 	Lat, Lng   float64
 	Velocidade *float64 // km/h, quando a OpenTech informa
-	Referencia string   // texto da posição (sgrRetornaPosicaoFrota)
+	Referencia string   // texto da posição (POSICAO da frota, DISTANCIA da trilha)
+}
+
+// ufs: as siglas dos estados, para conferir a cidade de referência.
+var ufs = map[string]bool{"AC": true, "AL": true, "AM": true, "AP": true, "BA": true, "CE": true, "DF": true, "ES": true, "GO": true,
+	"MA": true, "MG": true, "MS": true, "MT": true, "PA": true, "PB": true, "PE": true, "PI": true, "PR": true, "RJ": true, "RN": true,
+	"RO": true, "RR": true, "RS": true, "SC": true, "SE": true, "SP": true, "TO": true}
+
+// distanciaRef: o fim do texto da posição (" À UMA DISTÂNCIA DE 3,381 KM (S)",
+// ou em minúsculas no sgrRetornaDocumentosReferenciaTempo).
+var distanciaRef = regexp.MustCompile(`(?i)\s+[àa]\s+uma\s+dist[âa]ncia\b`)
+
+// CidadeReferencia: a cidade e a UF do texto da posição da OpenTech
+// ("<referência> - CIDADE/UF À UMA DISTÂNCIA DE X KM (S)"): o trecho antes
+// da distância, depois do último " - ". "MIGUEL ANTONIO DE OLIVEIRA AMPERE
+// M E - AMPERE/PR À UMA DISTÂNCIA DE 3,381 KM" → "AMPERE/PR". Texto sem
+// cidade (só o nome do cliente, por exemplo): vazio.
+func CidadeReferencia(texto string) string {
+	s := texto
+	if loc := distanciaRef.FindStringIndex(s); loc != nil {
+		s = s[:loc[0]]
+	}
+	if i := strings.LastIndex(s, " - "); i >= 0 {
+		s = s[i+3:]
+	}
+	i := strings.LastIndex(s, "/")
+	if i < 0 {
+		return ""
+	}
+	cidade := strings.Join(strings.Fields(s[:i]), " ")
+	uf := strings.ToUpper(strings.TrimSpace(s[i+1:]))
+	if cidade == "" || !ufs[uf] || strings.ContainsAny(cidade, "/0123456789") {
+		return ""
+	}
+	return strings.ToUpper(cidade) + "/" + uf
 }
 
 // PosicaoFrota: a posição atual de cada veículo, com a AE em andamento
@@ -512,9 +547,11 @@ func (c *Cliente) codigoVeiculo(ctx context.Context, placa string) (int, error) 
 }
 
 // Trilha: as posições do veículo na viagem (AE) desde a data até agora, em
-// ordem cronológica, com a velocidade (sgrRelHistViagem: o histórico do
-// período numa chamada só; o sgrRetornaPosicaoVeiculo devolve só uns 5
-// minutos a partir da data). ae vazio: o veículo em qualquer viagem.
+// ordem cronológica, com a velocidade e a cidade de referência de cada uma
+// (sgrRelHistViagem com Cidade: o histórico do período numa chamada só,
+// DISTANCIA "1639 - NOVA ERA/MG À UMA DISTÂNCIA DE 1,463 KM (S)"; o
+// sgrRetornaPosicaoVeiculo devolve só uns 5 minutos a partir da data). ae
+// vazio: o veículo em qualquer viagem.
 func (c *Cliente) Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]Posicao, error) {
 	veic, err := c.codigoVeiculo(ctx, placa)
 	if err != nil {
@@ -522,7 +559,7 @@ func (c *Cliente) Trilha(ctx context.Context, placa, ae string, desde time.Time)
 	}
 	viag, _ := strconv.Atoi(strings.TrimSpace(ae))
 	ls, err := c.consultar(ctx, "sgrRelHistViagem", Param{"cdVeic", veic}, Param{"cdCarreta1", 0}, Param{"cdViag", viag},
-		Param{"nrControleCarga", ""}, Param{"Cidade", false}, Param{"PtoApoio", false}, Param{"PtoRef", false},
+		Param{"nrControleCarga", ""}, Param{"Cidade", true}, Param{"PtoApoio", false}, Param{"PtoRef", false},
 		Param{"DtInicial", desde}, Param{"DtFinal", domain.Now()}, Param{"cdtransp", 0})
 	if err != nil {
 		return nil, err
@@ -537,6 +574,7 @@ func (c *Cliente) Trilha(ctx context.Context, placa, ae string, desde time.Time)
 		if v, ok := numero(l["VLVELOCIDADE"]); ok {
 			p.Velocidade = &v
 		}
+		p.Referencia = strings.TrimSpace(l["DISTANCIA"])
 		out = append(out, p)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Em.Before(out[j].Em) })

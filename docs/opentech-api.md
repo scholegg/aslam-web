@@ -39,7 +39,7 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
 | sgrRetornaAtualizacoesEntregasv1 | — | mudanças nos documentos (fila incremental): CDVIAG, NRDOC, situação, **DTCHEGADACLI, DTINICARREG, DTFIMCARREG, DTSAIDACLI**, VLLAT/VLLONG da baixa, DTALTERACAO, usuário |
 | sgrSituacaoViagem | cdviagem | FLSITUACAO, DSSITUACAO, DTINI, DTFIM |
 | sgrListaAE / sgrListaAEporData | período (tipo 1 previsto/2 realizado), placa, destinatário... | lista de AEs com placas, motorista, cidades, situação, NRCONTROLECARGA |
-| sgrRelHistViagem | cdVeic, período | histórico de posições (DTPOS, VLLAT, VLLONG, ignição) |
+| sgrRelHistViagem | cdVeic, período | histórico de posições (DTPOS, VLLAT, VLLONG, ignição; DISTANCIA: o ponto de referência, com Cidade/PtoApoio/PtoRef) |
 | sgrRelPosicaoVeiculoV2 | filtros | última posição monitorada por veículo, referência, origem/destino |
 | sgrRelColetaseEntregas / ListaEntregas / DesempenhoViagem | período | chegada/saída no cliente, previsto × realizado, janela, tempo de descarga (DT_INIDESCAR/DT_FIMDESCAR), FORAJANELA |
 | sgrRetornaJornadaMotorista | período ≤ 31 dias | eventos de jornada |
@@ -74,3 +74,12 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   chamada, tabela `sgrTB`: CDVIAG, NRPLACACAVALO, NRPLACACARRETA, DTPOS, VLLAT, VLLONG, VLVELOCIDADE, FLIGNICAO/IGNICAO (posições a cada ~2 min).
 - `sgrRetornaPosicaoFrota` responde "OK" sem linhas para este cliente.
 - A AE do painel é o CDVIAG da OpenTech.
+- Texto da posição (o ponto de referência), em produção:
+  - `sgrRelHistViagem`, `DISTANCIA` (vazio sem os parâmetros): com `Cidade` "1639 - NOVA ERA/MG À UMA DISTÂNCIA DE 1,463 KM (S)"
+    (código e cidade mais próxima); com `PtoApoio` "ESTADO DE MINAS - ENTREGA - NOVA ERA/MG À UMA DISTÂNCIA DE 0,072 KM (NO)";
+    com `PtoRef` "TEGMA CONC - ITABIRA/MG À UMA DISTÂNCIA DE 25,484 KM (SE)"; com os três, o mais próximo deles.
+    `Cidade` acrescenta uns 2 s a 48 h de histórico (771 pontos).
+  - `sgrRetornaDocumentosReferenciaTempo`, `REFERENCIAPOSICAO` (todas as viagens em andamento numa chamada), em minúsculas:
+    "POSTO MASUT / TREVÃO / SHELL - RONDONOPOLIS/MT à uma distância de 0,434 km's (L)"; no cliente, só o nome ("MINERVA S.A").
+  - O Aslam usa o `Cidade` da trilha: a cidade/UF é o trecho antes de "À UMA DISTÂNCIA", depois do último " - "
+    (`opentech.CidadeReferencia`).

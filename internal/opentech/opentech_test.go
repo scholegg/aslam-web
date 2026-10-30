@@ -119,7 +119,7 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		io.WriteString(w, resposta(metodo,
-			`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><FLIGNICAO>1</FLIGNICAO><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><IGNICAO>LIGADO</IGNICAO><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE></sgrTB>`+
+			`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><FLIGNICAO>1</FLIGNICAO><DTPOS>2026-10-29T10:00:00-03:00</DTPOS><IGNICAO>LIGADO</IGNICAO><VLLAT>-23.3</VLLAT><VLLONG>-47.3</VLLONG><VLVELOCIDADE>72</VLVELOCIDADE><DISTANCIA>4810 - ITU/SP À UMA DISTÂNCIA DE 2,104 KM (NO)</DISTANCIA></sgrTB>`+
 				`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><VLVELOCIDADE>0</VLVELOCIDADE></sgrTB>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
@@ -206,13 +206,14 @@ func TestTrilhaEKm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 2 || !ps[0].Em.Before(ps[1].Em) || ps[1].Velocidade == nil || *ps[1].Velocidade != 72 || ps[0].AE != "37794393" || ps[0].Placa != "ABC1D23" {
+	if len(ps) != 2 || !ps[0].Em.Before(ps[1].Em) || ps[1].Velocidade == nil || *ps[1].Velocidade != 72 || ps[0].AE != "37794393" || ps[0].Placa != "ABC1D23" ||
+		ps[1].Referencia != "4810 - ITU/SP À UMA DISTÂNCIA DE 2,104 KM (NO)" || ps[0].Referencia != "" {
 		t.Errorf("trilha (em ordem cronológica): %+v", ps)
 	}
-	// Histórico da viagem: o código do veículo (sgrConsultaVeic), a AE e o
-	// período, nos parâmetros do WSDL.
+	// Histórico da viagem: o código do veículo (sgrConsultaVeic), a AE, o
+	// período e a cidade de referência de cada ponto, nos parâmetros do WSDL.
 	if p := f.params["sgrRelHistViagem"]; p["cdVeic"] != "1356075" || p["cdViag"] != "37794393" || p["DtInicial"] != "2026-10-29T08:00:00" ||
-		p["DtFinal"] == "" || p["Cidade"] != "false" || p["cdCarreta1"] != "0" || p["cdtransp"] != "0" || p["cdcliente"] != "4321" {
+		p["DtFinal"] == "" || p["Cidade"] != "true" || p["PtoApoio"] != "false" || p["PtoRef"] != "false" || p["cdCarreta1"] != "0" || p["cdtransp"] != "0" || p["cdcliente"] != "4321" {
 		t.Errorf("parâmetros da trilha: %v", p)
 	}
 	if p := f.params["sgrConsultaVeic"]; p["nrplaca"] != "ABC1D23" || p["cdpaisorigem"] != "1" {
@@ -299,6 +300,32 @@ func TestSituacaoDaAE(t *testing.T) {
 	}
 	if _, err := c.SituacaoDaAE(ctx, "AE001"); err == nil {
 		t.Error("AE não numérica aceita")
+	}
+}
+
+// A cidade de referência sai do texto da posição, nos formatos que a
+// OpenTech devolve em produção.
+func TestCidadeReferencia(t *testing.T) {
+	for _, c := range []struct{ texto, quer string }{
+		{"MIGUEL ANTONIO DE OLIVEIRA AMPERE M E - AMPERE/PR À UMA DISTÂNCIA DE 3,381 KM", "AMPERE/PR"},
+		{"1639 - NOVA ERA/MG À UMA DISTÂNCIA DE 1,463 KM (S)", "NOVA ERA/MG"},                       // sgrRelHistViagem, Cidade
+		{"ESTADO DE MINAS - ENTREGA - NOVA ERA/MG À UMA DISTÂNCIA DE 0,072 KM (NO)", "NOVA ERA/MG"}, // ponto de apoio
+		{"1757 - RIBEIRAO DAS NEVES/MG À UMA DISTÂNCIA DE 8,555 KM (S)", "RIBEIRAO DAS NEVES/MG"},
+		// sgrRetornaDocumentosReferenciaTempo: em minúsculas, com barras no nome do ponto.
+		{"POSTO MASUT / TREVÃO / SHELL - RONDONOPOLIS/MT à uma distância de 0,434 km's (L)", "RONDONOPOLIS/MT"},
+		{"A P MARAJO (VARZEA GRANDE) - VARZEA GRANDE/MT à uma distância de 0,014 km's (NO)", "VARZEA GRANDE/MT"},
+		{"5302 - GUAJARÁ-MIRIM/RO À UMA DISTÂNCIA DE 0,9 KM (L)", "GUAJARÁ-MIRIM/RO"}, // hífen no nome da cidade
+		{"  2201 -  são   joão del rei/mg   À UMA DISTÂNCIA DE 1 KM", "SÃO JOÃO DEL REI/MG"},
+		{"NOVA ERA/MG", "NOVA ERA/MG"},
+		// Sem cidade: o nome do cliente, texto vazio, UF que não existe, número no lugar da cidade.
+		{"MINERVA S.A", ""},
+		{"", ""},
+		{"1639 - NOVA ERA/XX À UMA DISTÂNCIA DE 1,463 KM (S)", ""},
+		{"1639/MG À UMA DISTÂNCIA DE 1 KM", ""},
+	} {
+		if got := CidadeReferencia(c.texto); got != c.quer {
+			t.Errorf("CidadeReferencia(%q) = %q, quer %q", c.texto, got, c.quer)
+		}
 	}
 }
 
