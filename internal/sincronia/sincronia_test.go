@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,7 +28,16 @@ type fonteFalsa struct {
 	chegadas  []opentech.ChegadaSaida
 	restantes []opentech.Restante
 	pedidos   []string // AEs detalhadas
-	placas    []string // placas consultadas para chegada e saída
+	mu        sync.Mutex
+	placas    []string // placas consultadas para chegada e saída (em paralelo)
+}
+
+// consultadas: as placas pedidas, em ordem (as chamadas correm em paralelo).
+func (f *fonteFalsa) consultadas() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sort.Strings(f.placas)
+	return strings.Join(f.placas, ",")
 }
 
 func (f *fonteFalsa) RelacaoAEs(context.Context, time.Time, time.Time) ([]opentech.AEResumo, error) {
@@ -44,7 +54,9 @@ func (f *fonteFalsa) Entregas(context.Context, time.Time, time.Time) ([]opentech
 	return f.entregas, nil
 }
 func (f *fonteFalsa) ChegadasSaidas(_ context.Context, _, _ time.Time, placa string) ([]opentech.ChegadaSaida, error) {
+	f.mu.Lock()
 	f.placas = append(f.placas, placa)
+	f.mu.Unlock()
 	var out []opentech.ChegadaSaida
 	for _, c := range f.chegadas {
 		for _, a := range f.aes {
@@ -82,6 +94,7 @@ func TestSincronizar(t *testing.T) {
 		nota("500", "D9", "ENTREGUE/COLETADO", "NO PRAZO", "CLIENTE C", h(19, 6, 0), h(22, 8, 0)),
 		nota("600", "D7", "EM VIAGEM", "", "CLIENTE D", h(8, 6, 0), h(10, 8, 0)),
 		nota("700", "D8", "EM VIAGEM", "", "CLIENTE E", h(19, 6, 0), h(22, 8, 0)),
+		nota("800", "D10", "EM VIAGEM", "", "CLIENTE F", h(19, 6, 0), h(23, 8, 0)),
 	}, "t", "t"); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +132,7 @@ func TestSincronizar(t *testing.T) {
 			{AE: "500", Situacao: "EM ANDAMENTO", Placa: "BBB2B22", PrevInicio: h(19, 6, 0), Inicio: h(19, 7, 0)},
 			{AE: "600", Situacao: "CONCLUÍDO", Placa: "CCC3C33", PrevInicio: h(8, 6, 0), Inicio: h(8, 7, 0)},
 			{AE: "700", Situacao: "EM ANDAMENTO", Placa: "DDD4D44", PrevInicio: h(19, 6, 0)},
+			{AE: "800", Situacao: "EM ANDAMENTO", Placa: "EEE5E55", PrevInicio: h(19, 6, 0), Inicio: h(19, 7, 0)},
 		},
 		detalhes: map[string]*opentech.AEDetalhe{
 			"200": {AE: "200", Motorista: "JOÃO", Placa: "ABC1D23", Documentos: []opentech.DocumentoAE{
@@ -134,6 +148,7 @@ func TestSincronizar(t *testing.T) {
 			{AE: "500", Documento: "D9", Situacao: "PENDENTE", CodSituacao: 7, Destinatario: "CLIENTE C", Prevista: h(22, 8, 0)},
 			{AE: "600", Documento: "D7", Situacao: "ENTREGUE/COLETADO", CodSituacao: 1, Destinatario: "CLIENTE D", Prevista: h(10, 8, 0), Realizada: h(10, 9, 0)},
 			{AE: "700", Documento: "D8", Situacao: "EM VIAGEM", Destinatario: "CLIENTE E", Prevista: h(22, 8, 0)},
+			{AE: "800", Documento: "D10", Situacao: "EM VIAGEM", Destinatario: "CLIENTE F", Prevista: h(23, 8, 0)},
 		},
 		chegadas: []opentech.ChegadaSaida{
 			{AE: "100", Destinatario: "CLIENTE A", Prevista: h(18, 10, 0), Chegada: h(18, 10, 20), Saida: h(18, 15, 0)},
@@ -150,15 +165,15 @@ func TestSincronizar(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(f.pedidos)
-	if r.AEs != 7 || r.Novas != 2 || r.Alteradas != 4 || r.Detalhadas != 3 || strings.Join(f.pedidos, ",") != "200,300,400" ||
+	if r.AEs != 8 || r.Novas != 2 || r.Alteradas != 5 || r.Detalhadas != 3 || strings.Join(f.pedidos, ",") != "200,300,400" ||
 		len(r.Avisos) != 1 || !strings.Contains(r.Avisos[0], "AE 300") {
 		t.Fatalf("resultado: %+v (detalhadas %v)", r, f.pedidos)
 	}
-	// Chegada e saída por placa: a AE em andamento com nota aberta e a
-	// concluída com previsão recente; a aguardando, a concluída há mais
-	// tempo (só na conferência completa), a AE sem placa e a da nota
-	// excluída ficam de fora.
-	if strings.Join(f.placas, ",") != "AAA1A11,BBB2B22" || r.Placas != 2 {
+	// Chegada e saída por placa, só de nota que já chegou ao cliente e não
+	// tem a saída: a AE em andamento e a concluída com previsão recente; a
+	// aguardando, a concluída há mais tempo (só na conferência completa), a
+	// AE sem placa, a da nota excluída e a em viagem (D10) ficam de fora.
+	if f.consultadas() != "AAA1A11,BBB2B22" || r.Placas != 2 {
 		t.Errorf("placas consultadas: %v", f.placas)
 	}
 	trips, _ := st.Trips(ctx, jun)
@@ -166,7 +181,7 @@ func TestSincronizar(t *testing.T) {
 	for _, tr := range trips {
 		por[tr.Documento] = tr
 	}
-	if len(trips) != 6 || por["D5"] != nil || por["D8"] != nil {
+	if len(trips) != 7 || por["D5"] != nil || por["D8"] != nil {
 		t.Fatalf("notas no painel: %d (cancelada? %v; excluída? %v)", len(trips), por["D5"] != nil, por["D8"] != nil)
 	}
 	d1 := por["D1"]
@@ -197,7 +212,7 @@ func TestSincronizar(t *testing.T) {
 	if d7 := por["D7"]; d7.Situacao != "ENTREGUE/COLETADO" || d7.ChegadaCliente != nil || d7.SituacaoTempoEntregaTratativa != "ATRASADA" {
 		t.Errorf("nota da AE concluída: %+v", d7)
 	}
-	if r.Texto() != "Painel: 2 nota(s) nova(s), 4 atualizada(s) (1 aviso(s))." {
+	if r.Texto() != "Painel: 2 nota(s) nova(s), 5 atualizada(s) (1 aviso(s))." {
 		t.Errorf("texto: %q", r.Texto())
 	}
 
@@ -206,7 +221,7 @@ func TestSincronizar(t *testing.T) {
 	// nota da AE 100, já com saída, não pede mais.
 	f.pedidos, f.placas = nil, nil
 	r, err = Sincronizar(ctx, st, f, agora, true)
-	if err != nil || r.Novas != 0 || r.Alteradas != 1 || strings.Join(f.pedidos, ",") != "300" || strings.Join(f.placas, ",") != "BBB2B22,CCC3C33" {
+	if err != nil || r.Novas != 0 || r.Alteradas != 1 || strings.Join(f.pedidos, ",") != "300" || f.consultadas() != "BBB2B22,CCC3C33" {
 		t.Errorf("2ª sincronização: %+v %v (detalhadas %v, placas %v)", r, err, f.pedidos, f.placas)
 	}
 	trips, _ = st.Trips(ctx, jun)
@@ -219,7 +234,7 @@ func TestSincronizar(t *testing.T) {
 	// De novo, nada mudou na OpenTech: nada gravado.
 	f.pedidos, f.placas = nil, nil
 	r, err = Sincronizar(ctx, st, f, agora, false)
-	if err != nil || r.Novas != 0 || r.Alteradas != 0 || strings.Join(f.placas, ",") != "BBB2B22" {
+	if err != nil || r.Novas != 0 || r.Alteradas != 0 || f.consultadas() != "BBB2B22" {
 		t.Errorf("3ª sincronização: %+v %v (placas %v)", r, err, f.placas)
 	}
 	m, err := st.EdicoesManuais(ctx)

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"aslam/internal/domain"
@@ -34,10 +35,13 @@ const Origem = "sincronizar_opentech"
 
 // maxDetalhes: AEs novas detalhadas por consulta (sgrRetornaAEV3, uma
 // chamada cada); as que passarem ficam para a próxima. maxPlacas: cavalos
-// com nota aberta consultados para chegada e saída (uma chamada cada).
+// consultados para chegada e saída (uma chamada cada, de 24 a 32 s em
+// produção, 31/10/2026); paralelasPlacas: quantas dessas chamadas correm
+// ao mesmo tempo.
 const (
-	maxDetalhes = 150
-	maxPlacas   = 300
+	maxDetalhes     = 150
+	maxPlacas       = 300
+	paralelasPlacas = 4
 )
 
 // Resultado de uma sincronização.
@@ -73,9 +77,12 @@ func Periodo(agora time.Time) (desde, ate time.Time) {
 
 // diasConcluida: na AE já concluída, a nota sem saída com a previsão de
 // entrega de até 3 dias atrás ainda pede chegada e saída (a última entrega,
-// registrada perto da conclusão); as mais antigas, só na conferência
-// completa.
-const diasConcluida = 3
+// registrada perto da conclusão); até 15 dias atrás (diasConferencia), só
+// na conferência completa do dia; as mais antigas, não mais.
+const (
+	diasConcluida   = 3
+	diasConferencia = 15
+)
 
 // camposManuais: as colunas que a sincronização grava numa nota existente
 // e que, alteradas à mão por um usuário, ficam como ele deixou.
@@ -172,13 +179,15 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		r.Avisos = append(r.Avisos, fmt.Sprintf("detalhe: %d AE(s) nova(s) ficaram para a próxima consulta", adiadas))
 	}
 
-	// Chegadas e saídas (uma chamada por placa): das AEs em andamento com
-	// nota nova ou sem saída; das concluídas, só as notas sem saída com a
-	// previsão recente (todas, na conferência completa). AE aguardando o
-	// início ainda não chegou a cliente nenhum.
+	// Chegadas e saídas (uma chamada por placa, a mais lenta da consulta):
+	// só das placas com nota que já chegou ao cliente na OpenTech e ainda
+	// não tem a chegada ou a saída no painel. Nota em viagem não tem chegada
+	// a buscar; AE aguardando o início não chegou a cliente nenhum. Nas AEs
+	// concluídas, só as notas com a previsão recente (na conferência
+	// completa do dia, até 15 dias).
 	var placas []string
 	vistaPlaca := map[string]bool{}
-	recente := agora.AddDate(0, 0, -diasConcluida)
+	recente, conferencia := agora.AddDate(0, 0, -diasConcluida), agora.AddDate(0, 0, -diasConferencia)
 	for _, a := range aes {
 		det := detalhes[a.AE]
 		placa := a.Placa
@@ -192,11 +201,23 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		andamento := strings.Contains(sit, "ANDAMENTO")
 		for _, doc := range documentos(a, det, porAE[a.AE]) {
 			k := domain.NormalizeDocumentKey(doc.Numero)
+			if k == "" || cancelada(doc.Situacao, doc.CodSituacao) || !chegou(doc.Situacao) {
+				continue
+			}
 			t := p.nota(k, a.AE)
-			nova := t == nil && det != nil && !manuais.Excluidos[k]
-			aberta := t != nil && t.SaidaCliente == nil &&
-				(andamento || completa || (doc.Prevista != nil && doc.Prevista.After(recente)))
-			if k != "" && !cancelada(doc.Situacao, doc.CodSituacao) && (nova || aberta) {
+			var falta bool
+			if t == nil {
+				falta = det != nil && !manuais.Excluidos[k] // nota nova
+			} else {
+				// Com a saída, a linha fica preservada; sem ela, falta a
+				// chegada ou a saída (a que ninguém mexeu à mão).
+				m := manuais.Campos[t.ID]
+				falta = t.SaidaCliente == nil && ((t.ChegadaCliente == nil && !m["chegadaCliente"]) || !m["saidaCliente"])
+				recentePrev := doc.Prevista != nil && doc.Prevista.After(recente)
+				conferir := completa && doc.Prevista != nil && doc.Prevista.After(conferencia)
+				falta = falta && (andamento || recentePrev || conferir)
+			}
+			if falta {
 				vistaPlaca[placa] = true
 				placas = append(placas, placa)
 				break
@@ -204,18 +225,29 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		}
 	}
 	r.Placas = len(placas)
+	if len(placas) > maxPlacas {
+		r.Avisos = append(r.Avisos, fmt.Sprintf("chegadas e saídas: %d placa(s) ficaram para a próxima consulta", len(placas)-maxPlacas))
+		placas = placas[:maxPlacas]
+	}
+	respostas := make([][]opentech.ChegadaSaida, len(placas))
+	falhas := make([]error, len(placas))
+	var wg sync.WaitGroup
+	vez := make(chan struct{}, paralelasPlacas)
+	for i, pl := range placas {
+		wg.Go(func() {
+			vez <- struct{}{}
+			defer func() { <-vez }()
+			respostas[i], falhas[i] = f.ChegadasSaidas(ctx, desde, ate.AddDate(0, 0, 30), pl)
+		})
+	}
+	wg.Wait()
 	var css []opentech.ChegadaSaida
 	for i, pl := range placas {
-		if i == maxPlacas {
-			r.Avisos = append(r.Avisos, fmt.Sprintf("chegadas e saídas: %d placa(s) ficaram para a próxima consulta", len(placas)-maxPlacas))
-			break
-		}
-		cs, err := f.ChegadasSaidas(ctx, desde, ate.AddDate(0, 0, 30), pl)
-		if err != nil {
-			r.Avisos = append(r.Avisos, "chegadas e saídas de "+pl+": "+err.Error())
+		if falhas[i] != nil {
+			r.Avisos = append(r.Avisos, "chegadas e saídas de "+pl+": "+falhas[i].Error())
 			continue
 		}
-		css = append(css, cs...)
+		css = append(css, respostas[i]...)
 	}
 	chegadas := indiceChegadas(css)
 
@@ -296,6 +328,14 @@ func (p painel) nota(chave, ae string) *domain.Trip {
 		return ts[0]
 	}
 	return nil
+}
+
+// chegou: a nota já passou pela chegada ao cliente na OpenTech (CHEGADA AO
+// CLIENTE, EM ENTREGA/COLETA, ENTREGUE/COLETADO): só então há chegada e
+// saída a buscar.
+func chegou(situacao string) bool {
+	s := domain.NormalizeStatus(situacao)
+	return strings.Contains(s, "CHEGADA") || strings.Contains(s, "ENTREG")
 }
 
 func cancelada(situacao string, cod int) bool {

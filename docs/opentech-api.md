@@ -175,3 +175,9 @@ O `sgrRetornaDocumentosReferenciaTempo` não substitui as chamadas por caminhão
 `sgrRetornaUltimaPosicaoVeiculo`, 6/6) e REFERENCIAPOSICAO (o mesmo texto da trilha), mas não latitude, longitude nem
 velocidade, e não vem para AE sem nota em andamento (8 de 74). O `sgrRetornaUltimaPosicaoVeiculo` também traz CIDADE e
 CDIBGE (cidade sem UF), não usados.
+
+## Lentidão da consulta (31/10/2026)
+O `sgrRelColetaseEntregas` por placa leva de 24 a 53 s (medido em produção; com um período de 8 ou 40 dias, o mesmo).
+Com ~71 placas por consulta, uma de cada vez, a sincronização do painel levava de 30 a 36 minutos (a primeira do dia,
+completa, 64 minutos), e as posições do mapa eram lidas meia hora depois do horário. Correção: só as placas com nota
+que já chegou ao cliente na OpenTech e ainda sem chegada ou saída no painel, 4 chamadas ao mesmo tempo.
