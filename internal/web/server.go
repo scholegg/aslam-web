@@ -121,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.tela("painel", ver, s.handlePainel))
 	mux.HandleFunc("GET /painel/conteudo", s.tela("painel", ver, s.handlePainelConteudo))
 	mux.HandleFunc("GET /painel/alertas", s.tela("painel", ver, s.handleAlertas))
+	mux.HandleFunc("GET /painel/consulta", s.tela("painel", total, s.handleNotifConsulta)) // o sino da última consulta à OpenTech
 	mux.HandleFunc("GET /competencias", s.tela("painel", ver, s.handleMeses))
 	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))
 	mux.HandleFunc("POST /apresentacoes", s.logado(s.handleApresentacoes))

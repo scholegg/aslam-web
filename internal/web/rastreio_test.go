@@ -216,7 +216,11 @@ func TestAvisoRastreio(t *testing.T) {
 		!strings.Contains(got, `Consulta feita: 3 AEs lidas, 1 com erro. Última posição sem atualização: 37794393, 37794394. Painel: 2 nota(s) nova(s), 5 atualizada(s).`) || !strings.Contains(got, `"id":7`) {
 		t.Errorf("aviso para quem tem o acesso: %q", got)
 	}
-	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") {
+	// O sino do painel volta a ser lido: só quem tem acesso total ao painel.
+	if !strings.Contains(got, "event: consulta") {
+		t.Errorf("sem o evento do sino para o administrador: %q", got)
+	}
+	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") || strings.Contains(got, "consulta") {
 		t.Errorf("aviso para quem não tem o acesso: %q", got)
 	}
 

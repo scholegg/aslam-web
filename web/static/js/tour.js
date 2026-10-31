@@ -85,6 +85,8 @@
             { alvo: '#btnReports', titulo: 'Relatórios', se: () => nivel('relatorios') > 0,
                 texto: 'Abre o painel analítico, com indicadores e gráficos das viagens.' },
             { alvo: '#btnMapa', titulo: 'Mapa de Entregas', texto: 'Abre o mapa com as viagens por estado e os caminhões em trânsito.' },
+            { alvo: '#notifConsulta', titulo: 'Última consulta à OpenTech', se: () => nivel('painel') >= 3,
+                texto: 'Mostra quantos registros novos a última consulta à OpenTech incluiu e quantos atualizou. O número no sino aparece a cada consulta nova e some quando você abre.' },
             { titulo: 'Viagens da OpenTech',
                 texto: 'As viagens chegam sozinhas da OpenTech a cada 40 minutos, das 05:00 às 19:00: as AEs novas entram (inclusive as que ainda não começaram a viagem) e a situação, a chegada e a saída do cliente se atualizam. As canceladas não entram.' },
             { alvo: '#btnImportDanfe', titulo: 'Importar DANFE',

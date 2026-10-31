@@ -34,11 +34,14 @@ type sseEvent struct {
 // alcance (alcanceSSE). descarga: o pedido de cadastro de Valor de Descarga
 // do Faturamento (WMS), só para quem tem acesso total em Clientes.
 // rastreio: o resumo de uma consulta à OpenTech (notificação do Windows), só
-// para quem tem o acesso "Km percorrido no trajeto".
+// para quem tem o item "AEs paradas e notificações". consulta: terminou uma
+// consulta (o sino do painel volta a ser lido), só para quem tem acesso
+// total ao painel.
 type sseMsg struct {
 	completo, recarga []byte
 	descarga          bool
 	rastreio          []byte
+	consulta          bool
 }
 
 // Alcance de uma conexão de tempo real nas alterações do painel.
@@ -101,6 +104,19 @@ func (h *Hub) AvisarDescarga() {
 	for ch := range h.subs {
 		select {
 		case ch <- sseMsg{descarga: true}:
+		default:
+		}
+	}
+	h.mu.Unlock()
+}
+
+// AvisarConsulta: terminou uma consulta à OpenTech; o sino do painel volta
+// a ser lido.
+func (h *Hub) AvisarConsulta() {
+	h.mu.Lock()
+	for ch := range h.subs {
+		select {
+		case ch <- sseMsg{consulta: true}:
 		default:
 		}
 	}
@@ -254,6 +270,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	alcance := alcanceSSE(userOf(r))
 	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
 	veKm := userOf(r).Pode("mapa_paradas", store.Visualizacao)
+	veConsulta := userOf(r).Pode("painel", store.AcessoTotal)
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -267,6 +284,13 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			if m.descarga {
 				if cadastraDescarga {
 					fmt.Fprint(w, "event: descarga\ndata: {}\n\n")
+					fl.Flush()
+				}
+				continue
+			}
+			if m.consulta {
+				if veConsulta {
+					fmt.Fprint(w, "event: consulta\ndata: {}\n\n")
 					fl.Flush()
 				}
 				continue
@@ -298,6 +322,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			alcance = alcanceSSE(u)
 			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
 			veKm = u.Pode("mapa_paradas", store.Visualizacao)
+			veConsulta = u.Pode("painel", store.AcessoTotal)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

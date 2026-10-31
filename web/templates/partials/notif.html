@@ -1,0 +1,19 @@
+{{/* Sino da última consulta à OpenTech no cabeçalho do painel (acesso total). */}}
+{{define "painel_consulta_slot"}}<div id="notifConsulta" hx-get="/painel/consulta" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}
+
+{{define "painel_consulta"}}{{with .Data}}
+<div class="relative notif" data-menu id="notifConsulta" data-consulta="{{.ID}}" data-total="{{.Total}}" hx-get="/painel/consulta" hx-trigger="atualizar" hx-swap="outerHTML">
+    <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="Última consulta à OpenTech" aria-label="Notificação da última consulta à OpenTech">{{icon "sino"}}<span class="notif-badge" data-notif-badge hidden></span></button>
+    <div class="menu notif-menu" data-menu-panel hidden>
+        <div class="notif-tit">Última consulta à OpenTech</div>
+        {{if .Tem}}
+        <div class="notif-em">{{.Em}}</div>
+        {{if .Erro}}<div class="notif-erro">O painel não foi atualizado nesta consulta: {{.Erro}}</div>
+        {{else}}
+        <div class="notif-linha"><b>{{.Novas}}</b> {{if eq .Novas 1}}registro novo incluído{{else}}registros novos incluídos{{end}}</div>
+        <div class="notif-linha"><b>{{.Alteradas}}</b> {{if eq .Alteradas 1}}registro atualizado{{else}}registros atualizados{{end}}</div>
+        {{end}}
+        {{else}}<div class="notif-em">Nenhuma consulta feita ainda.</div>{{end}}
+    </div>
+</div>
+{{end}}{{end}}

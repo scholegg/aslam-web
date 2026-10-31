@@ -84,7 +84,7 @@ type Coletor struct {
 	logf       func(string, ...any)
 	agora      func() time.Time
 	aoTerminar func(Resumo)
-	antes      func(context.Context) (string, error)
+	antes      func(context.Context) (ResumoPainel, error)
 	mu         sync.Mutex // uma consulta por vez
 
 	pmu      sync.Mutex         // a pausa
@@ -107,11 +107,18 @@ func (c *Coletor) ComJanela(j Janela) *Coletor { c.janela = j; return c }
 // falhou), para o aviso nos navegadores.
 func (c *Coletor) AoTerminar(fn func(Resumo)) { c.aoTerminar = fn }
 
+// ResumoPainel: o resultado da sincronização do painel na consulta.
+type ResumoPainel struct {
+	Texto            string // "Painel: 2 nota(s) nova(s), 1 atualizada(s)."
+	Novas, Alteradas int
+}
+
 // AntesDeLer: fn roda no começo de cada consulta, antes de ler as AEs do
 // painel (a sincronização do painel com a OpenTech: as AEs novas já entram
-// na leitura das posições). O texto vai no resumo; erro vira aviso e a
-// leitura das posições continua.
-func (c *Coletor) AntesDeLer(fn func(context.Context) (string, error)) { c.antes = fn }
+// na leitura das posições). O texto vai no resumo e o resultado fica
+// gravado na consulta (o botão de notificação do painel); erro vira aviso
+// e a leitura das posições continua.
+func (c *Coletor) AntesDeLer(fn func(context.Context) (ResumoPainel, error)) { c.antes = fn }
 
 // Intervalo entre as consultas.
 func (c *Coletor) Intervalo() time.Duration { return c.intervalo }
@@ -317,14 +324,15 @@ type Resumo struct {
 func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	painel := ""
+	var painel ResumoPainel
+	erroPainel := ""
 	if c.antes != nil {
-		txt, err := c.antes(ctx)
+		p, err := c.antes(ctx)
 		if err != nil {
 			c.logf("rastreio: painel pela OpenTech: %v", err)
-			txt = "Painel: a sincronização com a OpenTech falhou (" + err.Error() + ")."
+			p.Texto, erroPainel = "Painel: a sincronização com a OpenTech falhou ("+err.Error()+").", err.Error()
 		}
-		painel = txt
+		painel = p
 	}
 	aes, err := c.aes(ctx)
 	if err != nil {
@@ -335,7 +343,12 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &Resumo{Consulta: id, Em: inicio, Painel: painel}
+	if c.antes != nil {
+		if err := c.b.GravarPainel(context.WithoutCancel(ctx), id, painel, erroPainel); err != nil {
+			return nil, err
+		}
+	}
+	res := &Resumo{Consulta: id, Em: inicio, Painel: painel.Texto}
 	// As viagens em andamento na OpenTech (uma chamada): só elas são lidas.
 	// Sem a lista (erro da OpenTech), todas as do painel, como antes.
 	andamento, errAndamento := c.fonte.AEsEmAndamento(ctx)

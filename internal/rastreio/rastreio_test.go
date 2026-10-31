@@ -429,18 +429,37 @@ func TestColetorAntesDeLer(t *testing.T) {
 	f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{"100": true}}
 	var aes []AE
 	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return aes, nil }, 0, t.Logf)
-	c.AntesDeLer(func(context.Context) (string, error) {
+	if p, err := b.UltimoPainel(ctx); err != nil || p != nil {
+		t.Fatalf("painel antes de consultar: %+v %v", p, err)
+	}
+	c.AntesDeLer(func(context.Context) (ResumoPainel, error) {
 		aes = []AE{{Numero: "100", Placa: "ABC1D23", Inicio: domain.Now().Add(-time.Hour)}}
-		return "Painel: 1 nota(s) nova(s), 0 atualizada(s).", nil
+		return ResumoPainel{Texto: "Painel: 1 nota(s) nova(s), 3 atualizada(s).", Novas: 1, Alteradas: 3}, nil
 	})
 	r, err := c.Consultar(ctx)
-	if err != nil || r.AEs != 1 || r.Painel != "Painel: 1 nota(s) nova(s), 0 atualizada(s)." {
+	if err != nil || r.AEs != 1 || r.Painel != "Painel: 1 nota(s) nova(s), 3 atualizada(s)." {
 		t.Fatalf("consulta: %+v %v", r, err)
 	}
-	c.AntesDeLer(func(context.Context) (string, error) { return "", errors.New("relação de AEs: fora do ar") })
+	// O resultado fica gravado na consulta (o botão de notificação do painel).
+	if p, err := b.UltimoPainel(ctx); err != nil || p == nil || p.ID != r.Consulta || p.Novas != 1 || p.Alteradas != 3 || p.Erro != "" || p.Em.IsZero() {
+		t.Errorf("painel da consulta: %+v %v", p, err)
+	}
+	c.AntesDeLer(func(context.Context) (ResumoPainel, error) {
+		return ResumoPainel{}, errors.New("relação de AEs: fora do ar")
+	})
 	r, err = c.Consultar(ctx)
 	if err != nil || r.AEs != 1 || !strings.Contains(r.Painel, "falhou (relação de AEs: fora do ar)") {
 		t.Errorf("sincronização com erro: %+v %v", r, err)
+	}
+	if p, _ := b.UltimoPainel(ctx); p == nil || p.ID != r.Consulta || p.Erro != "relação de AEs: fora do ar" || p.Novas != 0 {
+		t.Errorf("painel da consulta com erro: %+v", p)
+	}
+	// Consulta sem a sincronização (CLI antiga, testes): não conta.
+	c.AntesDeLer(nil)
+	if r2, _ := c.Consultar(ctx); r2 != nil {
+		if p, _ := b.UltimoPainel(ctx); p == nil || p.ID != r.Consulta {
+			t.Errorf("consulta sem sincronização virou a última do painel: %+v", p)
+		}
 	}
 }
 

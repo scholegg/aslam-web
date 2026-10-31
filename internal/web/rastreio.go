@@ -60,8 +60,10 @@ type avisoRastreio struct {
 }
 
 // AvisarRastreio manda o resumo da consulta às abas abertas de quem tem o
-// item "AEs paradas e notificações"; o navegador mostra a notificação.
+// item "AEs paradas e notificações" (o navegador mostra a notificação) e
+// avisa o sino do painel de quem tem acesso total.
 func (s *Server) AvisarRastreio(r rastreio.Resumo) {
+	s.hub.AvisarConsulta()
 	a := avisoRastreio{ID: r.Consulta, Titulo: "Rastreio OpenTech · " + r.Em.In(domain.Loc).Format("15:04")}
 	switch {
 	case r.Falha != "" && r.AEs == 0:

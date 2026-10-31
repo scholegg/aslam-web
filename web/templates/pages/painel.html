@@ -15,6 +15,7 @@
             <button type="button" class="icon-btn" id="navCalendar" title="Meses" aria-label="Meses">{{icon "calendar"}}</button>
             <a class="icon-btn" id="btnReports" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>
             {{if .User.Pode "mapa" 1}}<a class="icon-btn" id="btnMapa" href="/mapa" title="Mapa de Entregas" aria-label="Mapa de Entregas">{{icon "mapa"}}</a>{{end}}
+            {{if .User.Pode "painel" 3}}{{template "painel_consulta_slot"}}{{end}}
             {{template "usermenu" .}}
         </div>
     </header>

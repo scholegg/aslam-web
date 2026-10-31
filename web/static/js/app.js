@@ -347,6 +347,31 @@
     }
 
     // ─────────────────────────────────────────────────────────
+    //  SINO DA ÚLTIMA CONSULTA À OPENTECH (painel, acesso total): o número
+    //  (novos + atualizados) aparece até a pessoa abrir, por navegador.
+    // ─────────────────────────────────────────────────────────
+    const CONSULTA_VISTA = 'aslam-consulta-vista';
+    function marcarSino() {
+        const el = $('#notifConsulta[data-consulta]');
+        if (!el) return;
+        let vista = '';
+        try { vista = localStorage.getItem(CONSULTA_VISTA) || ''; } catch (e) { }
+        const total = Number(el.dataset.total || 0);
+        const badge = $('[data-notif-badge]', el);
+        if (!badge) return;
+        badge.textContent = total > 99 ? '99+' : String(total);
+        badge.hidden = !(total > 0 && el.dataset.consulta !== '0' && el.dataset.consulta !== vista);
+    }
+    document.addEventListener('htmx:afterSettle', marcarSino);
+    document.addEventListener('click', e => {
+        const el = e.target.closest && e.target.closest('#notifConsulta[data-consulta]');
+        if (!el || !e.target.closest('[data-menu-toggle]')) return;
+        try { localStorage.setItem(CONSULTA_VISTA, el.dataset.consulta); } catch (err) { }
+        const badge = $('[data-notif-badge]', el);
+        if (badge) badge.hidden = true;
+    });
+
+    // ─────────────────────────────────────────────────────────
     //  MENU DO USUÁRIO
     // ─────────────────────────────────────────────────────────
     document.addEventListener('click', e => {
@@ -390,6 +415,12 @@
         // Terminou uma consulta à OpenTech (só chega a quem tem o acesso
         // "Km percorrido no trajeto"): notificação do sistema.
         es.addEventListener('rastreio', ev => notificarRastreio(ev.data));
+        // Terminou uma consulta (só chega a quem tem acesso total ao
+        // painel): o sino da última consulta volta a ser lido.
+        es.addEventListener('consulta', () => {
+            const el = $('#notifConsulta');
+            if (el && window.htmx) htmx.trigger(el, 'atualizar');
+        });
         es.addEventListener('mudanca', ev => {
             let data;
             try { data = JSON.parse(ev.data); } catch (err) { return; }

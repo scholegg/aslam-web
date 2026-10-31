@@ -224,6 +224,41 @@ func (b *Banco) GravarPausa(ctx context.Context, p Pausa) error {
 	return err
 }
 
+// ConsultaPainel: o resultado da sincronização do painel numa consulta.
+type ConsultaPainel struct {
+	ID               int64
+	Em               time.Time
+	Novas, Alteradas int
+	Erro             string // a sincronização falhou
+}
+
+// GravarPainel grava o resultado da sincronização do painel na consulta.
+func (b *Banco) GravarPainel(ctx context.Context, id int64, p ResumoPainel, erro string) error {
+	_, err := b.w.ExecContext(ctx, "UPDATE consultas SET painel_novas = ?, painel_alteradas = ?, painel_erro = ? WHERE id = ?", p.Novas, p.Alteradas, erro, id)
+	return err
+}
+
+// UltimoPainel: a consulta mais recente que sincronizou o painel (nil se
+// nenhuma).
+func (b *Banco) UltimoPainel(ctx context.Context) (*ConsultaPainel, error) {
+	var (
+		c        ConsultaPainel
+		em       string
+		nov, alt sql.NullInt64
+	)
+	err := b.r.QueryRowContext(ctx, `SELECT id, iniciada_em, painel_novas, painel_alteradas, painel_erro FROM consultas
+		WHERE painel_novas IS NOT NULL OR painel_erro <> '' ORDER BY id DESC LIMIT 1`).Scan(&c.ID, &em, &nov, &alt, &c.Erro)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.Em, _ = parseHora(em)
+	c.Novas, c.Alteradas = int(nov.Int64), int(alt.Int64)
+	return &c, nil
+}
+
 // UltimaConsulta: o início da consulta mais recente (zero se nunca houve).
 func (b *Banco) UltimaConsulta(ctx context.Context) (time.Time, error) {
 	var s sql.NullString

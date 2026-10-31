@@ -629,12 +629,12 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 	ot := opentech.Novo(cfg)
 	col := rastreio.NovoColetor(rb, ot, rastreio.AEsDoPainel(st), intervalo, logf).ComJanela(janela)
 	var conferidoEm string // dia da última sincronização completa
-	col.AntesDeLer(func(ctx context.Context) (string, error) {
+	col.AntesDeLer(func(ctx context.Context) (rastreio.ResumoPainel, error) {
 		agora := domain.Now()
 		dia := agora.In(domain.Loc).Format("2006-01-02")
 		r, err := sincronia.Sincronizar(ctx, st, ot, agora, dia != conferidoEm)
 		if r == nil {
-			return "", err
+			return rastreio.ResumoPainel{}, err
 		}
 		if err == nil {
 			conferidoEm = dia
@@ -642,7 +642,7 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 		for _, a := range r.Avisos {
 			logf("painel pela OpenTech: %s", a)
 		}
-		return r.Texto(), err
+		return rastreio.ResumoPainel{Texto: r.Texto(), Novas: r.Novas, Alteradas: r.Alteradas}, err
 	})
 	return ot, col, nil
 }
