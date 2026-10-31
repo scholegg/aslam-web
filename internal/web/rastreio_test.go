@@ -88,8 +88,8 @@ func TestMapaKm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	km2, resta := 1300.0, 412.3
-	gravar(id, "37794393", rastreio.Leitura{Placa: "ABC1D23", KmPercorrido: &km2, KmRestante: &resta})
+	km2, resta, vel := 1300.0, 412.3, 71.6
+	gravar(id, "37794393", rastreio.Leitura{Placa: "ABC1D23", KmPercorrido: &km2, KmRestante: &resta, Velocidade: &vel})
 	gravar(id, "37794395", rastreio.Leitura{})
 
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
@@ -99,10 +99,14 @@ func TestMapaKm(t *testing.T) {
 		!strings.Contains(b, "Km: ainda sem leitura da OpenTech") {
 		t.Error("o administrador não vê os km nos cards do mapa")
 	}
-	// Só o km restante: nem os outros km nem as AEs paradas.
+	// Só o km restante e a velocidade: nem os outros km nem as AEs paradas
+	// (a velocidade é item próprio: o administrador não a tem marcada).
+	if strings.Contains(b, "Velocidade <b>") {
+		t.Error("velocidade sem o item marcado")
+	}
 	res := a.usuario("res", "senha-de-teste-1", store.PerfilVisualizacao)
-	a.itensMapa(res, "mapa_km_restante")
-	if b := a.req(&res, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "<span>Km restante <b>412,3 km</b></span>") ||
+	a.itensMapa(res, "mapa_km_restante", "mapa_velocidade")
+	if b := a.req(&res, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "<span>Km restante <b>412,3 km</b></span><span>Velocidade <b>72 km/h</b></span>") ||
 		strings.Contains(b, "Km percorrido <b>") || strings.Contains(b, "Km calculado <b>") || strings.Contains(b, "mpa-paradas") {
 		t.Error("quem só tem o km restante vê outro km ou as AEs paradas")
 	}

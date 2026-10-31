@@ -51,9 +51,13 @@ type Cliente struct {
 	vmu   sync.Mutex
 	veics map[string]int // placa → código do veículo (sgrConsultaVeic)
 
+	// As respostas em lote que a sincronização do painel e o rastreio usam
+	// na mesma consulta (validadeLote).
 	rmu         sync.Mutex
 	restantes   []Restante // a última resposta do sgrRetornaDocumentosReferenciaTempo
 	restantesEm time.Time
+	relacao     []AEResumo // a última relação de AEs (RelacaoAEs)
+	relacaoEm   time.Time
 }
 
 // Novo monta o cliente (não conecta: o login acontece na primeira chamada).
@@ -460,13 +464,15 @@ const (
 	AECancelada   = 3
 )
 
-// SituacaoAE: a situação da AE, o fim e a ignição do veículo
-// (sgrRetornaAEV3, tabela sgrViagem).
+// SituacaoAE: a situação da AE, o fim, a ignição do veículo, o cavalo e o
+// km percorrido (sgrRetornaAEV3, tabela sgrViagem).
 type SituacaoAE struct {
-	Codigo    int
-	Descricao string
-	Fim       *time.Time
-	Ignicao   string // "Ligado", "Desligado"... (vazio: não informada)
+	Codigo       int
+	Descricao    string
+	Fim          *time.Time
+	Ignicao      string   // "Ligado", "Desligado"... (vazio: não informada)
+	Placa        string   // NRPLACACAVALO
+	KmPercorrido *float64 // vlKMPercorrido (fora da documentação), em km: o do sgrRetornaQuilometragemVeiculo da AE, arredondado a 10 m
 }
 
 // SituacaoDaAE consulta a AE na OpenTech (sgrRetornaAEV3).
@@ -491,9 +497,12 @@ func (c *Cliente) SituacaoDaAE(ctx context.Context, ae string) (*SituacaoAE, err
 	if err != nil {
 		return nil, &Erro{"sgrRetornaAEV3", "AE " + ae + " sem situação"}
 	}
-	s := &SituacaoAE{Codigo: cod, Descricao: l["DSFLSITUACAO"], Ignicao: l["DSIGNICAO"]}
+	s := &SituacaoAE{Codigo: cod, Descricao: l["DSFLSITUACAO"], Ignicao: l["DSIGNICAO"], Placa: Placa(l["NRPLACACAVALO"])}
 	if fim, ok := Data(l["DTFIM"]); ok {
 		s.Fim = &fim
+	}
+	if km, ok := numero(l["VLKMPERCORRIDO"]); ok {
+		s.KmPercorrido = &km
 	}
 	if s.Ignicao == "" {
 		switch l["FLIGNICAO"] {
@@ -506,11 +515,26 @@ func (c *Cliente) SituacaoDaAE(ctx context.Context, ae string) (*SituacaoAE, err
 	return s, nil
 }
 
-// AEsEmAndamento: as AEs em andamento na OpenTech, numa chamada
+// AEsEmAndamento: as AEs em andamento na OpenTech. Com a relação de AEs da
+// sincronização do painel desta consulta (RelacaoAEs, que traz a situação de
+// cada uma), sem chamada; senão, numa chamada
 // (sgrRelRelacaoAutorizacaoEmbarqueV2 só com flAndamento; a previsão de
 // início entre 180 dias atrás e 30 dias à frente). Em produção, todas as que
-// a lista traz estão em andamento no sgrRetornaAEV3.
+// a lista traz estão em andamento no sgrRetornaAEV3, e as duas listas
+// trouxeram as mesmas 74 AEs (31/10/2026).
 func (c *Cliente) AEsEmAndamento(ctx context.Context) (map[string]bool, error) {
+	c.rmu.Lock()
+	rel, em := c.relacao, c.relacaoEm
+	c.rmu.Unlock()
+	if rel != nil && time.Since(em) < validadeLote {
+		out := map[string]bool{}
+		for _, a := range rel {
+			if strings.Contains(strings.ToUpper(a.Situacao), "ANDAMENTO") {
+				out[a.AE] = true
+			}
+		}
+		return out, nil
+	}
 	agora := domain.Now()
 	ls, err := c.consultar(ctx, "sgrRelRelacaoAutorizacaoEmbarqueV2", Param{"nrAE", 0}, Param{"cdCidadeOrigem", 0}, Param{"cdCidadeDestino", 0},
 		Param{"cdMot1", 0}, Param{"cdCavalo", 0}, Param{"cdCarreta1", 0}, Param{"cdCarreta2", 0},

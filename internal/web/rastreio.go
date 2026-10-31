@@ -104,17 +104,18 @@ var emTransito = map[string]bool{string(domain.StEmViagem): true, string(domain.
 
 // kmVisiveis: o que o usuário vê do rastreio no mapa (Administração do
 // Mapa).
-type kmVisiveis struct{ Percorrido, Calculado, Restante, Paradas bool }
+type kmVisiveis struct{ Percorrido, Calculado, Restante, Velocidade, Paradas bool }
 
-func (k kmVisiveis) algum() bool   { return k.Percorrido || k.Calculado || k.Restante || k.Paradas }
-func (k kmVisiveis) algumKm() bool { return k.Percorrido || k.Calculado || k.Restante }
+func (k kmVisiveis) algum() bool   { return k.algumKm() || k.Paradas }
+func (k kmVisiveis) algumKm() bool { return k.Percorrido || k.Calculado || k.Restante || k.Velocidade }
 
-// mapaKm: os km no balão do caminhão, só os tipos que o usuário vê.
+// mapaKm: os km e a velocidade no balão do caminhão, só o que o usuário vê.
 type mapaKm struct {
-	VePercorrido, VeCalculado, VeRestante bool
-	Percorrido, Calculado, Restante       string // "1.234,5 km" (vazio: sem valor)
-	Em                                    string // horário da leitura ("29/10 14:20")
-	Sem                                   bool   // AE ainda sem leitura
+	VePercorrido, VeCalculado, VeRestante, VeVelocidade bool
+	Percorrido, Calculado, Restante                     string // "1.234,5 km" (vazio: sem valor)
+	Velocidade                                          string // "72 km/h" (vazio: sem valor)
+	Em                                                  string // horário da leitura ("29/10 14:20")
+	Sem                                                 bool   // AE ainda sem leitura
 }
 
 // mapaParada: AE cuja Última posição (OpenTech) ficou com o mesmo horário
@@ -153,10 +154,13 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView, ve kmVisiveis) er
 		return nil
 	}
 	for ae, mvs := range porAE {
-		km := &mapaKm{VePercorrido: ve.Percorrido, VeCalculado: ve.Calculado, VeRestante: ve.Restante, Sem: true}
+		km := &mapaKm{VePercorrido: ve.Percorrido, VeCalculado: ve.Calculado, VeRestante: ve.Restante, VeVelocidade: ve.Velocidade, Sem: true}
 		if l, ok := ls[ae]; ok {
 			km.Sem, km.Em = false, domain.FmtDate(&l.LidaEm)
 			km.Percorrido, km.Calculado, km.Restante = fmtKm(l.KmPercorrido), fmtKm(l.KmCalculado), fmtKm(l.KmRestante)
+			if l.Velocidade != nil {
+				km.Velocidade = domain.FormatNumberBR(*l.Velocidade, 0) + " km/h"
+			}
 		}
 		for _, mv := range mvs {
 			mv.Km = km

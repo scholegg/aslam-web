@@ -160,7 +160,8 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				`<NRCGCCPF>44077378000169</NRCGCCPF><DTPREVISTA>2026-10-21T08:00:00-03:00</DTPREVISTA><DTREALIZADA>2026-10-21T11:51:40.5-03:00</DTREALIZADA></sgrDocumentos>`+
 				`<sgrDocumentos><NRDOC>202889</NRDOC><FLSITUACAO>4</FLSITUACAO><DSSITUACAO>EM VIAGEM</DSSITUACAO><DSNOMECID>CABO FRIO/RJ</DSNOMECID></sgrDocumentos>`, "", ""))
 		case "37794394":
-			io.WriteString(w, resposta(metodo, `<sgrViagem><CDVIAG>37794394</CDVIAG><FLSITUACAO>1</FLSITUACAO><DSFLSITUACAO>Em andamento</DSFLSITUACAO><FLIGNICAO>1</FLIGNICAO></sgrViagem>`, "", ""))
+			io.WriteString(w, resposta(metodo, `<sgrViagem><CDVIAG>37794394</CDVIAG><FLSITUACAO>1</FLSITUACAO><DSFLSITUACAO>Em andamento</DSFLSITUACAO><FLIGNICAO>1</FLIGNICAO>`+
+				`<NRPLACACAVALO>RYW9C28   </NRPLACACAVALO><vlKMPercorrido>2342.19</vlKMPercorrido></sgrViagem>`, "", ""))
 		default:
 			io.WriteString(w, resposta(metodo, "", "Autorização de Embarque não encontrada!", ""))
 		}
@@ -323,7 +324,12 @@ func TestSituacaoDaAE(t *testing.T) {
 	if f.params["sgrRetornaAEV3"]["cdviag"] != "37794393" || f.params["sgrRetornaAEV3"]["cdcliente"] != "4321" {
 		t.Errorf("parâmetros: %v", f.params["sgrRetornaAEV3"])
 	}
-	if s, err := c.SituacaoDaAE(ctx, "37794394"); err != nil || s.Codigo != AEEmAndamento || s.Fim != nil || s.Ignicao != "Ligado" {
+	if s.KmPercorrido != nil || s.Placa != "" {
+		t.Errorf("AE sem km nem cavalo no detalhe: %+v", s)
+	}
+	// O km percorrido do detalhe (vlKMPercorrido, fora da documentação) e o cavalo.
+	if s, err := c.SituacaoDaAE(ctx, "37794394"); err != nil || s.Codigo != AEEmAndamento || s.Fim != nil || s.Ignicao != "Ligado" ||
+		s.KmPercorrido == nil || *s.KmPercorrido != 2342.19 || s.Placa != "RYW9C28" {
 		t.Errorf("AE em andamento (ignição só pelo código): %+v %v", s, err)
 	}
 	if _, err := c.SituacaoDaAE(ctx, "1"); err == nil || !strings.Contains(err.Error(), "não encontrada") {
@@ -409,6 +415,13 @@ func TestMetodosPainel(t *testing.T) {
 	}
 	if p := f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"]; p["flAguardandoIni"] != "true" || p["flConcluida"] != "true" || p["flCancelada"] != "false" || p["dtPrevInicio"] != "2026-09-01T00:00:00" {
 		t.Errorf("parâmetros da relação: %v", p)
+	}
+	// As em andamento saem da relação da sincronização, sem outra chamada.
+	f.mu.Lock()
+	delete(f.params, "sgrRelRelacaoAutorizacaoEmbarqueV2")
+	f.mu.Unlock()
+	if and, err := c.AEsEmAndamento(ctx); err != nil || len(and) != 2 || !and["37705219"] || !and["37752126"] || f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"] != nil {
+		t.Errorf("em andamento pela relação: %v %v (chamou de novo? %v)", and, err, f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"] != nil)
 	}
 	d, err := c.DetalheAE(ctx, "37705219")
 	if err != nil {

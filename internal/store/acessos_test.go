@@ -198,7 +198,7 @@ func TestItensMapa(t *testing.T) {
 	for _, it := range ItensMapa() {
 		chaves = append(chaves, it.Key)
 	}
-	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_paradas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
+	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_velocidade,mapa_paradas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
 		t.Errorf("itens do mapa: %v (novo usuário: %v)", chaves, u.Acessos)
 	}
 	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa_mi": true, "mapa_km_restante": true}); err != nil {
@@ -266,7 +266,8 @@ func TestMigracaoMIME(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !u.Pode("mapa_mi", Visualizacao) || !u.Pode("mapa_me", Visualizacao) || !u.Pode("mapa_km_percorrido", Visualizacao) || !u.Pode("mapa_km_calculado", Visualizacao) ||
-		!u.Pode("mapa_km_restante", Visualizacao) || !u.Pode("mapa_paradas", Visualizacao) || !u.Pode("mapa", Visualizacao) {
+		!u.Pode("mapa_km_restante", Visualizacao) || !u.Pode("mapa_paradas", Visualizacao) || !u.Pode("mapa", Visualizacao) ||
+		u.Pode("mapa_velocidade", Visualizacao) { // item novo: ninguém tem até ser marcado
 		t.Errorf("depois das migrações 012 e 013: %v", u.Acessos)
 	}
 }

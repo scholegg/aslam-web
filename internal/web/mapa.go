@@ -134,7 +134,7 @@ type mapaViagem struct {
 	CamUF                            string   // estado da próxima entrega (zoom do estado; sem posição nem origem, o caminhão fica nele)
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
-	Km                               *mapaKm  // os km do balão (só os tipos que o usuário vê)
+	Km                               *mapaKm  // os km e a velocidade do balão (só o que o usuário vê)
 	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
 	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
@@ -222,7 +222,7 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		v.Mercado = mi && me
 		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
-		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
+		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
 			err = s.preencherKm(r.Context(), v, k)
 		}
 	}

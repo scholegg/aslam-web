@@ -86,7 +86,7 @@
         {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
         {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
-        {{with .Km}}<div class="mpa-t-km">{{if .Sem}}Km: ainda sem leitura da OpenTech{{else}}{{if .VePercorrido}}<span>Km percorrido <b>{{or .Percorrido "—"}}</b></span>{{end}}{{if .VeCalculado}}<span>Km calculado <b>{{or .Calculado "—"}}</b></span>{{end}}{{if .VeRestante}}<span>Km restante <b>{{or .Restante "—"}}</b></span>{{end}} <small>({{.Em}})</small>{{end}}</div>{{end}}
+        {{with .Km}}<div class="mpa-t-km">{{if .Sem}}Km: ainda sem leitura da OpenTech{{else}}{{if .VePercorrido}}<span>Km percorrido <b>{{or .Percorrido "—"}}</b></span>{{end}}{{if .VeCalculado}}<span>Km calculado <b>{{or .Calculado "—"}}</b></span>{{end}}{{if .VeRestante}}<span>Km restante <b>{{or .Restante "—"}}</b></span>{{end}}{{if .VeVelocidade}}<span>Velocidade <b>{{or .Velocidade "—"}}</b></span>{{end}} <small>({{.Em}})</small>{{end}}</div>{{end}}
         {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
         <table class="mpa-t-docs">
             <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th><th>Prev. Entrega</th></tr></thead>

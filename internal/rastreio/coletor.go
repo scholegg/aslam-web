@@ -35,7 +35,6 @@ type AE struct {
 type Fonte interface {
 	FonteSituacao
 	AEsEmAndamento(ctx context.Context) (map[string]bool, error)
-	PosicaoFrota(ctx context.Context) ([]opentech.Posicao, error)
 	UltimaPosicao(ctx context.Context, placa string) (*opentech.Posicao, error)
 	Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error)
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
@@ -348,19 +347,10 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err != nil {
 		return nil, err
 	}
-	frota, errFrota := c.fonte.PosicaoFrota(ctx)
-	// O km restante até a próxima entrega de cada AE (uma chamada).
+	// O km restante até a próxima entrega de cada AE (uma chamada, a mesma
+	// resposta da sincronização do painel).
 	restantes, errRestantes := c.fonte.DistanciasRestantes(ctx)
 	proxima := ProximaEntrega(restantes)
-	porAE, porPlaca := map[string]opentech.Posicao{}, map[string]opentech.Posicao{}
-	for _, p := range frota {
-		if p.AE != "" {
-			porAE[p.AE] = p
-		}
-		if p.Placa != "" {
-			porPlaca[p.Placa] = p
-		}
-	}
 	vistas := map[string]bool{}
 	for _, ae := range aes {
 		ae.Numero = domain.AeKey(ae.Numero)
@@ -378,17 +368,27 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if ctx.Err() != nil {
 			break
 		}
+		var det *detalheAE // o sgrRetornaAEV3 da AE, uma vez por consulta
 		if errAndamento == nil {
 			if _, final := finais[ae.Numero]; andamento[ae.Numero] && final {
 				// Voltou a andar na OpenTech.
 				if err := c.b.ApagarSituacao(ctx, ae.Numero); err != nil {
 					return nil, err
 				}
-			} else if !andamento[ae.Numero] && (final || !c.emAndamento(ctx, ae.Numero)) {
-				continue
+			} else if !andamento[ae.Numero] {
+				if final {
+					continue
+				}
+				det = c.detalhe(ctx, ae.Numero)
+				if !c.emAndamento(ctx, ae.Numero, det) {
+					continue
+				}
 			}
 		}
-		erro, parada := c.lerAE(ctx, id, ae, v, porAE, porPlaca, proxima)
+		if det == nil {
+			det = c.detalhe(ctx, ae.Numero)
+		}
+		erro, parada := c.lerAE(ctx, id, ae, v, det, proxima)
 		res.AEs++
 		if parada && !ae.Entregue {
 			res.Paradas = append(res.Paradas, ae.Numero)
@@ -405,9 +405,6 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		c.logf("rastreio: viagens em andamento na OpenTech: %v (todas as AEs do painel lidas)", errAndamento)
 		msgs = append(msgs, "viagens em andamento: "+errAndamento.Error())
 	}
-	if errFrota != nil {
-		msgs = append(msgs, "posição da frota: "+errFrota.Error())
-	}
 	if errRestantes != nil {
 		msgs = append(msgs, "km restante: "+errRestantes.Error())
 	}
@@ -415,18 +412,29 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err := c.b.TerminarConsulta(context.WithoutCancel(ctx), id, c.agora(), res.AEs, msg); err != nil {
 		return res, err
 	}
-	if errFrota != nil && res.AEs > 0 && res.Erros == res.AEs {
+	if len(msgs) > 0 && res.AEs > 0 && res.Erros == res.AEs { // a OpenTech fora do ar
 		return res, errors.New(msg)
 	}
 	return res, nil
 }
 
-// emAndamento confere na OpenTech (sgrRetornaAEV3) a AE do painel que não
+// detalheAE: a resposta do sgrRetornaAEV3 de uma AE na consulta.
+type detalheAE struct {
+	s   *opentech.SituacaoAE
+	err error
+}
+
+func (c *Coletor) detalhe(ctx context.Context, ae string) *detalheAE {
+	s, err := c.fonte.SituacaoDaAE(ctx, ae)
+	return &detalheAE{s, err}
+}
+
+// emAndamento confere pelo detalhe (sgrRetornaAEV3) a AE do painel que não
 // veio na lista das em andamento. Concluída ou cancelada fica gravada e não
 // é mais lida; nova (ainda não iniciada) espera a próxima consulta. Sem a
 // situação (erro), é lida, como antes.
-func (c *Coletor) emAndamento(ctx context.Context, ae string) bool {
-	s, err := c.fonte.SituacaoDaAE(ctx, ae)
+func (c *Coletor) emAndamento(ctx context.Context, ae string, det *detalheAE) bool {
+	s, err := det.s, det.err
 	if err != nil {
 		c.logf("rastreio: situação da AE %s: %v", ae, err)
 		return true
@@ -445,17 +453,14 @@ func (c *Coletor) emAndamento(ctx context.Context, ae string) bool {
 
 // lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto) e
 // se a Última posição ficou parada.
-func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, porAE, porPlaca map[string]opentech.Posicao, restante map[string]float64) (string, bool) {
+func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, det *detalheAE, restante map[string]float64) (string, bool) {
 	agora := c.agora()
+	var erros []string
+	// O detalhe da AE (sgrRetornaAEV3, uma chamada rápida): o km percorrido
+	// e o cavalo, se o painel não tem a placa.
 	placa := opentech.Placa(ae.Placa)
-	atual, temAtual := porAE[ae.Numero]
-	if placa == "" && temAtual {
-		placa = atual.Placa
-	}
-	if !temAtual && placa != "" {
-		if p, ok := porPlaca[placa]; ok && (p.AE == "" || p.AE == ae.Numero) {
-			atual, temAtual = p, true
-		}
+	if placa == "" && det.err == nil {
+		placa = det.s.Placa
 	}
 	if v == nil {
 		v = &Viagem{AE: ae.Numero}
@@ -464,10 +469,9 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		v.Placa = placa
 	}
 	l := Leitura{AE: ae.Numero, Placa: v.Placa, LidaEm: agora}
-	var erros []string
 
-	// Última posição do veículo (sem ela, a da frota): o horário é comparado
-	// com o da leitura anterior ao gravar.
+	// Última posição do veículo: o horário é comparado com o da leitura
+	// anterior ao gravar.
 	var ultima *opentech.Posicao
 	if v.Placa != "" {
 		p, err := c.fonte.UltimaPosicao(ctx, v.Placa)
@@ -475,9 +479,6 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 			erros = append(erros, "última posição: "+err.Error())
 		}
 		ultima = p
-	}
-	if ultima == nil && temAtual {
-		ultima = &atual
 	}
 	if ultima != nil {
 		em, lat, lng := ultima.Em, ultima.Lat, ultima.Lng
@@ -511,9 +512,6 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 			}
 		}
 	}
-	if temAtual && (len(pontos) == 0 || atual.Em.After(pontos[len(pontos)-1].Em)) {
-		pontos = append(pontos, atual)
-	}
 	if v.Ultimo == nil && len(pontos) > 0 {
 		desde := pontos[0].Em // o 1º ponto sempre entra
 		v.Desde = &desde
@@ -536,9 +534,13 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		}
 	}
 
-	// Km percorrido da viagem pela OpenTech (soma de todas as linhas desta
-	// AE); o calculado sai dele, ao gravar.
-	if v.Placa != "" {
+	// Km percorrido da viagem pela OpenTech: o do detalhe da AE; sem ele, o
+	// do sgrRetornaQuilometragemVeiculo (soma das linhas desta AE, em
+	// metros; uns 4 s por chamada). O calculado sai dele, ao gravar.
+	if det.err == nil && det.s.KmPercorrido != nil {
+		km := *det.s.KmPercorrido
+		l.KmPercorrido = &km
+	} else if v.Placa != "" {
 		ini := agora.Add(-30 * 24 * time.Hour)
 		if !ae.Inicio.IsZero() {
 			ini = ae.Inicio.Add(-folgaKm)
@@ -550,7 +552,7 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 			l.KmPercorrido = &km
 		}
 	} else {
-		erros = append(erros, "sem placa no painel nem na posição da frota")
+		erros = append(erros, "sem placa no painel nem na OpenTech")
 	}
 
 	v.Encerrada = ae.Entregue

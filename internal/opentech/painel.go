@@ -51,6 +51,9 @@ func (c *Cliente) RelacaoAEs(ctx context.Context, desde, ate time.Time) ([]AERes
 		a.PrevInicio, a.Inicio = dataOuNil(l["DTPREVINIDB"]), dataOuNil(l["DTINIDB"])
 		out = append(out, a)
 	}
+	c.rmu.Lock()
+	c.relacao, c.relacaoEm = out, time.Now()
+	c.rmu.Unlock()
 	return out, nil
 }
 
@@ -177,17 +180,17 @@ type Restante struct {
 	Prevista      *time.Time
 }
 
-// validadeRestantes: a sincronização do painel e o rastreio pedem as
-// distâncias na mesma consulta; a resposta vale por esse tempo (uma
+// validadeLote: a sincronização do painel e o rastreio usam as distâncias
+// e a relação de AEs na mesma consulta; a resposta vale por esse tempo (uma
 // chamada só).
-const validadeRestantes = 3 * time.Minute
+const validadeLote = 3 * time.Minute
 
 // DistanciasRestantes: os documentos das viagens em andamento com a
 // distância restante, numa chamada.
 func (c *Cliente) DistanciasRestantes(ctx context.Context) ([]Restante, error) {
 	c.rmu.Lock()
 	defer c.rmu.Unlock()
-	if c.restantes != nil && time.Since(c.restantesEm) < validadeRestantes {
+	if c.restantes != nil && time.Since(c.restantesEm) < validadeLote {
 		return c.restantes, nil
 	}
 	ls, err := c.consultar(ctx, "sgrRetornaDocumentosReferenciaTempo")

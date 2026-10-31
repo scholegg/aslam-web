@@ -160,3 +160,18 @@ nenhuma duplicada; 156 placas na conferência completa, 71 numa consulta normal.
 - A OpenTech às vezes volta para PENDENTE a nota de uma AE concluída, com outra previsão (ex.: AE 37443364, nota 89415): o
   painel mantém a nota entregue.
 - Algumas notas vêm com texto livre no número (ex.: um CNPJ, "54.500.699/0001-88", na AE 37250133): entram como vêm.
+
+## Unificação das chamadas da consulta (31/10/2026)
+Conferido em produção, no mesmo instante, em 6 caminhões em viagem:
+
+| Mudança | Antes | Agora | Conferência |
+|---|---|---|---|
+| Km percorrido | `sgrRetornaQuilometragemVeiculo` (metros, soma das linhas da AE; ~4 s por caminhão) | `vlKMPercorrido` do `sgrRetornaAEV3` (km, 2 casas; <0,2 s); o antigo fica de reserva | 6/6 iguais (2.342.186 m = 2.342,19 km) |
+| AEs em andamento do rastreio | `sgrRelRelacaoAutorizacaoEmbarqueV2` só com flAndamento (1 chamada) | a relação da sincronização do painel, da mesma consulta (0 chamada) | as duas: as mesmas 74 AEs |
+| Posição da frota | `sgrRetornaPosicaoFrota` (1 chamada) | saiu | sempre vazia para este cliente |
+| AE fora da lista | `sgrRetornaAEV3` na conferência e de novo na leitura | um detalhe por AE na consulta | — |
+
+O `sgrRetornaDocumentosReferenciaTempo` não substitui as chamadas por caminhão: traz DATAULTIMAPOSICAO (igual à do
+`sgrRetornaUltimaPosicaoVeiculo`, 6/6) e REFERENCIAPOSICAO (o mesmo texto da trilha), mas não latitude, longitude nem
+velocidade, e não vem para AE sem nota em andamento (8 de 74). O `sgrRetornaUltimaPosicaoVeiculo` também traz CIDADE e
+CDIBGE (cidade sem UF), não usados.

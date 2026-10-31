@@ -56,7 +56,6 @@ func TestProximaEntrega(t *testing.T) {
 }
 
 type fonteFalsa struct {
-	frota      []opentech.Posicao
 	trilha     map[string][]opentech.Posicao // placa → pontos
 	km         map[string]map[string]float64 // placa → AE → km
 	erroKm     error
@@ -67,7 +66,10 @@ type fonteFalsa struct {
 	conferidas []string                     // AEs conferidas no sgrRetornaAEV3
 	trilhas    []string                     // AEs com a trilha pedida
 	restantes  []opentech.Restante
+	kmPedidos  []string // placas no sgrRetornaQuilometragemVeiculo
 }
+
+func kmp(v float64) *float64 { return &v }
 
 func (f *fonteFalsa) DistanciasRestantes(context.Context) ([]opentech.Restante, error) {
 	return f.restantes, nil
@@ -89,8 +91,6 @@ func (f *fonteFalsa) UltimaPosicao(_ context.Context, placa string) (*opentech.P
 	return f.ultima[placa], nil
 }
 
-func (f *fonteFalsa) PosicaoFrota(context.Context) ([]opentech.Posicao, error) { return f.frota, nil }
-
 func (f *fonteFalsa) Trilha(_ context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error) {
 	f.desde[placa] = desde
 	f.trilhas = append(f.trilhas, ae)
@@ -104,6 +104,7 @@ func (f *fonteFalsa) Trilha(_ context.Context, placa, ae string, desde time.Time
 }
 
 func (f *fonteFalsa) KmPercorrido(_ context.Context, placa string, _, _ time.Time) (map[string]float64, error) {
+	f.kmPedidos = append(f.kmPedidos, placa)
 	if f.erroKm != nil {
 		return nil, f.erroKm
 	}
@@ -132,21 +133,25 @@ func TestColetor(t *testing.T) {
 			comAE("100", pos(0, -23.00, -47)),
 			comAE("100", pos(20, -23.01, -47)),
 			comAE("999", pos(30, -24.00, -47)), // outra viagem do mesmo cavalo
-			comAE("100", pos(40, -23.02, -47)),
+			comAE("100", opentech.Posicao{Em: pos(40, 0, 0).Em, Lat: -23.02, Lng: -47, Referencia: "Itu/SP"}),
 		}},
-		km: map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}, "LMN2B34": {"400": 50}},
+		// AE 100: o detalhe falha, o km vem do sgrRetornaQuilometragemVeiculo;
+		// AE 400: o km vem do detalhe.
+		km:        map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}, "LMN2B34": {"400": 9999}},
+		situacoes: situacoesFalsas{"400": {Codigo: opentech.AEEmAndamento, KmPercorrido: kmp(50)}, "200": {Codigo: opentech.AEEmAndamento}},
 		restantes: []opentech.Restante{
 			{AE: "100", Documento: "N1", Km: 120, Prevista: &agora},
 			{AE: "100", Documento: "N2", Km: 480},
 		},
-		frota: []opentech.Posicao{{AE: "100", Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47, Referencia: "Itu/SP"}},
-		// Última posição só do cavalo da AE 400; a AE 100 usa a da frota.
-		ultima:    map[string]*opentech.Posicao{"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45}},
+		ultima: map[string]*opentech.Posicao{
+			"ABC1D23": {Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47},
+			"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45},
+		},
 		andamento: map[string]bool{"100": true, "200": true, "300": true, "400": true},
 	}
 	aes := []AE{
 		{Numero: "100", Placa: "ABC-1D23", Inicio: inicio},
-		{Numero: "200", Placa: "", Inicio: inicio},                        // sem placa e fora da frota
+		{Numero: "200", Placa: "", Inicio: inicio},                        // sem placa no painel nem no detalhe
 		{Numero: "300", Placa: "QQQ1A11", Inicio: inicio, Entregue: true}, // entregue antes da 1ª leitura
 		{Numero: "400", Placa: "LMN2B34", Inicio: inicio},
 	}
@@ -165,18 +170,18 @@ func TestColetor(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := ls["100"]
-	// Trilha da AE 100 (o ponto da 999 fica de fora) + a posição da frota;
-	// 1ª leitura do dia: calculado zero; restante até a próxima entrega.
+	// Trilha da AE 100 (o ponto da 999 fica de fora); 1ª leitura do dia:
+	// calculado zero; restante até a próxima entrega.
 	if l.KmCalculado == nil || *l.KmCalculado != 0 || l.KmPercorrido == nil || *l.KmPercorrido != 2.5 || l.KmRestante == nil || *l.KmRestante != 120 ||
-		l.Placa != "ABC1D23" || l.Referencia != "Itu/SP" || *l.Lat != -23.03 || l.Erro != "" {
+		l.Placa != "ABC1D23" || l.Referencia != "Itu/SP" || *l.Lat != -23.02 || l.Erro != "" {
 		t.Errorf("leitura da AE 100: %+v", l)
 	}
-	// Última posição: a do método, ou a da frota; na 1ª leitura não há com
-	// o que comparar.
+	// Última posição: a do método; na 1ª leitura não há com o que comparar.
 	if l.UltimaEm == nil || !l.UltimaEm.Equal(pos(50, 0, 0).Em) || *l.UltimaLat != -23.03 || l.UltimaParada {
-		t.Errorf("última posição da AE 100 (pela frota): %+v", l)
+		t.Errorf("última posição da AE 100: %+v", l)
 	}
-	if l4 := ls["400"]; l4.UltimaEm == nil || !l4.UltimaEm.Equal(pos(45, 0, 0).Em) || *l4.UltimaLng != -45 || l4.UltimaParada || l4.Erro != "" || l4.KmRestante != nil {
+	if l4 := ls["400"]; l4.UltimaEm == nil || !l4.UltimaEm.Equal(pos(45, 0, 0).Em) || *l4.UltimaLng != -45 || l4.UltimaParada || l4.Erro != "" || l4.KmRestante != nil ||
+		*l4.KmPercorrido != 50 || strings.Contains(strings.Join(f.kmPedidos, ","), "LMN2B34") {
 		t.Errorf("última posição da AE 400: %+v", l4)
 	}
 	if ls["200"].Erro == "" || ls["200"].KmCalculado != nil || ls["200"].KmPercorrido != nil || ls["200"].UltimaEm != nil {
@@ -194,7 +199,7 @@ func TestColetor(t *testing.T) {
 	// Entregue: última leitura e encerra.
 	agora = agora.Add(40 * time.Minute)
 	f.trilha["ABC1D23"] = append(f.trilha["ABC1D23"], comAE("100", pos(80, -23.04, -47)))
-	f.frota = nil
+	delete(f.ultima, "ABC1D23")
 	f.erroKm = errors.New("fora do ar")
 	aes[0].Entregue = true
 	r2, err := c.Consultar(ctx)
@@ -204,7 +209,7 @@ func TestColetor(t *testing.T) {
 	if len(r2.Paradas) != 1 || r2.Paradas[0] != "400" || !r2.Em.Equal(agora) {
 		t.Errorf("resumo com as AEs paradas: %+v", r2)
 	}
-	if d := f.desde["ABC1D23"]; !d.Equal(pos(50, 0, 0).Em) {
+	if d := f.desde["ABC1D23"]; !d.Equal(pos(40, 0, 0).Em) {
 		t.Errorf("2ª trilha desde o último ponto: %v", d)
 	}
 	ls, _ = b.UltimasLeituras(ctx, []string{"100", "400"})
@@ -223,7 +228,7 @@ func TestColetor(t *testing.T) {
 		t.Errorf("histórico: %+v", hist)
 	}
 	v, _ := b.Viagem(ctx, "100")
-	if !v.Encerrada || v.Pontos != 5 || v.Desde == nil || !v.Desde.Equal(pos(0, 0, 0).Em) {
+	if !v.Encerrada || v.Pontos != 4 || v.Desde == nil || !v.Desde.Equal(pos(0, 0, 0).Em) {
 		t.Errorf("viagem: %+v", v)
 	}
 
@@ -231,7 +236,7 @@ func TestColetor(t *testing.T) {
 	// e o calculado é o percorrido desde a 1ª leitura do dia (50 → 80).
 	agora = agora.Add(40 * time.Minute)
 	f.erroKm = nil
-	f.km["LMN2B34"]["400"] = 80
+	f.situacoes["400"].KmPercorrido = kmp(80)
 	f.ultima["LMN2B34"] = &opentech.Posicao{Placa: "LMN2B34", Em: pos(100, 0, 0).Em, Lat: -22.4, Lng: -45}
 	if r, _ := c.Consultar(ctx); r.AEs != 2 {
 		t.Errorf("AE encerrada lida de novo: %+v", r)
@@ -245,9 +250,9 @@ func TestColetor(t *testing.T) {
 	}
 	// No dia seguinte o calculado zera: conta da 1ª leitura do dia.
 	agora = agora.Add(24 * time.Hour)
-	f.km["LMN2B34"]["400"] = 95
+	f.situacoes["400"].KmPercorrido = kmp(95)
 	c.Consultar(ctx)
-	f.km["LMN2B34"]["400"] = 140
+	f.situacoes["400"].KmPercorrido = kmp(140)
 	agora = agora.Add(40 * time.Minute)
 	c.Consultar(ctx)
 	if h, _ := b.Leituras(ctx, "400", 2); len(h) != 2 || *h[1].KmCalculado != 0 || *h[0].KmCalculado != 45 {
@@ -265,9 +270,10 @@ func TestColetor(t *testing.T) {
 }
 
 // Só as AEs em andamento na OpenTech são lidas. A do painel fora da lista
-// é conferida uma vez: concluída ou cancelada fica gravada e não é mais
+// é conferida no detalhe: concluída ou cancelada fica gravada e não é mais
 // lida (nem conferida); nova espera a próxima consulta. Sem a lista, todas
-// são lidas.
+// são lidas. O detalhe (sgrRetornaAEV3) é pedido uma vez por AE em cada
+// consulta: o da conferência serve à leitura.
 func TestColetorEmAndamento(t *testing.T) {
 	ctx := context.Background()
 	b := abrir(t)
@@ -299,7 +305,7 @@ func TestColetorEmAndamento(t *testing.T) {
 		return r
 	}
 
-	if r := consultar(); r.AEs != 2 || strings.Join(f.trilhas, ",") != "100,500" || strings.Join(f.conferidas, ",") != "200,300,400,500" {
+	if r := consultar(); r.AEs != 2 || strings.Join(f.trilhas, ",") != "100,500" || strings.Join(f.conferidas, ",") != "100,200,300,400,500" {
 		t.Errorf("1ª consulta: %d AEs lidas (%v), conferidas %v", r.AEs, f.trilhas, f.conferidas)
 	}
 	ss, err := b.Situacoes(ctx, []string{"100", "200", "300", "400", "500"})
@@ -311,11 +317,11 @@ func TestColetorEmAndamento(t *testing.T) {
 	}
 	// 2ª: a concluída e a cancelada nem são conferidas; a nova é de novo.
 	agora = agora.Add(40 * time.Minute)
-	if consultar(); strings.Join(f.conferidas, ",") != "400,500" || strings.Join(f.trilhas, ",") != "100,500" {
+	if consultar(); strings.Join(f.conferidas, ",") != "100,400,500" || strings.Join(f.trilhas, ",") != "100,500" {
 		t.Errorf("2ª consulta: conferidas %v, lidas %v", f.conferidas, f.trilhas)
 	}
 	// 3ª: a 200 voltou a andar na OpenTech (lida, situação apagada) e a
-	// lista falha (todas lidas, sem conferir).
+	// lista falha (todas lidas, cada uma com o seu detalhe).
 	agora = agora.Add(40 * time.Minute)
 	f.andamento["200"] = true
 	if consultar(); !strings.Contains(strings.Join(f.trilhas, ","), "200") {
@@ -326,7 +332,7 @@ func TestColetorEmAndamento(t *testing.T) {
 	}
 	agora = agora.Add(40 * time.Minute)
 	f.andamento = nil
-	if r := consultar(); r.AEs != 5 || len(f.conferidas) != 0 {
+	if r := consultar(); r.AEs != 5 || strings.Join(f.conferidas, ",") != "100,200,300,400,500" {
 		t.Errorf("sem a lista: %d AEs lidas, conferidas %v", r.AEs, f.conferidas)
 	}
 }
