@@ -19,7 +19,7 @@ func TestGradeDeAcessosNaTela(t *testing.T) {
 	ctx := context.Background()
 	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
-	a.importarCSV(&adm)
+	a.importarViagem()
 	opID := strconv.FormatInt(op.u.ID, 10)
 
 	// A tela mostra a grade (só os níveis que cada tela tem) e o botão de
@@ -52,14 +52,14 @@ func TestGradeDeAcessosNaTela(t *testing.T) {
 
 	// Painel em edição: abre e grava, mas não importa.
 	b = a.req(&op, "GET", "/", "", nil).Body.String()
-	if strings.Contains(b, "Importar CSV") || strings.Contains(b, `id="formCsv"`) || !strings.Contains(b, `href="/mapa"`) {
+	if strings.Contains(b, "Importar DANFE") || strings.Contains(b, "Importar CSV") || !strings.Contains(b, `href="/mapa"`) {
 		t.Error("painel em edição com importação ou sem o mapa")
 	}
-	if rec := a.req(&op, "POST", "/importar/csv", "", map[string]string{"HX-Request": "true"}); rec.Code != http.StatusForbidden {
+	if rec := a.req(&op, "POST", "/importar/danfe", "", map[string]string{"HX-Request": "true"}); rec.Code != http.StatusForbidden {
 		t.Errorf("importar com edição: %d", rec.Code)
 	}
-	if b := a.req(&adm, "GET", "/", "", nil).Body.String(); !strings.Contains(b, "Importar CSV") {
-		t.Error("acesso total sem o Importar CSV")
+	if b := a.req(&adm, "GET", "/", "", nil).Body.String(); !strings.Contains(b, "Importar DANFE") || strings.Contains(b, "Importar CSV") {
+		t.Error("acesso total sem o Importar DANFE (ou ainda com o Importar CSV)")
 	}
 	// Os painéis flutuantes só têm o botão de gravar a partir de Edição.
 	hx := map[string]string{"HX-Request": "true"}

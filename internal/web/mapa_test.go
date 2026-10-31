@@ -1,11 +1,9 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"log"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,7 +15,6 @@ import (
 
 	"aslam/internal/domain"
 	"aslam/internal/opentech"
-	"aslam/internal/ops"
 	"aslam/internal/rastreio"
 	"aslam/internal/store"
 	webassets "aslam/web"
@@ -99,22 +96,7 @@ func TestMapa(t *testing.T) {
 		"SINOP;AE2;EM VIAGEM;ATRASADA;201;CLIENTE SP;CAJAMAR;SP;ANA;DEF4G56;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;13/06/2026 10:00;;\r\n" +
 		"SINOP;AE2;EM VIAGEM;NO PRAZO;202;CLIENTE PR;CURITIBA;Paraná;ANA;DEF4G56;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;14/06/2026 10:00;;\r\n" +
 		"MATUPA;AE3;ENTREGUE/COLETADO;NO PRAZO;301;CLIENTE SP2;JUNDIAÍ;SP;RUI;GHI7J89;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 09:00;12/06/2026 15:00\r\n"
-	var mb bytes.Buffer
-	mw := multipart.NewWriter(&mb)
-	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
-	fw.Write([]byte(csv))
-	mw.Close()
-	rec := do(adm, "POST", "/importar/csv", &mb, mw.FormDataContentType(), true)
-	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`) // hx-vals escapado no atributo
-	i := strings.Index(body, `"token":"`)
-	if rec.Code != 200 || i < 0 {
-		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
-	}
-	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
-	rec = do(adm, "POST", "/importar/csv/confirmar", strings.NewReader("token="+token+"&comp=2026-06"), "application/x-www-form-urlencoded", true)
-	if !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
-		t.Fatalf("confirmar: %s", rec.Header().Get("HX-Trigger"))
-	}
+	gravarViagensTeste(t, st, csv)
 
 	v, err := srv.buildMapa(ctx, url.Values{})
 	if err != nil {
@@ -223,7 +205,7 @@ func TestMapa(t *testing.T) {
 	}
 
 	// Visualização + Relatórios: mapa e relatórios; o resto continua fechado.
-	rec = do(vr, "GET", "/relatorios?m=2026-06", nil, "", false)
+	rec := do(vr, "GET", "/relatorios?m=2026-06", nil, "", false)
 	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `href="/mapa"`) || strings.Contains(b, "Voltar ao painel") || strings.Contains(b, "data-see-all") {
 		t.Errorf("relatórios do perfil visualização + relatórios: %d", rec.Code)
 	}
@@ -273,13 +255,7 @@ func TestMapaPontualidadeEntregues(t *testing.T) {
 	csv := cab + linha("AE1", "NO PRAZO", "101") + linha("AE2", "ATRASADA", "201") + linha("AE3", "", "301") +
 		linha("AE4", "NO PRAZO", "401") + linha("AE4", "ATRASADA", "402") + // vale a 1ª nota
 		"SINOP;AE5;EM VIAGEM;ATRASADA;501;CLIENTE;JUNDIAÍ;SP;RUI;GHI7J89;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;13/06/2026 10:00;;\r\n"
-	f, err := ops.LoadCSV([]byte(csv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ops.ImportCSV(ctx, st, store.Actor{Nome: "t"}, f, store.Comp{Ano: 2026, Mes: 6}, "p.csv"); err != nil {
-		t.Fatal(err)
-	}
+	gravarViagensTeste(t, st, csv)
 	v, err := srv.buildMapa(ctx, url.Values{})
 	if err != nil {
 		t.Fatal(err)

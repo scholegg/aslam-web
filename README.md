@@ -34,7 +34,7 @@ Para publicar:
 Tudo o que o painel antigo fazia, com as mesmas regras:
 
 - **Status por AE.** Cada viagem tem um único status, que decide os cards, os filtros e o dashboard. A ordem de prioridade é: Em atraso ou Possível atraso pelo 1º documento, depois Alerta 48h, Em viagem, Entregue e, por fim, Aguardando descarga.
-- **Importação de CSV.** Escolha do mês pela Previsão de Início, casamento por Documento, preservação de linha com Saída preenchida e Revisada = 0 nas linhas novas. Depois da importação, preenche Motivo, Local e Área e recalcula as semanas ISO pela menor data da AE.
+- **Regras da importação (agora pela OpenTech, sem CSV).** Escolha do mês pela Previsão de Início, casamento por Documento, preservação de linha com Saída preenchida e Revisada = 0 nas linhas novas. Depois de gravar, preenche Motivo, Local e Área e recalcula as semanas ISO pela menor data da AE. Veja "Painel pela OpenTech" abaixo.
 - **Importação de DANFE.** Chave de acesso, protocolo, peso bruto/líquido e pedido; pares de venda e remessa; desempate pelo mês do protocolo e pela placa; soma do peso por linha. Para quem tem acesso total em Clientes, faz também o mesmo que o botão de Administração → Clientes (CNPJ do destinatário pelo CFOP, verificação dos já cadastrados, cadastro dos novos e a janela de vendedor, representante e descarga); o resumo de Clientes vem no fim do aviso.
 - **Painéis de edição.** Datas (correção de previsão só com Revisada = 0), observações, devolução, descarga e calculadora R$/t, que grava no histórico e na Valor Dif Descarga.
 - **Painel de alertas.** Aberto pelo card Alertas 48h; o painel de atrasos do Ctrl+Alt+A foi removido.
@@ -55,7 +55,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | Sem Chegada, Data/Hora Início mostrava 01/01/1900 | Fica vazia, e a viagem conta como "Sem diárias" |
 | Importação gravava linha a linha | Transação única: ou entra tudo, ou nada muda |
 | Um operador por vez | Vários usuários; uma alteração concorrente no mesmo campo é recusada, com aviso |
-| Ctrl+N importava CSV | Ctrl+Alt+N (o navegador reserva o Ctrl+N) |
+| CSV do rastreamento importado à mão (Ctrl+N) | O painel se preenche e se atualiza sozinho pela OpenTech, a cada consulta de 40 minutos, junto com o Mapa de Entregas; a importação de CSV (botão, janela e atalho) saiu |
 | Botões de janela do Excel e Ctrl+M | Removidos (não existem no navegador) |
 | — | Exportação .xlsx por mês ou ano, no mesmo layout A:AR |
 
@@ -66,7 +66,8 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `cmd/aslam` | Executável: servidor e comandos de administração |
 | `internal/domain` | Mapa das 44 colunas (A:AR), regras de status, fórmulas, semanas ISO, formatação pt-BR |
 | `internal/store` | SQLite, migrações, usuários, sessões, auditoria, parâmetros, backup |
-| `internal/ops` | Edição, calculadora, importação de CSV e de DANFE |
+| `internal/ops` | Edição, calculadora, regras de gravação das notas (`ImportarNotas`) e importação de DANFE |
+| `internal/sincronia` | Painel pela OpenTech: notas novas e atualizadas a cada consulta do rastreio |
 | `internal/danfe` | Texto do PDF (PDFium/WASM) e parser da DANFE |
 | `internal/planilha` | Importação de planilhas (antiga ou parecida) e exportação .xlsx |
 | `internal/web` | HTTP, sessão, CSRF, SSE, painel e dashboard |
@@ -94,7 +95,7 @@ produção (pasta `amostras/`, fora do git).
 
 Peso e data/hora de autorização de cada NF, CTe do frete (por nota), Valor Descarga, Valor Dif Descarga, CTe Diárias e CTe Frete Devolução (por linha do painel) ficam num banco próprio, `fiscal.db` (`ASLAM_FISCAL_DB`; padrão: na pasta do `aslam.db`), anexado (ATTACH) às conexões do banco principal: a mesma transação grava nos dois e as telas leem como antes.
 
-- O **Documento** continua na linha do painel (vem do CSV) e é o elo: cada NF citada nele é uma nota do banco fiscal. A linha mostra a soma dos pesos (com aviso quando é parcial) e a autorização mais recente.
+- O **Documento** continua na linha do painel (vem da OpenTech) e é o elo: cada NF citada nele é uma nota do banco fiscal. A linha mostra a soma dos pesos (com aviso quando é parcial) e a autorização mais recente.
 - A **DANFE** grava nota a nota (peso, autorização e a unidade emitente lida no PDF: Matupá, Nova Canaã do Norte ou Sinop).
 - **Administração → Dados Fiscais** edita as notas e as entregas de cada mês; o **WMS** mostra as notas da AE da carga (colunas X e Y) e recebe o CTe do frete de cada nota de quem o administrador habilitar.
 - Backup diário `fiscal-AAAAMMDD-HHMMSS.db`, réplica própria no Litestream e "Backup fiscal" na administração. Restaure junto com o `aslam.db`.
@@ -118,6 +119,19 @@ O cadastro de clientes de vendas do mercado interno, num banco próprio: `client
 - **Janela de cadastro:** só os CNPJs novos abrem numa janela para o vendedor, o representante e a descarga (R$/t). O que ficar em branco é completado depois, em Editar.
 - **Tabela:** filtro em cada coluna, como o AutoFiltro de Dados completos (só esconde linhas na tela; fica na aba do navegador). Cada linha tem o botão Editar, que abre a janela do CNPJ.
 - **Acesso:** tela "Clientes" na grade de Administração → Usuários. Visualização consulta; Acesso total importa e cadastra. O modelo Administrador e quem tinha acesso total a Usuários (migração 009) recebem acesso total.
+
+## Painel pela OpenTech (sem CSV)
+
+As notas do painel vêm da OpenTech (`internal/sincronia`), no lugar do CSV do rastreamento: a cada consulta do rastreio (40 em 40 minutos, das 05:00 às 19:00), **antes** das posições e do km do Mapa de Entregas, na mesma rodada. As colunas do portal e o método de cada uma estão em `docs/opentech-api.md` ("Painel de Entregas do portal").
+
+- **Período:** as AEs com a previsão de início do 1º dia do mês anterior até 60 dias à frente, em andamento, aguardando início (inclusive as NOVAS) e concluídas; as canceladas ficam de fora (`sgrRelRelacaoAutorizacaoEmbarqueV2`, uma chamada). As notas com situação e previsão vêm do `sgrRelColetaEntregaListaEntregas` (uma chamada); a distância restante, do `sgrRetornaDocumentosReferenciaTempo` (uma chamada). Nota cancelada não entra.
+- **Nota nova:** AE que o painel não tem, ou nota que ele ainda não tem, é detalhada no `sgrRetornaAEV3` (uma chamada por AE, até 150 por consulta; o resto fica para a próxima), que traz cidade/UF do destinatário e motorista. Entra com todos os campos e Revisada = 0, no mês da Previsão de início.
+- **Chegada e saída:** `sgrRelColetaseEntregas`, **uma chamada por placa** (sem a placa, a OpenTech devolve as viagens de todos os clientes dela). São consultadas as placas das AEs em andamento com nota nova ou sem saída e as das concluídas com nota sem saída e previsão de entrega de até 3 dias atrás; a primeira consulta do dia (e a primeira depois de um reinício) confere todas as notas sem saída do período. Em 30/10/2026: 71 placas numa consulta normal, 156 na completa. A AE aguardando início não é consultada. O relatório não traz o número da nota: vale a AE, o destinatário e a previsão (ou a única chegada do destinatário, se a nota é a única dele na AE).
+- **Nota que o painel já tem:** as regras de sempre (`ops.ImportarNotas`): Início da viagem só preenche vazio; com Saída preenchida, a linha fica preservada; sem ela, Situação e Situação tempo atualizam e Chegada/Saída preenchem vazio. Nada mais da linha muda (a previsão de entrega, por exemplo, fica a do painel).
+- **O que foi feito à mão fica:** a coluna que um usuário alterou no painel ou em Dados completos (Situação, Situação tempo, Início, Chegada, Saída; pela auditoria, `editar` e `editar_tabela`) não é sobrescrita, por exemplo a tratativa de ATRASADA para NO PRAZO; a nota excluída à mão (`excluir_tabela`) não volta; e a nota entregue no painel não volta a outra situação (a OpenTech às vezes volta a nota de uma AE concluída para PENDENTE).
+- **Situação tempo entrega/tratativa:** nenhum método da OpenTech a devolve; é calculada pela regra do portal (conferida com o valor gravado no painel nas notas com chegada de fevereiro a julho: 3.241 de 3.243): com a chegada no cliente (a do painel, ou a da OpenTech; entregue sem chegada, a data realizada), até 30 minutos da previsão de entrega da OpenTech = NO PRAZO, antes = ADIANTADA, depois = ATRASADA; em viagem, previsão vencida = ATRASADA; a média que falta para chegar a tempo (distância restante ÷ horas até a previsão) acima de 25 km/h = POSSÍVEL ATRASO; senão, NO PRAZO.
+- **Destinatário:** o nome vem como na OpenTech, com uma correção: "COMPANHIA DOCAS DO ESTADO DE SÃO APULO" (erro do cadastro de lá) vira "SÃO PAULO", para o MI/ME reconhecer o mercado externo.
+- **Aviso e auditoria:** a notificação da consulta do rastreio termina com "Painel: N nota(s) nova(s), M atualizada(s)"; cada alteração vai para a auditoria como "Painel · OpenTech" (`sincronizar_opentech`, usuário "OpenTech"). Sem a relação de AEs ou o relatório de entregas, o painel não é gravado naquela consulta ("a sincronização com a OpenTech falhou"); o rastreio segue. Detalhe, chegada ou distância que falham viram aviso no log.
 
 ## Rastreio: km percorrido das AEs (OpenTech)
 

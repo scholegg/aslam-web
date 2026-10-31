@@ -53,6 +53,14 @@ func (c Comp) Prev() Comp {
 	return Comp{c.Ano, c.Mes - 1}
 }
 
+// Next: mês seguinte do calendário.
+func (c Comp) Next() Comp {
+	if c.Mes == 12 {
+		return Comp{c.Ano + 1, 1}
+	}
+	return Comp{c.Ano, c.Mes + 1}
+}
+
 // ParseComp lê "2026-06".
 func ParseComp(s string) (Comp, bool) {
 	parts := strings.SplitN(strings.TrimSpace(s), "-", 2)

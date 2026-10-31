@@ -385,3 +385,27 @@ func TestProximaConsulta(t *testing.T) {
 		t.Error("horário inválido aceito")
 	}
 }
+
+// A sincronização do painel roda no começo da consulta, antes de ler as AEs
+// (a AE que ela trouxe já é lida); o texto vai no resumo; erro vira aviso e
+// as posições são lidas mesmo assim.
+func TestColetorAntesDeLer(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{"100": true}}
+	var aes []AE
+	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return aes, nil }, 0, t.Logf)
+	c.AntesDeLer(func(context.Context) (string, error) {
+		aes = []AE{{Numero: "100", Placa: "ABC1D23", Inicio: domain.Now().Add(-time.Hour)}}
+		return "Painel: 1 nota(s) nova(s), 0 atualizada(s).", nil
+	})
+	r, err := c.Consultar(ctx)
+	if err != nil || r.AEs != 1 || r.Painel != "Painel: 1 nota(s) nova(s), 0 atualizada(s)." {
+		t.Fatalf("consulta: %+v %v", r, err)
+	}
+	c.AntesDeLer(func(context.Context) (string, error) { return "", errors.New("relação de AEs: fora do ar") })
+	r, err = c.Consultar(ctx)
+	if err != nil || r.AEs != 1 || !strings.Contains(r.Painel, "falhou (relação de AEs: fora do ar)") {
+		t.Errorf("sincronização com erro: %+v %v", r, err)
+	}
+}

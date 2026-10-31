@@ -179,7 +179,7 @@ func TestAvisoRastreio(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	em := time.Date(2026, 10, 29, 10, 20, 5, 0, domain.Loc)
-	a.srv.AvisarRastreio(rastreio.Resumo{Consulta: 7, Em: em, AEs: 3, Erros: 1, Paradas: []string{"37794393", "37794394"}})
+	a.srv.AvisarRastreio(rastreio.Resumo{Consulta: 7, Em: em, AEs: 3, Erros: 1, Paradas: []string{"37794393", "37794394"}, Painel: "Painel: 2 nota(s) nova(s), 5 atualizada(s)."})
 
 	espera := func(ch chan string, ate time.Duration) []string {
 		var out []string
@@ -198,7 +198,7 @@ func TestAvisoRastreio(t *testing.T) {
 	}
 	got := strings.Join(espera(la, 3*time.Second), "\n")
 	if !strings.Contains(got, "event: rastreio") || !strings.Contains(got, `"titulo":"Rastreio OpenTech · 10:20"`) ||
-		!strings.Contains(got, `Consulta feita: 3 AEs lidas, 1 com erro. Última posição sem atualização: 37794393, 37794394.`) || !strings.Contains(got, `"id":7`) {
+		!strings.Contains(got, `Consulta feita: 3 AEs lidas, 1 com erro. Última posição sem atualização: 37794393, 37794394. Painel: 2 nota(s) nova(s), 5 atualizada(s).`) || !strings.Contains(got, `"id":7`) {
 		t.Errorf("aviso para quem tem o acesso: %q", got)
 	}
 	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") {

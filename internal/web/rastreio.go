@@ -78,6 +78,9 @@ func (s *Server) AvisarRastreio(r rastreio.Resumo) {
 			a.Texto += " Última posição sem atualização: " + strings.Join(r.Paradas, ", ") + "."
 		}
 	}
+	if r.Painel != "" {
+		a.Texto += " " + r.Painel
+	}
 	if a.ID == 0 {
 		a.ID = r.Em.Unix()
 	}

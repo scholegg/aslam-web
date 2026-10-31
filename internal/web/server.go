@@ -45,7 +45,6 @@ type Server struct {
 	views   *views
 	hub     *Hub
 	pdf     *danfe.Extractor
-	uploads *uploadCache
 	limiter *loginLimiter
 	static  fs.FS
 	assetV  string
@@ -78,10 +77,9 @@ func New(cfg Config, st *store.Store, webFS fs.FS, logger *log.Logger) (*Server,
 		st:      st,
 		hub:     NewHub(),
 		pdf:     danfe.NewExtractor(),
-		uploads: newUploadCache(30 * time.Minute),
 		limiter: newLoginLimiter(),
 		rotasArquivo: map[string]bool{
-			"/importar/csv": true, "/importar/danfe": true, "/admin/migracao": true, "/admin/clientes/importar": true,
+			"/importar/danfe": true, "/admin/migracao": true, "/admin/clientes/importar": true,
 		},
 		static: staticFS,
 		assetV: assetVersion(staticFS),
@@ -139,9 +137,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 
 	// Importações e exportação
-	mux.HandleFunc("POST /importar/csv", s.tela("painel", total, s.handleCSVUpload))
-	mux.HandleFunc("POST /importar/csv/confirmar", s.tela("painel", total, s.handleCSVConfirm))
-	mux.HandleFunc("POST /importar/csv/cancelar", s.tela("painel", total, s.handleCSVCancel))
 	mux.HandleFunc("POST /importar/danfe", s.tela("painel", total, s.handleDanfe))
 	mux.HandleFunc("GET /exportar", s.tela("admin_dados", ver, s.handleExport)) // botão em Administração → Dados completos
 
@@ -322,74 +317,6 @@ func gzipMiddleware(next http.Handler) http.Handler {
 		defer gw.close()
 		next.ServeHTTP(gw, r)
 	})
-}
-
-// ─────────────────────────────────────────────────────────────
-//  UPLOADS PENDENTES (CSV entre a prévia e a confirmação)
-// ─────────────────────────────────────────────────────────────
-
-type upload struct {
-	userID  int64
-	name    string
-	data    []byte
-	expires time.Time
-}
-
-type uploadCache struct {
-	mu  sync.Mutex
-	ttl time.Duration
-	m   map[string]*upload
-}
-
-func newUploadCache(ttl time.Duration) *uploadCache {
-	return &uploadCache{ttl: ttl, m: map[string]*upload{}}
-}
-
-// maxUploadsPendentes: soma dos CSVs guardados entre a prévia e a
-// confirmação (todos os usuários). Acima disso, a prévia nova é recusada.
-const maxUploadsPendentes = 150 << 20
-
-func (c *uploadCache) put(userID int64, name string, data []byte) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	now := time.Now()
-	total := 0
-	for k, u := range c.m {
-		if now.After(u.expires) || u.userID == userID {
-			delete(c.m, k) // uma importação pendente por usuário, como no C#
-			continue
-		}
-		total += len(u.data)
-	}
-	if total+len(data) > maxUploadsPendentes {
-		return "", &userMsg{"Há importações demais aguardando confirmação no servidor. Tente de novo em alguns minutos."}
-	}
-	tok := randomID(18)
-	c.m[tok] = &upload{userID: userID, name: name, data: data, expires: now.Add(c.ttl)}
-	return tok, nil
-}
-
-func (c *uploadCache) take(userID int64, tok string) (*upload, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	u, ok := c.m[tok]
-	if ok && time.Now().After(u.expires) {
-		delete(c.m, tok) // vencido: sai já, não espera a próxima prévia
-		return nil, false
-	}
-	if !ok || u.userID != userID {
-		return nil, false
-	}
-	delete(c.m, tok)
-	return u, true
-}
-
-func (c *uploadCache) drop(userID int64, tok string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if u, ok := c.m[tok]; ok && u.userID == userID {
-		delete(c.m, tok)
-	}
 }
 
 // ListenAndServe sobe o servidor e encerra com graça quando ctx termina.

@@ -1,12 +1,10 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -139,26 +137,9 @@ func TestPagesRender(t *testing.T) {
 		return rec
 	}
 
-	// Importa um CSV mínimo para as telas terem dados.
-	csv := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n" +
-		"SINOP;AE1;CHEGADA AO CLIENTE;NO PRAZO;123;CLIENTE <b>X</b>;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 11:00;\r\n"
-	var mb bytes.Buffer
-	mw := multipart.NewWriter(&mb)
-	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
-	fw.Write([]byte(csv))
-	mw.Close()
-	rec := do("POST", "/importar/csv", &mb, mw.FormDataContentType())
-	if rec.Code != 200 {
-		t.Fatalf("upload: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
-	}
-	// O hx-vals sai como JSON escapado para o atributo: "token":"…"
-	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`)
-	i := strings.Index(body, `"token":"`)
-	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
-	rec = do("POST", "/importar/csv/confirmar", strings.NewReader("token="+token+"&comp=2026-06"), "application/x-www-form-urlencoded")
-	if !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
-		t.Fatalf("confirmar: %s", rec.Header().Get("HX-Trigger"))
-	}
+	// Uma viagem para as telas terem dados.
+	gravarViagensTeste(t, st, "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\n"+
+		"SINOP;AE1;CHEGADA AO CLIENTE;NO PRAZO;123;CLIENTE <b>X</b>;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;12/06/2026 11:00;")
 
 	paths := []string{
 		"/?c=2026-06", "/painel/conteudo?c=2026-06&f=alerta", "/painel/alertas?c=2026-06",

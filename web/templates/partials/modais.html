@@ -242,26 +242,3 @@
 </div>
 {{end}}
 
-{{/* ── Mês da importação do CSV ── */}}
-{{define "modal_import_meses"}}{{$v := .Data}}
-<div class="overlay overlay-blur" data-modal="importMonthModal" data-cancel-token="{{$v.Token}}" role="dialog" aria-modal="true" aria-label="Selecionar mês da importação">
-    <div class="panel mid p-[18px] gap-[13px]">
-        <div class="flex items-center justify-between gap-3">
-            <div><div class="text-[17px] font-bold tracking-[-0.02em]">Selecionar mês da importação</div>
-                <div class="text-xs text-ink-faint mt-[3px] break-words">{{$v.FileName}}</div></div>
-            <button type="button" class="icon-btn sm" data-close title="Fechar">{{icon "x"}}</button>
-        </div>
-        <div class="meta-box">{{if gt $v.InvalidRows 0}}{{$v.InvalidRows}} linha(s) ignoradas por Previsão de Início vazia ou inválida.{{else}}Selecione o mês que será importado.{{end}}</div>
-        <div class="flex flex-col gap-[9px] overflow-auto pr-[3px]">
-            {{range $v.Months}}
-            <button type="button" class="import-opt" hx-post="/importar/csv/confirmar" hx-vals="{{jsonAttr (dict "token" $v.Token "comp" .Comp.String)}}" hx-swap="none" hx-sync="closest .overlay:drop" data-import-opt>
-                <span class="text-[15px] font-bold">{{.Label}}</span>
-                <span class="text-[11.5px] text-ink-soft">{{.StartDate}} a {{.EndDate}}</span>
-                <span class="text-[11.5px] text-ink-soft">{{.Count}} registro(s)</span>
-            </button>
-            {{end}}
-        </div>
-        <div class="flex justify-end pt-0.5"><button type="button" class="btn" data-close>Cancelar</button></div>
-    </div>
-</div>
-{{end}}

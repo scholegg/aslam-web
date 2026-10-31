@@ -21,89 +21,81 @@ func openTestStore(t *testing.T) *store.Store {
 	return s
 }
 
-const csvHeader = "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA);UF"
+// nota: um documento como a sincronização com a OpenTech monta.
+func nota(ae, sit, tempo, doc, dest, cidade, prevIni, ini, prevEnt, cheg, saida string) Nota {
+	return Nota{"cidadeOrigem": "SINOP", "autEmbarque": ae, "situacao": sit, "situacaoTempoEntregaTratativa": tempo, "documento": doc,
+		"destinatario": dest, "cidadeDestinatario": cidade, "estadoDestinatario": "MT", "motorista": "JOÃO", "placaVeiculo": "ABC1D23",
+		"placaCarreta": "", "transportadora": "TRANSP", "previsaoInicio": prevIni, "inicioViagem": ini, "previsaoEntrega": prevEnt,
+		"chegadaCliente": cheg, "saidaCliente": saida}
+}
 
-func csvLine(fields ...string) string { return strings.Join(fields, ";") }
-
-func TestImportCSVAndUpdate(t *testing.T) {
+// Regras da importação do painel (as do CSV antigo): notas novas com
+// Revisada 0 e os padrões; nas existentes, situação atualizada, datas só
+// preenchem vazio e a nota com saída fica preservada.
+func TestImportarNotas(t *testing.T) {
 	ctx := context.Background()
 	s := openTestStore(t)
 	actor := store.Actor{Nome: "teste"}
-
-	csv1 := strings.Join([]string{
-		csvHeader,
-		csvLine("SINOP", "AE1", "EM VIAGEM", "NO PRAZO", "88607", "CLIENTE A", "CUIABÁ", "JOÃO", "ABC1D23", "XYZ9876", "TRANSP", "15/06/2026 08:00", "15/06/2026 09:00", "18/06/2026 10:00", "", "", "MT"),
-		csvLine("SINOP", "AE1", "EM VIAGEM", "", "88608", "CLIENTE B", "CUIABÁ", "JOÃO", "ABC1D23", "", "TRANSP", "16/06/2026 08:00", "", "17/06/2026 10:00", "", "", "MT"),
-		csvLine("SINOP", "AE2", "ENTREGUE", "", "90000", "CLIENTE C", "SORRISO", "ANA", "DEF2G34", "", "TRANSP", "02/07/2026 08:00", "", "", "", "", "MT"),
-		";;;;;;;;;;;;;;;;",
-	}, "\r\n")
-
-	f, err := LoadCSV([]byte(bom + csv1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := PreviewCSV(f)
-	if len(p.Months) != 2 || p.Months[0].Comp != (store.Comp{Ano: 2026, Mes: 6}) || p.Months[0].Count != 2 {
-		t.Fatalf("prévia: %+v", p)
-	}
-
 	jun := store.Comp{Ano: 2026, Mes: 6}
-	r, err := ImportCSV(ctx, s, actor, f, jun, "a.csv")
+
+	r, err := ImportarNotas(ctx, s, actor, jun, []Nota{
+		nota("AE1", "EM VIAGEM", "NO PRAZO", "88607", "CLIENTE A", "CUIABÁ", "15/06/2026 08:00:00", "15/06/2026 09:00:00", "18/06/2026 10:00:00", "", ""),
+		nota("AE1", "EM VIAGEM", "", "88608", "CLIENTE B", "CUIABÁ", "16/06/2026 08:00:00", "", "17/06/2026 10:00:00", "", ""),
+		nota("AE1", "EM VIAGEM", "", "", "SEM DOCUMENTO", "CUIABÁ", "16/06/2026 08:00:00", "", "", "", ""),
+	}, "sincronizar_opentech", "OpenTech")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Imported != 2 || r.Updated != 0 || r.SkippedDifferentMonth != 1 || r.SkippedBlank != 1 {
+	if r.Novas != 2 || r.Conferidas != 0 || r.Recebidas != 2 {
 		t.Fatalf("resultado 1: %+v", r)
 	}
-
 	trips, _ := s.Trips(ctx, jun)
 	if len(trips) != 2 {
 		t.Fatalf("linhas: %d", len(trips))
 	}
 	a := trips[0]
-	if a.Revisada == nil || *a.Revisada != 0 || a.EstadoDestinatario != "MT" {
-		t.Errorf("linha nova: revisada=%v uf=%q", a.Revisada, a.EstadoDestinatario)
+	if a.Revisada == nil || *a.Revisada != 0 || a.EstadoDestinatario != "MT" || a.InicioViagem == nil {
+		t.Errorf("linha nova: revisada=%v uf=%q início=%v", a.Revisada, a.EstadoDestinatario, a.InicioViagem)
 	}
 	// Semana pela MENOR Previsão de Início da AE (15/06 -> S25) nas duas.
 	if *trips[0].SemanaEmbarque != 25 || *trips[1].SemanaEmbarque != 25 || *trips[1].SemanaEntrega != 25 {
 		t.Errorf("semanas: %v %v %v", *trips[0].SemanaEmbarque, *trips[1].SemanaEmbarque, *trips[1].SemanaEntrega)
 	}
-	if a.Motivo != "Ag. Descarga" && a.Motivo != "Não gerou diárias" {
-		t.Errorf("motivo padrão: %q", a.Motivo)
-	}
 	if a.Motivo != "Não gerou diárias" {
 		t.Errorf("sem chegada = sem diárias: %q", a.Motivo)
 	}
 
-	// Segunda importação: atualiza situação e preenche chegada/saída vazias;
-	// a linha com saída já preenchida fica preservada na terceira.
-	csv2 := strings.Join([]string{
-		csvHeader,
-		csvLine("SINOP", "AE1", "ENTREGUE", "ATRASADA", "88607", "CLIENTE A", "CUIABÁ", "JOÃO", "ABC1D23", "", "TRANSP", "15/06/2026 08:00", "", "18/06/2026 10:00", "18/06/2026 11:00", "21/06/2026 11:00", "MT"),
-	}, "\n")
-	f2, _ := LoadCSV([]byte(csv2))
-	r2, err := ImportCSV(ctx, s, actor, f2, jun, "b.csv")
-	if err != nil {
-		t.Fatal(err)
+	// De novo, sem mudança: nada gravado nem auditado.
+	_, antes, _ := s.AuditLog(ctx, store.AuditFilter{Limit: 1})
+	r, err = ImportarNotas(ctx, s, actor, jun, []Nota{
+		nota("AE1", "EM VIAGEM", "NO PRAZO", "88607", "CLIENTE A", "CUIABÁ", "15/06/2026 08:00:00", "15/06/2026 09:00:00", "18/06/2026 10:00:00", "", ""),
+	}, "sincronizar_opentech", "OpenTech")
+	if _, depois, _ := s.AuditLog(ctx, store.AuditFilter{Limit: 1}); err != nil || r.Conferidas != 1 || r.Alteradas != 0 || depois != antes {
+		t.Errorf("sem mudança: %+v %v (auditoria %d -> %d)", r, err, antes, depois)
 	}
-	if r2.Updated != 1 || r2.Imported != 0 {
-		t.Fatalf("resultado 2: %+v", r2)
+
+	// Situação atualizada e chegada/saída preenchidas; com a saída, a nota
+	// fica preservada na próxima.
+	r, err = ImportarNotas(ctx, s, actor, jun, []Nota{
+		nota("AE1", "ENTREGUE/COLETADO", "ATRASADA", "88607", "OUTRO NOME", "X", "15/06/2026 08:00:00", "", "18/06/2026 10:00:00", "18/06/2026 11:00:00", "21/06/2026 11:00:00"),
+	}, "sincronizar_opentech", "OpenTech")
+	if err != nil || r.Alteradas != 1 || r.Novas != 0 {
+		t.Fatalf("resultado 2: %+v %v", r, err)
 	}
 	trips, _ = s.Trips(ctx, jun)
 	a = trips[0]
-	if a.Situacao != "ENTREGUE" || a.SaidaCliente == nil || a.Local != "CLIENTE" || a.AreaResponsavel != "LOGÍSTICA" {
-		t.Errorf("atualização: sit=%q saida=%v local=%q area=%q", a.Situacao, a.SaidaCliente, a.Local, a.AreaResponsavel)
+	if a.Situacao != "ENTREGUE/COLETADO" || a.SituacaoTempoEntregaTratativa != "ATRASADA" || a.SaidaCliente == nil || a.Local != "CLIENTE" ||
+		a.AreaResponsavel != "LOGÍSTICA" || a.Destinatario != "CLIENTE A" {
+		t.Errorf("atualização: sit=%q tempo=%q saida=%v local=%q area=%q dest=%q", a.Situacao, a.SituacaoTempoEntregaTratativa, a.SaidaCliente, a.Local, a.AreaResponsavel, a.Destinatario)
 	}
-
-	csv3 := strings.Join([]string{csvHeader,
-		csvLine("SINOP", "AE1", "EM VIAGEM", "NO PRAZO", "88607", "X", "X", "X", "X", "", "X", "15/06/2026 08:00", "", "", "", "", "MT")}, "\n")
-	f3, _ := LoadCSV([]byte(csv3))
-	r3, err := ImportCSV(ctx, s, actor, f3, jun, "c.csv")
-	if err != nil {
-		t.Fatal(err)
+	r, err = ImportarNotas(ctx, s, actor, jun, []Nota{
+		nota("AE1", "EM VIAGEM", "NO PRAZO", "88607", "X", "X", "15/06/2026 08:00:00", "", "", "", ""),
+	}, "sincronizar_opentech", "OpenTech")
+	if err != nil || r.Encerradas != 1 || r.Alteradas != 0 {
+		t.Fatalf("preservação: %+v %v", r, err)
 	}
-	if r3.SkippedAlreadyClosed != 1 || r3.Updated != 0 || r3.Skipped != 1 {
-		t.Fatalf("preservação: %+v", r3)
+	if _, err := ImportarNotas(ctx, s, actor, jun, []Nota{nota("AE9", "EM VIAGEM", "", "1", "X", "X", "15/06/2026 08:00:00", "", "31/31/2026", "", "")}, "x", "x"); err == nil {
+		t.Error("data inválida aceita")
 	}
 
 	// Edição pelo painel: só campos permitidos, sem negativo, revisada 0/1.
@@ -168,23 +160,4 @@ func TestImportCSVAndUpdate(t *testing.T) {
 	}
 	_ = time.Now
 	_ = domain.Now
-}
-
-// CSV hostil: muitas colunas, campo enorme ou células demais são recusados
-// cedo, sem montar milhões de strings.
-func TestCSVLimites(t *testing.T) {
-	casos := map[string]string{
-		"colunas": strings.Repeat(";", maxCSVColunas+5) + "\r\n",
-		"campo":   "a;" + strings.Repeat("x", maxCSVCampo+1) + "\r\n",
-		"celulas": strings.Repeat(strings.Repeat(";", 250)+"\r\n", maxCSVCelulas/250+2),
-	}
-	for nome, txt := range casos {
-		if _, err := parseCSVRows(txt); err == nil || !IsUserError(err) {
-			t.Errorf("%s: %v", nome, err)
-		}
-	}
-	rows, err := parseCSVRows("a;\"b;\"\"c\"\"\";ç\r\nd;e;f")
-	if err != nil || len(rows) != 2 || rows[0][1] != `b;"c"` || rows[0][2] != "ç" || rows[1][2] != "f" {
-		t.Errorf("CSV normal: %q %v", rows, err)
-	}
 }

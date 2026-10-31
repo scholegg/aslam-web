@@ -589,6 +589,47 @@ func (s *Store) UltimasAlteracoes(ctx context.Context) (map[int64]AuditEntry, er
 	return out, rows.Err()
 }
 
+// Manuais: o que os usuários fizeram à mão nas viagens (no painel ou em
+// Dados completos), pela auditoria: os campos alterados de cada viagem e
+// os documentos excluídos (chave normalizada). A sincronização com a
+// OpenTech não sobrescreve esses campos nem inclui de novo esses
+// documentos.
+type Manuais struct {
+	Campos    map[int64]map[string]bool // viagem_id → campos
+	Excluidos map[string]bool
+}
+
+// EdicoesManuais lê da auditoria as alterações e exclusões feitas à mão.
+func (s *Store) EdicoesManuais(ctx context.Context) (*Manuais, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT acao, COALESCE(viagem_id, 0), documento, campo FROM auditoria
+		WHERE acao IN ('editar', 'editar_tabela', 'excluir_tabela')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := &Manuais{Campos: map[int64]map[string]bool{}, Excluidos: map[string]bool{}}
+	for rows.Next() {
+		var acao, doc, campo string
+		var id int64
+		if err := rows.Scan(&acao, &id, &doc, &campo); err != nil {
+			return nil, err
+		}
+		if acao == "excluir_tabela" {
+			if k := domain.NormalizeDocumentKey(doc); k != "" {
+				m.Excluidos[k] = true
+			}
+			continue
+		}
+		if id != 0 && campo != "" {
+			if m.Campos[id] == nil {
+				m.Campos[id] = map[string]bool{}
+			}
+			m.Campos[id][campo] = true
+		}
+	}
+	return m, rows.Err()
+}
+
 // AuditFilter filtra a consulta do histórico.
 type AuditFilter struct {
 	Texto    string // documento, usuário ou campo

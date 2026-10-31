@@ -76,7 +76,9 @@ func telaDaAuditoria(acao string) string {
 	case "calculo_descarga":
 		return "Painel · Calculadora"
 	case "importar_csv":
-		return "Painel · Importar CSV"
+		return "Painel · Importar CSV" // registros de antes da sincronização com a OpenTech
+	case "sincronizar_opentech":
+		return "Painel · OpenTech"
 	case "importar_danfe":
 		return "Painel · Importar DANFE"
 	case "editar_tabela", "incluir_tabela", "excluir_tabela":

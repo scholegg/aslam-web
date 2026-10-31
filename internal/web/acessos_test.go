@@ -29,7 +29,7 @@ func TestAcessos(t *testing.T) {
 	if _, err := a.st.CreateUser(context.Background(), store.Actor{Nome: "t"}, "sumido", "Sumido", "senha-de-teste-1", store.PerfilOperador, false); err != nil {
 		t.Fatal(err)
 	}
-	a.importarCSV(&adm)
+	a.importarViagem()
 	hx := map[string]string{"HX-Request": "true"}
 	if rec := a.req(&op, "POST", "/viagens/1/info", "observacoes=conferido&orig_observacoes=", hx); rec.Code != 200 {
 		t.Fatalf("edição do operador: %d", rec.Code)

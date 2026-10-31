@@ -132,9 +132,6 @@
     function closeOverlay(ov, opts) {
         if (!ov || !ov.isConnected) return;
         const o = opts || {};
-        if (!o.silent && ov.dataset.cancelToken) {
-            ajax('POST', '/importar/csv/cancelar', { values: { token: ov.dataset.cancelToken }, swap: 'none' });
-        }
         ov.remove();
         const prev = focusStack.pop();
         if (prev && document.contains(prev) && typeof prev.focus === 'function') prev.focus();
@@ -563,7 +560,6 @@
                 api.reload({ c: mes.dataset.comp, f: 'all', p: 1 });
                 return;
             }
-            if (e.target.closest('#btnNewRecord')) { startImport('csv'); return; }
             if (e.target.closest('#btnImportDanfe')) { startImport('danfe'); return; }
 
             // Seleção de linha (para os atalhos), fora dos botões.
@@ -586,13 +582,13 @@
         let importing = false;
         function startImport(kind) {
             if (importing) return;
-            const f = kind === 'csv' ? $('#formCsv') : $('#formDanfe');
+            const f = kind === 'danfe' ? $('#formDanfe') : null;
             if (!f) return;
             const input = $('input[type=file]', f);
             input.value = '';
             input.click();
         }
-        [['#formCsv', 'Importação cancelada.'], ['#formDanfe', 'Importação de DANFE cancelada.']].forEach(([sel, msg]) => {
+        [['#formDanfe', 'Importação de DANFE cancelada.']].forEach(([sel, msg]) => {
             const f = $(sel);
             if (!f) return;
             const input = $('input[type=file]', f);
@@ -746,12 +742,6 @@
             }
             if (isTypingTarget(e.target)) return;
 
-            // Ctrl+N é reservado pelo navegador (nova janela); Ctrl+Alt+N funciona sempre.
-            if (e.ctrlKey && (e.code === 'KeyN' || key === 'n')) {
-                e.preventDefault();
-                startImport('csv');
-                return;
-            }
             if (e.ctrlKey && e.altKey && (e.code === 'KeyG' || key === 'g')) {
                 e.preventDefault();
                 const datas = overlayByName('docDateOverlay');

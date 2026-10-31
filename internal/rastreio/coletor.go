@@ -84,6 +84,7 @@ type Coletor struct {
 	logf       func(string, ...any)
 	agora      func() time.Time
 	aoTerminar func(Resumo)
+	antes      func(context.Context) (string, error)
 	mu         sync.Mutex // uma consulta por vez
 }
 
@@ -101,6 +102,12 @@ func (c *Coletor) ComJanela(j Janela) *Coletor { c.janela = j; return c }
 // AoTerminar: fn recebe o resumo de cada consulta agendada (também a que
 // falhou), para o aviso nos navegadores.
 func (c *Coletor) AoTerminar(fn func(Resumo)) { c.aoTerminar = fn }
+
+// AntesDeLer: fn roda no começo de cada consulta, antes de ler as AEs do
+// painel (a sincronização do painel com a OpenTech: as AEs novas já entram
+// na leitura das posições). O texto vai no resumo; erro vira aviso e a
+// leitura das posições continua.
+func (c *Coletor) AntesDeLer(fn func(context.Context) (string, error)) { c.antes = fn }
 
 // Intervalo entre as consultas.
 func (c *Coletor) Intervalo() time.Duration { return c.intervalo }
@@ -197,6 +204,7 @@ type Resumo struct {
 	AEs, Erros   int
 	PrimeiroErro string
 	Paradas      []string // AEs abertas com a Última posição no mesmo horário da consulta anterior
+	Painel       string   // resumo da sincronização do painel com a OpenTech
 	Falha        string   // a consulta não terminou (só no aviso)
 }
 
@@ -206,6 +214,15 @@ type Resumo struct {
 func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	painel := ""
+	if c.antes != nil {
+		txt, err := c.antes(ctx)
+		if err != nil {
+			c.logf("rastreio: painel pela OpenTech: %v", err)
+			txt = "Painel: a sincronização com a OpenTech falhou (" + err.Error() + ")."
+		}
+		painel = txt
+	}
 	aes, err := c.aes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("viagens do painel: %w", err)
@@ -215,7 +232,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &Resumo{Consulta: id, Em: inicio}
+	res := &Resumo{Consulta: id, Em: inicio, Painel: painel}
 	// As viagens em andamento na OpenTech (uma chamada): só elas são lidas.
 	// Sem a lista (erro da OpenTech), todas as do painel, como antes.
 	andamento, errAndamento := c.fonte.AEsEmAndamento(ctx)

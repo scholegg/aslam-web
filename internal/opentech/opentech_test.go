@@ -127,10 +127,25 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, resposta(metodo, "", "Não existem Autorizações para o período informado!", ""))
 			return
 		}
-		io.WriteString(w, resposta(metodo,
-			`<sgrTB><CLIENTE>VALE GRANDE</CLIENTE><NRAE>37705219</NRAE><NRPLACACAVALO>STK6A67    </NRPLACACAVALO><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>`+
-				`<sgrTB><NRAE>37752126</NRAE><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>`+
-				`<sgrTB><NRAE>0</NRAE></sgrTB>`, "", ""))
+		linhas := `<sgrTB><CLIENTE>VALE GRANDE</CLIENTE><DSCIDORIGDEST>MATUPA/CABO FRIO</DSCIDORIGDEST><NRAE>37705219</NRAE><NRPLACACAVALO>STK6A67    </NRPLACACAVALO><NRPLACACARRETA>TKC0F92    </NRPLACACARRETA>` +
+			`<SITUACAO>EM ANDAMENTO</SITUACAO><DTPREVINIDB>2026-10-17T06:00:00-03:00</DTPREVINIDB><DTINIDB>2026-10-17T07:08:00-03:00</DTINIDB><DSTRANSPORTADORA>PRODELOG TRANSP LTDA</DSTRANSPORTADORA></sgrTB>` +
+			`<sgrTB><NRAE>37752126</NRAE><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>` +
+			`<sgrTB><NRAE>0</NRAE></sgrTB>`
+		if ps["flAguardandoIni"] == "true" {
+			linhas += `<sgrTB><NRAE>37867067</NRAE><SITUACAO>AGUARDANDO</SITUACAO><DTPREVINIDB>2026-10-30T15:00:00-03:00</DTPREVINIDB></sgrTB>` +
+				`<sgrTB><NRAE>37618703</NRAE><SITUACAO>CANCELADA</SITUACAO></sgrTB>` // defesa: cancelada nunca entra
+		}
+		io.WriteString(w, resposta(metodo, linhas, "", ""))
+	case "sgrRelColetaEntregaListaEntregas":
+		io.WriteString(w, resposta(metodo, `<sgrDocumentos><CDVIAG>37705219</CDVIAG><NRDOC>202885 E 90444</NRDOC><FLSITUACAO>1</FLSITUACAO><DSSITUACAO>ENTREGUE/COLETADO</DSSITUACAO>`+
+			`<DTPREVISTA>2026-10-21T08:00:00-03:00</DTPREVISTA><DTREALIZADA>2026-10-21T11:51:40-03:00</DTREALIZADA><DSNOME>COPROSUL</DSNOME></sgrDocumentos>`+
+			`<sgrDocumentos><CDVIAG>0</CDVIAG><NRDOC>1</NRDOC></sgrDocumentos>`, "", ""))
+	case "sgrRelColetaseEntregas":
+		io.WriteString(w, resposta(metodo, `<sgrTB><cdDoc>9</cdDoc><cdViag>37705219</cdViag><dsNome>COPROSUL</dsNome><dtChegadaCli>2026-10-20T12:54:06-03:00</dtChegadaCli>`+
+			`<dtSaidaCli>2026-10-21T11:51:40-03:00</dtSaidaCli><PrevChegadaCli>2026-10-21T08:00:00-03:00</PrevChegadaCli></sgrTB>`, "", ""))
+	case "sgrRetornaDocumentosReferenciaTempo":
+		io.WriteString(w, resposta(metodo, `<docs><VIAGEM>37705219</VIAGEM><DOCUMENTO>202889</DOCUMENTO><VLDISTANCIARESTANTE>165.4</VLDISTANCIARESTANTE></docs>`+
+			`<docs><VIAGEM>37705220</VIAGEM><DOCUMENTO>202890</DOCUMENTO></docs>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
 		switch ps["cdviag"] {
@@ -138,6 +153,12 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, resposta(metodo, `<sgrProdutos><CDPROD>1</CDPROD><DSPROD>SOJA</DSPROD></sgrProdutos>`+
 				`<sgrViagem><CDVIAG>37794393</CDVIAG><FLSITUACAO>2</FLSITUACAO><DSFLSITUACAO>Encerrada</DSFLSITUACAO><DTFIM>2026-10-29T12:30:00-03:00</DTFIM><FLIGNICAO>0</FLIGNICAO><DSIGNICAO>Desligado</DSIGNICAO></sgrViagem>`+
 				`<sgrDocumentos><NRDOC>101</NRDOC></sgrDocumentos>`, "", ""))
+		case "37705219":
+			io.WriteString(w, resposta(metodo, `<sgrViagem><CDVIAG>37705219</CDVIAG><FLSITUACAO>1</FLSITUACAO><DSCIDORIGEM>MATUPA</DSCIDORIGEM><DSMOTORISTA1>FRANCK DURAES</DSMOTORISTA1>`+
+				`<NRPLACACAVALO>STK6A67    </NRPLACACAVALO><NRPLACACARRETA>TKC0F92</NRPLACACARRETA><DSNOMETRANSP>PRODELOG</DSNOMETRANSP><DTPREVINI>2026-10-17T06:00:00-03:00</DTPREVINI></sgrViagem>`+
+				`<sgrDocumentos><NRDOC>202885 E 90444</NRDOC><FLSITUACAO>1</FLSITUACAO><DSSITUACAO>ENTREGUE/COLETADO</DSSITUACAO><DSNOME>COPROSUL</DSNOME><DSNOMECID>SAO PAULO/SP</DSNOMECID>`+
+				`<NRCGCCPF>44077378000169</NRCGCCPF><DTPREVISTA>2026-10-21T08:00:00-03:00</DTPREVISTA><DTREALIZADA>2026-10-21T11:51:40.5-03:00</DTREALIZADA></sgrDocumentos>`+
+				`<sgrDocumentos><NRDOC>202889</NRDOC><FLSITUACAO>4</FLSITUACAO><DSSITUACAO>EM VIAGEM</DSSITUACAO><DSNOMECID>CABO FRIO/RJ</DSNOMECID></sgrDocumentos>`, "", ""))
 		case "37794394":
 			io.WriteString(w, resposta(metodo, `<sgrViagem><CDVIAG>37794394</CDVIAG><FLSITUACAO>1</FLSITUACAO><DSFLSITUACAO>Em andamento</DSFLSITUACAO><FLIGNICAO>1</FLIGNICAO></sgrViagem>`, "", ""))
 		default:
@@ -369,5 +390,58 @@ func TestDataEPlaca(t *testing.T) {
 	}
 	if v, ok := numero("-23,5"); !ok || v != -23.5 {
 		t.Error("número com vírgula")
+	}
+}
+
+// Métodos do painel: o relatório de AEs (sem cancelada), o detalhe da AE
+// com os documentos, entregas, chegadas e saídas e a distância restante.
+func TestMetodosPainel(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	ctx := context.Background()
+	desde, ate := time.Date(2026, 9, 1, 0, 0, 0, 0, domain.Loc), time.Date(2026, 12, 15, 0, 0, 0, 0, domain.Loc)
+	aes, err := c.RelacaoAEs(ctx, desde, ate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(aes) != 3 || aes[0].AE != "37705219" || aes[0].Origem != "MATUPA" || aes[0].Transportadora != "PRODELOG TRANSP LTDA" || aes[0].Placa != "STK6A67" ||
+		aes[0].Carreta != "TKC0F92" || aes[0].PrevInicio == nil || aes[0].Inicio == nil || aes[2].Situacao != "AGUARDANDO" {
+		t.Errorf("relação de AEs: %+v", aes)
+	}
+	if p := f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"]; p["flAguardandoIni"] != "true" || p["flConcluida"] != "true" || p["flCancelada"] != "false" || p["dtPrevInicio"] != "2026-09-01T00:00:00" {
+		t.Errorf("parâmetros da relação: %v", p)
+	}
+	d, err := c.DetalheAE(ctx, "37705219")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Origem != "MATUPA" || d.Motorista != "FRANCK DURAES" || d.Placa != "STK6A67" || d.CodSituacao != AEEmAndamento || len(d.Documentos) != 2 {
+		t.Fatalf("detalhe: %+v", d)
+	}
+	if doc := d.Documentos[0]; doc.Numero != "202885 E 90444" || doc.Cidade != "SAO PAULO" || doc.UF != "SP" || doc.Realizada == nil || doc.CodSituacao != 1 || doc.Destinatario != "COPROSUL" {
+		t.Errorf("documento: %+v", doc)
+	}
+	es, err := c.Entregas(ctx, desde, ate)
+	if err != nil || len(es) != 1 || es[0].Documento != "202885 E 90444" || es[0].Situacao != "ENTREGUE/COLETADO" || es[0].Prevista == nil {
+		t.Errorf("entregas: %+v %v", es, err)
+	}
+	if p := f.params["sgrRelColetaEntregaListaEntregas"]; p["tiporelatorio"] != "P" || p["dtinicial"] != "2026-09-01T00:00:00" {
+		t.Errorf("parâmetros das entregas: %v", p)
+	}
+	cs, err := c.ChegadasSaidas(ctx, desde, ate, "stk-6a67")
+	if err != nil || len(cs) != 1 || cs[0].AE != "37705219" || cs[0].Chegada == nil || cs[0].Saida == nil || cs[0].Destinatario != "COPROSUL" ||
+		f.params["sgrRelColetaseEntregas"]["placa"] != "STK6A67" {
+		t.Errorf("chegadas e saídas: %+v %v", cs, err)
+	}
+	if _, err := c.ChegadasSaidas(ctx, desde, ate, ""); err == nil {
+		t.Error("chegadas e saídas sem placa (a OpenTech traria todos os clientes)")
+	}
+	rs, err := c.DistanciasRestantes(ctx)
+	if err != nil || len(rs) != 1 || rs[0].Km != 165.4 || rs[0].Documento != "202889" {
+		t.Errorf("distâncias restantes: %+v %v", rs, err)
+	}
+	for in, quer := range map[string][2]string{"SAO PAULO/SP": {"SAO PAULO", "SP"}, "DUQUE DE CAXIAS - RJ": {"DUQUE DE CAXIAS", "RJ"}, "CACU GO": {"CACU", "GO"}, "SEM UF": {"SEM UF", ""}} {
+		if c, u := CidadeUF(in); c != quer[0] || u != quer[1] {
+			t.Errorf("CidadeUF(%q) = %q %q", in, c, u)
+		}
 	}
 }

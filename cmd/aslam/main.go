@@ -42,6 +42,7 @@ import (
 	"aslam/internal/opentech"
 	"aslam/internal/planilha"
 	"aslam/internal/rastreio"
+	"aslam/internal/sincronia"
 	"aslam/internal/store"
 	"aslam/internal/web"
 	"aslam/internal/wms/banco"
@@ -261,7 +262,7 @@ func cmdServe(args []string) error {
 		rb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	srv.IniciarFaturamento(ctx)
-	if ot, col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), logger.Printf); err != nil {
+	if ot, col, err := coletorRastreio(rb, st, logger.Printf); err != nil {
 		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
 	} else {
 		srv.UsarOpenTech(ot) // o Relatório de Km confere a situação das AEs
@@ -603,8 +604,11 @@ func cmdEscoltas(args []string) error {
 }
 
 // coletorRastreio monta o cliente da OpenTech com as credenciais do
-// ambiente e a consulta que o usa (sem elas, a consulta fica desligada).
-func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.AE, error), logf func(string, ...any)) (*opentech.Cliente, *rastreio.Coletor, error) {
+// ambiente e o coletor que o usa (sem elas, a consulta fica desligada): a
+// cada consulta, primeiro o painel (notas novas e atualizadas,
+// internal/sincronia; a primeira do dia confere todas as notas sem saída),
+// depois as posições e o km das AEs do painel.
+func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any)) (*opentech.Cliente, *rastreio.Coletor, error) {
 	cfg := opentech.Config{
 		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
 		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
@@ -622,7 +626,24 @@ func coletorRastreio(rb *rastreio.Banco, aes func(context.Context) ([]rastreio.A
 	}
 	intervalo := time.Duration(envInt("ASLAM_RASTREIO_MINUTOS", 40)) * time.Minute
 	ot := opentech.Novo(cfg)
-	return ot, rastreio.NovoColetor(rb, ot, aes, intervalo, logf).ComJanela(janela), nil
+	col := rastreio.NovoColetor(rb, ot, rastreio.AEsDoPainel(st), intervalo, logf).ComJanela(janela)
+	var conferidoEm string // dia da última sincronização completa
+	col.AntesDeLer(func(ctx context.Context) (string, error) {
+		agora := domain.Now()
+		dia := agora.In(domain.Loc).Format("2006-01-02")
+		r, err := sincronia.Sincronizar(ctx, st, ot, agora, dia != conferidoEm)
+		if r == nil {
+			return "", err
+		}
+		if err == nil {
+			conferidoEm = dia
+		}
+		for _, a := range r.Avisos {
+			logf("painel pela OpenTech: %s", a)
+		}
+		return r.Texto(), err
+	})
+	return ot, col, nil
 }
 
 // cmdRastreio: backup do rastreio.db, ou uma consulta à OpenTech agora.
@@ -658,7 +679,7 @@ func cmdRastreio(args []string) error {
 		return err
 	}
 	defer st.Close()
-	_, col, err := coletorRastreio(rb, rastreio.AEsDoPainel(st), log.Printf)
+	_, col, err := coletorRastreio(rb, st, log.Printf)
 	if err != nil {
 		return err
 	}
@@ -666,7 +687,7 @@ func cmdRastreio(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Consulta %d: %d AE(s) lida(s), %d com erro.\n", r.Consulta, r.AEs, r.Erros)
+	fmt.Printf("Consulta %d: %d AE(s) lida(s), %d com erro. %s\n", r.Consulta, r.AEs, r.Erros, r.Painel)
 	if r.PrimeiroErro != "" {
 		fmt.Println("Primeiro erro:", r.PrimeiroErro)
 	}

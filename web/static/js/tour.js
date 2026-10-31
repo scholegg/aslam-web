@@ -85,8 +85,8 @@
             { alvo: '#btnReports', titulo: 'Relatórios', se: () => nivel('relatorios') > 0,
                 texto: 'Abre o painel analítico, com indicadores e gráficos das viagens.' },
             { alvo: '#btnMapa', titulo: 'Mapa de Entregas', texto: 'Abre o mapa com as viagens por estado e os caminhões em trânsito.' },
-            { alvo: '#btnNewRecord', titulo: 'Importar CSV',
-                texto: 'Carrega as viagens do mês a partir do CSV do rastreamento: você confere o resumo antes de gravar. Atalho: [Ctrl+Alt+N].' },
+            { titulo: 'Viagens da OpenTech',
+                texto: 'As viagens chegam sozinhas da OpenTech a cada 40 minutos, das 05:00 às 19:00: as AEs novas entram (inclusive as que ainda não começaram a viagem) e a situação, a chegada e a saída do cliente se atualizam. As canceladas não entram.' },
             { alvo: '#btnImportDanfe', titulo: 'Importar DANFE',
                 texto: () => 'Lê os PDFs das notas (pode escolher vários) e grava, em cada nota, o peso, a data de emissão e a unidade emitente.' +
                     (nivel('admin_clientes') >= 3 ? ' Também faz o mesmo que o botão de Administração → Clientes: os CNPJs dos clientes das vendas no Brasil entram no cadastro, os já cadastrados são avisados, e a janela de vendedor, representante e descarga abre para os novos.' : '') },
@@ -106,8 +106,7 @@
                 texto: () => 'Clique numa linha para selecioná-la.' +
                     (nivel('painel') >= 2 ? ' Com a linha selecionada, [Ctrl+Alt+G] abre os gastos com descarga do documento.' : '') },
             { titulo: 'Atalhos do painel',
-                texto: () => (nivel('painel') >= 3 ? '[Ctrl+Alt+N] importa um CSV.\n' : '') +
-                    (nivel('painel') >= 2 ? '[Ctrl+Alt+G] abre a descarga da linha selecionada.\n' : '') +
+                texto: () => (nivel('painel') >= 2 ? '[Ctrl+Alt+G] abre a descarga da linha selecionada.\n' : '') +
                     '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
             passoMenu,
             passoFim,

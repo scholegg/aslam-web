@@ -243,32 +243,11 @@ func TestTruncar(t *testing.T) {
 	}
 }
 
-// importarCSV grava um CSV mínimo (uma viagem em junho/2026) pela tela.
-func (a *ambiente) importarCSV(s *sessaoTeste) {
+// importarViagem grava uma viagem mínima (junho/2026) no painel.
+func (a *ambiente) importarViagem() {
 	a.t.Helper()
-	csv := "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\r\n" +
-		"SINOP;AE1;EM VIAGEM;NO PRAZO;123;CLIENTE;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;;\r\n"
-	var mb bytes.Buffer
-	mw := multipart.NewWriter(&mb)
-	fw, _ := mw.CreateFormFile("arquivo", "a.csv")
-	fw.Write([]byte(csv))
-	mw.Close()
-	req := httptest.NewRequest("POST", "/importar/csv", &mb)
-	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: s.tok})
-	req.Header.Set("X-CSRF-Token", s.csrf)
-	req.Header.Set("HX-Request", "true")
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	rec := httptest.NewRecorder()
-	a.h.ServeHTTP(rec, req)
-	body := strings.ReplaceAll(rec.Body.String(), "&#34;", `"`)
-	i := strings.Index(body, `"token":"`)
-	if i < 0 {
-		a.t.Fatalf("upload do CSV: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
-	}
-	token := body[i+9 : i+9+strings.Index(body[i+9:], `"`)]
-	if rec := a.req(s, "POST", "/importar/csv/confirmar", "token="+token+"&comp=2026-06", map[string]string{"HX-Request": "true"}); !strings.Contains(rec.Header().Get("HX-Trigger"), "CSV importado") {
-		a.t.Fatalf("confirmar CSV: %s", rec.Header().Get("HX-Trigger"))
-	}
+	gravarViagensTeste(a.t, a.st, "Cidade origem;Aut. de embarque;Situação;Situação tempo entrega/tratativa;Documento;Destinatário;Cidade destinatário;Motorista 1;Placa veículo;Placa carreta;Transportadora;Previsão início(BRA);Inicio da primeira viagem(BRA);Previsão entrega (BRA);Chegada no cliente (BRA);Saída do cliente(BRA)\n"+
+		"SINOP;AE1;EM VIAGEM;NO PRAZO;123;CLIENTE;CUIABÁ;JOÃO;ABC1D23;;TRANSP;10/06/2026 08:00;10/06/2026 09:00;12/06/2026 10:00;;")
 }
 
 // Depois do login, ?volta= só leva a um caminho deste site.
@@ -330,7 +309,7 @@ func TestAvisoNaoVemDaURL(t *testing.T) {
 func TestPaineisRegrasNaGravacao(t *testing.T) {
 	a := novoAmbiente(t, Config{})
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
-	a.importarCSV(&op)
+	a.importarViagem()
 	trip, err := a.st.Trip(context.Background(), 1)
 	if err != nil {
 		t.Fatal(err)
@@ -668,10 +647,10 @@ func TestUploadNaoDeixaTemporario(t *testing.T) {
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
 	var mb bytes.Buffer
 	mw := multipart.NewWriter(&mb)
-	fw, _ := mw.CreateFormFile("arquivo", "grande.csv")
+	fw, _ := mw.CreateFormFile("arquivos", "grande.pdf")
 	fw.Write(bytes.Repeat([]byte("x;y\r\n"), (40<<20)/5))
 	mw.Close()
-	req := httptest.NewRequest("POST", "/importar/csv", &mb)
+	req := httptest.NewRequest("POST", "/importar/danfe", &mb)
 	req.AddCookie(&http.Cookie{Name: a.srv.cookieSessao(), Value: op.tok})
 	req.Header.Set("X-CSRF-Token", op.csrf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
@@ -688,7 +667,7 @@ func TestExportarSoAdministrador(t *testing.T) {
 	a := novoAmbiente(t, Config{})
 	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
-	a.importarCSV(&adm)
+	a.importarViagem()
 	if rec := a.req(&op, "GET", "/exportar?c=2026-06", "", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
 		t.Errorf("operador exportando: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
