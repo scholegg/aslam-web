@@ -63,6 +63,8 @@ var Telas = []Tela{
 		"Vê, no balão de cada caminhão, a velocidade da posição mais recente (km/h), como a OpenTech informa."},
 	{"mapa_paradas", "AEs paradas e notificações", GrupoMapa, "", []int{0, 1},
 		"Vê, em vermelho, as AEs em trânsito com a Última posição sem atualização e pode ativar a notificação do Windows de cada consulta à OpenTech."},
+	{"mapa_chegadas", "Notificações de chegada", GrupoMapa, "", []int{0, 1},
+		"Tem o sino do mapa com as notas que chegaram ao cliente nos últimos 5 dias (dos mercados que vê); clicar numa delas destaca a viagem no mapa."},
 	{"mapa_relatorio", "Relatório de Km", GrupoMapa, "", []int{0, 1}, "Gera o Relatório de Km (PDF) pelo botão do mapa."},
 	{"relatorios", "Relatórios", "Controle de Viagens", "/relatorios", []int{0, 1}, "Visualização: abre os relatórios."},
 	{"wms", "WMS Expedição", "Módulos", "/wms", []int{0, 1, 2, 3},

@@ -1,19 +1,48 @@
-{{/* Sino da última consulta à OpenTech no cabeçalho do painel (acesso total). */}}
+{{/* Sinos de notificações (painel e Mapa de Entregas): a lista dos últimos 5 dias, o número das não vistas. */}}
 {{define "painel_consulta_slot"}}<div id="notifConsulta" hx-get="/painel/consulta" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}
 
-{{define "painel_consulta"}}{{with .Data}}
-<div class="relative notif" data-menu id="notifConsulta" data-consulta="{{.ID}}" data-total="{{.Total}}" hx-get="/painel/consulta" hx-trigger="atualizar" hx-swap="outerHTML">
-    <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="Última consulta à OpenTech" aria-label="Notificação da última consulta à OpenTech">{{icon "sino"}}<span class="notif-badge" data-notif-badge hidden></span></button>
+{{define "notif_sino"}}{{with .Data}}
+<div class="relative notif" data-menu data-notif id="{{.DomID}}" data-vistas="{{.Vistas}}" data-ultima="{{.Ultima}}" hx-get="{{.URL}}" hx-trigger="atualizar" hx-swap="outerHTML">
+    <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="{{.Rotulo}}" aria-label="{{.Rotulo}}{{if .NaoLidas}}: {{.NaoLidas}} nova(s){{end}}">{{icon "sino"}}{{if .NaoLidas}}<span class="notif-badge" data-notif-badge>{{if gt .NaoLidas 99}}99+{{else}}{{.NaoLidas}}{{end}}</span>{{end}}</button>
     <div class="menu notif-menu" data-menu-panel hidden>
-        <div class="notif-tit">Última consulta à OpenTech</div>
-        {{if .Tem}}
-        <div class="notif-em">{{.Em}}</div>
-        {{if .Erro}}<div class="notif-erro">O painel não foi atualizado nesta consulta: {{.Erro}}</div>
-        {{else}}
-        <div class="notif-linha"><b>{{.Novas}}</b> {{if eq .Novas 1}}registro novo incluído{{else}}registros novos incluídos{{end}}</div>
-        <div class="notif-linha"><b>{{.Alteradas}}</b> {{if eq .Alteradas 1}}registro atualizado{{else}}registros atualizados{{end}}</div>
-        {{end}}
-        {{else}}<div class="notif-em">Nenhuma consulta feita ainda.</div>{{end}}
+        <div class="notif-cab"><span class="notif-tit">{{.Rotulo}}</span><span class="notif-sub">últimos 5 dias</span></div>
+        {{if .Itens}}<ul class="notif-lista">{{range .Itens}}
+            <li><button type="button" class="notif-item{{if .Nova}} nova{{end}}{{if .Erro}} erro{{end}}"{{with .Abrir}} hx-get="{{.}}" hx-target="#modais" hx-swap="beforeend"{{end}}{{with .AE}} data-mapa-ae="{{.}}"{{end}}{{with .Doc}} data-mapa-doc="{{.}}"{{end}}{{if and (not .Abrir) (not .AE)}} disabled{{end}}>
+                <span class="notif-item-tit">{{.Titulo}}</span>
+                <span class="notif-item-txt">{{.Texto}}</span>
+                <span class="notif-item-em">{{.Quando}}</span>
+            </button></li>{{end}}
+        </ul>{{else}}<div class="notif-vazio">{{.Vazio}}</div>{{end}}
     </div>
 </div>
 {{end}}{{end}}
+
+{{/* Os registros de uma consulta à OpenTech (clique na notificação do painel). */}}
+{{define "modal_consulta"}}{{$v := .Data}}
+<div class="overlay" data-modal="consultaOverlay" role="dialog" aria-modal="true" aria-label="Registros da consulta">
+    <div class="panel wide">
+        {{template "modal_head" (dict "title" (print "Consulta à OpenTech · " $v.Quando) "sub" $v.Resumo)}}
+        <div class="panel-body">
+        {{if $v.Linhas}}
+        <table class="late-table">
+            <thead><tr><th></th><th>AE</th><th>Documento</th><th>Destinatário</th><th>Cidade/UF</th><th>Situação</th><th>O que mudou</th><th>Mês no painel</th></tr></thead>
+            <tbody>
+            {{range $v.Linhas}}
+            <tr>
+                <td>{{if .Nova}}<span class="pill tone-pos">Novo</span>{{else}}<span class="pill tone-info">Atualizado</span>{{end}}</td>
+                <td class="mono">{{dash .T.AutEmbarque}}</td>
+                <td><a class="link" href="/?c={{.Comp}}&amp;q={{.T.Documento}}" title="Abrir no painel ({{.Mes}})">{{dash .T.Documento}}</a></td>
+                <td>{{dash .T.Destinatario}}</td>
+                <td>{{dash .T.CidadeDestinatario}}{{with .T.EstadoDestinatario}}/{{.}}{{end}}</td>
+                <td>{{dash .T.Situacao}}</td>
+                <td>{{if .Nova}}—{{else}}{{dash .Campos}}{{end}}</td>
+                <td>{{.Mes}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{else}}<div class="late-empty">Os registros desta consulta não estão mais no painel (excluídos depois).</div>{{end}}
+        </div>
+    </div>
+</div>
+{{end}}

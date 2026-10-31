@@ -347,28 +347,28 @@
     }
 
     // ─────────────────────────────────────────────────────────
-    //  SINO DA ÚLTIMA CONSULTA À OPENTECH (painel, acesso total): o número
-    //  (novos + atualizados) aparece até a pessoa abrir, por navegador.
+    //  SINOS DE NOTIFICAÇÕES (painel: consultas à OpenTech; mapa: chegadas
+    //  ao cliente). Abrir o sino marca as notificações como vistas (por
+    //  pessoa, no servidor); as novas ficam destacadas enquanto ele está
+    //  aberto. Clicar numa chegada destaca a viagem no mapa.
     // ─────────────────────────────────────────────────────────
-    const CONSULTA_VISTA = 'aslam-consulta-vista';
-    function marcarSino() {
-        const el = $('#notifConsulta[data-consulta]');
-        if (!el) return;
-        let vista = '';
-        try { vista = localStorage.getItem(CONSULTA_VISTA) || ''; } catch (e) { }
-        const total = Number(el.dataset.total || 0);
-        const badge = $('[data-notif-badge]', el);
-        if (!badge) return;
-        badge.textContent = total > 99 ? '99+' : String(total);
-        badge.hidden = !(total > 0 && el.dataset.consulta !== '0' && el.dataset.consulta !== vista);
-    }
-    document.addEventListener('htmx:afterSettle', marcarSino);
     document.addEventListener('click', e => {
-        const el = e.target.closest && e.target.closest('#notifConsulta[data-consulta]');
-        if (!el || !e.target.closest('[data-menu-toggle]')) return;
-        try { localStorage.setItem(CONSULTA_VISTA, el.dataset.consulta); } catch (err) { }
-        const badge = $('[data-notif-badge]', el);
-        if (badge) badge.hidden = true;
+        const sino = e.target.closest && e.target.closest('[data-notif]');
+        if (!sino) return;
+        if (e.target.closest('[data-menu-toggle]')) {
+            const badge = $('[data-notif-badge]', sino);
+            if (!badge || !CSRF) return;
+            badge.remove();
+            const corpo = new URLSearchParams({ ate: sino.dataset.ultima || '0' });
+            fetch(sino.dataset.vistas, { method: 'POST', headers: { 'X-CSRF-Token': CSRF }, body: corpo, credentials: 'same-origin' }).catch(() => { });
+            return;
+        }
+        const item = e.target.closest('.notif-item');
+        if (!item) return;
+        closeMenus();
+        if (item.dataset.mapaAe) {
+            document.dispatchEvent(new CustomEvent('mapa-destacar', { detail: { ae: item.dataset.mapaAe, doc: item.dataset.mapaDoc || '' } }));
+        }
     });
 
     // ─────────────────────────────────────────────────────────
@@ -415,11 +415,13 @@
         // Terminou uma consulta à OpenTech (só chega a quem tem o acesso
         // "Km percorrido no trajeto"): notificação do sistema.
         es.addEventListener('rastreio', ev => notificarRastreio(ev.data));
-        // Terminou uma consulta (só chega a quem tem acesso total ao
-        // painel): o sino da última consulta volta a ser lido.
+        // Terminou uma consulta (só chega a quem tem algum sino): os sinos
+        // voltam a ser lidos (o aberto, só quando fechar).
         es.addEventListener('consulta', () => {
-            const el = $('#notifConsulta');
-            if (el && window.htmx) htmx.trigger(el, 'atualizar');
+            $$('[data-notif]').forEach(el => {
+                const aberto = $('[data-menu-panel]', el);
+                if (window.htmx && (!aberto || aberto.hidden)) htmx.trigger(el, 'atualizar');
+            });
         });
         es.addEventListener('mudanca', ev => {
             let data;
@@ -1703,6 +1705,18 @@
             requestAnimationFrame(() => { seguindo = false; seguir(); });
         }, true);
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
+        // Notificação de chegada (sino do mapa): a viagem da nota fica em
+        // destaque, como na busca pela AE (sem status nem estado escolhido).
+        document.addEventListener('mapa-destacar', e => {
+            const ae = (e.detail && e.detail.ae) || '';
+            if (!ae) return;
+            if (metrica) setMetrica('');
+            if (uf) setUF('');
+            setBusca(ae);
+            if (!achados.length) {
+                showToast('A viagem da nota ' + (e.detail.doc || '') + ' (AE ' + ae + ') não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
+            }
+        });
         raiz.addEventListener('keydown', e => {
             // O card No cliente é um div (tem os botões Aguardando e
             // Descarregando dentro): Enter e espaço funcionam como no botão.

@@ -121,7 +121,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.tela("painel", ver, s.handlePainel))
 	mux.HandleFunc("GET /painel/conteudo", s.tela("painel", ver, s.handlePainelConteudo))
 	mux.HandleFunc("GET /painel/alertas", s.tela("painel", ver, s.handleAlertas))
-	mux.HandleFunc("GET /painel/consulta", s.tela("painel", total, s.handleNotifConsulta)) // o sino da última consulta à OpenTech
+	mux.HandleFunc("GET /painel/consulta", s.tela("painel", total, s.handleNotifConsulta)) // o sino das consultas à OpenTech
+	mux.HandleFunc("POST /painel/consulta/vistas", s.tela("painel", total, s.handleNotifVistas(store.CanalPainel)))
+	mux.HandleFunc("GET /painel/consulta/{id}", s.tela("painel", total, s.handleConsultaRegistros))
 	mux.HandleFunc("GET /competencias", s.tela("painel", ver, s.handleMeses))
 	mux.HandleFunc("GET /eventos", s.logado(s.handleEventos))
 	mux.HandleFunc("POST /apresentacoes", s.logado(s.handleApresentacoes))
@@ -148,7 +150,9 @@ func (s *Server) Handler() http.Handler {
 	// Mapa de Entregas (administrador e perfis de visualização)
 	mux.HandleFunc("GET /mapa", s.tela("mapa", ver, s.handleMapa))
 	mux.HandleFunc("POST /mapa/relatorio-km", s.tela("mapa_relatorio", ver, s.handleRelatorioKm)) // POST: grava o relatório (com CSRF)
-	mux.HandleFunc("GET /mapa/admin", s.tela("admin_usuarios", total, s.handleMapaAdmin))         // só os administradores do sistema
+	mux.HandleFunc("GET /mapa/chegadas", s.tela("mapa", ver, s.handleNotifChegadas))              // o sino de chegadas (item "Notificações de chegada")
+	mux.HandleFunc("POST /mapa/chegadas/vistas", s.tela("mapa", ver, s.semChegadas(s.handleNotifVistas(store.CanalChegadas))))
+	mux.HandleFunc("GET /mapa/admin", s.tela("admin_usuarios", total, s.handleMapaAdmin)) // só os administradores do sistema
 	mux.HandleFunc("POST /mapa/admin", s.tela("admin_usuarios", total, s.handleMapaAdminSalvar))
 
 	// Administração

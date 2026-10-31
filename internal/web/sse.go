@@ -35,13 +35,18 @@ type sseEvent struct {
 // do Faturamento (WMS), só para quem tem acesso total em Clientes.
 // rastreio: o resumo de uma consulta à OpenTech (notificação do Windows), só
 // para quem tem o item "AEs paradas e notificações". consulta: terminou uma
-// consulta (o sino do painel volta a ser lido), só para quem tem acesso
-// total ao painel.
+// consulta (os sinos voltam a ser lidos), só para quem tem acesso total ao
+// painel ou o item "Notificações de chegada" do mapa.
 type sseMsg struct {
 	completo, recarga []byte
 	descarga          bool
 	rastreio          []byte
 	consulta          bool
+}
+
+// temSino: quem tem algum sino de notificações (painel ou mapa).
+func temSino(u *store.User) bool {
+	return u.Pode("painel", store.AcessoTotal) || u.Pode("mapa_chegadas", store.Visualizacao)
 }
 
 // Alcance de uma conexão de tempo real nas alterações do painel.
@@ -270,7 +275,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	alcance := alcanceSSE(userOf(r))
 	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
 	veKm := userOf(r).Pode("mapa_paradas", store.Visualizacao)
-	veConsulta := userOf(r).Pode("painel", store.AcessoTotal)
+	veConsulta := temSino(userOf(r))
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -322,7 +327,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			alcance = alcanceSSE(u)
 			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
 			veKm = u.Pode("mapa_paradas", store.Visualizacao)
-			veConsulta = u.Pode("painel", store.AcessoTotal)
+			veConsulta = temSino(u)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

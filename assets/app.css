@@ -121,12 +121,22 @@
         background: var(--color-accent); color: #fff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center;
         font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--color-bg); }
     .notif-badge[hidden] { display: none; }
-    .notif-menu { min-width: 250px; padding: 10px 12px; }
+    .notif-menu { width: 340px; max-width: calc(100vw - 24px); padding: 0; overflow: hidden; }
+    .notif-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--color-line); }
     .notif-tit { font-size: 12.5px; font-weight: 600; color: #fff; }
-    .notif-em { font-size: 11px; color: var(--color-ink-faint); margin: 2px 0 8px; }
-    .notif-linha { font-size: 12px; color: var(--color-ink-soft); padding: 3px 0; }
-    .notif-linha b { color: #fff; font-variant-numeric: tabular-nums; margin-right: 3px; }
-    .notif-erro { font-size: 12px; line-height: 1.4; color: #EF4444; }
+    .notif-sub { font-size: 10.5px; color: var(--color-ink-faint); }
+    .notif-lista { max-height: min(420px, 60vh); overflow-y: auto; padding: 4px; }
+    .menu .notif-item { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; align-items: baseline; padding: 8px 10px 8px 14px; border-radius: 7px; position: relative; }
+    .menu .notif-item:disabled { cursor: default; }
+    .menu .notif-item:disabled:hover { background: none; }
+    .notif-item.nova { background: rgba(211,17,26,.08); }
+    .notif-item.nova::before { content: ""; position: absolute; left: 5px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent); }
+    .notif-item-tit { font-size: 12px; font-weight: 600; color: #fff; grid-column: 1; }
+    .notif-item-em { font-size: 10.5px; color: var(--color-ink-faint); grid-column: 2; grid-row: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .notif-item-txt { font-size: 11px; color: var(--color-ink-soft); grid-column: 1 / -1; line-height: 1.35; }
+    .notif-item.erro .notif-item-tit { color: #EF4444; }
+    .notif-vazio { padding: 14px 12px; font-size: 12px; color: var(--color-ink-faint); }
+    .late-table a.link { color: var(--color-info, #22D3EE); text-decoration: underline dotted; text-underline-offset: 2px; }
     .icon-btn.sm svg { width: 13px; height: 13px; }
 
     .btn { font-family: inherit; font-size: 12px; font-weight: 600; height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--color-line);

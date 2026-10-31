@@ -325,7 +325,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var painel ResumoPainel
-	erroPainel := ""
+	erroPainel, inicioPainel := "", c.agora()
 	if c.antes != nil {
 		p, err := c.antes(ctx)
 		if err != nil {
@@ -344,7 +344,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		return nil, err
 	}
 	if c.antes != nil {
-		if err := c.b.GravarPainel(context.WithoutCancel(ctx), id, painel, erroPainel); err != nil {
+		if err := c.b.GravarPainel(context.WithoutCancel(ctx), id, painel, erroPainel, inicioPainel); err != nil {
 			return nil, err
 		}
 	}
