@@ -143,7 +143,7 @@ gravação, os bloqueios do que foi feito à mão e a Situação tempo estão no
 |---|---|---|
 | AEs do período (previsão de início do 1º dia do mês anterior a +60 dias; andamento, aguardando, concluídas) | `sgrRelRelacaoAutorizacaoEmbarqueV2` (flCancelada=false) | 1 |
 | Notas, situação, previsão e data realizada | `sgrRelColetaEntregaListaEntregas` (tiporelatorio P, até +30 dias) | 1 |
-| Distância restante (Possível atraso) | `sgrRetornaDocumentosReferenciaTempo` | 1 |
+| Distância restante (Possível atraso no painel; Km restante no mapa) | `sgrRetornaDocumentosReferenciaTempo` | 1 (o painel e o rastreio usam a mesma resposta) |
 | Cidade/UF, motorista e as notas da AE nova | `sgrRetornaAEV3` | 1 por AE nova (até 150) |
 | Chegada e saída | `sgrRelColetaseEntregas` (por placa, tipo P) | 1 por placa: em andamento + concluídas recentes; 1 vez por dia, todas com nota sem saída |
 

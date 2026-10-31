@@ -2,8 +2,8 @@ package rastreio
 
 import (
 	"context"
+	"database/sql"
 	"errors"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,41 +14,44 @@ import (
 	"aslam/internal/opentech"
 )
 
-func TestHaversine(t *testing.T) {
-	// Praça da Sé (SP) → Candelária (RJ): ~361 km em linha reta.
-	if d := Haversine(-23.5503, -46.6339, -22.9009, -43.1776); math.Abs(d-361) > 3 {
-		t.Errorf("SP–RJ: %.1f km", d)
-	}
-	// 1 grau de latitude: ~111,2 km.
-	if d := Haversine(0, 0, 1, 0); math.Abs(d-111.2) > 0.1 {
-		t.Errorf("1 grau: %.2f km", d)
-	}
-}
-
 func pos(min int, lat, lng float64) opentech.Posicao {
 	return opentech.Posicao{Em: time.Date(2026, 10, 29, 8, 0, 0, 0, domain.Loc).Add(time.Duration(min) * time.Minute), Lat: lat, Lng: lng}
 }
 
-func TestSomar(t *testing.T) {
-	// 0,01 grau de latitude ≈ 1,112 km. Toda distância entre uma posição e
-	// a anterior soma, por menor ou mais rápida que seja.
+func TestAvancar(t *testing.T) {
 	ps := []opentech.Posicao{
 		pos(0, -23.00, -47),
-		pos(1, -23.0001, -47), // 11 m
+		pos(1, -23.0001, -47),
 		pos(5, -23.01, -47),
-		pos(5, -23.02, -47),  // mesmo horário do anterior: já contado
-		pos(6, -25.00, -47),  // 221 km em 1 min
-		pos(10, -23.02, -47), // 220 km de volta
-		pos(3, -23.03, -47),  // anterior ao último: fora
+		pos(5, -23.02, -47), // mesmo horário do anterior: já lido
+		pos(6, -25.00, -47),
+		pos(10, -23.02, -47),
+		pos(3, -23.03, -47), // anterior ao último: fora
 	}
-	km, ult, n := Somar(nil, ps)
-	if math.Abs(km-442.557) > 0.01 || n != 5 || ult.Lat != -23.02 || !ult.Em.Equal(ps[5].Em) {
-		t.Errorf("km=%.3f n=%d ult=%+v", km, n, ult)
+	ult, n := Avancar(nil, ps)
+	if n != 5 || ult.Lat != -23.02 || !ult.Em.Equal(ps[5].Em) {
+		t.Errorf("n=%d ult=%+v", n, ult)
 	}
 	// Continua do último ponto da consulta anterior.
-	km2, ult2, _ := Somar(ult, []opentech.Posicao{pos(20, -23.03, -47)})
-	if math.Abs(km2-1.112) > 0.01 || ult2.Lat != -23.03 {
-		t.Errorf("continuação: %.3f %+v", km2, ult2)
+	ult2, n2 := Avancar(ult, []opentech.Posicao{pos(10, -23.5, -47), pos(20, -23.03, -47)})
+	if n2 != 1 || ult2.Lat != -23.03 {
+		t.Errorf("continuação: %d %+v", n2, ult2)
+	}
+}
+
+// Km restante: o da nota com distância a percorrer de previsão mais cedo.
+func TestProximaEntrega(t *testing.T) {
+	d := func(dia int) *time.Time { x := time.Date(2026, 10, dia, 8, 0, 0, 0, domain.Loc); return &x }
+	km := ProximaEntrega([]opentech.Restante{
+		{AE: "100", Documento: "A", Km: 0, Prevista: d(1)}, // já no cliente
+		{AE: "100", Documento: "B", Km: 820, Prevista: d(4)},
+		{AE: "100", Documento: "C", Km: 310.5, Prevista: d(2)},
+		{AE: "200", Documento: "D", Km: 90},
+		{AE: "200", Documento: "E", Km: 400, Prevista: d(3)},
+		{AE: "300", Documento: "F", Km: 0, Prevista: d(3)},
+	})
+	if len(km) != 3 || km["100"] != 310.5 || km["200"] != 400 || km["300"] != 0 {
+		t.Errorf("km restante: %v", km)
 	}
 }
 
@@ -63,6 +66,11 @@ type fonteFalsa struct {
 	situacoes  situacoesFalsas              // sgrRetornaAEV3
 	conferidas []string                     // AEs conferidas no sgrRetornaAEV3
 	trilhas    []string                     // AEs com a trilha pedida
+	restantes  []opentech.Restante
+}
+
+func (f *fonteFalsa) DistanciasRestantes(context.Context) ([]opentech.Restante, error) {
+	return f.restantes, nil
 }
 
 func (f *fonteFalsa) AEsEmAndamento(context.Context) (map[string]bool, error) {
@@ -126,7 +134,11 @@ func TestColetor(t *testing.T) {
 			comAE("999", pos(30, -24.00, -47)), // outra viagem do mesmo cavalo
 			comAE("100", pos(40, -23.02, -47)),
 		}},
-		km:    map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}},
+		km: map[string]map[string]float64{"ABC1D23": {"100": 2.5, "999": 80}, "LMN2B34": {"400": 50}},
+		restantes: []opentech.Restante{
+			{AE: "100", Documento: "N1", Km: 120, Prevista: &agora},
+			{AE: "100", Documento: "N2", Km: 480},
+		},
 		frota: []opentech.Posicao{{AE: "100", Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47, Referencia: "Itu/SP"}},
 		// Última posição só do cavalo da AE 400; a AE 100 usa a da frota.
 		ultima:    map[string]*opentech.Posicao{"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45}},
@@ -153,9 +165,10 @@ func TestColetor(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := ls["100"]
-	// Trilha da AE 100 (o ponto da 999 fica de fora) + a posição da frota.
-	if math.Abs(l.KmCalculado-3.336) > 0.01 || l.KmOpenTech == nil || *l.KmOpenTech != 2.5 || l.Placa != "ABC1D23" ||
-		l.Referencia != "Itu/SP" || *l.Lat != -23.03 || l.Erro != "" {
+	// Trilha da AE 100 (o ponto da 999 fica de fora) + a posição da frota;
+	// 1ª leitura do dia: calculado zero; restante até a próxima entrega.
+	if l.KmCalculado == nil || *l.KmCalculado != 0 || l.KmPercorrido == nil || *l.KmPercorrido != 2.5 || l.KmRestante == nil || *l.KmRestante != 120 ||
+		l.Placa != "ABC1D23" || l.Referencia != "Itu/SP" || *l.Lat != -23.03 || l.Erro != "" {
 		t.Errorf("leitura da AE 100: %+v", l)
 	}
 	// Última posição: a do método, ou a da frota; na 1ª leitura não há com
@@ -163,10 +176,10 @@ func TestColetor(t *testing.T) {
 	if l.UltimaEm == nil || !l.UltimaEm.Equal(pos(50, 0, 0).Em) || *l.UltimaLat != -23.03 || l.UltimaParada {
 		t.Errorf("última posição da AE 100 (pela frota): %+v", l)
 	}
-	if l4 := ls["400"]; l4.UltimaEm == nil || !l4.UltimaEm.Equal(pos(45, 0, 0).Em) || *l4.UltimaLng != -45 || l4.UltimaParada || l4.Erro != "" {
+	if l4 := ls["400"]; l4.UltimaEm == nil || !l4.UltimaEm.Equal(pos(45, 0, 0).Em) || *l4.UltimaLng != -45 || l4.UltimaParada || l4.Erro != "" || l4.KmRestante != nil {
 		t.Errorf("última posição da AE 400: %+v", l4)
 	}
-	if ls["200"].Erro == "" || ls["200"].KmCalculado != 0 || ls["200"].UltimaEm != nil {
+	if ls["200"].Erro == "" || ls["200"].KmCalculado != nil || ls["200"].KmPercorrido != nil || ls["200"].UltimaEm != nil {
 		t.Errorf("AE sem placa: %+v", ls["200"])
 	}
 	if _, ok := ls["300"]; ok {
@@ -177,7 +190,8 @@ func TestColetor(t *testing.T) {
 	}
 
 	// 2ª consulta: continua do último ponto; sem o km da OpenTech nesta,
-	// a tela usa o último que veio. Entregue: última leitura e encerra.
+	// a tela usa o último que veio (o percorrido e o calculado do dia).
+	// Entregue: última leitura e encerra.
 	agora = agora.Add(40 * time.Minute)
 	f.trilha["ABC1D23"] = append(f.trilha["ABC1D23"], comAE("100", pos(80, -23.04, -47)))
 	f.frota = nil
@@ -201,11 +215,11 @@ func TestColetor(t *testing.T) {
 		t.Errorf("AE 100 sem Última posição nesta consulta não é comparada: %+v", ls["100"])
 	}
 	l = ls["100"]
-	if math.Abs(l.KmCalculado-4.448) > 0.01 || math.Abs(l.KmTrecho-1.112) > 0.01 || l.KmOpenTech == nil || *l.KmOpenTech != 2.5 || l.Erro == "" {
+	if l.KmCalculado == nil || *l.KmCalculado != 0 || l.KmPercorrido == nil || *l.KmPercorrido != 2.5 || l.Erro == "" {
 		t.Errorf("2ª leitura: %+v", l)
 	}
 	hist, _ := b.Leituras(ctx, "100", 10)
-	if len(hist) != 2 || hist[0].KmOpenTech != nil || *hist[1].KmOpenTech != 2.5 {
+	if len(hist) != 2 || hist[0].KmPercorrido != nil || hist[0].KmCalculado != nil || *hist[1].KmPercorrido != 2.5 {
 		t.Errorf("histórico: %+v", hist)
 	}
 	v, _ := b.Viagem(ctx, "100")
@@ -213,17 +227,31 @@ func TestColetor(t *testing.T) {
 		t.Errorf("viagem: %+v", v)
 	}
 
-	// 3ª consulta: a AE encerrada não é mais lida; a posição da 400 mudou.
+	// 3ª consulta: a AE encerrada não é mais lida; a posição da 400 mudou
+	// e o calculado é o percorrido desde a 1ª leitura do dia (50 → 80).
 	agora = agora.Add(40 * time.Minute)
+	f.erroKm = nil
+	f.km["LMN2B34"]["400"] = 80
 	f.ultima["LMN2B34"] = &opentech.Posicao{Placa: "LMN2B34", Em: pos(100, 0, 0).Em, Lat: -22.4, Lng: -45}
 	if r, _ := c.Consultar(ctx); r.AEs != 2 {
 		t.Errorf("AE encerrada lida de novo: %+v", r)
 	}
-	if ls, _ := b.UltimasLeituras(ctx, []string{"400"}); ls["400"].UltimaParada || !ls["400"].UltimaEm.Equal(pos(100, 0, 0).Em) {
+	if ls, _ := b.UltimasLeituras(ctx, []string{"400"}); ls["400"].UltimaParada || !ls["400"].UltimaEm.Equal(pos(100, 0, 0).Em) ||
+		ls["400"].KmCalculado == nil || *ls["400"].KmCalculado != 30 || *ls["400"].KmPercorrido != 80 {
 		t.Errorf("AE 400 com a posição atualizada: %+v", ls["400"])
 	}
 	if ult, _ := b.UltimaConsulta(ctx); !ult.Equal(agora) {
 		t.Errorf("última consulta: %v", ult)
+	}
+	// No dia seguinte o calculado zera: conta da 1ª leitura do dia.
+	agora = agora.Add(24 * time.Hour)
+	f.km["LMN2B34"]["400"] = 95
+	c.Consultar(ctx)
+	f.km["LMN2B34"]["400"] = 140
+	agora = agora.Add(40 * time.Minute)
+	c.Consultar(ctx)
+	if h, _ := b.Leituras(ctx, "400", 2); len(h) != 2 || *h[1].KmCalculado != 0 || *h[0].KmCalculado != 45 {
+		t.Errorf("calculado do dia seguinte: %+v", h)
 	}
 
 	// Backup consistente.
@@ -407,5 +435,110 @@ func TestColetorAntesDeLer(t *testing.T) {
 	r, err = c.Consultar(ctx)
 	if err != nil || r.AEs != 1 || !strings.Contains(r.Painel, "falhou (relação de AEs: fora do ar)") {
 		t.Errorf("sincronização com erro: %+v %v", r, err)
+	}
+}
+
+// Migração 006: o km da OpenTech vira km percorrido; o calculado das
+// leituras já gravadas é refeito pela regra nova (desde a 1ª do dia); o
+// trecho sai e o restante fica vazio.
+func TestMigracaoKm(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rastreio.db")
+	db, err := sql.Open("sqlite", dsn(path, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"001_inicial.sql", "002_ultima_posicao.sql", "003_relatorio_km.sql", "004_recalcular_trilha.sql", "005_situacoes.sql"} {
+		corpo, _ := migracoesFS.ReadFile("migracoes/" + n)
+		if _, err := db.Exec(string(corpo)); err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	for _, q := range []string{
+		"PRAGMA user_version = 5",
+		"INSERT INTO consultas (id, iniciada_em) VALUES (1, '2026-10-29T08:00:00'), (2, '2026-10-29T08:40:00'), (3, '2026-10-30T05:00:00')",
+		`INSERT INTO leituras (consulta_id, ae, km_opentech, km_calculado, km_trecho, lida_em) VALUES
+			(1, '100', 500, 900, 10, '2026-10-29T08:00:00'), (2, '100', 560.5, 950, 50, '2026-10-29T08:40:00'),
+			(3, '100', 700, 1100, 150, '2026-10-30T05:00:00'), (3, '200', NULL, 30, 30, '2026-10-30T05:00:00')`,
+		"INSERT INTO viagens (ae, km_calculado, criada_em, alterada_em) VALUES ('100', 1100, '', '')",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	b, err := Abrir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	h, err := b.Leituras(context.Background(), "100", 10)
+	if err != nil || len(h) != 3 || *h[2].KmCalculado != 0 || *h[1].KmCalculado != 60.5 || *h[0].KmCalculado != 0 || *h[0].KmPercorrido != 700 || h[0].KmRestante != nil {
+		t.Errorf("leituras migradas: %+v %v", h, err)
+	}
+	if h, _ := b.Leituras(context.Background(), "200", 1); len(h) != 1 || h[0].KmCalculado != nil {
+		t.Errorf("leitura sem km: %+v", h)
+	}
+	if v, err := b.Viagem(context.Background(), "100"); err != nil || v == nil {
+		t.Errorf("viagem migrada: %+v %v", v, err)
+	}
+}
+
+// Pausa: pausada, o horário passa e a consulta fica pendente; a consulta em
+// andamento é interrompida (e fica pendente); ao retomar, a pendente roda na
+// hora, sem esperar o próximo horário.
+func TestPausa(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{}}
+	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return nil, nil }, 0, t.Logf)
+
+	if p, err := c.Pausa(ctx); err != nil || p.Pausada || p.Pendente {
+		t.Fatalf("pausa inicial: %+v %v", p, err)
+	}
+	// Consulta rodando: a pausa a interrompe.
+	cctx, ok := c.iniciarConsulta(ctx)
+	if !ok {
+		t.Fatal("consulta não começou sem pausa")
+	}
+	if err := c.Pausar(ctx, "Adm"); err != nil {
+		t.Fatal(err)
+	}
+	c.terminarConsulta()
+	p, _ := c.Pausa(ctx)
+	if cctx.Err() == nil || !p.Pausada || !p.Pendente || p.Por != "Adm" || p.Desde.IsZero() {
+		t.Errorf("pausa com consulta rodando: %+v (interrompida? %v)", p, cctx.Err() != nil)
+	}
+	// Pausada, o horário da grade não roda.
+	if _, ok := c.iniciarConsulta(ctx); ok {
+		t.Error("consulta rodou pausada")
+	}
+
+	// O agendador: retomar com pendente roda na hora (sem esperar o horário).
+	feitas := make(chan Resumo, 2)
+	c.AoTerminar(func(r Resumo) { feitas <- r })
+	c.ComJanela(Janela{Inicio: 0, Fim: time.Minute}) // só de madrugada: o próximo horário fica longe
+	c.agora = func() time.Time { return time.Date(2026, 10, 30, 12, 0, 0, 0, domain.Loc) }
+	rctx, parar := context.WithCancel(ctx)
+	defer parar()
+	c.Iniciar(rctx)
+	select {
+	case <-feitas:
+		t.Fatal("consultou pausada")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if pend, err := c.Retomar(ctx); err != nil || !pend {
+		t.Fatalf("retomar: %v %v", pend, err)
+	}
+	select {
+	case <-feitas:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a consulta pendente não rodou ao retomar")
+	}
+	if p, _ := c.Pausa(ctx); p.Pausada || p.Pendente {
+		t.Errorf("depois de retomar: %+v", p)
+	}
+	// Retomar sem pausa: nada.
+	if pend, err := c.Retomar(ctx); err != nil || pend {
+		t.Errorf("retomar de novo: %v %v", pend, err)
 	}
 }

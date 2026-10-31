@@ -253,7 +253,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	defer s.hub.unsubscribe(ch)
 	alcance := alcanceSSE(userOf(r))
 	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
-	veKm := userOf(r).Pode("mapa_km", store.Visualizacao)
+	veKm := userOf(r).Pode("mapa_paradas", store.Visualizacao)
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -297,7 +297,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			}
 			alcance = alcanceSSE(u)
 			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
-			veKm = u.Pode("mapa_km", store.Visualizacao)
+			veKm = u.Pode("mapa_paradas", store.Visualizacao)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

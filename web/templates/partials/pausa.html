@@ -1,0 +1,21 @@
+{{/* Seletor de pausa das consultas à OpenTech (Dados completos e Dados Fiscais): como a chave de voltagem de um aparelho. */}}
+{{define "pausa_slot"}}<div class="volt-slot" hx-get="/admin/opentech/pausa" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}
+
+{{define "pausa_opentech"}}{{with .Data}}{{if .Ligada}}
+<form class="volt{{if .Pausada}} pausada{{end}}" hx-post="/admin/opentech/pausa" hx-swap="outerHTML" hx-trigger="change">
+    <span class="volt-placa">
+        <i class="volt-paraf" aria-hidden="true"></i>
+        <span class="volt-rot">Consultas OpenTech</span>
+        <label class="volt-chave" title="{{if .PodeMudar}}{{if .Pausada}}Retomar as consultas à OpenTech (a pendente roda na hora){{else}}Pausar as consultas à OpenTech, mesmo no horário de consulta{{end}}{{else}}Só os administradores do sistema mudam{{end}}">
+            <span class="volt-pos">ATIVA</span>
+            <span class="volt-trilho">
+                <input type="checkbox" name="pausar" value="1" role="switch" aria-label="Pausar as consultas à OpenTech"{{if .Pausada}} checked{{end}}{{if not .PodeMudar}} disabled{{end}}>
+                <span class="volt-alavanca" aria-hidden="true"></span>
+            </span>
+            <span class="volt-pos">PAUSA</span>
+        </label>
+        <i class="volt-paraf" aria-hidden="true"></i>
+    </span>
+    <span class="volt-info" role="status">{{if .Aviso}}{{.Aviso}} {{end}}{{if .Pausada}}Pausadas desde {{.Desde}}{{with .Por}} por {{.}}{{end}}{{if .Pendente}} · uma consulta pendente{{end}}{{else}}Nos horários de sempre{{end}}</span>
+</form>
+{{end}}{{end}}{{end}}

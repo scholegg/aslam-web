@@ -1,6 +1,7 @@
-// Package rastreio guarda, num banco próprio (rastreio.db), o km percorrido
-// de cada viagem (AE) a cada consulta à OpenTech: o que a OpenTech informa
-// e o calculado pelas posições do caminhão (Haversine entre os pontos).
+// Package rastreio guarda, num banco próprio (rastreio.db), o km de cada
+// viagem (AE) a cada consulta à OpenTech: o km percorrido que a OpenTech
+// informa, o calculado (o percorrido desde a 1ª leitura do dia) e o que
+// falta até a próxima entrega, com a posição do caminhão.
 // Mesmo desenho dos outros bancos: um escritor, leitores concorrentes e
 // migrações por user_version.
 package rastreio
@@ -138,16 +139,16 @@ func migrar(db *sql.DB) error {
 
 // Leitura: o km de uma AE numa consulta.
 type Leitura struct {
-	AE, Placa   string
-	KmOpenTech  *float64 // nil: a OpenTech não informou
-	KmCalculado float64  // soma das distâncias até esta consulta
-	KmTrecho    float64  // o que esta consulta somou
-	Lat, Lng    *float64
-	PosicaoEm   *time.Time
-	Referencia  string
-	Velocidade  *float64 // km/h da posição mais recente da trilha
-	LidaEm      time.Time
-	Erro        string
+	AE, Placa    string
+	KmPercorrido *float64 // o km da viagem que a OpenTech informa (nil: não informou)
+	KmCalculado  *float64 // o percorrido desde a 1ª leitura do dia da AE (Gravar calcula; zera a cada dia)
+	KmRestante   *float64 // até a próxima entrega (nil: a OpenTech não informou)
+	Lat, Lng     *float64
+	PosicaoEm    *time.Time
+	Referencia   string
+	Velocidade   *float64 // km/h da posição mais recente da trilha
+	LidaEm       time.Time
+	Erro         string
 
 	// Última posição do veículo segundo a OpenTech, e se o horário dela é o
 	// mesmo da leitura anterior da AE (gravado por Gravar).
@@ -156,14 +157,14 @@ type Leitura struct {
 	UltimaParada         bool
 }
 
-// Viagem: o estado do cálculo de uma AE.
+// Viagem: o estado da leitura de uma AE (o último ponto da trilha, de onde a
+// próxima consulta continua).
 type Viagem struct {
-	AE, Placa   string
-	KmCalculado float64
-	Pontos      int
-	Desde       *time.Time
-	Ultimo      *Ponto
-	Encerrada   bool
+	AE, Placa string
+	Pontos    int
+	Desde     *time.Time
+	Ultimo    *Ponto
+	Encerrada bool
 }
 
 // IniciarConsulta grava o início de uma consulta e devolve o id.
@@ -178,6 +179,48 @@ func (b *Banco) IniciarConsulta(ctx context.Context, em time.Time) (int64, error
 // TerminarConsulta grava o fim, quantas AEs foram lidas e o erro geral.
 func (b *Banco) TerminarConsulta(ctx context.Context, id int64, em time.Time, aes int, erro string) error {
 	_, err := b.w.ExecContext(ctx, "UPDATE consultas SET terminada_em = ?, aes = ?, erro = ? WHERE id = ?", fmtHora(em), aes, erro, id)
+	return err
+}
+
+// Pausa: as consultas à OpenTech pausadas (Administração). Pendente: um
+// horário da grade passou, ou a consulta foi interrompida, com a pausa
+// ligada; ao retomar, a consulta roda na hora.
+type Pausa struct {
+	Pausada  bool
+	Desde    time.Time
+	Por      string
+	Pendente bool
+}
+
+// LerPausa devolve o estado da pausa.
+func (b *Banco) LerPausa(ctx context.Context) (Pausa, error) {
+	var (
+		p             Pausa
+		pausada, pend int
+		desde         string
+	)
+	err := b.w.QueryRowContext(ctx, "SELECT pausada, desde, por, pendente FROM pausa WHERE id = 1").Scan(&pausada, &desde, &p.Por, &pend)
+	if err != nil {
+		return p, err
+	}
+	p.Pausada, p.Pendente = pausada == 1, pend == 1
+	p.Desde, _ = parseHora(desde)
+	return p, nil
+}
+
+// GravarPausa grava o estado da pausa.
+func (b *Banco) GravarPausa(ctx context.Context, p Pausa) error {
+	bit := func(v bool) int {
+		if v {
+			return 1
+		}
+		return 0
+	}
+	desde := ""
+	if !p.Desde.IsZero() {
+		desde = fmtHora(p.Desde)
+	}
+	_, err := b.w.ExecContext(ctx, "UPDATE pausa SET pausada = ?, desde = ?, por = ?, pendente = ? WHERE id = 1", bit(p.Pausada), desde, p.Por, bit(p.Pendente))
 	return err
 }
 
@@ -199,8 +242,8 @@ func (b *Banco) Viagem(ctx context.Context, ae string) (*Viagem, error) {
 		lat, lng     sql.NullFloat64
 		encerrada    string
 	)
-	err := b.w.QueryRowContext(ctx, `SELECT ae, placa, km_calculado, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em
-		FROM viagens WHERE ae = ?`, ae).Scan(&v.AE, &v.Placa, &v.KmCalculado, &v.Pontos, &desde, &lat, &lng, &ultEm, &encerrada)
+	err := b.w.QueryRowContext(ctx, `SELECT ae, placa, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em
+		FROM viagens WHERE ae = ?`, ae).Scan(&v.AE, &v.Placa, &v.Pontos, &desde, &lat, &lng, &ultEm, &encerrada)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -218,7 +261,9 @@ func (b *Banco) Viagem(ctx context.Context, ae string) (*Viagem, error) {
 }
 
 // Gravar grava a leitura da consulta e o novo estado da AE, juntos; parada:
-// a Última posição tem o mesmo horário da leitura anterior da AE.
+// a Última posição tem o mesmo horário da leitura anterior da AE. O km
+// calculado é o percorrido menos o da 1ª leitura do dia da AE que o teve
+// (na 1ª, zero).
 func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem) (bool, error) {
 	tx, err := b.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -239,14 +284,28 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 			parada = 1
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO leituras (consulta_id, ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro,
+	var calculado *float64
+	if l.KmPercorrido != nil {
+		var base sql.NullFloat64
+		err := tx.QueryRowContext(ctx, `SELECT km_percorrido FROM leituras WHERE ae = ? AND consulta_id <> ? AND km_percorrido IS NOT NULL
+			AND substr(lida_em, 1, 10) = ? ORDER BY id LIMIT 1`, l.AE, consulta, agora[:10]).Scan(&base)
+		if err != nil && err != sql.ErrNoRows {
+			return false, err
+		}
+		c := 0.0
+		if base.Valid {
+			c = *l.KmPercorrido - base.Float64
+		}
+		calculado = &c
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO leituras (consulta_id, ae, placa, km_percorrido, km_calculado, km_restante, lat, lng, posicao_em, referencia, lida_em, erro,
 			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada, velocidade)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (consulta_id, ae) DO UPDATE SET placa = excluded.placa, km_opentech = excluded.km_opentech, km_calculado = excluded.km_calculado,
-			km_trecho = excluded.km_trecho, lat = excluded.lat, lng = excluded.lng, posicao_em = excluded.posicao_em,
+		ON CONFLICT (consulta_id, ae) DO UPDATE SET placa = excluded.placa, km_percorrido = excluded.km_percorrido, km_calculado = excluded.km_calculado,
+			km_restante = excluded.km_restante, lat = excluded.lat, lng = excluded.lng, posicao_em = excluded.posicao_em,
 			referencia = excluded.referencia, lida_em = excluded.lida_em, erro = excluded.erro, ultima_posicao_em = excluded.ultima_posicao_em,
 			ultima_lat = excluded.ultima_lat, ultima_lng = excluded.ultima_lng, ultima_parada = excluded.ultima_parada, velocidade = excluded.velocidade`,
-		consulta, l.AE, l.Placa, kmOuNulo(l.KmOpenTech), arred(l.KmCalculado), arred(l.KmTrecho), ptrOuNulo(l.Lat), ptrOuNulo(l.Lng),
+		consulta, l.AE, l.Placa, kmOuNulo(l.KmPercorrido), kmOuNulo(calculado), kmOuNulo(l.KmRestante), ptrOuNulo(l.Lat), ptrOuNulo(l.Lng),
 		horaOuVazio(l.PosicaoEm), l.Referencia, agora, l.Erro, ultimaEm, ptrOuNulo(l.UltimaLat), ptrOuNulo(l.UltimaLng), parada, ptrOuNulo(l.Velocidade)); err != nil {
 		return false, err
 	}
@@ -259,19 +318,20 @@ func (b *Banco) Gravar(ctx context.Context, consulta int64, l Leitura, v Viagem)
 	if v.Encerrada {
 		encerrada = agora
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO viagens (ae, placa, km_calculado, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em, criada_em, alterada_em)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (ae) DO UPDATE SET placa = excluded.placa, km_calculado = excluded.km_calculado, pontos = excluded.pontos,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO viagens (ae, placa, pontos, desde, ult_lat, ult_lng, ult_posicao_em, encerrada_em, criada_em, alterada_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (ae) DO UPDATE SET placa = excluded.placa, pontos = excluded.pontos,
 			desde = excluded.desde, ult_lat = excluded.ult_lat, ult_lng = excluded.ult_lng, ult_posicao_em = excluded.ult_posicao_em,
 			encerrada_em = excluded.encerrada_em, alterada_em = excluded.alterada_em`,
-		v.AE, v.Placa, v.KmCalculado, v.Pontos, horaOuVazio(v.Desde), lat, lng, ultEm, encerrada, agora, agora); err != nil {
+		v.AE, v.Placa, v.Pontos, horaOuVazio(v.Desde), lat, lng, ultEm, encerrada, agora, agora); err != nil {
 		return false, err
 	}
 	return parada == 1, tx.Commit()
 }
 
-// UltimasLeituras: a leitura mais recente de cada AE pedida (sem o km da
-// OpenTech nela, vale o da última leitura que o teve).
+// UltimasLeituras: a leitura mais recente de cada AE pedida (sem o km
+// percorrido nela, vale o da última leitura que o teve; o calculado, o da
+// última do mesmo dia).
 func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]Leitura, error) {
 	out := map[string]Leitura{}
 	for len(aes) > 0 {
@@ -283,8 +343,10 @@ func (b *Banco) UltimasLeituras(ctx context.Context, aes []string) (map[string]L
 			args[i] = ae
 		}
 		rows, err := b.r.QueryContext(ctx, `SELECT l.ae, l.placa,
-				COALESCE(l.km_opentech, (SELECT k.km_opentech FROM leituras k WHERE k.ae = l.ae AND k.km_opentech IS NOT NULL ORDER BY k.id DESC LIMIT 1)),
-				l.km_calculado, l.km_trecho, l.lat, l.lng, l.posicao_em, l.referencia, l.lida_em, l.erro,
+				COALESCE(l.km_percorrido, (SELECT k.km_percorrido FROM leituras k WHERE k.ae = l.ae AND k.km_percorrido IS NOT NULL ORDER BY k.id DESC LIMIT 1)),
+				COALESCE(l.km_calculado, (SELECT k.km_calculado FROM leituras k WHERE k.ae = l.ae AND k.km_calculado IS NOT NULL
+					AND substr(k.lida_em, 1, 10) = substr(l.lida_em, 1, 10) ORDER BY k.id DESC LIMIT 1)),
+				l.km_restante, l.lat, l.lng, l.posicao_em, l.referencia, l.lida_em, l.erro,
 				l.ultima_posicao_em, l.ultima_lat, l.ultima_lng, l.ultima_parada, l.velocidade
 			FROM leituras l WHERE l.id IN (SELECT MAX(id) FROM leituras WHERE ae IN (`+marcas+`) GROUP BY ae)`, args...)
 		if err != nil {
@@ -372,7 +434,7 @@ func (b *Banco) UltimasPosicoes(ctx context.Context, aes []string) (map[string]P
 
 // Leituras: as leituras de uma AE, da mais recente para a mais antiga.
 func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura, error) {
-	rows, err := b.r.QueryContext(ctx, `SELECT ae, placa, km_opentech, km_calculado, km_trecho, lat, lng, posicao_em, referencia, lida_em, erro,
+	rows, err := b.r.QueryContext(ctx, `SELECT ae, placa, km_percorrido, km_calculado, km_restante, lat, lng, posicao_em, referencia, lida_em, erro,
 			ultima_posicao_em, ultima_lat, ultima_lng, ultima_parada, velocidade
 		FROM leituras WHERE ae = ? ORDER BY id DESC LIMIT ?`, ae, limite)
 	if err != nil {
@@ -392,15 +454,16 @@ func (b *Banco) Leituras(ctx context.Context, ae string, limite int) ([]Leitura,
 
 func scanLeitura(rows *sql.Rows) (Leitura, error) {
 	var (
-		l                               Leitura
-		kmOT, lat, lng, uLat, uLng, vel sql.NullFloat64
-		posEm, lidaEm, uEm              string
+		l                                        Leitura
+		kmP, kmC, kmR, lat, lng, uLat, uLng, vel sql.NullFloat64
+		posEm, lidaEm, uEm                       string
 	)
-	if err := rows.Scan(&l.AE, &l.Placa, &kmOT, &l.KmCalculado, &l.KmTrecho, &lat, &lng, &posEm, &l.Referencia, &lidaEm, &l.Erro,
+	if err := rows.Scan(&l.AE, &l.Placa, &kmP, &kmC, &kmR, &lat, &lng, &posEm, &l.Referencia, &lidaEm, &l.Erro,
 		&uEm, &uLat, &uLng, &l.UltimaParada, &vel); err != nil {
 		return l, err
 	}
-	l.KmOpenTech, l.Lat, l.Lng, l.Velocidade = nulo(kmOT), nulo(lat), nulo(lng), nulo(vel)
+	l.KmPercorrido, l.KmCalculado, l.KmRestante = nulo(kmP), nulo(kmC), nulo(kmR)
+	l.Lat, l.Lng, l.Velocidade = nulo(lat), nulo(lng), nulo(vel)
 	l.UltimaLat, l.UltimaLng = nulo(uLat), nulo(uLng)
 	if t, ok := parseHora(posEm); ok {
 		l.PosicaoEm = &t

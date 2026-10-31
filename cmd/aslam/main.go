@@ -266,6 +266,7 @@ func cmdServe(args []string) error {
 		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
 	} else {
 		srv.UsarOpenTech(ot) // o Relatório de Km confere a situação das AEs
+		srv.UsarPausa(col)   // o seletor de pausa em Dados completos e Dados Fiscais
 		col.AoTerminar(srv.AvisarRastreio)
 		col.Iniciar(ctx)
 		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s (horário de %s)", col.Intervalo(), col.Janela(), domain.Loc)

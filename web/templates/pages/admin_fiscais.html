@@ -8,6 +8,7 @@
         <div class="flex items-baseline gap-3 mb-2.5 flex-wrap">
             <h2 class="text-[15px] font-semibold">Dados Fiscais</h2>
             <span class="text-[12px] text-ink-faint">Banco fiscal: cada nota do Documento com unidade, peso, autorização e CTe do frete; cada entrega com descarga e CTe. Escolha o mês.</span>
+            {{template "pausa_slot"}}
         </div>
         {{if not $v.Anos}}<div class="text-[12px] text-ink-faint">Nenhuma competência cadastrada ainda.</div>{{end}}
         <div class="flex flex-col gap-2">

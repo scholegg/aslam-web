@@ -39,6 +39,7 @@ type Fonte interface {
 	UltimaPosicao(ctx context.Context, placa string) (*opentech.Posicao, error)
 	Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error)
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
+	DistanciasRestantes(ctx context.Context) ([]opentech.Restante, error)
 }
 
 // Janela: o horário do dia (Brasília) em que a OpenTech é consultada, em
@@ -86,6 +87,10 @@ type Coletor struct {
 	aoTerminar func(Resumo)
 	antes      func(context.Context) (string, error)
 	mu         sync.Mutex // uma consulta por vez
+
+	pmu      sync.Mutex         // a pausa
+	cancelar context.CancelFunc // a consulta agendada em andamento (a pausa a interrompe)
+	acordar  chan struct{}      // retomada com consulta pendente: roda na hora
 }
 
 // NovoColetor monta o coletor. aes devolve as viagens do painel.
@@ -93,7 +98,7 @@ func NovoColetor(b *Banco, fonte Fonte, aes func(context.Context) ([]AE, error),
 	if intervalo <= 0 {
 		intervalo = IntervaloPadrao
 	}
-	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, logf: logf, agora: domain.Now}
+	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, logf: logf, agora: domain.Now, acordar: make(chan struct{}, 1)}
 }
 
 // ComJanela troca o horário do dia das consultas (o padrão é 05:00 às 19:00).
@@ -153,8 +158,93 @@ func (c *Coletor) Proxima(ult, agora time.Time) time.Time {
 	return c.horario(agora, true)
 }
 
+// Pausa: o estado da pausa das consultas.
+func (c *Coletor) Pausa(ctx context.Context) (Pausa, error) { return c.b.LerPausa(ctx) }
+
+// Pausar pausa as consultas agendadas, mesmo no horário de consulta: a que
+// está rodando é interrompida e fica pendente.
+func (c *Coletor) Pausar(ctx context.Context, por string) error {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	p, err := c.b.LerPausa(ctx)
+	if err != nil {
+		return err
+	}
+	if p.Pausada {
+		return nil
+	}
+	p = Pausa{Pausada: true, Desde: c.agora(), Por: por}
+	if c.cancelar != nil {
+		c.cancelar()
+		p.Pendente = true
+	}
+	return c.b.GravarPausa(ctx, p)
+}
+
+// Retomar volta as consultas; a pendente (horário que passou com a pausa,
+// ou a consulta interrompida) roda na hora, mesmo fora da janela. Devolve
+// se havia consulta pendente.
+func (c *Coletor) Retomar(ctx context.Context) (bool, error) {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	p, err := c.b.LerPausa(ctx)
+	if err != nil || !p.Pausada {
+		return false, err
+	}
+	if err := c.b.GravarPausa(ctx, Pausa{Pendente: p.Pendente}); err != nil {
+		return false, err
+	}
+	if p.Pendente {
+		select {
+		case c.acordar <- struct{}{}:
+		default:
+		}
+	}
+	return p.Pendente, nil
+}
+
+// iniciarConsulta: a consulta agendada começa, se não estiver pausada (aí
+// fica pendente); o contexto dela é o que a pausa interrompe.
+func (c *Coletor) iniciarConsulta(ctx context.Context) (context.Context, bool) {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	p, err := c.b.LerPausa(ctx)
+	if err != nil {
+		c.logf("rastreio: pausa: %v", err)
+	}
+	if p.Pausada {
+		if !p.Pendente {
+			p.Pendente = true
+			if err := c.b.GravarPausa(ctx, p); err != nil {
+				c.logf("rastreio: pausa: %v", err)
+			}
+		}
+		return nil, false
+	}
+	if p.Pendente {
+		p.Pendente = false
+		if err := c.b.GravarPausa(ctx, p); err != nil {
+			c.logf("rastreio: pausa: %v", err)
+		}
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	c.cancelar = cancel
+	return cctx, true
+}
+
+func (c *Coletor) terminarConsulta() {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	if c.cancelar != nil {
+		c.cancelar()
+		c.cancelar = nil
+	}
+}
+
 // Iniciar roda as consultas nos horários da grade, contando da última
 // gravada no banco (um reinício do servidor não repete nem pula horário).
+// Pausada, o horário passa e a consulta fica pendente; ao retomar, roda na
+// hora.
 func (c *Coletor) Iniciar(ctx context.Context) {
 	go func() {
 		var tentativa time.Time // a última, mesmo a que não chegou a gravar
@@ -168,6 +258,9 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 			}
 			agora := c.agora()
 			espera := c.Proxima(ult, agora).Sub(agora)
+			if p, err := c.b.LerPausa(ctx); err == nil && !p.Pausada && p.Pendente {
+				espera = 0 // retomada (antes de um reinício) com consulta pendente
+			}
 			if i == 0 && espera < time.Minute {
 				espera = time.Minute // dá tempo ao servidor de subir
 			}
@@ -175,9 +268,20 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-time.After(espera):
+			case <-c.acordar:
 			}
 			tentativa = c.agora()
-			r, err := c.Consultar(ctx)
+			cctx, ok := c.iniciarConsulta(ctx)
+			if !ok {
+				continue // pausada: fica pendente
+			}
+			r, err := c.Consultar(cctx)
+			interrompida := cctx.Err() != nil && ctx.Err() == nil
+			c.terminarConsulta()
+			if interrompida {
+				c.logf("rastreio: consulta interrompida pela pausa")
+				continue
+			}
 			switch {
 			case err != nil:
 				c.logf("rastreio: consulta à OpenTech falhou: %v", err)
@@ -245,6 +349,9 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		return nil, err
 	}
 	frota, errFrota := c.fonte.PosicaoFrota(ctx)
+	// O km restante até a próxima entrega de cada AE (uma chamada).
+	restantes, errRestantes := c.fonte.DistanciasRestantes(ctx)
+	proxima := ProximaEntrega(restantes)
 	porAE, porPlaca := map[string]opentech.Posicao{}, map[string]opentech.Posicao{}
 	for _, p := range frota {
 		if p.AE != "" {
@@ -281,7 +388,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 				continue
 			}
 		}
-		erro, parada := c.lerAE(ctx, id, ae, v, porAE, porPlaca)
+		erro, parada := c.lerAE(ctx, id, ae, v, porAE, porPlaca, proxima)
 		res.AEs++
 		if parada && !ae.Entregue {
 			res.Paradas = append(res.Paradas, ae.Numero)
@@ -300,6 +407,9 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	}
 	if errFrota != nil {
 		msgs = append(msgs, "posição da frota: "+errFrota.Error())
+	}
+	if errRestantes != nil {
+		msgs = append(msgs, "km restante: "+errRestantes.Error())
 	}
 	msg := strings.Join(msgs, "; ")
 	if err := c.b.TerminarConsulta(context.WithoutCancel(ctx), id, c.agora(), res.AEs, msg); err != nil {
@@ -335,7 +445,7 @@ func (c *Coletor) emAndamento(ctx context.Context, ae string) bool {
 
 // lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto) e
 // se a Última posição ficou parada.
-func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, porAE, porPlaca map[string]opentech.Posicao) (string, bool) {
+func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, porAE, porPlaca map[string]opentech.Posicao, restante map[string]float64) (string, bool) {
 	agora := c.agora()
 	placa := opentech.Placa(ae.Placa)
 	atual, temAtual := porAE[ae.Numero]
@@ -408,11 +518,12 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		desde := pontos[0].Em // o 1º ponto sempre entra
 		v.Desde = &desde
 	}
-	trecho, ult, n := Somar(v.Ultimo, pontos)
-	v.KmCalculado += trecho
+	ult, n := Avancar(v.Ultimo, pontos)
 	v.Pontos += n
 	v.Ultimo = ult
-	l.KmCalculado, l.KmTrecho = v.KmCalculado, trecho
+	if km, ok := restante[ae.Numero]; ok {
+		l.KmRestante = &km
+	}
 	if ult != nil {
 		lat, lng, em := ult.Lat, ult.Lng, ult.Em
 		l.Lat, l.Lng, l.PosicaoEm = &lat, &lng, &em
@@ -425,7 +536,8 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		}
 	}
 
-	// Km da OpenTech para a viagem (soma de todas as linhas desta AE).
+	// Km percorrido da viagem pela OpenTech (soma de todas as linhas desta
+	// AE); o calculado sai dele, ao gravar.
 	if v.Placa != "" {
 		ini := agora.Add(-30 * 24 * time.Hour)
 		if !ae.Inicio.IsZero() {
@@ -435,7 +547,7 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, p
 		if err != nil {
 			erros = append(erros, "km: "+err.Error())
 		} else if km, ok := kms[ae.Numero]; ok {
-			l.KmOpenTech = &km
+			l.KmPercorrido = &km
 		}
 	} else {
 		erros = append(erros, "sem placa no painel nem na posição da frota")

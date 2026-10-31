@@ -8,6 +8,7 @@
         <div class="flex items-baseline gap-3 mb-2.5">
             <h2 class="text-[15px] font-semibold">Dados completos</h2>
             <span class="text-[12px] text-ink-faint">Escolha o mês para ver as 44 colunas (A:AR) de todas as linhas.</span>
+            {{template "pausa_slot"}}
         </div>
         {{if not $v.Anos}}<div class="text-[12px] text-ink-faint">Nenhuma competência cadastrada ainda.</div>{{end}}
         <div class="flex flex-col gap-2">

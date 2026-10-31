@@ -101,6 +101,8 @@ func telaDaAuditoria(acao string) string {
 		return "Banco fiscal"
 	case "duplicar_tabela":
 		return "Administração · Dados completos"
+	case AcaoPausa:
+		return "Administração · Consultas OpenTech"
 	}
 	return acao
 }

@@ -53,6 +53,7 @@ type Server struct {
 	cli     *clientes.Banco        // Administração → Clientes (clientes.db)
 	ras     *rastreio.Banco        // km percorrido das AEs (rastreio.db)
 	ot      rastreio.FonteSituacao // OpenTech, para o Relatório de Km (nil: sem credenciais)
+	pausa   ControlePausa          // pausa das consultas à OpenTech (nil: consulta desligada)
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
 	danfeMu      sync.Mutex      // um lote de DANFEs por vez
@@ -164,6 +165,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/dados", s.tela("admin_dados", ver, s.handleDados))
 	mux.HandleFunc("POST /admin/dados/gravar", s.tela("admin_dados", editar, s.handleDadosGravar))
 	mux.HandleFunc("GET /admin/fiscais", s.tela("admin_fiscais", ver, s.handleFiscais))
+	mux.HandleFunc("GET /admin/opentech/pausa", s.logado(s.handlePausa))        // quem vê Dados completos ou Dados Fiscais
+	mux.HandleFunc("POST /admin/opentech/pausa", s.logado(s.handlePausaSalvar)) // só os administradores do sistema
 	mux.HandleFunc("POST /admin/fiscais/gravar", s.tela("admin_fiscais", editar, s.handleFiscaisGravar))
 	mux.HandleFunc("GET /admin/clientes", s.tela("admin_clientes", ver, s.handleClientes))
 	mux.HandleFunc("GET /admin/clientes/tabela", s.tela("admin_clientes", ver, s.handleClientesTabela))

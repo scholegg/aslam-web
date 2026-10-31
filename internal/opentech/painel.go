@@ -170,27 +170,39 @@ func (c *Cliente) ChegadasSaidas(ctx context.Context, desde, ate time.Time, plac
 }
 
 // Restante: a distância que falta para a entrega de um documento em
-// andamento (sgrRetornaDocumentosReferenciaTempo), em km.
+// andamento (sgrRetornaDocumentosReferenciaTempo), em km, e a previsão.
 type Restante struct {
 	AE, Documento string
 	Km            float64
+	Prevista      *time.Time
 }
+
+// validadeRestantes: a sincronização do painel e o rastreio pedem as
+// distâncias na mesma consulta; a resposta vale por esse tempo (uma
+// chamada só).
+const validadeRestantes = 3 * time.Minute
 
 // DistanciasRestantes: os documentos das viagens em andamento com a
 // distância restante, numa chamada.
 func (c *Cliente) DistanciasRestantes(ctx context.Context) ([]Restante, error) {
+	c.rmu.Lock()
+	defer c.rmu.Unlock()
+	if c.restantes != nil && time.Since(c.restantesEm) < validadeRestantes {
+		return c.restantes, nil
+	}
 	ls, err := c.consultar(ctx, "sgrRetornaDocumentosReferenciaTempo")
 	if err != nil {
 		return nil, err
 	}
-	var out []Restante
+	out := []Restante{}
 	for _, l := range ls {
 		km, ok := numero(l["VLDISTANCIARESTANTE"])
-		r := Restante{AE: aeDe(l["VIAGEM"]), Documento: strings.TrimSpace(l["DOCUMENTO"]), Km: km}
+		r := Restante{AE: aeDe(l["VIAGEM"]), Documento: strings.TrimSpace(l["DOCUMENTO"]), Km: km, Prevista: dataOuNil(l["DATAPREVENTREGA"])}
 		if ok && r.AE != "" && r.Documento != "" {
 			out = append(out, r)
 		}
 	}
+	c.restantes, c.restantesEm = out, time.Now()
 	return out, nil
 }
 

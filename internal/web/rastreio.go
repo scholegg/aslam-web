@@ -13,9 +13,9 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────
-//  RASTREIO (rastreio.db): o km percorrido de cada AE, lido da OpenTech a
-//  cada consulta (rastreio.Coletor). O Mapa de Entregas mostra o km a quem
-//  tem o acesso "Km percorrido no trajeto".
+//  RASTREIO (rastreio.db): os km de cada AE, lidos da OpenTech a cada
+//  consulta (rastreio.Coletor). O Mapa de Entregas mostra cada tipo de km
+//  a quem tem o item na Administração do Mapa.
 // ─────────────────────────────────────────────────────────────
 
 // UsarRastreio liga o banco do rastreio (km no Mapa de Entregas).
@@ -60,7 +60,7 @@ type avisoRastreio struct {
 }
 
 // AvisarRastreio manda o resumo da consulta às abas abertas de quem tem o
-// acesso "Km percorrido no trajeto"; o navegador mostra a notificação.
+// item "AEs paradas e notificações"; o navegador mostra a notificação.
 func (s *Server) AvisarRastreio(r rastreio.Resumo) {
 	a := avisoRastreio{ID: r.Consulta, Titulo: "Rastreio OpenTech · " + r.Em.In(domain.Loc).Format("15:04")}
 	switch {
@@ -102,11 +102,19 @@ func plural(n int, um, varios string) string {
 // inclui Possível atraso, e Em atraso).
 var emTransito = map[string]bool{string(domain.StEmViagem): true, string(domain.StEmAtraso): true}
 
-// mapaKm: o km percorrido no card do caminhão.
+// kmVisiveis: o que o usuário vê do rastreio no mapa (Administração do
+// Mapa).
+type kmVisiveis struct{ Percorrido, Calculado, Restante, Paradas bool }
+
+func (k kmVisiveis) algum() bool   { return k.Percorrido || k.Calculado || k.Restante || k.Paradas }
+func (k kmVisiveis) algumKm() bool { return k.Percorrido || k.Calculado || k.Restante }
+
+// mapaKm: os km no balão do caminhão, só os tipos que o usuário vê.
 type mapaKm struct {
-	OpenTech, Calculado string // "1.234,5 km" (vazio: sem valor)
-	Em                  string // horário da leitura ("29/10 14:20")
-	Sem                 bool   // AE ainda sem leitura
+	VePercorrido, VeCalculado, VeRestante bool
+	Percorrido, Calculado, Restante       string // "1.234,5 km" (vazio: sem valor)
+	Em                                    string // horário da leitura ("29/10 14:20")
+	Sem                                   bool   // AE ainda sem leitura
 }
 
 // mapaParada: AE cuja Última posição (OpenTech) ficou com o mesmo horário
@@ -115,11 +123,11 @@ type mapaParada struct {
 	AE, Desde string // Desde: horário da posição ("29/10 14:20")
 }
 
-// preencherKm põe a última leitura de cada viagem aberta nos cards e lista
-// as AEs em trânsito (Em viagem ou Em atraso) com a Última posição sem
-// mudança de horário: no cliente o caminhão fica parado mesmo, e a
-// concluída na OpenTech não é mais lida.
-func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
+// preencherKm põe a última leitura de cada viagem aberta nos cards (os
+// tipos de km que o usuário vê) e lista as AEs em trânsito (Em viagem ou Em
+// atraso) com a Última posição sem mudança de horário: no cliente o
+// caminhão fica parado mesmo, e a concluída na OpenTech não é mais lida.
+func (s *Server) preencherKm(ctx context.Context, v *mapaView, ve kmVisiveis) error {
 	var aes []string
 	porAE := map[string][]*mapaViagem{}
 	for _, mv := range v.Viagens {
@@ -137,14 +145,18 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView) error {
 		return err
 	}
 	for _, ae := range aes {
-		if l, mv := ls[ae], porAE[ae][0]; l.UltimaParada && !mv.Concluida && emTransito[mv.St.ID] {
+		if l, mv := ls[ae], porAE[ae][0]; ve.Paradas && l.UltimaParada && !mv.Concluida && emTransito[mv.St.ID] {
 			v.Paradas = append(v.Paradas, mapaParada{AE: mv.AE, Desde: domain.FmtDate(l.UltimaEm)})
 		}
 	}
+	if !ve.algumKm() {
+		return nil
+	}
 	for ae, mvs := range porAE {
-		km := &mapaKm{Sem: true}
+		km := &mapaKm{VePercorrido: ve.Percorrido, VeCalculado: ve.Calculado, VeRestante: ve.Restante, Sem: true}
 		if l, ok := ls[ae]; ok {
-			km = &mapaKm{Calculado: fmtKm(&l.KmCalculado), OpenTech: fmtKm(l.KmOpenTech), Em: domain.FmtDate(&l.LidaEm)}
+			km.Sem, km.Em = false, domain.FmtDate(&l.LidaEm)
+			km.Percorrido, km.Calculado, km.Restante = fmtKm(l.KmPercorrido), fmtKm(l.KmCalculado), fmtKm(l.KmRestante)
 		}
 		for _, mv := range mvs {
 			mv.Km = km

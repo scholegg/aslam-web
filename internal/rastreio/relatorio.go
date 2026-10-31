@@ -183,13 +183,13 @@ func GerarRelatorio(ctx context.Context, b *Banco, fonte FonteSituacao, painel [
 			continue
 		}
 		l := leituras[ae]
-		linha := LinhaRelatorio{ViagemPainel: porAE[ae], KmTotal: l.KmOpenTech, Velocidade: l.Velocidade}
+		linha := LinhaRelatorio{ViagemPainel: porAE[ae], KmTotal: l.KmPercorrido, Velocidade: l.Velocidade}
 		linha.Vermelha = l.Velocidade != nil && *l.Velocidade == 0
-		if p, ok := primeiras[ae]; ok && l.KmOpenTech != nil && p.em.Before(l.LidaEm) {
-			d := *l.KmOpenTech - p.km
+		if p, ok := primeiras[ae]; ok && l.KmPercorrido != nil && p.em.Before(l.LidaEm) {
+			d := *l.KmPercorrido - p.km
 			linha.Kms = &d
 		}
-		linha.MostraTotal = l.KmOpenTech != nil && (linha.Kms == nil || *linha.Kms == 0 || (linha.Vermelha && math.Abs(*linha.Kms) < KmParado))
+		linha.MostraTotal = l.KmPercorrido != nil && (linha.Kms == nil || *linha.Kms == 0 || (linha.Vermelha && math.Abs(*linha.Kms) < KmParado))
 		sit := situacoes[ae]
 		if sit != nil {
 			linha.Ignicao = sit.Ignicao
@@ -323,8 +323,8 @@ type kmEm struct {
 // primeirasKmDesde: o km da OpenTech da primeira leitura de cada AE desde
 // a data (a primeira consulta do dia em que a AE teve km).
 func (b *Banco) primeirasKmDesde(ctx context.Context, desde time.Time) (map[string]kmEm, error) {
-	rows, err := b.r.QueryContext(ctx, `SELECT ae, km_opentech, lida_em FROM leituras WHERE id IN
-		(SELECT MIN(id) FROM leituras WHERE lida_em >= ? AND km_opentech IS NOT NULL GROUP BY ae)`, fmtHora(desde))
+	rows, err := b.r.QueryContext(ctx, `SELECT ae, km_percorrido, lida_em FROM leituras WHERE id IN
+		(SELECT MIN(id) FROM leituras WHERE lida_em >= ? AND km_percorrido IS NOT NULL GROUP BY ae)`, fmtHora(desde))
 	if err != nil {
 		return nil, err
 	}

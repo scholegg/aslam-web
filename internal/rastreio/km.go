@@ -1,45 +1,61 @@
 package rastreio
 
 import (
-	"math"
 	"time"
 
 	"aslam/internal/opentech"
 )
 
-// raioTerra, em km (raio médio).
-const raioTerra = 6371.0088
-
-// Haversine: distância em km entre dois pontos (graus), pelo grande círculo.
-func Haversine(lat1, lng1, lat2, lng2 float64) float64 {
-	rad := math.Pi / 180
-	dLat, dLng := (lat2-lat1)*rad, (lng2-lng1)*rad
-	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dLng/2)*math.Sin(dLng/2)
-	return 2 * raioTerra * math.Asin(math.Min(1, math.Sqrt(a)))
-}
-
-// Ponto: a última posição usada no cálculo.
+// Ponto: a última posição da trilha já lida.
 type Ponto struct {
 	Lat, Lng float64
 	Em       time.Time
 }
 
-// Somar percorre as posições (em ordem cronológica) a partir do último
-// ponto usado e devolve o km somado (a distância entre cada posição e a
-// anterior), o novo último ponto e quantos pontos entraram. Só fica de fora
-// a posição com horário igual ou anterior ao último ponto (já contada).
-func Somar(ult *Ponto, ps []opentech.Posicao) (km float64, novo *Ponto, aceitos int) {
+// Avancar percorre as posições (em ordem cronológica) a partir do último
+// ponto lido e devolve o novo último ponto e quantas posições novas
+// entraram. Fica de fora a posição com horário igual ou anterior ao último
+// ponto (já lida).
+func Avancar(ult *Ponto, ps []opentech.Posicao) (novo *Ponto, aceitos int) {
 	novo = ult
 	for _, pos := range ps {
-		p := &Ponto{pos.Lat, pos.Lng, pos.Em}
-		if novo != nil {
-			if !p.Em.After(novo.Em) {
-				continue
-			}
-			km += Haversine(novo.Lat, novo.Lng, p.Lat, p.Lng)
+		if novo != nil && !pos.Em.After(novo.Em) {
+			continue
 		}
-		novo = p
+		novo = &Ponto{pos.Lat, pos.Lng, pos.Em}
 		aceitos++
 	}
-	return km, novo, aceitos
+	return novo, aceitos
+}
+
+// ProximaEntrega: o km restante de cada AE até a próxima entrega, a nota
+// ainda com distância a percorrer de previsão de entrega mais cedo (sem
+// previsão, depois das que têm; empate, a mais perto). Sem nenhuma nota com
+// distância, zero.
+func ProximaEntrega(rs []opentech.Restante) map[string]float64 {
+	melhor := map[string]opentech.Restante{}
+	antes := func(a, b opentech.Restante) bool {
+		if (a.Km > 0) != (b.Km > 0) {
+			return a.Km > 0
+		}
+		switch {
+		case a.Prevista != nil && b.Prevista == nil:
+			return true
+		case a.Prevista == nil && b.Prevista != nil:
+			return false
+		case a.Prevista != nil && !a.Prevista.Equal(*b.Prevista):
+			return a.Prevista.Before(*b.Prevista)
+		}
+		return a.Km < b.Km
+	}
+	for _, r := range rs {
+		if m, ok := melhor[r.AE]; !ok || antes(r, m) {
+			melhor[r.AE] = r
+		}
+	}
+	out := make(map[string]float64, len(melhor))
+	for ae, r := range melhor {
+		out[ae] = max(r.Km, 0)
+	}
+	return out
 }

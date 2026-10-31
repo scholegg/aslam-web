@@ -144,7 +144,7 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, resposta(metodo, `<sgrTB><cdDoc>9</cdDoc><cdViag>37705219</cdViag><dsNome>COPROSUL</dsNome><dtChegadaCli>2026-10-20T12:54:06-03:00</dtChegadaCli>`+
 			`<dtSaidaCli>2026-10-21T11:51:40-03:00</dtSaidaCli><PrevChegadaCli>2026-10-21T08:00:00-03:00</PrevChegadaCli></sgrTB>`, "", ""))
 	case "sgrRetornaDocumentosReferenciaTempo":
-		io.WriteString(w, resposta(metodo, `<docs><VIAGEM>37705219</VIAGEM><DOCUMENTO>202889</DOCUMENTO><VLDISTANCIARESTANTE>165.4</VLDISTANCIARESTANTE></docs>`+
+		io.WriteString(w, resposta(metodo, `<docs><VIAGEM>37705219</VIAGEM><DOCUMENTO>202889</DOCUMENTO><VLDISTANCIARESTANTE>165.4</VLDISTANCIARESTANTE><DATAPREVENTREGA>2026-10-31T07:00:00-03:00</DATAPREVENTREGA></docs>`+
 			`<docs><VIAGEM>37705220</VIAGEM><DOCUMENTO>202890</DOCUMENTO></docs>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
@@ -436,8 +436,15 @@ func TestMetodosPainel(t *testing.T) {
 		t.Error("chegadas e saídas sem placa (a OpenTech traria todos os clientes)")
 	}
 	rs, err := c.DistanciasRestantes(ctx)
-	if err != nil || len(rs) != 1 || rs[0].Km != 165.4 || rs[0].Documento != "202889" {
+	if err != nil || len(rs) != 1 || rs[0].Km != 165.4 || rs[0].Documento != "202889" || rs[0].Prevista == nil || rs[0].Prevista.Hour() != 7 {
 		t.Errorf("distâncias restantes: %+v %v", rs, err)
+	}
+	// O painel e o rastreio pedem na mesma consulta: a 2ª vem da 1ª.
+	f.mu.Lock()
+	delete(f.params, "sgrRetornaDocumentosReferenciaTempo")
+	f.mu.Unlock()
+	if rs2, err := c.DistanciasRestantes(ctx); err != nil || len(rs2) != 1 || f.params["sgrRetornaDocumentosReferenciaTempo"] != nil {
+		t.Errorf("distâncias restantes de novo: %+v %v (chamou de novo? %v)", rs2, err, f.params["sgrRetornaDocumentosReferenciaTempo"] != nil)
 	}
 	for in, quer := range map[string][2]string{"SAO PAULO/SP": {"SAO PAULO", "SP"}, "DUQUE DE CAXIAS - RJ": {"DUQUE DE CAXIAS", "RJ"}, "CACU GO": {"CACU", "GO"}, "SEM UF": {"SEM UF", ""}} {
 		if c, u := CidadeUF(in); c != quer[0] || u != quer[1] {

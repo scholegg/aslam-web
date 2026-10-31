@@ -543,7 +543,7 @@ func TestMapaSituacaoOpenTech(t *testing.T) {
 		}
 	}
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	a.itensMapa(adm, "mapa_km")
+	a.itensMapa(adm, "mapa_km_percorrido", "mapa_paradas")
 	b := a.req(&adm, "GET", "/mapa", "", nil).Body.String()
 	if !strings.Contains(b, "Viagem concluída na OpenTech em <b>12/06 16:36</b>") || strings.Count(b, "Cidade de referência: <b>SAO PAULO/SP</b>") != 1 {
 		t.Error("balão da viagem concluída sem o aviso (ou com a cidade)")

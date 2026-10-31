@@ -124,7 +124,7 @@ func TestMapaAdmin(t *testing.T) {
 	// (operador) não passam; quem não é administrador do sistema não grava.
 	vid, oid := strconv.FormatInt(vis.u.ID, 10), strconv.FormatInt(oper.u.ID, 10)
 	form := url.Values{"csrf": {adm.csrf}, "u": {vid, oid, strconv.FormatInt(adm.u.ID, 10)},
-		"i_" + vid: {"mapa_busca", "mapa_mi", "mapa_me", "mapa"}, "i_" + oid: {"mapa_km"}} // mapa_busca e mapa: não são itens
+		"i_" + vid: {"mapa_busca", "mapa_mi", "mapa_me", "mapa"}, "i_" + oid: {"mapa_km_percorrido"}} // mapa_busca e mapa: não são itens
 	if rec := a.req(&vis, "POST", "/mapa/admin", form.Encode(), nil); rec.Code == 303 && rec.Header().Get("Location") == "/mapa/admin" {
 		t.Error("quem só vê o mapa gravou a administração")
 	}
@@ -134,7 +134,7 @@ func TestMapaAdmin(t *testing.T) {
 	v, _ := a.st.UserByID(ctx, vis.u.ID)
 	o, _ := a.st.UserByID(ctx, oper.u.ID)
 	ad, _ := a.st.UserByID(ctx, adm.u.ID)
-	if !v.Pode("mapa_mi", 1) || !v.Pode("mapa_me", 1) || v.Pode("mapa_km", 1) || v.Nivel("mapa") != 1 || o.Pode("mapa_km", 1) || ad.Pode("mapa_mi", 1) {
+	if !v.Pode("mapa_mi", 1) || !v.Pode("mapa_me", 1) || v.Pode("mapa_km_percorrido", 1) || v.Nivel("mapa") != 1 || o.Pode("mapa_km_percorrido", 1) || ad.Pode("mapa_mi", 1) {
 		t.Errorf("gravado: vis %v, oper %v, adm %v", v.Acessos, o.Acessos, ad.Acessos)
 	}
 	b = a.req(&vis, "GET", "/mapa?mi=0", "", nil).Body.String()
@@ -258,7 +258,7 @@ func TestMapaParadasEmTransito(t *testing.T) {
 		}
 	}
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
-	a.itensMapa(adm, "mapa_km")
+	a.itensMapa(adm, "mapa_paradas")
 	b := a.req(&adm, "GET", "/mapa", "", nil).Body.String()
 	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
 	if i < 0 || j < i {

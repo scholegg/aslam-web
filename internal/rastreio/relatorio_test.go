@@ -63,19 +63,19 @@ func TestRelatorioKm(t *testing.T) {
 	if _, err := GerarRelatorio(ctx, b, nil, nil, "op", "Op", h(29, 4, 0)); !errors.Is(err, ErrSemConsulta) {
 		t.Errorf("sem consulta: %v", err)
 	}
-	consulta(h(28, 18, 20), Leitura{AE: "100", KmOpenTech: f(50)}, Leitura{AE: "950", KmOpenTech: f(700)}) // ontem: não é base do Kms
+	consulta(h(28, 18, 20), Leitura{AE: "100", KmPercorrido: f(50)}, Leitura{AE: "950", KmPercorrido: f(700)}) // ontem: não é base do Kms
 	consulta(h(29, 5, 0),
-		Leitura{AE: "100", KmOpenTech: f(100)}, Leitura{AE: "200", KmOpenTech: f(500)}, Leitura{AE: "400", KmOpenTech: f(10)})
-	consulta(h(29, 10, 0), Leitura{AE: "100", KmOpenTech: f(250)}, Leitura{AE: "500", KmOpenTech: f(900)})
+		Leitura{AE: "100", KmPercorrido: f(100)}, Leitura{AE: "200", KmPercorrido: f(500)}, Leitura{AE: "400", KmPercorrido: f(10)})
+	consulta(h(29, 10, 0), Leitura{AE: "100", KmPercorrido: f(250)}, Leitura{AE: "500", KmPercorrido: f(900)})
 	consulta(h(29, 14, 40),
-		Leitura{AE: "100", KmOpenTech: f(400), Velocidade: f(72)},
-		Leitura{AE: "200", KmOpenTech: f(520), Velocidade: f(0)}, // parada, mas andou 20 km
-		Leitura{AE: "300", KmOpenTech: f(80)},                    // 1ª leitura do dia: Kms mostra o total
-		Leitura{AE: "400", KmOpenTech: f(12), Velocidade: f(0)},  // parada e menos de 5 km
-		Leitura{AE: "600", KmOpenTech: f(30)},
-		Leitura{AE: "700", KmOpenTech: f(40)},
-		Leitura{AE: "800", KmOpenTech: f(60)},
-		Leitura{AE: "900", KmOpenTech: f(70)},
+		Leitura{AE: "100", KmPercorrido: f(400), Velocidade: f(72)},
+		Leitura{AE: "200", KmPercorrido: f(520), Velocidade: f(0)}, // parada, mas andou 20 km
+		Leitura{AE: "300", KmPercorrido: f(80)},                    // 1ª leitura do dia: Kms mostra o total
+		Leitura{AE: "400", KmPercorrido: f(12), Velocidade: f(0)},  // parada e menos de 5 km
+		Leitura{AE: "600", KmPercorrido: f(30)},
+		Leitura{AE: "700", KmPercorrido: f(40)},
+		Leitura{AE: "800", KmPercorrido: f(60)},
+		Leitura{AE: "900", KmPercorrido: f(70)},
 	)
 	fimHoje, fimHoje2, fimOntem := h(29, 12, 0), h(29, 14, 0), h(28, 16, 0)
 	ot := situacoesFalsas{

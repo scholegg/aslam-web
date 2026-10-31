@@ -50,6 +50,10 @@ type Cliente struct {
 
 	vmu   sync.Mutex
 	veics map[string]int // placa → código do veículo (sgrConsultaVeic)
+
+	rmu         sync.Mutex
+	restantes   []Restante // a última resposta do sgrRetornaDocumentosReferenciaTempo
+	restantesEm time.Time
 }
 
 // Novo monta o cliente (não conecta: o login acontece na primeira chamada).
