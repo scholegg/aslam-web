@@ -134,3 +134,29 @@ As colunas são as mesmas da planilha que o Aslam importa no painel.
   vlKMPercorrido, vlTempoTotalViagem.
 - `sgrRelDesempenhoViagem` (com cdviagem) veio vazio. `sgrRelColetaEntregaListaEntregas` ignorou o filtro de placa (devolveu as
   792 notas do período). `sgrRetornaAtualizacoesEntregasv1` não foi chamado: é uma fila que avança a cada leitura.
+
+## Sincronização do painel (internal/sincronia, a partir de 31/10/2026)
+O painel não usa mais o CSV: a cada consulta do rastreio (40 min), antes das posições, as notas vêm assim (as regras de
+gravação, os bloqueios do que foi feito à mão e a Situação tempo estão no README, "Painel pela OpenTech"):
+
+| Dado | Método | Chamadas por consulta |
+|---|---|---|
+| AEs do período (previsão de início do 1º dia do mês anterior a +60 dias; andamento, aguardando, concluídas) | `sgrRelRelacaoAutorizacaoEmbarqueV2` (flCancelada=false) | 1 |
+| Notas, situação, previsão e data realizada | `sgrRelColetaEntregaListaEntregas` (tiporelatorio P, até +30 dias) | 1 |
+| Distância restante (Possível atraso) | `sgrRetornaDocumentosReferenciaTempo` | 1 |
+| Cidade/UF, motorista e as notas da AE nova | `sgrRetornaAEV3` | 1 por AE nova (até 150) |
+| Chegada e saída | `sgrRelColetaseEntregas` (por placa, tipo P) | 1 por placa: em andamento + concluídas recentes; 1 vez por dia, todas com nota sem saída |
+
+Ensaio em 30/10/2026 (respostas reais da produção contra uma cópia do banco): 758 AEs no período; 27 AEs novas detalhadas;
+38 notas novas (8 de setembro que o painel nunca teve, 30 de 30-31/10); 34 atualizadas (situação, chegada, saída, tempo);
+nenhuma duplicada; 156 placas na conferência completa, 71 numa consulta normal. As 33 chamadas do `sgrRetornaAEV3` levaram 5 s.
+
+- **`sgrRelColetaseEntregas` sem placa devolve as viagens de todos os clientes da OpenTech** (35 MB, 77.866 linhas de 50.381
+  AEs, em 30/10/2026). Por isso a sincronização sempre manda a placa; com ela, a resposta é a mesma do relatório completo
+  filtrado pelo cavalo (conferido em 3 placas). O relatório não traz o número da nota (cdDoc é outro código): vale a AE
+  (cdViag), o destinatário (dsNome) e a previsão (PrevChegadaCli, igual à DTPREVISTA da lista de entregas).
+- O `sgrRelColetaEntregaListaEntregas` traz notas de AEs que não estão na relação de AEs (88 em 30/10/2026); a sincronização
+  só olha as AEs da relação.
+- A OpenTech às vezes volta para PENDENTE a nota de uma AE concluída, com outra previsão (ex.: AE 37443364, nota 89415): o
+  painel mantém a nota entregue.
+- Algumas notas vêm com texto livre no número (ex.: um CNPJ, "54.500.699/0001-88", na AE 37250133): entram como vêm.
