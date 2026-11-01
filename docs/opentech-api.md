@@ -99,7 +99,9 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   andamento (NRAE, placas, motorista, transportadora, SITUACAO "EM ANDAMENTO"); as 69 conferem com o `sgrRetornaAEV3`.
   O `sgrRetornaDocumentosReferenciaTempo` trouxe 63 delas. A cidade da trilha (`sgrRelHistViagem` com `Cidade`) e o
   `CIDADE` do `sgrRetornaDataUltimaPosicaoVeiculoV3` foram iguais nas 69, no mesmo horário. Das 71 AEs abertas no painel,
-  9 já estavam concluídas (8) ou canceladas (1) na OpenTech.
+  9 já estavam concluídas (8) ou canceladas (1) na OpenTech. A lista de cada consulta fica gravada no rastreio.db
+  (tabela `andamento`, trocada inteira; com erro da OpenTech, fica a anterior): o Mapa de Entregas mantém nos cards a
+  viagem do mês anterior já entregue até ela sair dessa lista (concluída).
 
 ## Painel de Entregas do portal (SIL) × integração (conferido em 30/10/2026)
 Exportação "Acompanhamento dos documentos" do portal (`PainelEntregas.aspx`, 30/10 20h19, 724 notas de 474 AEs) comparada,

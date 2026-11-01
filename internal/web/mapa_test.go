@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -551,5 +552,132 @@ func TestMapaSituacaoOpenTech(t *testing.T) {
 	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
 	if i < 0 || j < i || !strings.Contains(b[i:j], "37794393") || strings.Contains(b[i:j], "37794394") {
 		t.Error("AE concluída na lista das paradas (ou a em andamento fora dela)")
+	}
+}
+
+// Virada do mês: as viagens abertas do mês anterior continuam nos cards; a
+// entregue sai só quando também foi concluída na OpenTech (fora da lista das
+// em andamento da última consulta), e volta se uma nota voltar à chegada ao
+// cliente. A nota PENDENTE conta como Aguardando no card No cliente. O balão
+// mostra a carreta a todos e o início da viagem a quem tem o item.
+func TestMapaMesAnterior(t *testing.T) {
+	velho := domain.Now
+	domain.Now = func() time.Time { return time.Date(2026, 11, 1, 15, 0, 0, 0, domain.Loc) }
+	t.Cleanup(func() { domain.Now = velho })
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rb.Fechar()
+	a.srv.UsarRastreio(rb)
+	out, nov := store.Comp{Ano: 2026, Mes: 10}, store.Comp{Ano: 2026, Mes: 11}
+	ini := time.Date(2026, 10, 28, 7, 15, 0, 0, domain.Loc)
+	notas := []struct {
+		comp     store.Comp
+		ae, sit  string
+		carreta  string
+		inicio   *time.Time
+		entregue bool
+	}{
+		{out, "37000001", "ENTREGUE/COLETADO", "", nil, true}, // entregue, ainda em andamento: fica (Entregues)
+		{out, "37000002", "ENTREGUE/COLETADO", "", nil, true}, // entregue e concluída: sai
+		{out, "37000003", "EM VIAGEM", "CAR1A23", &ini, false},
+		{out, "37000004", "PENDENTE", "", nil, false},         // No cliente, Aguardando
+		{out, "37000005", "ENTREGUE/COLETADO", "", nil, true}, // concluída: sai, até voltar à chegada
+		{nov, "37000006", "EM VIAGEM", "", nil, false},
+	}
+	var trips []*domain.Trip
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		for i, n := range notas {
+			if err := tx.EnsureComp(n.comp); err != nil {
+				return err
+			}
+			tr := &domain.Trip{Ano: n.comp.Ano, Mes: n.comp.Mes, Ordem: int64(i + 1), CidadeOrigem: "SINOP", AutEmbarque: n.ae, Situacao: n.sit,
+				SituacaoTempoEntregaTratativa: "NO PRAZO", Documento: strconv.Itoa(800 + i), Destinatario: "CLIENTE", EstadoDestinatario: "SP",
+				Motorista: "JOAO", PlacaVeiculo: "ABC1D23", PlacaCarreta: n.carreta, InicioViagem: n.inicio}
+			if n.entregue {
+				tr.SaidaCliente = &ini
+			}
+			if err := tx.InsertTrip(tr, "teste"); err != nil {
+				return err
+			}
+			trips = append(trips, tr)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	contar := func() (map[string]int, []string) {
+		t.Helper()
+		v, err := a.srv.buildMapa(ctx, url.Values{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := map[string]int{"total": v.Total}
+		for _, k := range v.Kpis {
+			n[k.ID] = k.N
+			for _, s := range k.Subs {
+				n[s.ID] = s.N
+			}
+		}
+		var aes []string
+		for _, mv := range v.Viagens {
+			aes = append(aes, mv.AE)
+		}
+		sort.Strings(aes)
+		return n, aes
+	}
+	// Antes da primeira consulta (sem a lista das em andamento): como antes,
+	// as entregues do mês anterior saem.
+	if n, aes := contar(); n["total"] != 3 || n["entregue"] != 0 || strings.Join(aes, ",") != "37000003,37000004,37000006" {
+		t.Errorf("sem a lista das em andamento: %v %v", n, aes)
+	}
+	id, err := rb.IniciarConsulta(ctx, domain.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rb.GravarAndamento(ctx, id, map[string]bool{"37000001": true, "37000003": true, "37000006": true}); err != nil {
+		t.Fatal(err)
+	}
+	n, aes := contar()
+	if n["total"] != 4 || n["entregue"] != 1 || n["em-viagem"] != 2 || n["aguardando-descarga"] != 1 || n[subAguardando] != 1 ||
+		strings.Join(aes, ",") != "37000001,37000003,37000004,37000006" {
+		t.Errorf("mês anterior nos cards: %v %v", n, aes)
+	}
+	// A nota entregue e concluída volta à chegada ao cliente: a viagem volta
+	// aos cards, no cliente (Aguardando).
+	chegada := domain.Now().Add(-2 * time.Hour)
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		antes := *trips[4]
+		depois := antes
+		depois.Situacao, depois.ChegadaCliente, depois.SaidaCliente = "CHEGADA AO CLIENTE", &chegada, nil
+		_, err := tx.UpdateTrip(&antes, &depois, "editar")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, aes := contar(); n["total"] != 5 || n["aguardando-descarga"] != 2 || n[subAguardando] != 2 || !strings.Contains(strings.Join(aes, ","), "37000005") {
+		t.Errorf("viagem que voltou à chegada ao cliente: %v %v", n, aes)
+	}
+
+	// Balão: a carreta para todos; o início da viagem só com o item, no
+	// lugar do horário da leitura.
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	b := a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	if !strings.Contains(b, "JOAO · ABC1D23 · Carreta CAR1A23") || strings.Contains(b, "Início da viagem <b>") {
+		t.Error("balão sem a carreta, ou com o início da viagem sem o item")
+	}
+	a.itensMapa(vis, "mapa_inicio")
+	b = a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	if !strings.Contains(b, `<div class="mpa-t-km"><span>Início da viagem <b>28/10 07:15</b></span></div>`) || !strings.Contains(b, "<span>Início da viagem <b>—</b></span>") {
+		t.Error("balão sem o início da viagem (ou sem o traço na viagem sem início)")
+	}
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	a.itensMapa(adm, "mapa_km_percorrido", "mapa_inicio")
+	b = a.req(&adm, "GET", "/mapa", "", nil).Body.String()
+	if !strings.Contains(b, `<span>Km: ainda sem leitura da OpenTech</span><span>Início da viagem <b>28/10 07:15</b></span>`) {
+		t.Error("o início da viagem não fica junto dos km")
 	}
 }

@@ -415,13 +415,15 @@
         // Terminou uma consulta à OpenTech (só chega a quem tem o acesso
         // "Km percorrido no trajeto"): notificação do sistema.
         es.addEventListener('rastreio', ev => notificarRastreio(ev.data));
-        // Terminou uma consulta (só chega a quem tem algum sino): os sinos
-        // voltam a ser lidos (o aberto, só quando fechar).
+        // Terminou uma consulta à OpenTech (só chega a quem tem algum sino ou
+        // o mapa): os sinos voltam a ser lidos (o aberto, só quando fechar) e
+        // o Mapa de Entregas recarrega.
         es.addEventListener('consulta', () => {
             $$('[data-notif]').forEach(el => {
                 const aberto = $('[data-menu-panel]', el);
                 if (window.htmx && (!aberto || aberto.hidden)) htmx.trigger(el, 'atualizar');
             });
+            document.dispatchEvent(new CustomEvent('consulta-terminada'));
         });
         es.addEventListener('mudanca', ev => {
             let data;
@@ -1707,6 +1709,7 @@
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
         // Notificação de chegada (sino do mapa): a viagem da nota fica em
         // destaque, como na busca pela AE (sem status nem estado escolhido).
+        // As AEs em vermelho (Posição sem atualização) fazem o mesmo.
         document.addEventListener('mapa-destacar', e => {
             const ae = (e.detail && e.detail.ae) || '';
             if (!ae) return;
@@ -1714,7 +1717,8 @@
             if (uf) setUF('');
             setBusca(ae);
             if (!achados.length) {
-                showToast('A viagem da nota ' + (e.detail.doc || '') + ' (AE ' + ae + ') não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
+                const qual = e.detail.doc ? 'da nota ' + e.detail.doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
+                showToast('A viagem ' + qual + ' não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
             }
         });
         raiz.addEventListener('keydown', e => {
@@ -1735,7 +1739,7 @@
                 ? [input.selectionStart, input.selectionEnd] : null;
         });
 
-        // ── Recarga (MI/ME, ao vivo e a cada 2 minutos) ──
+        // ── Recarga (MI/ME e ao fim de cada consulta à OpenTech) ──
         function preparar() {
             const reabrir = fixoBusca && fixo ? fixo.dataset.busca : null;
             atual = null;
@@ -1772,9 +1776,13 @@
             const fim = () => raiz.classList.remove('carregando');
             window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(() => { fim(); history.replaceState(null, '', url); }, fim);
         });
+        // Com a aba escondida, a recarga espera a volta (uma só).
+        let pendente = false;
         function recarregar() {
             const c = $('#mapa');
-            if (!c || document.hidden) return;
+            if (!c) return;
+            if (document.hidden) { pendente = true; return; }
+            pendente = false;
             raiz.classList.add('carregando');
             const url = urlMapa(c);
             const fim = () => raiz.classList.remove('carregando');
@@ -1844,17 +1852,12 @@
             if (e.key === 'Escape' && raiz.classList.contains('tela-cheia') && !document.fullscreenElement) marcarTelaCheia(false);
         });
         document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) { preparar(); marcarRelKm(); rotuloTelaCheia(); } });
-        onLive(data => {
-            const c = $('#mapa');
-            if (data && data.kind === 'notas') return; // CTe/unidade das notas: o mapa não mostra
-            const meses = c ? (c.dataset.comps || '').split(' ') : [];
-            if (!c || (data && data.comps && data.comps.length && !data.comps.some(x => meses.indexOf(x) >= 0))) return;
-            recarregarLogo();
-        });
-        const recarregarLogo = debounce(recarregar, 700);
-        setInterval(recarregar, 120000);
+        // O mapa recarrega só depois de cada consulta à OpenTech (o painel já
+        // gravado e as posições lidas); edições à mão no painel aparecem na
+        // consulta seguinte (ou ao recarregar a página).
+        document.addEventListener('consulta-terminada', () => recarregar());
         setInterval(contarDiarias, 1000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && pendente) recarregar(); });
         window.addEventListener('resize', debounce(zoom, 150));
         window.addEventListener('resize', debounce(seguir, 700)); // depois da transição do zoom
 
@@ -1871,6 +1874,8 @@
             if (sub) { setMetrica(sub.dataset.mpaSub === metrica ? '' : sub.dataset.mpaSub); return; }
             const kpi = t.closest('.mpa-kpi');
             if (kpi) { setMetrica(kpi.dataset.metrica === metrica ? '' : kpi.dataset.metrica); return; }
+            const dest = t.closest('[data-mpa-destacar]');
+            if (dest) { document.dispatchEvent(new CustomEvent('mapa-destacar', { detail: { ae: dest.dataset.mpaDestacar } })); return; }
             if (t.closest('[data-mpa-tela-cheia]')) { alternarTelaCheia(); return; }
             if (t.closest('[data-mpa-relatorio-km]')) { relatorioKm(); return; }
             if (t.closest('[data-mpa-busca-limpar]')) { setBusca(''); const i = $('#mpaBusca', raiz); if (i) i.focus(); return; }

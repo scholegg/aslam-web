@@ -269,6 +269,7 @@ func cmdServe(args []string) error {
 		srv.UsarPausa(col)   // o seletor de pausa em Dados completos e Dados Fiscais
 		col.AoTerminar(srv.AvisarRastreio)
 		col.Iniciar(ctx)
+		srv.VigiarConsultas(ctx, 30*time.Second) // a consulta manual (aslam rastreio consultar) também recarrega o mapa
 		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s (horário de %s)", col.Intervalo(), col.Janela(), domain.Loc)
 	}
 	if !*secure {

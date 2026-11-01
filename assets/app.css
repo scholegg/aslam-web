@@ -826,8 +826,11 @@
     /* AEs em trânsito com a Última posição sem atualização: uma etiqueta por AE */
     .mpa-paradas-g { flex: 1 1 260px; min-width: 0; }
     .mpa-paradas { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px 14px; max-height: 58px; overflow-y: auto; scrollbar-width: thin; }
-    .mpa-ae { cursor: default; white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; font-weight: 700;
-        line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--crit); }
+    .mpa-ae { cursor: pointer; white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; font-weight: 700;
+        line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--crit); padding: 0; border: 0; background: none; border-radius: 3px;
+        text-decoration: underline dotted transparent; text-underline-offset: 2px; transition: text-decoration-color .15s; }
+    .mpa-ae:hover, .mpa-ae:focus-visible { text-decoration-color: currentColor; }
+    .mpa-ae:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .mpa-btn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--label); border: 1px solid var(--border); background: var(--panel); transition: color .15s, border-color .15s; }
     .mpa-btn:hover { color: #fff; border-color: var(--accent); }
     .mpa-rel { height: 30px; padding: 0 11px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink); border: 1px solid var(--border); background: var(--panel); transition: color .15s, border-color .15s; }
@@ -1002,12 +1005,10 @@
     .mpa-t-m { font-size: 11.5px; color: var(--label); line-height: 1.45; }
     .mpa-t-b { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(239,68,68,.12); color: #FFC9C9; }
     .mpa-t-b b { color: #fff; font-variant-numeric: tabular-nums; }
-    .mpa-t-km { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(59,130,246,.12); color: #BFD7FF; }
+    .mpa-t-km { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; background: rgba(59,130,246,.12); color: #BFD7FF;
+        display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 1px; }
     .mpa-t-km b { color: #fff; font-variant-numeric: tabular-nums; }
-    .mpa-t-km small { color: var(--muted); font-size: 10.5px; }
-    .mpa-t-km:has(span) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 1px; }
     .mpa-t-km span { white-space: nowrap; }
-    .mpa-t-km:has(span) small { flex-basis: 100%; }
     /* Cidade de referência (ou viagem concluída): o mesmo destaque do km, em verde */
     .mpa-t-cid { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; line-height: 1.45; background: rgba(34,197,94,.12); color: #BBF7D0; }
     .mpa-t-cid b { color: #fff; }

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"aslam/internal/domain"
 	"aslam/internal/rastreio"
@@ -37,7 +38,7 @@ type mapaStatus struct {
 func mapaStatuses(alertaH string) []mapaStatus {
 	return []mapaStatus{
 		{"em-viagem", "Em viagem", "info", "Todas as notas em EM VIAGEM, sem atraso (inclui as de POSSÍVEL ATRASO)"},
-		{"aguardando-descarga", "No cliente", "blue", "Aguardando descarga: no cliente há menos de " + alertaH + "h, ou com parte das notas já entregue"},
+		{"aguardando-descarga", "No cliente", "blue", "Aguardando descarga: no cliente há menos de " + alertaH + "h, com nota PENDENTE ou com parte das notas já entregue"},
 		{"alerta", "+" + alertaH + "h no cliente", "crit", "Nota em CHEGADA AO CLIENTE, sem saída, há " + alertaH + "h ou mais"},
 		{"em-atraso", "Em atraso", "warn", "Em viagem com ATRASADA"},
 		{"entregue", "Entregues", "pos", "Todas as notas entregues"},
@@ -70,18 +71,19 @@ type mapaSub struct {
 var (
 	aliasChegada  = []string{"CHEGADA AO CLIENTE", "CHEGADA NO CLIENTE"}
 	aliasEntregaC = []string{"EM ENTREGA", "ENTREGA/COLETA"} // "EM ENTREGA/COLETA"
+	aliasPendente = []string{"PENDENTE"}
 )
 
 // subNoCliente: a AE do card No cliente com alguma nota em EM ENTREGA/COLETA
-// está descarregando; senão, com nota em CHEGADA AO CLIENTE ou já entregue,
-// aguardando. Nunca as duas.
+// está descarregando; senão, com nota em CHEGADA AO CLIENTE, PENDENTE ou já
+// entregue, aguardando. Nunca as duas.
 func subNoCliente(docs []*domain.Trip) string {
 	aguardando := false
 	for _, t := range docs {
 		if domain.StatusHasAny(t.Situacao, aliasEntregaC) {
 			return subDescarregando
 		}
-		if domain.StatusHasAny(t.Situacao, aliasChegada) || domain.IsDelivered(t) {
+		if domain.StatusHasAny(t.Situacao, aliasChegada) || domain.StatusHasAny(t.Situacao, aliasPendente) || domain.IsDelivered(t) {
 			aguardando = true
 		}
 	}
@@ -127,6 +129,9 @@ type mapaViagem struct {
 	AE                               string
 	St                               mapaStatus
 	Motorista, Placa, Transp, Origem string
+	Carreta                          string // placa da carreta (para todos)
+	Inicio                           string // início da viagem ("29/10 16:36"; vazio: sem início)
+	VeInicio                         bool   // o usuário vê o início (item "Início da viagem")
 	UFs                              string // estados da viagem, separados por espaço
 	Docs                             []mapaDoc
 	Balao                            *mapaBalao
@@ -222,6 +227,11 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		v.Mercado = mi && me
 		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
+		if ver("mapa_inicio") {
+			for _, mv := range v.Viagens {
+				mv.VeInicio = true
+			}
+		}
 		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
 			err = s.preencherKm(r.Context(), v, k)
 		}
@@ -238,8 +248,11 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error) {
-	// Período: as viagens do mês atual e as do mês anterior ainda não
-	// entregues (a AE inteira), sem escolha de mês nem de semana.
+	// Período: as viagens do mês atual e as do mês anterior ainda abertas (a
+	// AE inteira), sem escolha de mês nem de semana. A do mês anterior sai
+	// quando está entregue e concluída na OpenTech (fora da lista das em
+	// andamento da última consulta); se uma nota voltar a pendente ou à
+	// chegada ao cliente, ela volta.
 	rc := domain.NewCtx(s.st.Params)
 	cur := store.CompOf(rc.Now)
 	ant := cur.Prev()
@@ -251,9 +264,11 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 	if err != nil {
 		return nil, err
 	}
+	andamento := s.andamentoMapa(ctx)
 	idxAnt := domain.BuildAeIndex(doAnterior, rc)
 	for _, k := range idxAnt.Order {
-		if g := idxAnt.Groups[k]; g.Status != domain.StEntregue {
+		g := idxAnt.Groups[k]
+		if g.Status != domain.StEntregue || andamento[domain.AeKey(g.Trips[0].AutEmbarque)] {
 			trips = append(trips, g.Trips...)
 		}
 	}
@@ -364,7 +379,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		}
 		if st.ID == string(domain.StAguardandoDescarga) {
 			k.Subs = []mapaSub{
-				{subAguardando, "Aguardando", "Viagens no cliente com nota em CHEGADA AO CLIENTE ou já entregue, sem nota em EM ENTREGA/COLETA", contagem[subAguardando]},
+				{subAguardando, "Aguardando", "Viagens no cliente com nota em CHEGADA AO CLIENTE, PENDENTE ou já entregue, sem nota em EM ENTREGA/COLETA", contagem[subAguardando]},
 				{subDescarregando, "Descarregando", "Viagens no cliente com alguma nota em EM ENTREGA/COLETA", contagem[subDescarregando]},
 			}
 		}
@@ -514,6 +529,20 @@ func (s *Server) posicoesMapa(ctx context.Context, vs []*mapaViagem) map[string]
 	return ps
 }
 
+// andamentoMapa: as AEs em andamento na OpenTech na última consulta; sem o
+// rastreio ligado (ou com erro), nenhuma (a entregue do mês anterior sai).
+func (s *Server) andamentoMapa(ctx context.Context) map[string]bool {
+	if s.ras == nil {
+		return nil
+	}
+	m, err := s.ras.EmAndamento(ctx)
+	if err != nil {
+		s.log.Printf("mapa: viagens em andamento do rastreio: %v", err)
+		return nil
+	}
+	return m
+}
+
 // situacoesMapa: as AEs das viagens que o rastreio gravou como concluídas
 // ou canceladas na OpenTech; sem o rastreio ligado (ou com erro), nenhuma.
 func (s *Server) situacoesMapa(ctx context.Context, trips []*domain.Trip) map[string]rastreio.Situacao {
@@ -554,8 +583,15 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 	var ufs []string
 	visto := map[string]bool{}
 	var alerta *domain.Trip
+	var inicio *time.Time
 	ufNoCliente, ufPendente := "", ""
 	for _, t := range g.Trips {
+		if mv.Carreta == "" {
+			mv.Carreta = strings.TrimSpace(t.PlacaCarreta)
+		}
+		if t.InicioViagem != nil && (inicio == nil || t.InicioViagem.Before(*inicio)) {
+			inicio = t.InicioViagem
+		}
 		uf := normalizeUf(t.EstadoDestinatario)
 		if uf != "" && !visto[uf] {
 			visto[uf] = true
@@ -585,6 +621,7 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 		}
 	}
 	mv.UFs = strings.Join(ufs, " ")
+	mv.Inicio = domain.FmtDate(inicio)
 	// Caminhão: onde está parado (a nota do balão, ou a 1ª no cliente); senão,
 	// no estado da 1ª nota ainda não entregue.
 	if st.ID != "entregue" {

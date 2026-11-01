@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -273,7 +274,9 @@ func TestColetor(t *testing.T) {
 // é conferida no detalhe: concluída ou cancelada fica gravada e não é mais
 // lida (nem conferida); nova espera a próxima consulta. Sem a lista, todas
 // são lidas. O detalhe (sgrRetornaAEV3) é pedido uma vez por AE em cada
-// consulta: o da conferência serve à leitura.
+// consulta: o da conferência serve à leitura. A lista das em andamento fica
+// gravada (o mapa mantém a entregue do mês anterior ainda em andamento); sem
+// ela, fica a da consulta anterior.
 func TestColetorEmAndamento(t *testing.T) {
 	ctx := context.Background()
 	b := abrir(t)
@@ -315,6 +318,22 @@ func TestColetorEmAndamento(t *testing.T) {
 	if len(ss) != 2 || !ss["200"].Concluida() || ss["200"].Fim == nil || !ss["200"].Fim.Equal(fim) || !ss["300"].Cancelada() || ss["300"].Fim != nil {
 		t.Errorf("situações gravadas: %+v", ss)
 	}
+	emAndamento := func() string {
+		t.Helper()
+		m, err := b.EmAndamento(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var aes []string
+		for ae := range m {
+			aes = append(aes, ae)
+		}
+		sort.Strings(aes)
+		return strings.Join(aes, ",")
+	}
+	if got := emAndamento(); got != "100,999" {
+		t.Errorf("em andamento gravadas: %s", got)
+	}
 	// 2ª: a concluída e a cancelada nem são conferidas; a nova é de novo.
 	agora = agora.Add(40 * time.Minute)
 	if consultar(); strings.Join(f.conferidas, ",") != "100,400,500" || strings.Join(f.trilhas, ",") != "100,500" {
@@ -330,10 +349,16 @@ func TestColetorEmAndamento(t *testing.T) {
 	if ss, _ := b.Situacoes(ctx, []string{"200"}); len(ss) != 0 {
 		t.Errorf("situação da AE de volta ao andamento: %+v", ss)
 	}
+	if got := emAndamento(); got != "100,200,999" {
+		t.Errorf("em andamento depois da 3ª consulta: %s", got)
+	}
 	agora = agora.Add(40 * time.Minute)
 	f.andamento = nil
 	if r := consultar(); r.AEs != 5 || strings.Join(f.conferidas, ",") != "100,200,300,400,500" {
 		t.Errorf("sem a lista: %d AEs lidas, conferidas %v", r.AEs, f.conferidas)
+	}
+	if got := emAndamento(); got != "100,200,999" {
+		t.Errorf("sem a lista, a anterior se perdeu: %s", got)
 	}
 }
 

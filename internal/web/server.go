@@ -16,6 +16,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"aslam/internal/clientes"
@@ -54,6 +55,7 @@ type Server struct {
 	ras     *rastreio.Banco        // km percorrido das AEs (rastreio.db)
 	ot      rastreio.FonteSituacao // OpenTech, para o Relatório de Km (nil: sem credenciais)
 	pausa   ControlePausa          // pausa das consultas à OpenTech (nil: consulta desligada)
+	avisada atomic.Int64           // a última consulta à OpenTech avisada às telas (sinos e mapa)
 
 	backupMu     sync.Mutex      // uma cópia do banco por vez
 	danfeMu      sync.Mutex      // um lote de DANFEs por vez

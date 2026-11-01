@@ -265,8 +265,8 @@ func TestMapaParadasEmTransito(t *testing.T) {
 		t.Fatal("mapa sem as AEs paradas")
 	}
 	p := b[i:j]
-	if strings.Count(p, `class="mpa-ae"`) != 3 || !strings.Contains(p, "(posição de 30/06 09:00)\">37000001</span>") || !strings.Contains(p, ">37000002</span>") ||
-		!strings.Contains(p, ">37000004</span>") || strings.Contains(p, "37000003") || !strings.Contains(b, "Posição sem atualização") {
+	if strings.Count(p, `class="mpa-ae"`) != 3 || !strings.Contains(p, `data-mpa-destacar="37000001" title="AE 37000001: a Última posição da OpenTech não mudou desde a consulta anterior (posição de 30/06 09:00). Clique para destacar a viagem no mapa.">37000001</button>`) || !strings.Contains(p, ">37000002</button>") ||
+		!strings.Contains(p, ">37000004</button>") || strings.Contains(p, "37000003") || !strings.Contains(b, "Posição sem atualização") {
 		t.Errorf("AEs paradas no topo: %s", p)
 	}
 }

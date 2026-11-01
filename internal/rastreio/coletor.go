@@ -352,6 +352,12 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	// As viagens em andamento na OpenTech (uma chamada): só elas são lidas.
 	// Sem a lista (erro da OpenTech), todas as do painel, como antes.
 	andamento, errAndamento := c.fonte.AEsEmAndamento(ctx)
+	if errAndamento == nil {
+		// O mapa mantém nos cards a entregue do mês anterior ainda em andamento.
+		if err := c.b.GravarAndamento(context.WithoutCancel(ctx), id, andamento); err != nil {
+			return nil, err
+		}
+	}
 	var numeros []string
 	for _, ae := range aes {
 		numeros = append(numeros, domain.AeKey(ae.Numero))

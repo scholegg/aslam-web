@@ -111,7 +111,7 @@ func TestMapaKm(t *testing.T) {
 		t.Error("quem só tem o km restante vê outro km ou as AEs paradas")
 	}
 	i, j := strings.Index(b, `class="mpa-paradas"`), strings.Index(b, `class="mpa-upd"`)
-	if i < 0 || j < i || !strings.Contains(b[i:j], `class="mpa-ae"`) || !strings.Contains(b[i:j], ">37794393</span>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
+	if i < 0 || j < i || !strings.Contains(b[i:j], `class="mpa-ae"`) || !strings.Contains(b[i:j], `data-mpa-destacar="37794393"`) || !strings.Contains(b[i:j], ">37794393</button>") || strings.Contains(b[i:j], "37794395") || strings.Index(b, `id="mpaBusca"`) > i {
 		t.Error("AE com a Última posição parada fora do lugar (entre a busca e o Atualizado) ou com AE entregue")
 	}
 	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mpa-t-km") || strings.Contains(b, "mpa-paradas") {
@@ -216,17 +216,103 @@ func TestAvisoRastreio(t *testing.T) {
 		!strings.Contains(got, `Consulta feita: 3 AEs lidas, 1 com erro. Última posição sem atualização: 37794393, 37794394. Painel: 2 nota(s) nova(s), 5 atualizada(s).`) || !strings.Contains(got, `"id":7`) {
 		t.Errorf("aviso para quem tem o acesso: %q", got)
 	}
-	// O sino do painel volta a ser lido: só quem tem acesso total ao painel.
+	// O fim da consulta: os sinos voltam a ser lidos e o mapa recarrega.
 	if !strings.Contains(got, "event: consulta") {
-		t.Errorf("sem o evento do sino para o administrador: %q", got)
+		t.Errorf("sem o evento do fim da consulta para o administrador: %q", got)
 	}
-	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") || strings.Contains(got, "consulta") {
-		t.Errorf("aviso para quem não tem o acesso: %q", got)
+	// Quem só vê o mapa: o fim da consulta (o mapa recarrega), sem a
+	// notificação do Windows.
+	if got := strings.Join(espera(lv, 300*time.Millisecond), "\n"); strings.Contains(got, "rastreio") || !strings.Contains(got, "event: consulta") {
+		t.Errorf("eventos de quem só vê o mapa: %q", got)
+	}
+	// A mesma consulta não é avisada duas vezes (a vigia das consultas de
+	// outro processo, aslam rastreio consultar, também avisa).
+	if a.srv.marcarAvisada(7) {
+		t.Error("consulta 7 avisada de novo")
 	}
 
 	// Falha da consulta também avisa.
 	a.srv.AvisarRastreio(rastreio.Resumo{Em: em, Falha: "OpenTech sgrLogin: Usuário/Senha incorretos"})
 	if got := strings.Join(espera(la, 3*time.Second), "\n"); !strings.Contains(got, "A consulta à OpenTech falhou: OpenTech sgrLogin") {
 		t.Errorf("aviso de falha: %q", got)
+	}
+}
+
+// Quem recebe o fim de cada consulta (os sinos e a recarga do mapa): quem
+// tem algum sino ou o Mapa de Entregas.
+func TestVeConsulta(t *testing.T) {
+	for _, c := range []struct {
+		acessos string
+		quer    bool
+	}{
+		{"escoltas=1", false}, {"painel=1", false}, {"relatorios=1", false},
+		{"painel=3", true}, {"mapa=1", true}, {"mapa=1;mapa_chegadas=1", true},
+	} {
+		if got := veConsulta(&store.User{Acessos: store.ParseAcessos(c.acessos)}); got != c.quer {
+			t.Errorf("%s: %v, quer %v", c.acessos, got, c.quer)
+		}
+	}
+}
+
+// A consulta feita em outro processo (aslam rastreio consultar) também
+// avisa as telas, uma vez; as que já existiam ao subir, não.
+func TestVigiarConsultas(t *testing.T) {
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rb.Fechar() })
+	a.srv.UsarRastreio(rb)
+	consulta := func() int64 {
+		t.Helper()
+		agora := domain.Now()
+		id, err := rb.IniciarConsulta(ctx, agora)
+		if err == nil {
+			err = rb.TerminarConsulta(ctx, id, agora, 0, "")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	consulta()
+	ch := a.srv.hub.subscribe("")
+	vctx, parar := context.WithCancel(ctx)
+	t.Cleanup(func() { parar(); a.srv.hub.unsubscribe(ch) })
+	a.srv.VigiarConsultas(vctx, 10*time.Millisecond)
+	avisos := func(ate time.Duration) int {
+		n := 0
+		fim := time.After(ate)
+		for {
+			select {
+			case m := <-ch:
+				if m.consulta {
+					n++
+				}
+			case <-fim:
+				return n
+			}
+		}
+	}
+	if n := avisos(150 * time.Millisecond); n != 0 {
+		t.Errorf("consulta de antes de subir avisada (%d)", n)
+	}
+	// Uma consulta em andamento (sem fim) ainda não avisa.
+	if _, err := rb.IniciarConsulta(ctx, domain.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n := avisos(150 * time.Millisecond); n != 0 {
+		t.Errorf("consulta sem fim avisada (%d)", n)
+	}
+	id := consulta()
+	if n := avisos(500 * time.Millisecond); n != 1 {
+		t.Errorf("consulta de outro processo: %d aviso(s), quer 1", n)
+	}
+	// A do agendador (AvisarRastreio) que a vigia já avisou não avisa de novo.
+	a.srv.AvisarRastreio(rastreio.Resumo{Consulta: id, Em: domain.Now()})
+	if n := avisos(150 * time.Millisecond); n != 0 {
+		t.Errorf("consulta avisada duas vezes (%d)", n)
 	}
 }

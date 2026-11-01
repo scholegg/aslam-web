@@ -7,7 +7,7 @@
             <p>Status das viagens por estado de destino</p>
         </div>
         <div class="mpa-head-r">
-            <span class="mpa-live" id="liveStatus" title="Atualização em tempo real">● ao vivo</span>
+            <span class="mpa-live" id="liveStatus" title="Conectado: o mapa se atualiza logo depois de cada consulta à OpenTech">● ao vivo</span>
             {{if .User.Pode "painel" 1}}<a class="icon-btn" href="/" title="Painel" aria-label="Painel">{{icon "home"}}</a>{{end}}
             {{if .User.Pode "relatorios" 1}}<a class="icon-btn" href="/relatorios" title="Relatórios" aria-label="Relatórios">{{icon "reports"}}</a>{{end}}
             {{if .User.Pode "mapa_chegadas" 1}}<div id="notifChegadas" hx-get="/mapa/chegadas" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}

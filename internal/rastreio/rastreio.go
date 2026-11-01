@@ -640,6 +640,58 @@ func (b *Banco) Situacoes(ctx context.Context, aes []string) (map[string]Situaca
 	return out, nil
 }
 
+// GravarAndamento troca as AEs em andamento na OpenTech pelas da lista da
+// consulta (a lista inteira, da OpenTech).
+func (b *Banco) GravarAndamento(ctx context.Context, consulta int64, aes map[string]bool) error {
+	tx, err := b.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM andamento"); err != nil {
+		return err
+	}
+	for ae, ok := range aes {
+		if ae = strings.TrimSpace(ae); !ok || ae == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO andamento (ae, consulta) VALUES (?, ?)", ae, consulta); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// EmAndamento: as AEs em andamento na OpenTech na última consulta que trouxe
+// a lista (vazio antes da primeira).
+func (b *Banco) EmAndamento(ctx context.Context) (map[string]bool, error) {
+	rows, err := b.r.QueryContext(ctx, "SELECT ae FROM andamento")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var ae string
+		if err := rows.Scan(&ae); err != nil {
+			return nil, err
+		}
+		out[ae] = true
+	}
+	return out, rows.Err()
+}
+
+// UltimaTerminada: o número da última consulta terminada (0 sem nenhuma).
+// O servidor avisa as telas da que outro processo fez (aslam rastreio
+// consultar).
+func (b *Banco) UltimaTerminada(ctx context.Context) (int64, error) {
+	var id sql.NullInt64
+	if err := b.r.QueryRowContext(ctx, "SELECT MAX(id) FROM consultas WHERE terminada_em IS NOT NULL AND terminada_em != ''").Scan(&id); err != nil {
+		return 0, err
+	}
+	return id.Int64, nil
+}
+
 func ptrOuNulo(v *float64) any {
 	if v == nil {
 		return nil

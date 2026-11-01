@@ -35,8 +35,8 @@ type sseEvent struct {
 // do Faturamento (WMS), só para quem tem acesso total em Clientes.
 // rastreio: o resumo de uma consulta à OpenTech (notificação do Windows), só
 // para quem tem o item "AEs paradas e notificações". consulta: terminou uma
-// consulta (os sinos voltam a ser lidos), só para quem tem acesso total ao
-// painel ou o item "Notificações de chegada" do mapa.
+// consulta (os sinos voltam a ser lidos e o Mapa de Entregas recarrega), só
+// para quem tem algum sino ou o mapa.
 type sseMsg struct {
 	completo, recarga []byte
 	descarga          bool
@@ -44,9 +44,11 @@ type sseMsg struct {
 	consulta          bool
 }
 
-// temSino: quem tem algum sino de notificações (painel ou mapa).
-func temSino(u *store.User) bool {
-	return u.Pode("painel", store.AcessoTotal) || u.Pode("mapa_chegadas", store.Visualizacao)
+// veConsulta: quem recebe o fim de cada consulta à OpenTech: quem tem algum
+// sino de notificações (acesso total ao painel ou as chegadas do mapa) ou o
+// Mapa de Entregas (que recarrega só nessa hora).
+func veConsulta(u *store.User) bool {
+	return u.Pode("painel", store.AcessoTotal) || u.Pode("mapa", store.Visualizacao) || u.Pode("mapa_chegadas", store.Visualizacao)
 }
 
 // Alcance de uma conexão de tempo real nas alterações do painel.
@@ -275,7 +277,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 	alcance := alcanceSSE(userOf(r))
 	cadastraDescarga := userOf(r).Pode("admin_clientes", store.AcessoTotal)
 	veKm := userOf(r).Pode("mapa_paradas", store.Visualizacao)
-	veConsulta := temSino(userOf(r))
+	consulta := veConsulta(userOf(r))
 	ping := time.NewTicker(intervaloPing)
 	defer ping.Stop()
 	for {
@@ -294,7 +296,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if m.consulta {
-				if veConsulta {
+				if consulta {
 					fmt.Fprint(w, "event: consulta\ndata: {}\n\n")
 					fl.Flush()
 				}
@@ -327,7 +329,7 @@ func (s *Server) handleEventos(w http.ResponseWriter, r *http.Request) {
 			alcance = alcanceSSE(u)
 			cadastraDescarga = u.Pode("admin_clientes", store.AcessoTotal)
 			veKm = u.Pode("mapa_paradas", store.Visualizacao)
-			veConsulta = temSino(u)
+			consulta = veConsulta(u)
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

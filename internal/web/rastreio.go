@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"aslam/internal/domain"
 	"aslam/internal/rastreio"
@@ -61,9 +62,11 @@ type avisoRastreio struct {
 
 // AvisarRastreio manda o resumo da consulta às abas abertas de quem tem o
 // item "AEs paradas e notificações" (o navegador mostra a notificação) e
-// avisa o sino do painel de quem tem acesso total.
+// avisa os sinos e o Mapa de Entregas (que recarrega).
 func (s *Server) AvisarRastreio(r rastreio.Resumo) {
-	s.hub.AvisarConsulta()
+	if r.Consulta == 0 || s.marcarAvisada(r.Consulta) {
+		s.hub.AvisarConsulta()
+	}
 	a := avisoRastreio{ID: r.Consulta, Titulo: "Rastreio OpenTech · " + r.Em.In(domain.Loc).Format("15:04")}
 	switch {
 	case r.Falha != "" && r.AEs == 0:
@@ -93,6 +96,52 @@ func (s *Server) AvisarRastreio(r rastreio.Resumo) {
 	s.hub.AvisarRastreio(b)
 }
 
+// marcarAvisada guarda a última consulta avisada às telas; false se ela já
+// tinha sido avisada.
+func (s *Server) marcarAvisada(id int64) bool {
+	for {
+		v := s.avisada.Load()
+		if id <= v {
+			return false
+		}
+		if s.avisada.CompareAndSwap(v, id) {
+			return true
+		}
+	}
+}
+
+// VigiarConsultas confere no rastreio.db, de tempos em tempos, se terminou
+// uma consulta que este servidor não avisou (a consulta manual, aslam
+// rastreio consultar, roda em outro processo) e avisa os sinos e o mapa.
+// As que já existiam ao subir não são avisadas.
+func (s *Server) VigiarConsultas(ctx context.Context, cada time.Duration) {
+	if s.ras == nil {
+		return
+	}
+	if id, err := s.ras.UltimaTerminada(ctx); err == nil {
+		s.marcarAvisada(id)
+	}
+	go func() {
+		t := time.NewTicker(cada)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			id, err := s.ras.UltimaTerminada(ctx)
+			if err != nil {
+				s.log.Printf("rastreio: última consulta terminada: %v", err)
+				continue
+			}
+			if s.marcarAvisada(id) {
+				s.hub.AvisarConsulta()
+			}
+		}
+	}()
+}
+
 func plural(n int, um, varios string) string {
 	if n == 1 {
 		return "1 " + um
@@ -111,12 +160,13 @@ type kmVisiveis struct{ Percorrido, Calculado, Restante, Velocidade, Paradas boo
 func (k kmVisiveis) algum() bool   { return k.algumKm() || k.Paradas }
 func (k kmVisiveis) algumKm() bool { return k.Percorrido || k.Calculado || k.Restante || k.Velocidade }
 
-// mapaKm: os km e a velocidade no balão do caminhão, só o que o usuário vê.
+// mapaKm: os km e a velocidade no balão do caminhão, só o que o usuário vê
+// (no lugar do horário da leitura, o balão mostra o início da viagem, a quem
+// tem o item).
 type mapaKm struct {
 	VePercorrido, VeCalculado, VeRestante, VeVelocidade bool
 	Percorrido, Calculado, Restante                     string // "1.234,5 km" (vazio: sem valor)
 	Velocidade                                          string // "72 km/h" (vazio: sem valor)
-	Em                                                  string // horário da leitura ("29/10 14:20")
 	Sem                                                 bool   // AE ainda sem leitura
 }
 
@@ -158,7 +208,7 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView, ve kmVisiveis) er
 	for ae, mvs := range porAE {
 		km := &mapaKm{VePercorrido: ve.Percorrido, VeCalculado: ve.Calculado, VeRestante: ve.Restante, VeVelocidade: ve.Velocidade, Sem: true}
 		if l, ok := ls[ae]; ok {
-			km.Sem, km.Em = false, domain.FmtDate(&l.LidaEm)
+			km.Sem = false
 			km.Percorrido, km.Calculado, km.Restante = fmtKm(l.KmPercorrido), fmtKm(l.KmCalculado), fmtKm(l.KmRestante)
 			if l.Velocidade != nil {
 				km.Velocidade = domain.FormatNumberBR(*l.Velocidade, 0) + " km/h"
