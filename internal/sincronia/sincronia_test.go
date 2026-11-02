@@ -282,3 +282,26 @@ func TestSituacaoTempo(t *testing.T) {
 		t.Errorf("período: %v %v", d, a)
 	}
 }
+
+// O relatório de chegadas corta o nome do destinatário (45 caracteres): o
+// nome cortado é o mesmo destinatário da lista de entregas (AE 37848564,
+// "... GMA DE ITAPERUNA" × "... GMA DE ITAPERUNA LTDA"); nome curto
+// diferente, não.
+func TestAcharChegadaNomeCortado(t *testing.T) {
+	prev := time.Date(2026, 11, 3, 12, 0, 0, 0, domain.Loc)
+	cheg := time.Date(2026, 11, 1, 13, 31, 11, 0, domain.Loc)
+	idx := indiceChegadas([]opentech.ChegadaSaida{
+		{AE: "37848564", Destinatario: "IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA", Prevista: &prev, Chegada: &cheg},
+		{AE: "37848564", Destinatario: "FRIGO", Prevista: &prev},
+	})
+	doc := opentech.DocumentoAE{Numero: "91064", Destinatario: "IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA LTDA", Prevista: &prev}
+	if cs := acharChegada(idx, "37848564", doc, true); cs == nil || cs.Chegada == nil || !cs.Chegada.Equal(cheg) {
+		t.Errorf("nome cortado: %+v", cs)
+	}
+	if cs := acharChegada(idx, "37848564", opentech.DocumentoAE{Destinatario: "FRIGORIFICO X", Prevista: &prev}, true); cs != nil {
+		t.Errorf("nome curto diferente casou: %+v", cs)
+	}
+	if !mesmoDestinatario("Companhia Docas do Estado de São Paulo", "COMPANHIA DOCAS DO ESTADO DE SAO PAULO") || mesmoDestinatario("FRIGO", "FRIGORIFICO X") {
+		t.Error("mesmoDestinatario")
+	}
+}

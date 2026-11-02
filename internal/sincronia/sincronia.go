@@ -438,17 +438,40 @@ func montarNota(a opentech.AEResumo, det *opentech.AEDetalhe, doc opentech.Docum
 func indiceChegadas(css []opentech.ChegadaSaida) map[string][]opentech.ChegadaSaida {
 	out := map[string][]opentech.ChegadaSaida{}
 	for _, c := range css {
-		k := c.AE + "|" + chaveNome(c.Destinatario)
-		out[k] = append(out[k], c)
+		out[c.AE] = append(out[c.AE], c)
 	}
 	return out
 }
 
+// minNomeCortado: o relatório de chegadas corta o nome do destinatário (45
+// caracteres: "IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA" para "... DE
+// ITAPERUNA LTDA" na lista de entregas); o começo igual vale, com um mínimo
+// para não juntar nomes curtos diferentes.
+const minNomeCortado = 20
+
+// mesmoDestinatario: o nome da lista de entregas e o do relatório de
+// chegadas são do mesmo destinatário (iguais, ou um é o outro cortado).
+func mesmoDestinatario(a, b string) bool {
+	a, b = chaveNome(a), chaveNome(b)
+	if a == b {
+		return true
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	return len(a) >= minNomeCortado && strings.HasPrefix(b, a)
+}
+
 // acharChegada: o relatório de chegadas não traz o número da nota; vale a
-// AE, o destinatário e a previsão (ou, se a nota é a única do destinatário
-// na AE, a única chegada dele).
+// AE, o destinatário (o nome igual ou cortado) e a previsão (ou, se a nota
+// é a única do destinatário na AE, a única chegada dele).
 func acharChegada(idx map[string][]opentech.ChegadaSaida, ae string, doc opentech.DocumentoAE, unica bool) *opentech.ChegadaSaida {
-	cs := idx[ae+"|"+chaveNome(doc.Destinatario)]
+	var cs []opentech.ChegadaSaida
+	for _, c := range idx[ae] {
+		if mesmoDestinatario(c.Destinatario, doc.Destinatario) {
+			cs = append(cs, c)
+		}
+	}
 	for i := range cs {
 		if doc.Prevista != nil && cs[i].Prevista != nil && cs[i].Prevista.Equal(*doc.Prevista) {
 			return &cs[i]
