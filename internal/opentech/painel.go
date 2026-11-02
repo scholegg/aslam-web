@@ -178,6 +178,8 @@ type Restante struct {
 	AE, Documento string
 	Km            float64
 	Prevista      *time.Time
+	Referencia    string     // REFERENCIAPOSICAO: o texto da posição, como no monitoramento do portal ("Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)")
+	PosicaoEm     *time.Time // DATAULTIMAPOSICAO
 }
 
 // validadeLote: a sincronização do painel e o rastreio usam as distâncias
@@ -200,7 +202,8 @@ func (c *Cliente) DistanciasRestantes(ctx context.Context) ([]Restante, error) {
 	out := []Restante{}
 	for _, l := range ls {
 		km, ok := numero(l["VLDISTANCIARESTANTE"])
-		r := Restante{AE: aeDe(l["VIAGEM"]), Documento: strings.TrimSpace(l["DOCUMENTO"]), Km: km, Prevista: dataOuNil(l["DATAPREVENTREGA"])}
+		r := Restante{AE: aeDe(l["VIAGEM"]), Documento: strings.TrimSpace(l["DOCUMENTO"]), Km: km, Prevista: dataOuNil(l["DATAPREVENTREGA"]),
+			Referencia: strings.Join(strings.Fields(l["REFERENCIAPOSICAO"]), " "), PosicaoEm: dataOuNil(l["DATAULTIMAPOSICAO"])}
 		if ok && r.AE != "" && r.Documento != "" {
 			out = append(out, r)
 		}

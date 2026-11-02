@@ -123,6 +123,8 @@
                 texto: 'MI é o mercado interno e ME o externo (as entregas para a Docas de São Paulo e o Terminal CTNRS de Paranaguá). Desmarcar uma caixinha tira aquele mercado do mapa; o mapa abre com as duas marcadas (tudo).' },
             { alvo: '.mpa-paradas-g', titulo: 'Posição sem atualização', se: () => nivel('mapa_paradas') > 0,
                 texto: 'As AEs em trânsito cuja última posição na OpenTech não mudou desde a consulta anterior. Clique numa AE para destacar a viagem no mapa.' },
+            { alvo: '.mpa-patio-g', titulo: 'Pátio Prodelog', se: () => nivel('mapa_patio') > 0,
+                texto: 'As AEs da PRODELOG TRANSPORTES LTDA cuja posição na OpenTech é o pátio da Prodelog em Jundiaí/SP (atualizado a cada consulta). Clique numa AE para destacar a viagem no mapa.' },
             { alvo: '#notifChegadas', titulo: 'Chegadas ao cliente', se: () => nivel('mapa_chegadas') > 0,
                 texto: 'Cada nota que chega ao cliente vira uma notificação, que fica aqui por 5 dias. O número conta as que você ainda não viu; clique numa notificação para destacar a viagem dela no mapa.' },
             { alvo: '.mpa-admin', titulo: 'Administração do Mapa',
@@ -134,8 +136,7 @@
             { alvo: '.mpa-tela-cheia', titulo: 'Tela cheia',
                 texto: 'Mostra só o mapa na tela inteira. Clique de novo ou [Esc] para voltar.' },
             { alvo: '.mpa-truck', titulo: 'Caminhão',
-                texto: () => 'Uma viagem ainda não entregue, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse (ou toque) para ver AE, motorista, placa, carreta, a cidade de referência, notas, clientes e previsão de entrega. O balão vermelho mostra as diárias correndo de quem está parado no cliente há mais de 48 h.' +
-                    (nivel('mapa_desvio') > 0 ? ' O alerta "Em desvio de rota" aparece no balão quando a central de rastreamento registrou desvio desde a consulta anterior.' : '') },
+                texto: 'Uma viagem ainda não entregue, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse (ou toque) para ver AE, motorista, placa, carreta, a cidade de referência, notas, clientes e previsão de entrega. O balão vermelho mostra as diárias correndo de quem está parado no cliente há mais de 48 h.' },
             passoMenu,
             passoFim,
         ],

@@ -67,29 +67,17 @@ type fonteFalsa struct {
 	conferidas []string                     // AEs conferidas no sgrRetornaAEV3
 	trilhas    []string                     // AEs com a trilha pedida
 	restantes  []opentech.Restante
-	kmPedidos  []string             // placas no sgrRetornaQuilometragemVeiculo
-	desvios    map[string]time.Time // desvios de rota registrados (sgrRelNaoConformidades)
-	erroDesvio error
-	janelas    [][2]time.Time // períodos pedidos dos desvios
-}
+	kmPedidos  []string // placas no sgrRetornaQuilometragemVeiculo
 
-func (f *fonteFalsa) DesviosDeRota(_ context.Context, desde, ate time.Time) (map[string]time.Time, error) {
-	f.janelas = append(f.janelas, [2]time.Time{desde, ate})
-	if f.erroDesvio != nil {
-		return nil, f.erroDesvio
-	}
-	out := map[string]time.Time{}
-	for ae, em := range f.desvios {
-		if !em.Before(desde) {
-			out[ae] = em
-		}
-	}
-	return out, nil
+	erroRestantes error // sgrRetornaDocumentosReferenciaTempo fora do ar
 }
 
 func kmp(v float64) *float64 { return &v }
 
 func (f *fonteFalsa) DistanciasRestantes(context.Context) ([]opentech.Restante, error) {
+	if f.erroRestantes != nil {
+		return nil, f.erroRestantes
+	}
 	return f.restantes, nil
 }
 
@@ -610,55 +598,39 @@ func TestPausa(t *testing.T) {
 	}
 }
 
-// Desvio de rota: o registro da central desde a consulta anterior (na
-// primeira, desde um intervalo antes) fica gravado até a próxima consulta;
-// com erro da OpenTech, nenhum (sem alerta) e o erro vai para a consulta.
-func TestColetorDesvios(t *testing.T) {
+// O texto da posição de cada AE como o monitoramento da OpenTech mostra
+// (REFERENCIAPOSICAO, o documento com a posição mais recente) fica gravado a
+// cada consulta; com erro da OpenTech, fica o anterior.
+func TestColetorLocais(t *testing.T) {
 	ctx := context.Background()
 	b := abrir(t)
 	agora := time.Date(2026, 11, 2, 9, 0, 0, 0, domain.Loc)
-	f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{"100": true},
-		desvios: map[string]time.Time{"100": agora.Add(-10 * time.Minute), "200": agora.Add(-3 * time.Hour)}}
+	velha, nova := agora.Add(-2*time.Hour), agora.Add(-10*time.Minute)
+	f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{"100": true}, restantes: []opentech.Restante{
+		{AE: "100", Documento: "1", Km: 10, Referencia: "POSTO GRAAL - CAMPINAS/SP à uma distância de 1,2 km's (N)", PosicaoEm: &velha},
+		{AE: "100", Documento: "2", Km: 50, Referencia: "Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)", PosicaoEm: &nova},
+		{AE: "200", Documento: "3", Km: 5},
+	}}
 	c := NovoColetor(b, f, func(context.Context) ([]AE, error) {
 		return []AE{{Numero: "100", Placa: "ABC1D23", Inicio: agora.Add(-time.Hour)}}, nil
 	}, 40*time.Minute, t.Logf)
 	c.agora = func() time.Time { return agora }
-	emDesvio := func() string {
-		t.Helper()
-		m, err := b.EmDesvio(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var aes []string
-		for ae := range m {
-			aes = append(aes, ae)
-		}
-		sort.Strings(aes)
-		return strings.Join(aes, ",")
-	}
 	if _, err := c.Consultar(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := emDesvio(); got != "100" || len(f.janelas) != 1 || !f.janelas[0][0].Equal(agora.Add(-40*time.Minute)) || !f.janelas[0][1].Equal(agora) {
-		t.Errorf("1ª consulta: em desvio %q, janelas %v", got, f.janelas)
+	ls, err := b.Locais(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// 2ª consulta: desde o início da anterior; o desvio antigo não volta.
-	anterior := agora
+	if l := ls["100"]; len(ls) != 1 || l.Referencia != "Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)" || l.Em == nil || !l.Em.Equal(nova) {
+		t.Errorf("locais: %+v", ls)
+	}
 	agora = agora.Add(40 * time.Minute)
-	f.desvios["300"] = agora.Add(-5 * time.Minute)
+	f.erroRestantes = errors.New("OpenTech fora do ar")
 	if _, err := c.Consultar(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := emDesvio(); got != "300" || !f.janelas[1][0].Equal(anterior) {
-		t.Errorf("2ª consulta: em desvio %q, desde %v", got, f.janelas[1][0])
-	}
-	// Erro da OpenTech: nenhum alerta, e o erro fica na consulta.
-	agora = agora.Add(40 * time.Minute)
-	f.erroDesvio = errors.New("OpenTech fora do ar")
-	if _, err := c.Consultar(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := emDesvio(); got != "" {
-		t.Errorf("com erro, em desvio: %q", got)
+	if ls, err := b.Locais(ctx); err != nil || ls["100"].Referencia == "" {
+		t.Errorf("com erro, o texto anterior se perdeu: %+v %v", ls, err)
 	}
 }

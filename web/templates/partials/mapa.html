@@ -28,6 +28,10 @@
             <span class="mpa-lbl" title="Viagens em trânsito (Em viagem ou Em atraso) cuja Última posição da OpenTech não mudou desde a consulta anterior; passe o mouse na AE para ver o horário da posição e clique para destacar a viagem no mapa">Posição sem atualização</span>
             <div class="mpa-paradas" role="status" aria-label="AEs em trânsito com a Última posição sem atualização">{{range .}}<button type="button" class="mpa-ae" data-mpa-destacar="{{.AE}}" title="AE {{.AE}}: a Última posição da OpenTech não mudou desde a consulta anterior (posição de {{.Desde}}). Clique para destacar a viagem no mapa.">{{.AE}}</button>{{end}}</div>
         </div>{{end}}
+        {{with $v.Patio}}<div class="mpa-sel-g mpa-paradas-g mpa-patio-g">
+            <span class="mpa-lbl" title="Viagens abertas da PRODELOG TRANSPORTES LTDA com a posição da OpenTech no pátio da Prodelog em JUNDIAI/SP (o texto da posição do monitoramento tem o nome da transportadora); clique na AE para destacar a viagem no mapa">Pátio Prodelog · Jundiaí/SP</span>
+            <div class="mpa-paradas" role="status" aria-label="AEs da Prodelog no pátio dela em Jundiaí/SP">{{range .}}<button type="button" class="mpa-ae mpa-ae-patio" data-mpa-destacar="{{.AE}}" title="AE {{.AE}}: caminhão da PRODELOG TRANSPORTES LTDA no pátio da Prodelog em JUNDIAI/SP{{with .Desde}} (posição de {{.}}){{end}}. Clique para destacar a viagem no mapa.">{{.AE}}</button>{{end}}</div>
+        </div>{{end}}
         <div class="mpa-upd">
             {{if $v.RelatorioKm}}<button type="button" class="mpa-rel" data-mpa-relatorio-km title="Baixa o Relatório de Km (PDF): km rodado da OpenTech desde a primeira consulta do dia e as viagens encerradas hoje">{{icon "download"}}<span>Relatório de Km</span></button>{{end}}
         </div>
@@ -82,7 +86,6 @@
     <!-- Dicas: viagens abertas e estados -->
     {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">
         <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
-        {{if .Desvio}}<div class="mpa-t-desvio" role="alert">{{icon "triangle"}}Em desvio de rota</div>{{end}}
         <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · Carreta {{.Carreta}}{{end}}</div>
         {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>

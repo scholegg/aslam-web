@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"aslam/internal/domain"
+	"aslam/internal/opentech"
 	"aslam/internal/rastreio"
 	"aslam/internal/store"
 )
@@ -140,7 +141,6 @@ type mapaViagem struct {
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm  // os km e a velocidade do balão (só o que o usuário vê)
-	Desvio                           bool     // desvio de rota registrado pela central de rastreamento desde a consulta anterior (alerta no balão, com o item "Desvio de rota")
 	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
 	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
@@ -199,6 +199,7 @@ type mapaView struct {
 	Vazio      bool
 	MI, ME     bool         // checkboxes de mercado (os dois ou nenhum: tudo)
 	Paradas    []mapaParada // AEs com a Última posição parada (só com o item "AEs paradas e notificações")
+	Patio      []mapaParada // AEs da Prodelog no pátio dela em Jundiaí/SP (só com o item "Pátio Prodelog")
 	// O que o usuário vê (itens do painel de administração do mapa).
 	Mercado     bool // caixinhas MI e ME (quem tem os dois mercados)
 	RelatorioKm bool // botão do Relatório de Km
@@ -228,10 +229,13 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		v.Mercado = mi && me
 		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
-		inicio, desvio := ver("mapa_inicio"), ver("mapa_desvio")
-		for _, mv := range v.Viagens {
-			mv.VeInicio = inicio
-			mv.Desvio = mv.Desvio && desvio // o alerta só com o item "Desvio de rota"
+		if ver("mapa_inicio") {
+			for _, mv := range v.Viagens {
+				mv.VeInicio = true
+			}
+		}
+		if ver("mapa_patio") {
+			v.Patio = s.patioProdelog(r.Context(), v.Viagens)
 		}
 		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
 			err = s.preencherKm(r.Context(), v, k)
@@ -316,7 +320,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 			x: g.x, y: g.y, minX: g.minX, minY: g.minY, maxX: g.maxX, maxY: g.maxY}
 	}
 
-	desvios := s.desviosMapa(ctx)
 	contagem := map[string]int{}
 	prazo := &mapaPrazo{}
 	diarias := 0.0
@@ -326,9 +329,6 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
 		if sit := sits[domain.AeKey(mv.AE)]; sit.Concluida() {
 			mv.Concluida, mv.ConcluidaEm = true, domain.FmtDate(sit.Fim)
-		}
-		if _, ok := desvios[domain.AeKey(mv.AE)]; ok && !mv.Concluida && st.ID != string(domain.StEntregue) {
-			mv.Desvio = true
 		}
 		if st.ID == string(domain.StAguardandoDescarga) {
 			mv.Sub = subNoCliente(g.Trips)
@@ -548,18 +548,41 @@ func (s *Server) andamentoMapa(ctx context.Context) map[string]bool {
 	return m
 }
 
-// desviosMapa: as AEs com desvio de rota na última consulta; sem o rastreio
-// ligado (ou com erro), nenhuma.
-func (s *Server) desviosMapa(ctx context.Context) map[string]time.Time {
+// Pátio da Prodelog em Jundiaí/SP: a transportadora e o lugar do alerta ao
+// lado das AEs em vermelho (o texto da posição no monitoramento da OpenTech
+// tem o nome dela e a cidade).
+const (
+	patioTransportadora = "PRODELOG"
+	patioCidade         = "JUNDIAI/SP"
+)
+
+// patioProdelog: as viagens abertas da PRODELOG TRANSPORTES LTDA cujo texto
+// da posição da última consulta (REFERENCIAPOSICAO, como no monitoramento da
+// OpenTech) tem o nome da transportadora, na cidade de JUNDIAI/SP: "Pátio
+// Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)".
+// Sem o rastreio ligado (ou com erro), nenhuma.
+func (s *Server) patioProdelog(ctx context.Context, vs []*mapaViagem) []mapaParada {
 	if s.ras == nil {
 		return nil
 	}
-	m, err := s.ras.EmDesvio(ctx)
+	locais, err := s.ras.Locais(ctx)
 	if err != nil {
-		s.log.Printf("mapa: desvios de rota do rastreio: %v", err)
+		s.log.Printf("mapa: textos da posição do rastreio: %v", err)
 		return nil
 	}
-	return m
+	var out []mapaParada
+	for _, mv := range vs {
+		if mv.St.ID == string(domain.StEntregue) || mv.Concluida || !strings.Contains(domain.NormalizeStatus(mv.Transp), patioTransportadora) {
+			continue
+		}
+		l, ok := locais[domain.AeKey(mv.AE)]
+		if !ok || !strings.Contains(domain.NormalizeStatus(l.Referencia), patioTransportadora) ||
+			chaveCidade(opentech.CidadeReferencia(l.Referencia)) != patioCidade {
+			continue
+		}
+		out = append(out, mapaParada{AE: mv.AE, Desde: domain.FmtDate(l.Em)})
+	}
+	return out
 }
 
 // situacoesMapa: as AEs das viagens que o rastreio gravou como concluídas

@@ -198,7 +198,7 @@ func TestItensMapa(t *testing.T) {
 	for _, it := range ItensMapa() {
 		chaves = append(chaves, it.Key)
 	}
-	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_velocidade,mapa_inicio,mapa_desvio,mapa_paradas,mapa_chegadas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
+	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_velocidade,mapa_inicio,mapa_patio,mapa_paradas,mapa_chegadas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
 		t.Errorf("itens do mapa: %v (novo usuário: %v)", chaves, u.Acessos)
 	}
 	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa_mi": true, "mapa_km_restante": true}); err != nil {
@@ -269,5 +269,50 @@ func TestMigracaoMIME(t *testing.T) {
 		!u.Pode("mapa_km_restante", Visualizacao) || !u.Pode("mapa_paradas", Visualizacao) || !u.Pode("mapa", Visualizacao) || !u.Pode("mapa_chegadas", Visualizacao) ||
 		u.Pode("mapa_velocidade", Visualizacao) { // item novo: ninguém tem até ser marcado
 		t.Errorf("depois das migrações 012, 013 e 015: %v", u.Acessos)
+	}
+}
+
+// Migração 016: quem tinha o item "Desvio de rota" (mapa_desvio) fica com
+// o "Pátio Prodelog" (mapa_patio); os outros itens ficam como estavam.
+func TestMigracaoPatio(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "aslam.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, l := range []string{"com", "sem"} {
+		if _, err := s.CreateUser(ctx, Actor{Nome: "t"}, l, l, "senha-de-teste-1", PerfilVisualizacao, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1;mapa_desvio=1;mapa_paradas=1' WHERE login = 'com'",
+		"UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1' WHERE login = 'sem'", "PRAGMA user_version = 15"} {
+		if _, err := raw.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	com, err := s.UserByLogin(ctx, "com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sem, err := s.UserByLogin(ctx, "sem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !com.Pode("mapa_patio", Visualizacao) || !com.Pode("mapa_inicio", Visualizacao) || !com.Pode("mapa_paradas", Visualizacao) || !com.Pode("mapa", Visualizacao) ||
+		sem.Pode("mapa_patio", Visualizacao) || !sem.Pode("mapa_inicio", Visualizacao) {
+		t.Errorf("depois da migração 016: com %v, sem %v", com.Acessos, sem.Acessos)
 	}
 }

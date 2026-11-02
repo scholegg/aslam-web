@@ -144,7 +144,8 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, resposta(metodo, `<sgrTB><cdDoc>9</cdDoc><cdViag>37705219</cdViag><dsNome>COPROSUL</dsNome><dtChegadaCli>2026-10-20T12:54:06-03:00</dtChegadaCli>`+
 			`<dtSaidaCli>2026-10-21T11:51:40-03:00</dtSaidaCli><PrevChegadaCli>2026-10-21T08:00:00-03:00</PrevChegadaCli></sgrTB>`, "", ""))
 	case "sgrRetornaDocumentosReferenciaTempo":
-		io.WriteString(w, resposta(metodo, `<docs><VIAGEM>37705219</VIAGEM><DOCUMENTO>202889</DOCUMENTO><VLDISTANCIARESTANTE>165.4</VLDISTANCIARESTANTE><DATAPREVENTREGA>2026-10-31T07:00:00-03:00</DATAPREVENTREGA></docs>`+
+		io.WriteString(w, resposta(metodo, `<docs><VIAGEM>37705219</VIAGEM><DOCUMENTO>202889</DOCUMENTO><VLDISTANCIARESTANTE>165.4</VLDISTANCIARESTANTE><DATAPREVENTREGA>2026-10-31T07:00:00-03:00</DATAPREVENTREGA>`+
+			`<DATAULTIMAPOSICAO>2026-11-01T21:24:54-03:00</DATAULTIMAPOSICAO><REFERENCIAPOSICAO>Pátio Prodelog Transportes LTDA - JUNDIAI/SP  à uma distância de 0,077 km's (L)</REFERENCIAPOSICAO></docs>`+
 			`<docs><VIAGEM>37705220</VIAGEM><DOCUMENTO>202890</DOCUMENTO></docs>`, "", ""))
 	case "sgrRetornaAEV3":
 		// Várias tabelas no dataset (sgrProdutos antes da sgrViagem, de propósito).
@@ -165,15 +166,6 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			io.WriteString(w, resposta(metodo, "", "Autorização de Embarque não encontrada!", ""))
 		}
-	case "sgrRelNaoConformidades":
-		// O relatório de não conformidades (tabela sgrTbNConf, como em produção).
-		io.WriteString(w, resposta(metodo,
-			`<sgrTbNConf><CDNCONF>1</CDNCONF><DTNCONF>2026-11-02T08:40:12.5-03:00</DTNCONF><CDTPNCONF>58</CDTPNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37864799</CDVIAG></sgrTbNConf>`+
-				`<sgrTbNConf><CDNCONF>2</CDNCONF><DTNCONF>2026-11-02T08:50:00-03:00</DTNCONF><CDTPNCONF>1345</CDTPNCONF><DSTIPONCONF>INFORMATIVO - DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37864799</CDVIAG></sgrTbNConf>`+
-				`<sgrTbNConf><CDNCONF>3</CDNCONF><DTNCONF>2026-11-02T08:30:00-03:00</DTNCONF><CDTPNCONF>1345</CDTPNCONF><DSTIPONCONF>INFORMATIVO - DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37806579</CDVIAG></sgrTbNConf>`+
-				`<sgrTbNConf><CDNCONF>4</CDNCONF><DTNCONF>2026-11-02T08:45:00-03:00</DTNCONF><DSTIPONCONF>EXCESSO DE VELOCIDADE</DSTIPONCONF><CDVIAG>37872972</CDVIAG></sgrTbNConf>`+
-				`<sgrTbNConf><CDNCONF>5</CDNCONF><DTNCONF>2026-11-01T23:00:00-03:00</DTNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37873711</CDVIAG></sgrTbNConf>`+
-				`<sgrTbNConf><CDNCONF>6</CDNCONF><DTNCONF>2026-11-02T08:41:00-03:00</DTNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>0</CDVIAG></sgrTbNConf>`, "OK", ""))
 	case "sgrRetornaUltimaPosicaoVeiculo":
 		if ps["nrplaca"] == "NADA000" {
 			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
@@ -461,6 +453,13 @@ func TestMetodosPainel(t *testing.T) {
 	if err != nil || len(rs) != 1 || rs[0].Km != 165.4 || rs[0].Documento != "202889" || rs[0].Prevista == nil || rs[0].Prevista.Hour() != 7 {
 		t.Errorf("distâncias restantes: %+v %v", rs, err)
 	}
+	// O texto da posição como o monitoramento mostra (espaços repetidos saem).
+	if len(rs) == 1 && (rs[0].Referencia != "Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)" || rs[0].PosicaoEm == nil || rs[0].PosicaoEm.Minute() != 24) {
+		t.Errorf("texto da posição: %q %v", rs[0].Referencia, rs[0].PosicaoEm)
+	}
+	if got := CidadeReferencia(rs[0].Referencia); got != "JUNDIAI/SP" {
+		t.Errorf("cidade do pátio: %q", got)
+	}
 	// O painel e o rastreio pedem na mesma consulta: a 2ª vem da 1ª.
 	f.mu.Lock()
 	delete(f.params, "sgrRetornaDocumentosReferenciaTempo")
@@ -472,24 +471,5 @@ func TestMetodosPainel(t *testing.T) {
 		if c, u := CidadeUF(in); c != quer[0] || u != quer[1] {
 			t.Errorf("CidadeUF(%q) = %q %q", in, c, u)
 		}
-	}
-}
-
-// Desvio de rota (sgrRelNaoConformidades): os dois tipos de desvio desde o
-// horário pedido, com o registro mais recente de cada AE; os outros tipos,
-// os de antes e a linha sem AE ficam de fora.
-func TestDesviosDeRota(t *testing.T) {
-	c, f := novoFalso(t, "s3nha")
-	desde := time.Date(2026, 11, 2, 8, 20, 0, 0, domain.Loc)
-	ds, err := c.DesviosDeRota(context.Background(), desde, desde.Add(40*time.Minute))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := time.Date(2026, 11, 2, 8, 50, 0, 0, domain.Loc); len(ds) != 2 || !ds["37864799"].Equal(want) || ds["37806579"].IsZero() {
-		t.Errorf("desvios: %v", ds)
-	}
-	p := f.params["sgrRelNaoConformidades"]
-	if p["dtIni"] != "2026-11-02T08:20:00" || p["dtFim"] != "2026-11-02T09:00:00" || p["cdTpNConf"] != "0" || p["cdViag"] != "0" || p["cdcliente"] != "4321" {
-		t.Errorf("parâmetros: %v", p)
 	}
 }

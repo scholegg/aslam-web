@@ -681,44 +681,53 @@ func (b *Banco) EmAndamento(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// GravarDesvios troca as AEs em desvio de rota pelas da consulta (o
-// registro da central de rastreamento desde a consulta anterior); vazio
-// apaga todas.
-func (b *Banco) GravarDesvios(ctx context.Context, consulta int64, aes map[string]time.Time) error {
+// Local: o texto da posição de uma AE como o monitoramento da OpenTech
+// mostra (REFERENCIAPOSICAO), com o horário da posição.
+type Local struct {
+	Referencia string
+	Em         *time.Time
+}
+
+// GravarLocais troca os textos da posição das AEs pelos da consulta.
+func (b *Banco) GravarLocais(ctx context.Context, consulta int64, ls map[string]Local) error {
 	tx, err := b.w.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM desvios"); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM locais"); err != nil {
 		return err
 	}
-	for ae, em := range aes {
-		if ae = strings.TrimSpace(ae); ae == "" {
+	for ae, l := range ls {
+		if ae = strings.TrimSpace(ae); ae == "" || strings.TrimSpace(l.Referencia) == "" {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO desvios (ae, em, consulta) VALUES (?, ?, ?)", ae, fmtHora(em), consulta); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO locais (ae, referencia, posicao_em, consulta) VALUES (?, ?, ?, ?)",
+			ae, l.Referencia, horaOuVazio(l.Em), consulta); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-// EmDesvio: as AEs em desvio de rota na última consulta, com o horário do
-// registro.
-func (b *Banco) EmDesvio(ctx context.Context) (map[string]time.Time, error) {
-	rows, err := b.r.QueryContext(ctx, "SELECT ae, em FROM desvios")
+// Locais: o texto da posição de cada AE na última consulta que o trouxe.
+func (b *Banco) Locais(ctx context.Context) (map[string]Local, error) {
+	rows, err := b.r.QueryContext(ctx, "SELECT ae, referencia, posicao_em FROM locais")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]time.Time{}
+	out := map[string]Local{}
 	for rows.Next() {
-		var ae, em string
-		if err := rows.Scan(&ae, &em); err != nil {
+		var ae, ref, em string
+		if err := rows.Scan(&ae, &ref, &em); err != nil {
 			return nil, err
 		}
-		out[ae], _ = parseHora(em)
+		l := Local{Referencia: ref}
+		if t, ok := parseHora(em); ok {
+			l.Em = &t
+		}
+		out[ae] = l
 	}
 	return out, rows.Err()
 }

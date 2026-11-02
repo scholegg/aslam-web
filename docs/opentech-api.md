@@ -108,11 +108,17 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   58 DESVIO DE ROTA (34, "OCORRÊNCIAS OPERACIONAIS") e 1345 INFORMATIVO - DESVIO DE ROTA (158, "OCORRÊNCIAS
   ADMINISTRATIVAS"); MMNCONF: "Foi identificado o desvio de rota para viagem em questão...". Sem registro da volta à
   rota. Uma chamada: 13 a 16 s (2 dias, com ou sem `cdTpNConf`); 60 dias passam de 1 min. Sem linhas, a descrição é
-  "OK". A consulta de 40 min pede o período desde a consulta anterior (`cdTpNConf` 0, filtro pelo nome do tipo).
+  "OK". Usado por pouco tempo para um alerta no balão (só desde a consulta anterior) e retirado: a AE 37835559, em
+  desvio no monitoramento do portal, não tinha registro (só FALTA INICIO DE VIAGEM); o "fora de rota" do portal não
+  sai pela API (nem nos eventos nem nos métodos de posição).
   O `sgrRetornaAEV3` traz a rota da viagem (CDROTA/DSROTA, "22195726 - MATUPA/SANTOS"), mas `sgrListaCidadesRota` e
   `sgrListaTrechosRota` respondem "Rota solicitada não existe, não está vinculada a empresa ou não possui trechos" e
   `sgrListaRotas`, "Não existem rotas vinculadas a empresa!". O `sgrListaInformacoesEventosV2` (eventos gerados, com
-  `id` de integração) não foi chamado: pode ser fila de integração.
+  `id` de integração), chamado sem `id` com autorização (02/11/2026): "Nenhum registro encontrado."
+- Texto da posição do monitoramento: o `REFERENCIAPOSICAO` do `sgrRetornaDocumentosReferenciaTempo` traz os pontos de
+  apoio e os pátios ("Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)", com
+  DATAULTIMAPOSICAO); a trilha (`sgrRelHistViagem` com `Cidade`) só traz a cidade. Gravado por AE a cada consulta
+  (rastreio.db, `locais`): o Mapa de Entregas lista as viagens da Prodelog no pátio dela em Jundiaí/SP.
 
 ## Painel de Entregas do portal (SIL) × integração (conferido em 30/10/2026)
 Exportação "Acompanhamento dos documentos" do portal (`PainelEntregas.aspx`, 30/10 20h19, 724 notas de 474 AEs) comparada,

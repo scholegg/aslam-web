@@ -681,30 +681,78 @@ func TestMapaMesAnterior(t *testing.T) {
 		t.Error("o início da viagem não fica junto dos km")
 	}
 
-	// Desvio de rota registrado desde a consulta anterior: o alerta no balão,
-	// só com o item "Desvio de rota" e só nas viagens abertas; a consulta
-	// seguinte sem registro tira o alerta.
-	const alertaDesvio = `class="mpa-t-desvio"`
-	if strings.Contains(b, alertaDesvio) {
-		t.Error("alerta de desvio sem desvio registrado")
-	}
-	if err := rb.GravarDesvios(ctx, id, map[string]time.Time{"37000003": domain.Now(), "37000001": domain.Now()}); err != nil {
+}
+
+// Pátio da Prodelog: as viagens abertas da PRODELOG TRANSPORTES LTDA com o
+// texto da posição (monitoramento da OpenTech) no pátio da Prodelog em
+// JUNDIAI/SP aparecem ao lado das AEs em vermelho, só com o item "Pátio
+// Prodelog"; outra transportadora, outro lugar, a entregue e a concluída na
+// OpenTech ficam de fora.
+func TestMapaPatioProdelog(t *testing.T) {
+	noFimDeJunho(t)
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if b = a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, alertaDesvio) {
-		t.Error("alerta de desvio sem o item marcado")
+	defer rb.Fechar()
+	a.srv.UsarRastreio(rb)
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	patio := "Pátio Prodelog Transportes LTDA - JUNDIAI/SP à uma distância de 0,077 km's (L)"
+	notas := []struct{ ae, transp, sit, local string }{
+		{"37000001", "PRODELOG TRANSPORTES LTDA", "EM VIAGEM", patio},
+		{"37000002", "PRODELOG TRANSP LTDA", "EM VIAGEM", "POSTO GRAAL - CAMPINAS/SP à uma distância de 1,2 km's (N)"},
+		{"37000003", "OUTRA TRANSPORTADORA LTDA", "EM VIAGEM", patio},
+		{"37000004", "PRODELOG TRANSPORTES LTDA", "ENTREGUE/COLETADO", patio},
+		{"37000005", "PRODELOG TRANSPORTES LTDA", "EM VIAGEM", patio}, // concluída na OpenTech
+		{"37000006", "PRODELOG TRANSPORTES LTDA", "EM VIAGEM", "Pátio Prodelog Transportes LTDA - SINOP/MT à uma distância de 0,1 km's (S)"},
 	}
-	a.itensMapa(vis, "mapa_inicio", "mapa_desvio")
-	b = a.req(&vis, "GET", "/mapa", "", nil).Body.String()
-	i := strings.Index(b, alertaDesvio)
-	if strings.Count(b, alertaDesvio) != 1 || i < 0 || strings.LastIndex(b[:i], `<template id="mpa-v-`) < strings.LastIndex(b[:i], "AE 37000001") ||
-		!strings.Contains(b[strings.LastIndex(b[:i], `<template id="mpa-v-`):i], "AE 37000003") {
-		t.Error("alerta de desvio fora do balão da viagem 37000003 (ou na entregue)")
-	}
-	if err := rb.GravarDesvios(ctx, id+1, nil); err != nil {
+	locais := map[string]rastreio.Local{}
+	em := time.Date(2026, 6, 30, 17, 24, 0, 0, domain.Loc)
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for i, n := range notas {
+			locais[n.ae] = rastreio.Local{Referencia: n.local, Em: &em}
+			if err := tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 6, Ordem: int64(i + 1), CidadeOrigem: "SINOP", AutEmbarque: n.ae, Situacao: n.sit,
+				SituacaoTempoEntregaTratativa: "NO PRAZO", Documento: strconv.Itoa(900 + i), Destinatario: "CLIENTE", EstadoDestinatario: "RJ", Transportadora: n.transp}, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if b = a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, alertaDesvio) {
-		t.Error("alerta de desvio depois da consulta sem registro")
+	id, err := rb.IniciarConsulta(ctx, em)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rb.GravarLocais(ctx, id, locais); err != nil {
+		t.Fatal(err)
+	}
+	if err := rb.GravarSituacao(ctx, "37000005", rastreio.Situacao{Codigo: opentech.AEEncerrada, Descricao: "CONCLUÍDA", Em: em}); err != nil {
+		t.Fatal(err)
+	}
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	if b := a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, "mpa-patio-g") {
+		t.Error("pátio da Prodelog sem o item marcado")
+	}
+	a.itensMapa(vis, "mapa_patio")
+	b := a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	i, j := strings.Index(b, `mpa-patio-g`), strings.Index(b, `class="mpa-upd"`)
+	if i < 0 || j < i {
+		t.Fatal("mapa sem o grupo do pátio da Prodelog")
+	}
+	p := b[i:j]
+	if strings.Count(p, `class="mpa-ae mpa-ae-patio"`) != 1 || !strings.Contains(p, `data-mpa-destacar="37000001"`) || !strings.Contains(p, "(posição de 30/06 17:24)") ||
+		!strings.Contains(p, "Pátio Prodelog · Jundiaí/SP") {
+		t.Errorf("pátio da Prodelog: %s", p)
+	}
+	// Sem o rastreio, nada (e sem erro).
+	a.srv.UsarRastreio(nil)
+	if b := a.req(&vis, "GET", "/mapa", "", nil); b.Code != 200 || strings.Contains(b.Body.String(), "mpa-patio-g") {
+		t.Errorf("sem o rastreio: %d", b.Code)
 	}
 }

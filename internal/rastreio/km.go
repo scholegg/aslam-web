@@ -1,6 +1,7 @@
 package rastreio
 
 import (
+	"strings"
 	"time"
 
 	"aslam/internal/opentech"
@@ -32,6 +33,23 @@ func Avancar(ult *Ponto, ps []opentech.Posicao) (novo *Ponto, aceitos int) {
 // ainda com distância a percorrer de previsão de entrega mais cedo (sem
 // previsão, depois das que têm; empate, a mais perto). Sem nenhuma nota com
 // distância, zero.
+// LocaisOpenTech: o texto da posição de cada AE (REFERENCIAPOSICAO), o do
+// documento com a posição mais recente (os documentos da AE costumam vir
+// com o mesmo).
+func LocaisOpenTech(rs []opentech.Restante) map[string]Local {
+	out := map[string]Local{}
+	for _, r := range rs {
+		if r.AE == "" || strings.TrimSpace(r.Referencia) == "" {
+			continue
+		}
+		if l, ok := out[r.AE]; ok && (r.PosicaoEm == nil || (l.Em != nil && !r.PosicaoEm.After(*l.Em))) {
+			continue
+		}
+		out[r.AE] = Local{Referencia: r.Referencia, Em: r.PosicaoEm}
+	}
+	return out
+}
+
 func ProximaEntrega(rs []opentech.Restante) map[string]float64 {
 	melhor := map[string]opentech.Restante{}
 	antes := func(a, b opentech.Restante) bool {
