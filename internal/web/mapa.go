@@ -140,7 +140,7 @@ type mapaViagem struct {
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm  // os km e a velocidade do balão (só o que o usuário vê)
-	Desvio                           bool     // desvio de rota registrado pela central de rastreamento desde a consulta anterior (alerta no balão, para todos)
+	Desvio                           bool     // desvio de rota registrado pela central de rastreamento desde a consulta anterior (alerta no balão, com o item "Desvio de rota")
 	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
 	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
@@ -228,10 +228,10 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		v.Mercado = mi && me
 		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
-		if ver("mapa_inicio") {
-			for _, mv := range v.Viagens {
-				mv.VeInicio = true
-			}
+		inicio, desvio := ver("mapa_inicio"), ver("mapa_desvio")
+		for _, mv := range v.Viagens {
+			mv.VeInicio = inicio
+			mv.Desvio = mv.Desvio && desvio // o alerta só com o item "Desvio de rota"
 		}
 		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
 			err = s.preencherKm(r.Context(), v, k)

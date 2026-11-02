@@ -198,7 +198,7 @@ func TestItensMapa(t *testing.T) {
 	for _, it := range ItensMapa() {
 		chaves = append(chaves, it.Key)
 	}
-	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_velocidade,mapa_inicio,mapa_paradas,mapa_chegadas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
+	if strings.Join(chaves, ",") != "mapa_mi,mapa_me,mapa_km_percorrido,mapa_km_calculado,mapa_km_restante,mapa_velocidade,mapa_inicio,mapa_desvio,mapa_paradas,mapa_chegadas,mapa_relatorio" || u.Pode("mapa_mi", Visualizacao) {
 		t.Errorf("itens do mapa: %v (novo usuário: %v)", chaves, u.Acessos)
 	}
 	if err := s.DefinirItensMapa(ctx, ator, u.ID, map[string]bool{"mapa_mi": true, "mapa_km_restante": true}); err != nil {

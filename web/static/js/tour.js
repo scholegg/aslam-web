@@ -134,7 +134,8 @@
             { alvo: '.mpa-tela-cheia', titulo: 'Tela cheia',
                 texto: 'Mostra só o mapa na tela inteira. Clique de novo ou [Esc] para voltar.' },
             { alvo: '.mpa-truck', titulo: 'Caminhão',
-                texto: 'Uma viagem ainda não entregue, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse (ou toque) para ver AE, motorista, placa, carreta, a cidade de referência, notas, clientes e previsão de entrega. O balão vermelho mostra as diárias correndo de quem está parado no cliente há mais de 48 h; o alerta "Em desvio de rota" aparece no balão quando a central de rastreamento registrou desvio desde a consulta anterior.' },
+                texto: () => 'Uma viagem ainda não entregue, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse (ou toque) para ver AE, motorista, placa, carreta, a cidade de referência, notas, clientes e previsão de entrega. O balão vermelho mostra as diárias correndo de quem está parado no cliente há mais de 48 h.' +
+                    (nivel('mapa_desvio') > 0 ? ' O alerta "Em desvio de rota" aparece no balão quando a central de rastreamento registrou desvio desde a consulta anterior.' : '') },
             passoMenu,
             passoFim,
         ],
