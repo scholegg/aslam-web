@@ -19,7 +19,7 @@ func TestPausaOpenTech(t *testing.T) {
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
 
 	// Sem a consulta ligada, nada de seletor.
-	if b := a.req(&adm, "GET", "/admin/opentech/pausa", "", nil).Body.String(); strings.Contains(b, "volt") {
+	if b := a.req(&adm, "GET", "/admin/opentech/pausa", "", nil).Body.String(); strings.Contains(b, `class="otp`) {
 		t.Error("seletor sem a consulta à OpenTech ligada")
 	}
 	rb, err := rastreio.Abrir(filepath.Join(t.TempDir(), "rastreio.db"))
@@ -36,16 +36,16 @@ func TestPausaOpenTech(t *testing.T) {
 		}
 	}
 	b := a.req(&adm, "GET", "/admin/opentech/pausa", "", nil).Body.String()
-	if !strings.Contains(b, `<form class="volt"`) || strings.Contains(b, "disabled") || !strings.Contains(b, "Nos horários de sempre") {
+	if !strings.Contains(b, `<form class="otp"`) || !strings.Contains(b, `name="pausar" value="1"`) || strings.Contains(b, "otp-btn off") || !strings.Contains(b, "Nos horários de sempre") {
 		t.Errorf("seletor do administrador: %s", b)
 	}
 
-	// Quem só vê Dados completos: o seletor travado, e não muda.
+	// Quem só vê Dados completos: o bloco sem o botão, e não muda.
 	dados := a.usuario("dados", "senha-de-teste-1", store.PerfilOperador)
 	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, dados.u.ID, "Dados", store.PerfilOperador, true, map[string]int{"painel": 3, "admin_dados": 1}); err != nil {
 		t.Fatal(err)
 	}
-	if b := a.req(&dados, "GET", "/admin/opentech/pausa", "", nil).Body.String(); !strings.Contains(b, "disabled") {
+	if b := a.req(&dados, "GET", "/admin/opentech/pausa", "", nil).Body.String(); !strings.Contains(b, "otp-btn off") || strings.Contains(b, `name="pausar"`) {
 		t.Error("seletor destravado para quem não é administrador do sistema")
 	}
 	if rec := a.req(&dados, "POST", "/admin/opentech/pausa", "pausar=1", nil); rec.Code != 403 {
@@ -61,12 +61,12 @@ func TestPausaOpenTech(t *testing.T) {
 
 	// Pausar e retomar.
 	b = a.req(&adm, "POST", "/admin/opentech/pausa", "pausar=1", nil).Body.String()
-	if p, _ := col.Pausa(ctx); !p.Pausada || p.Por != "adm" || !strings.Contains(b, `class="volt pausada"`) || !strings.Contains(b, "Pausadas desde") ||
-		!strings.Contains(b, "por adm") || !strings.Contains(b, "checked") {
+	if p, _ := col.Pausa(ctx); !p.Pausada || p.Por != "adm" || !strings.Contains(b, `class="otp pausada"`) || !strings.Contains(b, "Desde ") ||
+		!strings.Contains(b, "por adm") || !strings.Contains(b, `name="pausar" value="0"`) || !strings.Contains(b, "Retomar consultas") {
 		t.Errorf("pausar: %+v %s", p, b)
 	}
-	b = a.req(&adm, "POST", "/admin/opentech/pausa", "", nil).Body.String()
-	if p, _ := col.Pausa(ctx); p.Pausada || !strings.Contains(b, "Consultas retomadas.") || strings.Contains(b, "volt pausada") {
+	b = a.req(&adm, "POST", "/admin/opentech/pausa", "pausar=0", nil).Body.String()
+	if p, _ := col.Pausa(ctx); p.Pausada || !strings.Contains(b, "Consultas retomadas.") || strings.Contains(b, "otp pausada") {
 		t.Errorf("retomar: %+v %s", p, b)
 	}
 	log, _, _ := a.st.AuditLog(ctx, store.AuditFilter{Limit: 5})

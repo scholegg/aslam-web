@@ -139,6 +139,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /viagens/{id}/devolucao", s.tela("painel", editar, s.handleDevolucaoSalvar))
 	mux.HandleFunc("GET /viagens/{id}/descarga", s.tela("painel", ver, s.handleDescarga))
 	mux.HandleFunc("POST /viagens/{id}/descarga", s.tela("painel", editar, s.handleDescargaSalvar))
+	// Janela de edição da linha (Ctrl+Alt+E): a permissão de cada campo é a de
+	// Dados completos ou de Dados Fiscais (conferida no handler).
+	mux.HandleFunc("GET /viagens/{id}/dados", s.tela("painel", ver, s.handleLinha))
+	mux.HandleFunc("POST /viagens/{id}/dados", s.tela("painel", ver, s.handleLinhaSalvar))
 	mux.HandleFunc("GET /viagens/{id}/calculadora", s.tela("painel", ver, s.handleCalc))
 	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 

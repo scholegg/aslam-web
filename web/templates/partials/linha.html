@@ -1,0 +1,59 @@
+{{/* Janela de edição da linha (painel, Ctrl+Alt+E), no estilo da Nova carga
+     do WMS: os campos de Dados completos por assunto e as notas de Dados
+     Fiscais. Recusada, a gravação devolve a janela com o que foi digitado e
+     o erro em cada campo (hx-swap outerHTML). */}}
+{{define "modal_linha"}}{{$v := .Data}}{{$t := $v.T}}
+<div class="overlay" data-modal="linhaOverlay" data-trip="{{$t.ID}}" data-lock role="dialog" aria-modal="true" aria-label="Editar dados da linha">
+    <div class="panel wms-panel lin-panel">
+        {{template "modal_head" (dict "title" (print "Editar dados · " (dash $t.Documento)) "sub" (print (or $t.Destinatario "Sem destinatário") " · AE " (dash $t.AutEmbarque) " · competência " $v.Comp))}}
+        {{with $v.Erro}}<div class="panel-warn" role="alert">{{.}}</div>{{end}}
+        {{/* O seletor das consultas tem o próprio formulário: fica fora deste (o Gravar aponta para ele com form=). */}}
+        <form id="linhaForm{{$t.ID}}" class="panel-body wms-det lin-det" hx-post="/viagens/{{$t.ID}}/dados" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop">
+            {{range $v.Secoes}}{{$sec := .Secao}}
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">{{.Titulo}}{{if eq .Titulo "Datas"}} <span>Previsão de Início em outro mês leva a linha para esse mês</span>{{end}}</div>
+                <div class="wms-campos">{{range .Campos}}{{template "linha_campo" (dict "c" . "s" $sec)}}{{end}}</div>
+            </div>
+            {{end}}
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">Notas fiscais <span>Dados Fiscais · peso da linha {{or $v.PesoTotal "—"}} · autorização {{or $v.Autorizada "—"}}</span></div>
+                {{if not $v.Notas}}<div class="text-[11.5px] text-ink-faint">A linha não tem Documento (número da nota): informe o Documento e grave para ver as notas.</div>{{end}}
+                {{range $v.Notas}}
+                <div class="lin-nota">
+                    <div class="lin-nota-t">Nota <b>{{.Numero}}</b></div>
+                    <div class="wms-campos lin-nota-c">{{range .Campos}}{{template "linha_campo" (dict "c" . "s" "fiscal")}}{{end}}</div>
+                </div>
+                {{end}}
+            </div>
+        </form>
+        <div class="panel-actions">
+            {{if $v.Pausa}}<div class="lin-pausa">{{template "pausa_slot"}}</div>{{end}}
+            <button type="button" class="btn" data-close>Cancelar</button>
+            {{if or $v.PodeCampos $v.PodeNotas}}<button type="submit" form="linhaForm{{$t.ID}}" class="btn btn-accent">{{icon "gravar"}}Gravar</button>{{end}}
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "linha_campo"}}{{$c := .c}}
+<label class="wms-f{{if not $c.Pode}} lock{{end}}{{if $c.Largo}} lin-largo{{end}}{{if $c.Erro}} lin-com-erro{{end}}">
+    <span class="wms-f-l"><i class="s-{{.s}}"></i>{{$c.Rotulo}}{{with $c.Letra}} <span class="wms-col">{{.}}</span>{{end}}</span>
+    {{if $c.Pode}}
+    <input type="hidden" name="o_{{$c.Key}}" value="{{$c.Orig}}">
+    {{if $c.Opcoes}}
+    <select name="v_{{$c.Key}}" class="edit-input">
+        <option value="">—</option>
+        {{range $c.Opcoes}}<option value="{{.}}"{{if eq . $c.Valor}} selected{{end}}>{{.}}</option>{{end}}
+        {{if and $c.Valor (not (contains $c.Opcoes $c.Valor))}}<option value="{{$c.Valor}}" selected>{{$c.Valor}} (fora da lista)</option>{{end}}
+    </select>
+    {{else if $c.Texto}}
+    <textarea name="v_{{$c.Key}}" class="edit-input lin-texto" rows="2">{{$c.Valor}}</textarea>
+    {{else}}
+    <input name="v_{{$c.Key}}" class="edit-input" value="{{$c.Valor}}" placeholder="{{$c.Dica}}"{{with $c.Mascara}} data-mascara="{{.}}" inputmode="numeric"{{end}} autocomplete="off">
+    {{end}}
+    {{else}}
+    <div class="wms-f-v" title="{{$c.Motivo}}">{{orDash $c.Valor}}</div>
+    {{end}}
+    {{with $c.Erro}}<span class="lin-erro">{{.}}</span>{{end}}
+</label>
+{{end}}

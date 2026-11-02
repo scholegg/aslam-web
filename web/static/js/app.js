@@ -194,6 +194,40 @@
         if (btn) btn.click();
     });
 
+    // Máscara de data nos campos marcados (janela de edição da linha):
+    // data-mascara="datahora" → 00/00/0000 00:00:00; "data" → 00/00/0000. Só
+    // entram números; as barras, o espaço e os dois-pontos aparecem sozinhos.
+    // Colado "9/5/2026 8:05" ou "2026-05-09 08:05" ganha os zeros que faltam.
+    const SEP_MASCARA = { 2: '/', 4: '/', 8: ' ', 10: ':', 12: ':' };
+    function colarData(t) {
+        const d2 = x => (x || '').padStart(2, '0');
+        t = t.trim();
+        let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+        if (m) return d2(m[1]) + d2(m[2]) + m[3] + (m[4] ? d2(m[4]) + d2(m[5]) + (m[6] ? d2(m[6]) : '') : '');
+        m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+        if (m) return m[3] + m[2] + m[1] + (m[4] ? d2(m[4]) + m[5] + (m[6] || '') : '');
+        return null;
+    }
+    document.addEventListener('input', e => {
+        const el = e.target;
+        if (!el.matches || !el.matches('input[data-mascara]')) return;
+        const max = el.dataset.mascara === 'data' ? 8 : 14;
+        const v = el.value;
+        const colado = /^insertFrom(Paste|Drop)/.test(e.inputType || '') ? colarData(v) : null;
+        const antes = v.slice(0, el.selectionStart).replace(/\D/g, '');
+        let depois = v.slice(el.selectionStart).replace(/\D/g, '');
+        if (antes.length + depois.length > max) depois = depois.slice(antes.length + depois.length - max);
+        const dig = (colado !== null ? colado : antes + depois).slice(0, max);
+        let novo = '';
+        for (let i = 0; i < dig.length; i++) novo += (SEP_MASCARA[i] || '') + dig[i];
+        if (novo === v) return;
+        const n0 = colado !== null ? Infinity : antes.length;
+        let p = 0;
+        for (let n = 0; p < novo.length && n < n0; p++) if (/\d/.test(novo[p])) n++;
+        el.value = novo;
+        el.setSelectionRange(p, p);
+    });
+
     // Formulários com confirmação (admin).
     document.addEventListener('submit', e => {
         const f = e.target.closest && e.target.closest('form[data-confirm]');
@@ -783,6 +817,16 @@
                 const id = selectedId || (datas && datas.dataset.trip);
                 if (!id) { showToast('Selecione um documento primeiro para informar a descarga.', 'danger'); return; }
                 ajax('GET', '/viagens/' + encodeURIComponent(id) + '/descarga', { target: '#modais', swap: 'beforeend' });
+            }
+            // Janela de edição da linha selecionada (Dados completos e Dados
+            // Fiscais); o servidor confere a permissão de cada campo.
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyE' || key === 'e')) {
+                e.preventDefault();
+                if (overlayByName('linhaOverlay')) return;
+                const datas = overlayByName('docDateOverlay');
+                const id = selectedId || (datas && datas.dataset.trip);
+                if (!id) { showToast('Selecione uma linha primeiro para editar os dados.', 'danger'); return; }
+                ajax('GET', '/viagens/' + encodeURIComponent(id) + '/dados', { target: '#modais', swap: 'beforeend' });
             }
         });
 

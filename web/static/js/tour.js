@@ -106,9 +106,11 @@
                 texto: 'A devolução do documento: informada, revendida ou entregue, com as observações.' },
             { alvo: '#tbody tr[data-id]', titulo: 'Linha selecionada',
                 texto: () => 'Clique numa linha para selecioná-la.' +
-                    (nivel('painel') >= 2 ? ' Com a linha selecionada, [Ctrl+Alt+G] abre os gastos com descarga do documento.' : '') },
+                    (nivel('painel') >= 2 ? ' Com a linha selecionada, [Ctrl+Alt+G] abre os gastos com descarga do documento.' : '') +
+                    (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? ' [Ctrl+Alt+E] abre a edição de todos os dados da linha.' : '') },
             { titulo: 'Atalhos do painel',
                 texto: () => (nivel('painel') >= 2 ? '[Ctrl+Alt+G] abre a descarga da linha selecionada.\n' : '') +
+                    (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? '[Ctrl+Alt+E] abre a edição dos dados da linha selecionada: os campos de Dados completos (com a Previsão de Início) e as notas de Dados Fiscais.\n' : '') +
                     '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
             passoMenu,
             passoFim,

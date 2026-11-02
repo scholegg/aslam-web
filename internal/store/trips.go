@@ -602,7 +602,7 @@ type Manuais struct {
 // EdicoesManuais lê da auditoria as alterações e exclusões feitas à mão.
 func (s *Store) EdicoesManuais(ctx context.Context) (*Manuais, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT acao, COALESCE(viagem_id, 0), documento, campo FROM auditoria
-		WHERE acao IN ('editar', 'editar_tabela', 'excluir_tabela')`)
+		WHERE acao IN ('editar', 'editar_tabela', 'editar_linha', 'excluir_tabela')`)
 	if err != nil {
 		return nil, err
 	}

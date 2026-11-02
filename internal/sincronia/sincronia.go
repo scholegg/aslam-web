@@ -85,8 +85,9 @@ const (
 )
 
 // camposManuais: as colunas que a sincronização grava numa nota existente
-// e que, alteradas à mão por um usuário, ficam como ele deixou.
-var camposManuais = []string{"situacao", "situacaoTempoEntregaTratativa", "inicioViagem", "chegadaCliente", "saidaCliente"}
+// e que, alteradas à mão por um usuário, ficam como ele deixou (a Previsão
+// de Início se edita na janela de edição da linha do painel).
+var camposManuais = []string{"situacao", "situacaoTempoEntregaTratativa", "previsaoInicio", "inicioViagem", "chegadaCliente", "saidaCliente"}
 
 // Sincronizar busca as AEs e as notas do período na OpenTech e grava no
 // painel. Sem a relação de AEs ou o relatório de entregas, não grava nada

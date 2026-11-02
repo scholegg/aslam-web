@@ -1040,51 +1040,51 @@
         .mpa-truck, .mpa-truck::before, .mpa-cam, .mpa-zoom, .mpa-svg path, .mpa-barra span { animation: none !important; transition: none !important; }
     }
 
-    /* Pausa das consultas à OpenTech: a chave de voltagem de um aparelho
-       (placa de metal parafusada, rótulo gravado, fenda e a alavanca
-       vermelha com ranhuras, que desliza de ATIVA para PAUSA). */
-    .volt-slot { margin-left: auto; min-height: 34px; }
-    .volt { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-    .volt-placa {
-        display: inline-flex; align-items: center; gap: 10px; padding: 5px 9px;
-        border-radius: 5px; border: 1px solid #3a414c;
-        background: linear-gradient(180deg, #343a44 0%, #23282f 55%, #1c2026 100%);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 1px 2px rgba(0,0,0,.6);
+    /* Pausa das consultas à OpenTech, no estilo do campo de arquivo da
+       Conferência da Averbação: bloco verde (ativas) ou âmbar tracejado
+       (pausadas), com o botão de pausar/retomar. */
+    .otp-slot { margin-left: auto; min-height: 34px; }
+    .otp { margin-left: auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 360px; padding: 8px 12px 9px;
+        border-radius: 10px; border: 1px solid rgba(0,230,118,.65); background: rgba(0,230,118,.08); transition: border-color .12s, background .12s; }
+    .otp-tit { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #fff; white-space: nowrap; }
+    .otp-tit svg { width: 14px; height: 14px; flex: none; stroke-width: 2; color: #00E676; }
+    .otp-tit small { font-size: 10.5px; font-weight: 400; color: var(--color-ink-faint); }
+    .otp-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .otp-btn { flex: none; height: 28px; padding: 0 14px; border-radius: 7px; border: 1px solid #00E676; background: rgba(0,230,118,.18);
+        color: #fff; font: inherit; font-size: 12px; font-weight: 600; line-height: 26px; cursor: pointer; white-space: nowrap; transition: background .12s; }
+    .otp-btn:hover { background: rgba(0,230,118,.32); }
+    .otp-btn:focus-visible { outline: 2px solid #00E676; outline-offset: 2px; }
+    .otp-btn.off { cursor: default; }
+    .otp-btn.off:hover { background: rgba(0,230,118,.18); }
+    .otp-info { font-size: 11px; line-height: 1.3; color: var(--color-ink-faint); min-width: 0; }
+    .otp.pausada { border-style: dashed; border-color: rgba(245,158,11,.75); background: rgba(245,158,11,.08); }
+    .otp.pausada .otp-tit svg { color: #F59E0B; }
+    .otp.pausada .otp-btn { border-color: #F59E0B; background: rgba(245,158,11,.18); }
+    .otp.pausada .otp-btn:hover, .otp.pausada .otp-btn.off:hover { background: rgba(245,158,11,.32); }
+    .otp.pausada .otp-btn.off:hover { background: rgba(245,158,11,.18); }
+    .otp.pausada .otp-btn:focus-visible { outline-color: #F59E0B; }
+    .otp.pausada .otp-info { color: #ffb020; }
+    .otp.htmx-request { opacity: .7; }
+
+    /* Janela de edição da linha (painel, Ctrl+Alt+E): a Nova carga do WMS,
+       com o campo largo, o erro de cada campo e as notas fiscais. */
+    .lin-panel { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 40px); }
+    .lin-det { gap: 14px; }
+    .lin-largo { grid-column: span 2; }
+    textarea.edit-input.lin-texto { resize: vertical; height: 64px; min-height: 40px; }
+    .lin-det .wms-campos { align-items: start; }
+    .lin-com-erro { border-color: rgba(239,68,68,.75); background: rgba(239,68,68,.06); }
+    .lin-erro { font-size: 11px; line-height: 1.3; color: #FCA5A5; }
+    .lin-nota { padding: 8px 10px 10px; border-radius: 10px; border: 1px solid var(--color-line); margin-bottom: 8px; }
+    .lin-nota-t { font-size: 11.5px; color: var(--color-ink-soft); margin-bottom: 7px; }
+    .lin-nota-t b { font-family: var(--font-mono); color: #fff; }
+    .lin-nota-c { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .lin-pausa { margin-right: auto; display: flex; }
+    .lin-pausa .otp, .lin-pausa .otp-slot { margin-left: 0; }
+    @media (max-width: 760px) {
+        .lin-nota-c { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .lin-largo { grid-column: auto; }
+        .lin-panel .panel-actions { flex-wrap: wrap; }
+        .lin-pausa { width: 100%; }
     }
-    .volt-paraf {
-        width: 9px; height: 9px; border-radius: 50%; flex: none;
-        background: radial-gradient(circle at 35% 30%, #9aa3ae, #4b525c 60%, #2a2f36);
-        box-shadow: inset 0 0 0 1px rgba(0,0,0,.45);
-        position: relative;
-    }
-    .volt-paraf::after { content: ""; position: absolute; left: 1.5px; right: 1.5px; top: 4px; height: 1px; background: #23272d; transform: rotate(-35deg); }
-    .volt-rot {
-        font: 700 9px/1.1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: #aab3bf;
-        text-shadow: 0 -1px 0 rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.06); max-width: 78px;
-    }
-    .volt-chave { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
-    .volt-pos { font: 700 10px/1 var(--font-mono); letter-spacing: .08em; color: #59616c; text-shadow: 0 -1px 0 rgba(0,0,0,.7); transition: color .2s; }
-    .volt:not(.pausada) .volt-pos:first-child { color: #3ee08f; text-shadow: 0 0 6px rgba(62,224,143,.35); }
-    .volt.pausada .volt-pos:last-child { color: #ffb020; text-shadow: 0 0 6px rgba(255,176,32,.35); }
-    .volt-trilho {
-        position: relative; width: 50px; height: 22px; border-radius: 3px; flex: none;
-        background: linear-gradient(180deg, #050608, #14171c);
-        box-shadow: inset 0 2px 3px rgba(0,0,0,.9), inset 0 -1px 0 rgba(255,255,255,.07), 0 1px 0 rgba(255,255,255,.06);
-    }
-    .volt-trilho input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 2; }
-    .volt-trilho input:disabled { cursor: not-allowed; }
-    .volt-alavanca {
-        position: absolute; top: 2px; left: 2px; width: 23px; height: 18px; border-radius: 2px;
-        background:
-            repeating-linear-gradient(90deg, rgba(0,0,0,.3) 0 1px, transparent 1px 4px) 5px 3px / 13px 12px no-repeat,
-            linear-gradient(180deg, #ff5a52 0%, #d3111a 55%, #9c0b12 100%);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 2px rgba(0,0,0,.8);
-        transition: transform .22s cubic-bezier(.3,1.4,.6,1);
-    }
-    .volt.pausada .volt-alavanca { transform: translateX(23px); }
-    .volt-trilho input:focus-visible + .volt-alavanca { outline: 2px solid var(--info); outline-offset: 2px; }
-    .volt-trilho input:disabled + .volt-alavanca { filter: saturate(.35) brightness(.8); }
-    .volt-info { font-size: 11.5px; color: var(--color-ink-faint); max-width: 230px; line-height: 1.3; }
-    .volt.pausada .volt-info { color: #ffb020; }
-    @media (prefers-reduced-motion: reduce) { .volt-alavanca { transition: none; } }
 }
