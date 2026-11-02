@@ -1668,16 +1668,15 @@
             else n.innerHTML = fixoBusca ? '<b>' + (iBusca + 1) + '</b> de ' + k + ' veículos' : '<b>' + k + '</b> veículos';
         }
         // Abre o balão do i-ésimo caminhão encontrado (preso, como no clique).
-        // Caminhão fora da tela (no celular o mapa fica abaixo): enquanto se
-        // digita, só destaca; Enter, as setas ou a contagem rolam até ele.
+        // Caminhão fora da tela (no celular o mapa fica abaixo da busca):
+        // enquanto se digita, a página não rola, mas o balão já fica aberto e
+        // aparece quando o caminhão entra na tela (seguir); Enter, as setas, a
+        // contagem e o destaque (AE em vermelho, notificação) rolam até ele.
         function abrirBusca(i, rolar) {
             if (!achados.length) return;
             iBusca = (i + achados.length) % achados.length;
             const cam = achados[iBusca];
-            if (!naTela(cam)) {
-                if (!rolar) { if (fixoBusca) soltar(); rotuloBusca(); return; }
-                cam.scrollIntoView({ block: 'center', inline: 'nearest' });
-            }
+            if (rolar && !naTela(cam)) cam.scrollIntoView({ block: 'center', inline: 'nearest' });
             if (atual && atual.dataset.v != null) focar(atual.dataset.v, false);
             atual = null;
             if (fixo) fixo.classList.remove('foco');
@@ -1685,6 +1684,7 @@
             fixoBusca = true;
             cam.classList.add('foco');
             mostrar(cam);
+            seguir();
             rotuloBusca();
         }
         function andarBusca(passo) { abrirBusca(fixoBusca ? iBusca + passo : iBusca, true); }
@@ -1716,7 +1716,8 @@
             if (metrica) setMetrica('');
             if (uf) setUF('');
             setBusca(ae);
-            if (!achados.length) {
+            if (achados.length) abrirBusca(0, true); // rola até o caminhão (no celular o mapa fica abaixo)
+            else {
                 const qual = e.detail.doc ? 'da nota ' + e.detail.doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
                 showToast('A viagem ' + qual + ' não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
             }
