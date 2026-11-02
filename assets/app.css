@@ -1010,6 +1010,10 @@
     .mpa-t-km b { color: #fff; font-variant-numeric: tabular-nums; }
     .mpa-t-km span { white-space: nowrap; }
     /* Cidade de referência (ou viagem concluída): o mesmo destaque do km, em verde */
+    /* Desvio de rota (registro da central de rastreamento desde a consulta anterior) */
+    .mpa-t-desvio { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+        letter-spacing: .02em; text-transform: uppercase; background: rgba(245,158,11,.16); color: #FCD34D; border: 1px solid rgba(245,158,11,.45); }
+    .mpa-t-desvio svg { width: 14px; height: 14px; flex: none; }
     .mpa-t-cid { margin: 6px 0 2px; padding: 5px 8px; border-radius: 7px; font-size: 11.5px; line-height: 1.45; background: rgba(34,197,94,.12); color: #BBF7D0; }
     .mpa-t-cid b { color: #fff; }
     .mpa-t-docs { width: 100%; margin-top: 7px; border-collapse: collapse; font-size: 11px; }

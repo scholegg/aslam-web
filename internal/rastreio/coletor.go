@@ -39,6 +39,7 @@ type Fonte interface {
 	Trilha(ctx context.Context, placa, ae string, desde time.Time) ([]opentech.Posicao, error)
 	KmPercorrido(ctx context.Context, placa string, ini, fim time.Time) (map[string]float64, error)
 	DistanciasRestantes(ctx context.Context) ([]opentech.Restante, error)
+	DesviosDeRota(ctx context.Context, desde, ate time.Time) (map[string]time.Time, error)
 }
 
 // Janela: o horário do dia (Brasília) em que a OpenTech é consultada, em
@@ -338,6 +339,10 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("viagens do painel: %w", err)
 	}
+	anterior, err := c.b.UltimaConsulta(ctx) // o início da consulta anterior (janela do desvio de rota)
+	if err != nil {
+		return nil, err
+	}
 	inicio := c.agora()
 	id, err := c.b.IniciarConsulta(ctx, inicio)
 	if err != nil {
@@ -357,6 +362,20 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if err := c.b.GravarAndamento(context.WithoutCancel(ctx), id, andamento); err != nil {
 			return nil, err
 		}
+	}
+	// Desvio de rota: o registro da central de rastreamento desde a consulta
+	// anterior (sem ela, desde um intervalo antes). O alerta fica no balão
+	// até a próxima consulta; com erro da OpenTech, nenhum.
+	desde := anterior
+	if desde.IsZero() || !desde.Before(inicio) {
+		desde = inicio.Add(-c.intervalo)
+	}
+	desvios, errDesvios := c.fonte.DesviosDeRota(ctx, desde, inicio)
+	if errDesvios != nil {
+		desvios = nil
+	}
+	if err := c.b.GravarDesvios(context.WithoutCancel(ctx), id, desvios); err != nil {
+		return nil, err
 	}
 	var numeros []string
 	for _, ae := range aes {
@@ -426,6 +445,10 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	}
 	if errRestantes != nil {
 		msgs = append(msgs, "km restante: "+errRestantes.Error())
+	}
+	if errDesvios != nil {
+		c.logf("rastreio: desvios de rota: %v", errDesvios)
+		msgs = append(msgs, "desvios de rota: "+errDesvios.Error())
 	}
 	msg := strings.Join(msgs, "; ")
 	if err := c.b.TerminarConsulta(context.WithoutCancel(ctx), id, c.agora(), res.AEs, msg); err != nil {

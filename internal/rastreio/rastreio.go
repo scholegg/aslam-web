@@ -681,6 +681,48 @@ func (b *Banco) EmAndamento(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
+// GravarDesvios troca as AEs em desvio de rota pelas da consulta (o
+// registro da central de rastreamento desde a consulta anterior); vazio
+// apaga todas.
+func (b *Banco) GravarDesvios(ctx context.Context, consulta int64, aes map[string]time.Time) error {
+	tx, err := b.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM desvios"); err != nil {
+		return err
+	}
+	for ae, em := range aes {
+		if ae = strings.TrimSpace(ae); ae == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO desvios (ae, em, consulta) VALUES (?, ?, ?)", ae, fmtHora(em), consulta); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// EmDesvio: as AEs em desvio de rota na última consulta, com o horário do
+// registro.
+func (b *Banco) EmDesvio(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := b.r.QueryContext(ctx, "SELECT ae, em FROM desvios")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var ae, em string
+		if err := rows.Scan(&ae, &em); err != nil {
+			return nil, err
+		}
+		out[ae], _ = parseHora(em)
+	}
+	return out, rows.Err()
+}
+
 // UltimaTerminada: o número da última consulta terminada (0 sem nenhuma).
 // O servidor avisa as telas da que outro processo fez (aslam rastreio
 // consultar).

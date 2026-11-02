@@ -140,6 +140,7 @@ type mapaViagem struct {
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm  // os km e a velocidade do balão (só o que o usuário vê)
+	Desvio                           bool     // desvio de rota registrado pela central de rastreamento desde a consulta anterior (alerta no balão, para todos)
 	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
 	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
@@ -315,6 +316,7 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 			x: g.x, y: g.y, minX: g.minX, minY: g.minY, maxX: g.maxX, maxY: g.maxY}
 	}
 
+	desvios := s.desviosMapa(ctx)
 	contagem := map[string]int{}
 	prazo := &mapaPrazo{}
 	diarias := 0.0
@@ -324,6 +326,9 @@ func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error)
 		mv := s.mapaViagem(g, st, rc, len(v.Viagens))
 		if sit := sits[domain.AeKey(mv.AE)]; sit.Concluida() {
 			mv.Concluida, mv.ConcluidaEm = true, domain.FmtDate(sit.Fim)
+		}
+		if _, ok := desvios[domain.AeKey(mv.AE)]; ok && !mv.Concluida && st.ID != string(domain.StEntregue) {
+			mv.Desvio = true
 		}
 		if st.ID == string(domain.StAguardandoDescarga) {
 			mv.Sub = subNoCliente(g.Trips)
@@ -538,6 +543,20 @@ func (s *Server) andamentoMapa(ctx context.Context) map[string]bool {
 	m, err := s.ras.EmAndamento(ctx)
 	if err != nil {
 		s.log.Printf("mapa: viagens em andamento do rastreio: %v", err)
+		return nil
+	}
+	return m
+}
+
+// desviosMapa: as AEs com desvio de rota na última consulta; sem o rastreio
+// ligado (ou com erro), nenhuma.
+func (s *Server) desviosMapa(ctx context.Context) map[string]time.Time {
+	if s.ras == nil {
+		return nil
+	}
+	m, err := s.ras.EmDesvio(ctx)
+	if err != nil {
+		s.log.Printf("mapa: desvios de rota do rastreio: %v", err)
 		return nil
 	}
 	return m

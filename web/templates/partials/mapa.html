@@ -82,6 +82,7 @@
     <!-- Dicas: viagens abertas e estados -->
     {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">
         <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
+        {{if .Desvio}}<div class="mpa-t-desvio" role="alert">{{icon "triangle"}}Em desvio de rota</div>{{end}}
         <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · Carreta {{.Carreta}}{{end}}</div>
         {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
         <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>

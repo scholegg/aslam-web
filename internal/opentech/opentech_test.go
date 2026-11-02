@@ -165,6 +165,15 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			io.WriteString(w, resposta(metodo, "", "Autorização de Embarque não encontrada!", ""))
 		}
+	case "sgrRelNaoConformidades":
+		// O relatório de não conformidades (tabela sgrTbNConf, como em produção).
+		io.WriteString(w, resposta(metodo,
+			`<sgrTbNConf><CDNCONF>1</CDNCONF><DTNCONF>2026-11-02T08:40:12.5-03:00</DTNCONF><CDTPNCONF>58</CDTPNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37864799</CDVIAG></sgrTbNConf>`+
+				`<sgrTbNConf><CDNCONF>2</CDNCONF><DTNCONF>2026-11-02T08:50:00-03:00</DTNCONF><CDTPNCONF>1345</CDTPNCONF><DSTIPONCONF>INFORMATIVO - DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37864799</CDVIAG></sgrTbNConf>`+
+				`<sgrTbNConf><CDNCONF>3</CDNCONF><DTNCONF>2026-11-02T08:30:00-03:00</DTNCONF><CDTPNCONF>1345</CDTPNCONF><DSTIPONCONF>INFORMATIVO - DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37806579</CDVIAG></sgrTbNConf>`+
+				`<sgrTbNConf><CDNCONF>4</CDNCONF><DTNCONF>2026-11-02T08:45:00-03:00</DTNCONF><DSTIPONCONF>EXCESSO DE VELOCIDADE</DSTIPONCONF><CDVIAG>37872972</CDVIAG></sgrTbNConf>`+
+				`<sgrTbNConf><CDNCONF>5</CDNCONF><DTNCONF>2026-11-01T23:00:00-03:00</DTNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>37873711</CDVIAG></sgrTbNConf>`+
+				`<sgrTbNConf><CDNCONF>6</CDNCONF><DTNCONF>2026-11-02T08:41:00-03:00</DTNCONF><DSTIPONCONF>DESVIO DE ROTA</DSTIPONCONF><CDVIAG>0</CDVIAG></sgrTbNConf>`, "OK", ""))
 	case "sgrRetornaUltimaPosicaoVeiculo":
 		if ps["nrplaca"] == "NADA000" {
 			io.WriteString(w, resposta(metodo, "", "Não foram encontradas posições para a placa e período informado.", ""))
@@ -463,5 +472,24 @@ func TestMetodosPainel(t *testing.T) {
 		if c, u := CidadeUF(in); c != quer[0] || u != quer[1] {
 			t.Errorf("CidadeUF(%q) = %q %q", in, c, u)
 		}
+	}
+}
+
+// Desvio de rota (sgrRelNaoConformidades): os dois tipos de desvio desde o
+// horário pedido, com o registro mais recente de cada AE; os outros tipos,
+// os de antes e a linha sem AE ficam de fora.
+func TestDesviosDeRota(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	desde := time.Date(2026, 11, 2, 8, 20, 0, 0, domain.Loc)
+	ds, err := c.DesviosDeRota(context.Background(), desde, desde.Add(40*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 11, 2, 8, 50, 0, 0, domain.Loc); len(ds) != 2 || !ds["37864799"].Equal(want) || ds["37806579"].IsZero() {
+		t.Errorf("desvios: %v", ds)
+	}
+	p := f.params["sgrRelNaoConformidades"]
+	if p["dtIni"] != "2026-11-02T08:20:00" || p["dtFim"] != "2026-11-02T09:00:00" || p["cdTpNConf"] != "0" || p["cdViag"] != "0" || p["cdcliente"] != "4321" {
+		t.Errorf("parâmetros: %v", p)
 	}
 }

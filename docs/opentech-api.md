@@ -102,6 +102,17 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   9 já estavam concluídas (8) ou canceladas (1) na OpenTech. A lista de cada consulta fica gravada no rastreio.db
   (tabela `andamento`, trocada inteira; com erro da OpenTech, fica a anterior): o Mapa de Entregas mantém nos cards a
   viagem do mês anterior já entregue até ela sair dessa lista (concluída).
+- Desvio de rota (01/11/2026): nenhum método diz se o veículo está fora da rota agora. O `sgrRelNaoConformidades`
+  (tabela `sgrTbNConf`: CDVIAG, DTNCONF, CDTPNCONF, DSTIPONCONF, DSDESC, MMNCONF, NRPLACAVEIC) traz o que a central de
+  rastreamento registrou: em 60 dias, 1.351 não conformidades das nossas viagens, 192 de desvio de rota em 126 AEs — tipo
+  58 DESVIO DE ROTA (34, "OCORRÊNCIAS OPERACIONAIS") e 1345 INFORMATIVO - DESVIO DE ROTA (158, "OCORRÊNCIAS
+  ADMINISTRATIVAS"); MMNCONF: "Foi identificado o desvio de rota para viagem em questão...". Sem registro da volta à
+  rota. Uma chamada: 13 a 16 s (2 dias, com ou sem `cdTpNConf`); 60 dias passam de 1 min. Sem linhas, a descrição é
+  "OK". A consulta de 40 min pede o período desde a consulta anterior (`cdTpNConf` 0, filtro pelo nome do tipo).
+  O `sgrRetornaAEV3` traz a rota da viagem (CDROTA/DSROTA, "22195726 - MATUPA/SANTOS"), mas `sgrListaCidadesRota` e
+  `sgrListaTrechosRota` respondem "Rota solicitada não existe, não está vinculada a empresa ou não possui trechos" e
+  `sgrListaRotas`, "Não existem rotas vinculadas a empresa!". O `sgrListaInformacoesEventosV2` (eventos gerados, com
+  `id` de integração) não foi chamado: pode ser fila de integração.
 
 ## Painel de Entregas do portal (SIL) × integração (conferido em 30/10/2026)
 Exportação "Acompanhamento dos documentos" do portal (`PainelEntregas.aspx`, 30/10 20h19, 724 notas de 474 AEs) comparada,

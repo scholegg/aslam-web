@@ -680,4 +680,26 @@ func TestMapaMesAnterior(t *testing.T) {
 	if !strings.Contains(b, `<span>Km: ainda sem leitura da OpenTech</span><span>Início da viagem <b>28/10 07:15</b></span>`) {
 		t.Error("o início da viagem não fica junto dos km")
 	}
+
+	// Desvio de rota registrado desde a consulta anterior: o alerta no balão,
+	// para todos (sem item), só nas viagens abertas; a consulta seguinte sem
+	// registro tira o alerta.
+	if strings.Contains(b, "Em desvio de rota") {
+		t.Error("alerta de desvio sem desvio registrado")
+	}
+	if err := rb.GravarDesvios(ctx, id, map[string]time.Time{"37000003": domain.Now(), "37000001": domain.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	b = a.req(&vis, "GET", "/mapa", "", nil).Body.String()
+	i := strings.Index(b, "Em desvio de rota")
+	if strings.Count(b, "Em desvio de rota") != 1 || i < 0 || strings.LastIndex(b[:i], `<template id="mpa-v-`) < strings.LastIndex(b[:i], "AE 37000001") ||
+		!strings.Contains(b[strings.LastIndex(b[:i], `<template id="mpa-v-`):i], "AE 37000003") {
+		t.Error("alerta de desvio fora do balão da viagem 37000003 (ou na entregue)")
+	}
+	if err := rb.GravarDesvios(ctx, id+1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b = a.req(&vis, "GET", "/mapa", "", nil).Body.String(); strings.Contains(b, "Em desvio de rota") {
+		t.Error("alerta de desvio depois da consulta sem registro")
+	}
 }

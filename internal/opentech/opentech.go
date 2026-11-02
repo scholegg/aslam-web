@@ -552,6 +552,35 @@ func (c *Cliente) AEsEmAndamento(ctx context.Context) (map[string]bool, error) {
 	return out, nil
 }
 
+// DesviosDeRota: as AEs com desvio de rota registrado pela central de
+// rastreamento a partir de desde (sgrRelNaoConformidades, os tipos com
+// "DESVIO DE ROTA" no nome: DESVIO DE ROTA, código 58, e INFORMATIVO -
+// DESVIO DE ROTA, 1345), com o horário do registro mais recente. Uma
+// chamada para o período (13 a 16 s em produção, 01/11/2026). A OpenTech
+// não tem o "em desvio agora" nem informa a volta à rota: só o registro.
+func (c *Cliente) DesviosDeRota(ctx context.Context, desde, ate time.Time) (map[string]time.Time, error) {
+	ls, err := c.consultar(ctx, "sgrRelNaoConformidades", Param{"cdViag", 0}, Param{"cdMot", 0}, Param{"cdVeic", 0}, Param{"cdTpNConf", 0},
+		Param{"dtIni", desde}, Param{"dtFim", ate})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]time.Time{}
+	for _, l := range ls {
+		if !strings.Contains(strings.ToUpper(l["DSTIPONCONF"]), "DESVIO DE ROTA") {
+			continue
+		}
+		ae := aeDe(l["CDVIAG"])
+		em, ok := Data(l["DTNCONF"])
+		if ae == "" || !ok || em.Before(desde) {
+			continue
+		}
+		if em.After(out[ae]) {
+			out[ae] = em
+		}
+	}
+	return out, nil
+}
+
 // UltimaPosicao: a última posição do veículo (sgrRetornaUltimaPosicaoVeiculo);
 // nil quando a OpenTech não tem posição da placa.
 func (c *Cliente) UltimaPosicao(ctx context.Context, placa string) (*Posicao, error) {
