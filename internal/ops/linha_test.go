@@ -53,20 +53,22 @@ func TestGravarLinha(t *testing.T) {
 	}
 	actor := store.Actor{Nome: "Ana"}
 
-	// Sem Edição em Dados completos: o motorista não; a descarga (campo da
-	// entrega) sim, com Edição em Dados Fiscais. Início da Viagem não se edita.
+	// Sem Edição em Dados completos: o motorista não; a diferença da descarga
+	// (campo da entrega) sim, com Edição em Dados Fiscais. Início da Viagem
+	// não se edita, nem o que tem botão na linha do painel (Observações,
+	// Devolução, Descarga).
 	_, err = GravarLinha(ctx, s, actor, LinhaGravacao{ID: trip.ID, PodeNotas: true,
-		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("gastosDescargas", "150,00"), ed("inicioViagem", "01/11/2026 10:00:00")}})
+		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("valorDifDescarga", "-20,00"), ed("inicioViagem", "01/11/2026 10:00:00"), ed("observacoes", "x")}})
 	var erros ErrosTabela
-	if !errors.As(err, &erros) || len(erros) != 2 || erros[0].Campo != "motorista" || erros[1].Campo != "inicioViagem" ||
-		!strings.Contains(erros[1].Msg, "vem da OpenTech") {
+	if !errors.As(err, &erros) || len(erros) != 3 || erros[0].Campo != "motorista" || erros[1].Campo != "inicioViagem" ||
+		!strings.Contains(erros[1].Msg, "vem da OpenTech") || erros[2].Campo != "observacoes" || !strings.Contains(erros[2].Msg, "botão da linha") {
 		t.Fatalf("permissões e campos travados: %v", err)
 	}
 
 	// Tudo: motorista, observações, a nota 101 e a Previsão de Início em
 	// novembro (a linha vai para o mês dela).
 	res, err := GravarLinha(ctx, s, actor, LinhaGravacao{ID: trip.ID, PodeCampos: true, PodeNotas: true,
-		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("observacoes", "conferido"), ed("previsaoInicio", "02/11/2026 06:00:00")},
+		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("comercial", "conferido"), ed("previsaoInicio", "02/11/2026 06:00:00")},
 		Notas:  []TabelaEdicao{{ID: n101.ID, Campo: NotaUnidade, Valor: "sinop", Orig: ""}, {ID: n101.ID, Campo: NotaPeso, Valor: "1234,5", Orig: ""}}})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +77,7 @@ func TestGravarLinha(t *testing.T) {
 		t.Errorf("resultado: %+v %q", res, res.Mensagem())
 	}
 	depois, _ := s.Trip(ctx, trip.ID)
-	if depois.Motorista != "MARIA" || depois.Observacoes != "conferido" || depois.Mes != 11 || depois.PrevisaoInicio == nil || depois.PrevisaoInicio.Day() != 2 {
+	if depois.Motorista != "MARIA" || depois.Comercial != "conferido" || depois.Mes != 11 || depois.PrevisaoInicio == nil || depois.PrevisaoInicio.Day() != 2 {
 		t.Errorf("linha gravada: %+v", depois)
 	}
 	ns, _ = s.NotasDe(ctx, []int64{trip.ID})

@@ -46,8 +46,6 @@
         {{range $c.Opcoes}}<option value="{{.}}"{{if eq . $c.Valor}} selected{{end}}>{{.}}</option>{{end}}
         {{if and $c.Valor (not (contains $c.Opcoes $c.Valor))}}<option value="{{$c.Valor}}" selected>{{$c.Valor}} (fora da lista)</option>{{end}}
     </select>
-    {{else if $c.Texto}}
-    <textarea name="v_{{$c.Key}}" class="edit-input lin-texto" rows="2">{{$c.Valor}}</textarea>
     {{else}}
     <input name="v_{{$c.Key}}" class="edit-input" value="{{$c.Valor}}" placeholder="{{$c.Dica}}"{{with $c.Mascara}} data-mascara="{{.}}" inputmode="numeric"{{end}} autocomplete="off">
     {{end}}

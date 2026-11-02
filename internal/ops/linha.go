@@ -23,6 +23,10 @@ const AcaoEditarLinha = "editar_linha"
 // EditavelNaLinha: campos que a janela edita além dos de Dados completos.
 var EditavelNaLinha = map[string]bool{"previsaoInicio": true}
 
+// ComBotaoNaLinha: campos que já têm botão na linha do painel (Observações,
+// Devolução e Descarga): ficam fora da janela.
+var ComBotaoNaLinha = map[string]bool{"observacoes": true, "casoDevolucao": true, "obsDevolucao": true, "gastosDescargas": true, "motivoDescarga": true}
+
 // CampoLinha: o campo do painel que a janela edita (nil e o motivo quando
 // não edita). Peso e autorização vão nota a nota, na seção das notas.
 func CampoLinha(key string) (*domain.Field, string) {
@@ -32,6 +36,8 @@ func CampoLinha(key string) (*domain.Field, string) {
 		return nil, "Campo desconhecido: " + key + "."
 	case f.Formula:
 		return nil, f.Header + " é calculado."
+	case ComBotaoNaLinha[key]:
+		return nil, f.Header + " se edita pelo botão da linha no painel."
 	case domain.CamposDaNota[key]:
 		return nil, f.Header + " é informado nota a nota, nas notas fiscais da linha."
 	case domain.SoLeituraNaTabela[key] && !EditavelNaLinha[key]:

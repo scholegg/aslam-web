@@ -46,7 +46,7 @@ func TestJanelaLinha(t *testing.T) {
 	}
 	b := a.req(&fis, "GET", rota, "", nil).Body.String()
 	if !strings.Contains(b, `data-modal="linhaOverlay"`) || strings.Contains(b, `name="v_motorista"`) || !strings.Contains(b, `name="v_nota_`+strconv.FormatInt(nota.ID, 10)+`_unidade"`) ||
-		!strings.Contains(b, `name="v_gastosDescargas"`) {
+		!strings.Contains(b, `name="v_valorDifDescarga"`) {
 		t.Errorf("janela de quem só edita Dados Fiscais: %s", b)
 	}
 	// Administrador: tudo, com a Previsão de Início editável e o Início da
@@ -55,7 +55,9 @@ func TestJanelaLinha(t *testing.T) {
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
 	b = a.req(&adm, "GET", rota, "", nil).Body.String()
 	if !strings.Contains(b, `name="v_motorista" class="edit-input" value="JOAO"`) || !strings.Contains(b, `name="v_previsaoInicio"`) ||
-		strings.Contains(b, `name="v_inicioViagem"`) || !strings.Contains(b, `data-mascara="datahora"`) || strings.Contains(b, "otp-slot") {
+		strings.Contains(b, `name="v_inicioViagem"`) || !strings.Contains(b, `data-mascara="datahora"`) || strings.Contains(b, "otp-slot") ||
+		strings.Contains(b, `name="v_observacoes"`) || strings.Contains(b, `name="v_obsDevolucao"`) || strings.Contains(b, `name="v_casoDevolucao"`) ||
+		strings.Contains(b, `name="v_gastosDescargas"`) || strings.Contains(b, `name="v_motivoDescarga"`) || strings.Contains(b, "Observações Devolução") {
 		t.Errorf("janela do administrador: %s", b)
 	}
 

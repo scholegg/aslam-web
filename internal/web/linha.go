@@ -31,14 +31,17 @@ var secoesLinha = []struct {
 		"cidadeDestinatario", "estadoDestinatario", "motorista", "placaVeiculo", "placaCarreta", "transportadora"}},
 	{"Datas", "patio", []string{"dataPedido", "previsaoInicio", "inicioViagem", "previsaoEntrega", "chegadaCliente", "dataHoraInicio",
 		"saidaCliente", "semanaEmbarque", "semanaEntrega", "revisada"}},
-	{"Diárias e descarga", "fiscal", []string{"horasNaDiaria", "valorAutorizado", "cteDiarias", "gastosDescargas", "valorDifDescarga",
-		"obsValorDescarga", "motivoDescarga", "local", "areaResponsavel", "motivo", "temDiarias", "temDescarga", "mesCompetencia"}},
-	{"Comercial e observações", "embarque", []string{"comercial", "pedido", "observacoes"}},
-	{"Devolução", "sanitaria", []string{"casoDevolucao", "obsDevolucao", "valorFreteDevolucao", "cteFreteDevolucao"}},
+	{"Diárias e descarga", "fiscal", []string{"horasNaDiaria", "valorAutorizado", "cteDiarias", "valorDifDescarga",
+		"obsValorDescarga", "local", "areaResponsavel", "motivo", "temDiarias", "temDescarga", "mesCompetencia"}},
+	{"Comercial", "embarque", []string{"comercial", "pedido"}},
+	{"Frete da devolução", "sanitaria", []string{"valorFreteDevolucao", "cteFreteDevolucao"}},
 }
 
+// secoesLinha não tem os campos com botão na linha do painel
+// (ops.ComBotaoNaLinha: Observações, Devolução e Descarga).
+
 // camposLargos: textos longos, em duas colunas da janela.
-var camposLargos = map[string]bool{"destinatario": true, "transportadora": true, "observacoes": true, "obsDevolucao": true, "obsValorDescarga": true}
+var camposLargos = map[string]bool{"destinatario": true, "transportadora": true, "obsValorDescarga": true}
 
 type linhaCampo struct {
 	Key, Rotulo, Letra string
@@ -48,7 +51,7 @@ type linhaCampo struct {
 	Pode               bool
 	Motivo             string // por que não se edita
 	Erro               string
-	Largo, Texto       bool // duas colunas; caixa de texto de várias linhas
+	Largo              bool // duas colunas
 }
 
 type linhaSecao struct {
@@ -103,7 +106,7 @@ func (s *Server) montarLinha(t *domain.Trip, notas []store.Nota, u *store.User, 
 				continue
 			}
 			c := linhaCampo{Key: key, Rotulo: f.Header, Letra: letraColuna(f.Col), Dica: dicaColuna(*f), Mascara: mascaraDe(f),
-				Largo: camposLargos[key], Texto: key == "observacoes" || key == "obsDevolucao"}
+				Largo: camposLargos[key]}
 			c.Orig = ops.TextoCelula(*f, t)
 			if o, ok := orig[key]; ok {
 				c.Orig = o
