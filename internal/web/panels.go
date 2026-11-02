@@ -145,7 +145,7 @@ func (s *Server) handleDevolucaoSalvar(w http.ResponseWriter, r *http.Request) {
 	}, false, "returnOverlay", "Devolução salva com sucesso.")
 }
 
-// ── Gastos com descarga (Ctrl+Alt+G) ─────────────────────
+// ── Gastos com descarga (Ctrl+Alt+D) ─────────────────────
 
 func hasDischargeValue(t *domain.Trip) bool {
 	return t.GastosDescargas != nil && *t.GastosDescargas > 0

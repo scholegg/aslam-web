@@ -52,7 +52,7 @@
 </div>
 {{end}}
 
-{{/* ── Gastos com descarga (Ctrl+Alt+G) ── */}}
+{{/* ── Gastos com descarga (Ctrl+Alt+D) ── */}}
 {{define "modal_descarga"}}{{$m := .Data}}{{$t := $m.T}}
 <div class="overlay" data-modal="dischargeOverlay" data-trip="{{$t.ID}}" role="dialog" aria-modal="true" aria-label="Descarga">
     <form class="panel" hx-post="/viagens/{{$t.ID}}/descarga" hx-swap="none" hx-sync="this:drop">

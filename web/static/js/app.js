@@ -811,7 +811,7 @@
             }
             if (isTypingTarget(e.target)) return;
 
-            if (e.ctrlKey && e.altKey && (e.code === 'KeyG' || key === 'g')) {
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyD' || key === 'd')) {
                 e.preventDefault();
                 const datas = overlayByName('docDateOverlay');
                 const id = selectedId || (datas && datas.dataset.trip);
