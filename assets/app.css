@@ -982,13 +982,20 @@
     .mpa.tela-cheia .mpa-tela-cheia svg + svg { display: block; }
     .mpa.tela-cheia { --mpa-h: calc(100vh - 70px); }
     .mpa.tela-cheia .mpa-head, .mpa.tela-cheia .mpa-sel, .mpa.tela-cheia .mpa-kpis, .mpa.tela-cheia .mpa-nota { display: none; }
-    /* O mapa da viagem sobre o painel (Ctrl+Alt+Q), sem janela: só o mapa
-       (do tamanho da tela), com o caminhão e o balão dele; os rótulos dos
-       estados sem a contagem. */
+    /* O mapa da viagem sobre o painel (Ctrl+Alt+Q), sem janela: só o
+       desenho do Brasil com as bordas dos estados (do tamanho da tela, sem o
+       fundo quadrado), com o caminhão e o balão dele; os rótulos dos estados
+       sem a contagem. Os estados ganham fundo sólido (o mesmo tom que têm
+       sobre o fundo do mapa); o vazio em volta deixa o clique passar para o
+       painel escurecido, que fecha o mapa. */
     .mpa.mpa-janela { position: relative; inset: auto; width: min(calc((100vh - 48px) * 100 / 102.8), 100%); max-height: 100%; padding: 0; gap: 0;
-        overflow: visible; background: none; --mpa-h: calc(100vh - 48px); }
+        overflow: visible; background: none; --mpa-h: calc(100vh - 48px); pointer-events: none; }
     .mpa.mpa-janela:focus { outline: none; }
-    .mpa-janela .mpa-palco { border: 1px solid var(--border-2); box-shadow: 0 24px 64px rgba(0,0,0,.6); }
+    .mpa-janela .mpa-palco { background: none; border-radius: 0; overflow: visible; }
+    .mpa-janela .mpa-svg { filter: drop-shadow(0 18px 40px rgba(0,0,0,.55)); }
+    .mpa-janela .mpa-svg path { fill: color-mix(in srgb, #fff 3.5%, var(--panel)); }
+    .mpa-janela .mpa-svg path, .mpa-janela .mpa-truck, .mpa-janela .mpa-tip { pointer-events: auto; }
+    .mpa-janela .mpa-svg path.tem { cursor: default; } /* sem aproximar o estado: o mapa fica parado */
     .mpa-janela .mpa-uf b { display: none; }
     .mpa-brasil svg { width: 14px; height: 14px; stroke-width: 2; }
     .mpa-vazio-mapa { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 12px; color: var(--label); pointer-events: none; }

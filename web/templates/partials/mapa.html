@@ -105,7 +105,6 @@
 <div id="mapa" class="mpa-corpo" data-url="/viagens/{{$v.Janela.Trip}}/mapa">
     <div class="mpa-palco" data-metrica="">
         {{template "mpa_zoom" $v}}
-        <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
         {{if not $v.Trucks}}<div class="mpa-vazio-mapa"><b>A viagem não está mais no mapa</b>Já entregue, fora do período do mapa ou de um mercado que você não vê.</div>{{end}}
     </div>
     {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
