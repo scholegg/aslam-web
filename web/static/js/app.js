@@ -132,6 +132,7 @@
     function closeOverlay(ov, opts) {
         if (!ov || !ov.isConnected) return;
         const o = opts || {};
+        if (ov._fim) ov._fim();
         ov.remove();
         const prev = focusStack.pop();
         if (prev && document.contains(prev) && typeof prev.focus === 'function') prev.focus();
@@ -142,7 +143,12 @@
         ov.dataset.ready = '1';
         // Painel do mesmo tipo já aberto (clique duplo): fica só o novo.
         const name = ov.dataset.modal;
-        $$(`#modais > .overlay[data-modal="${name}"]`).forEach(o => { if (o !== ov) o.remove(); });
+        $$(`#modais > .overlay[data-modal="${name}"]`).forEach(o => {
+            if (o === ov) return;
+            if (o._fim) o._fim();
+            o.remove();
+        });
+        if (name === 'mapaOverlay') abrirMapaJanela(ov);
 
         const focus = $('[autofocus]', ov) || $('input:not([type=hidden]), textarea, select, button', ov);
         if (focus) {
@@ -153,6 +159,19 @@
         }
         if (ov.matches('[data-calc]') || $('[data-calc]', ov)) calcRefresh($('[data-calc]', ov) || ov);
         if (ov.dataset.kind === 'alert') alertOpen(ov);
+    }
+
+    // O Mapa de Entregas numa janela sobre o painel (Ctrl+Alt+Q): o mapa da
+    // janela funciona como o da tela do mapa enquanto ela está aberta (os
+    // ouvintes saem ao fechar) e abre com a viagem da linha em destaque.
+    function abrirMapaJanela(ov) {
+        const raiz = $('.mpa', ov);
+        if (!raiz) return;
+        const fim = new AbortController();
+        ov._fim = () => fim.abort();
+        initMapa(raiz, fim.signal);
+        const ae = raiz.dataset.mpaAe || '', doc = raiz.dataset.mpaDoc || '';
+        if (ae || doc) document.dispatchEvent(new CustomEvent('mapa-destacar', { detail: { ae: ae, doc: doc } }));
     }
 
     document.addEventListener('htmx:beforeSwap', e => {
@@ -827,6 +846,17 @@
                 const id = selectedId || (datas && datas.dataset.trip);
                 if (!id) { showToast('Selecione uma linha primeiro para editar os dados.', 'danger'); return; }
                 ajax('GET', '/viagens/' + encodeURIComponent(id) + '/dados', { target: '#modais', swap: 'beforeend' });
+            }
+            // O Mapa de Entregas numa janela sobre o painel, com a viagem da
+            // linha selecionada em destaque; de novo (ou Esc), fecha.
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyQ' || key === 'q')) {
+                e.preventDefault();
+                const aberto = overlayByName('mapaOverlay');
+                if (aberto) { closeOverlay(aberto); return; }
+                const datas = overlayByName('docDateOverlay');
+                const id = selectedId || (datas && datas.dataset.trip);
+                if (!id) { showToast('Selecione uma linha primeiro para ver a viagem no mapa.', 'danger'); return; }
+                ajax('GET', '/viagens/' + encodeURIComponent(id) + '/mapa', { target: '#modais', swap: 'beforeend' });
             }
         });
 
@@ -1512,10 +1542,13 @@
     //  indicadores, o estado selecionado (com zoom), as dicas, o
     //  contador das diárias e a recarga ao vivo.
     // ═════════════════════════════════════════════════════════
-    function initMapa() {
-        const raiz = $('.mpa');
-        const tip = $('#mpaTip');
+    // raiz: o .mpa da tela do mapa ou o da janela sobre o painel
+    // (Ctrl+Alt+Q); sinal: o fim da janela (os ouvintes do documento e o
+    // relógio das diárias saem com ela).
+    function initMapa(raiz, sinal) {
+        const tip = raiz && $('#mpaTip', raiz);
         if (!raiz || !tip) return;
+        const ouvir = (alvo, tipo, fn, captura) => alvo.addEventListener(tipo, fn, { capture: !!captura, signal: sinal });
         const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
         const temUF = (lista, uf) => (' ' + (lista || '') + ' ').indexOf(' ' + uf + ' ') >= 0;
         let metrica = '';
@@ -1745,7 +1778,7 @@
             posicionar(r.left + r.width / 2, r.top + r.height / 2);
         }
         let seguindo = false;
-        window.addEventListener('scroll', () => {
+        ouvir(window, 'scroll', () => {
             if (seguindo || !fixo) return;
             seguindo = true;
             requestAnimationFrame(() => { seguindo = false; seguir(); });
@@ -1753,16 +1786,18 @@
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
         // Notificação de chegada (sino do mapa): a viagem da nota fica em
         // destaque, como na busca pela AE (sem status nem estado escolhido).
-        // As AEs em vermelho (Posição sem atualização) fazem o mesmo.
-        document.addEventListener('mapa-destacar', e => {
+        // As AEs em vermelho (Posição sem atualização) e a janela do mapa no
+        // painel (Ctrl+Alt+Q) fazem o mesmo; linha sem AE: a busca pela nota.
+        ouvir(document, 'mapa-destacar', e => {
             const ae = (e.detail && e.detail.ae) || '';
-            if (!ae) return;
+            const doc = (e.detail && e.detail.doc) || '';
+            if (!ae && !doc) return;
             if (metrica) setMetrica('');
             if (uf) setUF('');
-            setBusca(ae);
+            setBusca(ae || doc);
             if (achados.length) abrirBusca(0, true); // rola até o caminhão (no celular o mapa fica abaixo)
             else {
-                const qual = e.detail.doc ? 'da nota ' + e.detail.doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
+                const qual = !ae ? 'da nota ' + doc + ' (sem AE)' : doc ? 'da nota ' + doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
                 showToast('A viagem ' + qual + ' não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
             }
         });
@@ -1778,7 +1813,7 @@
             if (e.key === 'Escape' && busca) { e.stopPropagation(); setBusca(''); }
             else if (e.key === 'Enter') { e.preventDefault(); andarBusca(e.shiftKey ? -1 : 1); }
         });
-        document.addEventListener('htmx:beforeSwap', e => {
+        ouvir(document, 'htmx:beforeSwap', e => {
             const input = $('#mpaBusca', raiz);
             buscaFoco = input && document.activeElement === input && e.detail.target && e.detail.target.id === 'mapa'
                 ? [input.selectionStart, input.selectionEnd] : null;
@@ -1812,7 +1847,7 @@
         // MI / ME: o servidor refaz o mapa só com as entregas do mercado.
         raiz.addEventListener('change', e => {
             const cb = e.target.closest('[data-mpa-mercado]');
-            const c = $('#mapa');
+            const c = $('#mapa', raiz);
             if (!cb || !c) return;
             // Caixinha que o usuário não tem: o mercado fica sempre no mapa.
             const marcado = k => { const i = $('[data-mpa-mercado="' + k + '"]', raiz); return i ? i.checked : c.dataset[k] !== '0'; };
@@ -1824,7 +1859,7 @@
         // Com a aba escondida, a recarga espera a volta (uma só).
         let pendente = false;
         function recarregar() {
-            const c = $('#mapa');
+            const c = $('#mapa', raiz);
             if (!c) return;
             if (document.hidden) { pendente = true; return; }
             pendente = false;
@@ -1892,19 +1927,30 @@
             if (document.fullscreenElement) document.exitFullscreen();
             else raiz.requestFullscreen().catch(() => marcarTelaCheia(true));
         }
-        document.addEventListener('fullscreenchange', () => marcarTelaCheia(document.fullscreenElement === raiz));
-        document.addEventListener('keydown', e => {
+        ouvir(document, 'fullscreenchange', () => marcarTelaCheia(document.fullscreenElement === raiz));
+        ouvir(document, 'keydown', e => {
             if (e.key === 'Escape' && raiz.classList.contains('tela-cheia') && !document.fullscreenElement) marcarTelaCheia(false);
         });
-        document.addEventListener('htmx:afterSettle', () => { if ($('#mapa')) { preparar(); marcarRelKm(); rotuloTelaCheia(); } });
+        // Só quando o miolo do mapa foi trocado (MI/ME, recarga): no painel,
+        // as recargas da tabela não mexem no mapa da janela.
+        let corpo = $('#mapa', raiz);
+        ouvir(document, 'htmx:afterSettle', () => {
+            const c = $('#mapa', raiz);
+            if (!c || c === corpo) return;
+            corpo = c;
+            preparar();
+            marcarRelKm();
+            rotuloTelaCheia();
+        });
         // O mapa recarrega só depois de cada consulta à OpenTech (o painel já
         // gravado e as posições lidas); edições à mão no painel aparecem na
         // consulta seguinte (ou ao recarregar a página).
-        document.addEventListener('consulta-terminada', () => recarregar());
-        setInterval(contarDiarias, 1000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden && pendente) recarregar(); });
-        window.addEventListener('resize', debounce(zoom, 150));
-        window.addEventListener('resize', debounce(seguir, 700)); // depois da transição do zoom
+        ouvir(document, 'consulta-terminada', () => recarregar());
+        const relogio = setInterval(contarDiarias, 1000);
+        if (sinal) sinal.addEventListener('abort', () => clearInterval(relogio));
+        ouvir(document, 'visibilitychange', () => { if (!document.hidden && pendente) recarregar(); });
+        ouvir(window, 'resize', debounce(zoom, 150));
+        ouvir(window, 'resize', debounce(seguir, 700)); // depois da transição do zoom
 
         // ── Eventos ──
         raiz.addEventListener('mouseover', e => entrar(alvo(e.target), e.clientX, e.clientY));
@@ -1941,7 +1987,7 @@
             if (p) { soltar(); setUF(p.dataset.uf === uf ? '' : p.dataset.uf); return; }
             if (fixo && !t.closest('.mpa-tip')) soltar();
         });
-        document.addEventListener('keydown', e => {
+        ouvir(document, 'keydown', e => {
             if (e.key !== 'Escape' || closeMenus()) return;
             if (fixo) soltar();
             else if (uf) setUF('');
@@ -2182,7 +2228,7 @@
         if (page === 'relatorios') initDashboard();
         if (page === 'admin_dados' || page === 'admin_fiscais') initDados();
         if (page === 'admin_clientes') initClientes();
-        if (page === 'mapa') initMapa();
+        if (page === 'mapa') initMapa($('.mpa'));
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
         }

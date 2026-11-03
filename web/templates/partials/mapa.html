@@ -104,6 +104,28 @@
 </div>
 {{end}}
 
+{{/* O Mapa de Entregas numa janela sobre o painel (Ctrl+Alt+Q): o mesmo
+     miolo da tela do mapa, com a viagem da linha em destaque (data-mpa-ae;
+     sem AE, data-mpa-doc). Fecha no X, no Esc e no Ctrl+Alt+Q. */}}
+{{define "modal_mapa"}}{{$j := .Data.Janela}}
+<div class="overlay mpa-ov" data-modal="mapaOverlay" data-trip="{{$j.Trip}}" role="dialog" aria-modal="true" aria-label="Mapa de Entregas">
+    <div class="mpa mpa-janela" data-mpa-ae="{{$j.AE}}" data-mpa-doc="{{$j.Doc}}">
+        <header class="mpa-head">
+            <div class="mpa-head-ic">{{icon "mapa"}}</div>
+            <div class="min-w-0">
+                <h1>Mapa de Entregas</h1>
+                <p>{{if $j.AE}}AE {{$j.AE}}{{else}}Sem AE{{end}} · nota {{dash $j.Doc}}{{with $j.Destinatario}} · {{.}}{{end}}</p>
+            </div>
+            <div class="mpa-head-r">
+                <button type="button" class="icon-btn" data-close title="Fechar o mapa [Esc]" aria-label="Fechar o mapa">{{icon "x"}}</button>
+            </div>
+        </header>
+        {{template "mapa_corpo" .}}
+        <div id="mpaTip" class="mpa-tip" role="tooltip" hidden></div>
+    </div>
+</div>
+{{end}}
+
 {{/* Nome, número e linha de baixo de um card (button ou div). */}}
 {{define "mpa_kpi_corpo"}}{{$k := .K}}{{$v := .V}}<span class="mpa-kpi-l"><i></i>{{$k.Label}}</span><b>{{$k.N}}</b>
             {{if eq $k.ID "alerta"}}<small>Diárias agora <strong data-mpa-diarias>{{$v.Diarias}}</strong></small>{{else}}<small>{{if $k.Pct}}{{$k.Pct}} das viagens{{else}}&nbsp;{{end}}</small>{{end}}{{end}}

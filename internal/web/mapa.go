@@ -201,17 +201,69 @@ type mapaView struct {
 	Paradas    []mapaParada // AEs com a Última posição parada (só com o item "AEs paradas e notificações")
 	Patio      []mapaParada // AEs da Prodelog no pátio dela em Jundiaí/SP (só com o item "Pátio Prodelog")
 	// O que o usuário vê (itens do painel de administração do mapa).
-	Mercado     bool // caixinhas MI e ME (quem tem os dois mercados)
-	RelatorioKm bool // botão do Relatório de Km
+	Mercado     bool        // caixinhas MI e ME (quem tem os dois mercados)
+	RelatorioKm bool        // botão do Relatório de Km
+	Janela      *mapaJanela // o mapa numa janela sobre o painel (Ctrl+Alt+Q)
+}
+
+// mapaJanela: a linha do painel cuja viagem o mapa da janela destaca.
+type mapaJanela struct {
+	Trip         int64
+	AE, Doc      string
+	Destinatario string
 }
 
 func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
+	v, err := s.mapaDoUsuario(r.Context(), userOf(r), r.URL.Query())
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	if isHX(r) && r.Header.Get("HX-Target") == "mapa" {
+		s.fragment(w, r, "mapa_corpo", v)
+		return
+	}
+	s.page(w, r, "mapa", "Mapa de Entregas", v)
+}
+
+// GET /viagens/{id}/mapa: o Mapa de Entregas numa janela sobre o painel
+// (Ctrl+Alt+Q), o mesmo da tela do mapa (com o que o usuário vê nele), com
+// a viagem da linha em destaque: a busca pela AE (sem AE, pela nota), como
+// nas AEs em vermelho e nas notificações de chegada. A janela recarrega
+// pela rota do mapa (GET /mapa), ao fim de cada consulta à OpenTech.
+func (s *Server) handleMapaLinha(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
+	if !u.Pode("mapa", store.Visualizacao) {
+		s.fail(w, r, &userMsg{"O Mapa de Entregas é para quem tem acesso a ele (Administração → Acessos)."}, http.StatusForbidden)
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	t, err := s.st.Trip(r.Context(), id)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	v, err := s.mapaDoUsuario(r.Context(), u, url.Values{})
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	v.Janela = &mapaJanela{Trip: t.ID, AE: strings.TrimSpace(t.AutEmbarque), Doc: strings.TrimSpace(t.Documento),
+		Destinatario: strings.TrimSpace(t.Destinatario)}
+	s.fragment(w, r, "modal_mapa", v)
+}
+
+// mapaDoUsuario monta o mapa com o que o usuário vê nele (itens do painel
+// de administração do mapa): a tela do mapa e a janela do painel.
+func (s *Server) mapaDoUsuario(ctx context.Context, u *store.User, q url.Values) (*mapaView, error) {
 	ver := func(item string) bool { return u.Pode(item, store.Visualizacao) }
 	// MI e ME restringem o mercado: com os dois, as caixinhas filtram (vale
 	// o endereço); com um só, o mapa mostra só aquele mercado; sem nenhum,
 	// tudo, sem caixinhas.
-	q := r.URL.Query()
 	mi, me := ver("mapa_mi"), ver("mapa_me")
 	switch {
 	case mi && me:
@@ -225,31 +277,26 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 		q.Del("mi")
 		q.Del("me")
 	}
-	v, err := s.buildMapa(r.Context(), q)
-	if err == nil {
-		v.Mercado = mi && me
-		v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
-		if ver("mapa_inicio") {
-			for _, mv := range v.Viagens {
-				mv.VeInicio = true
-			}
-		}
-		if ver("mapa_patio") {
-			v.Patio = s.patioProdelog(r.Context(), v.Viagens)
-		}
-		if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
-			err = s.preencherKm(r.Context(), v, k)
-		}
-	}
+	v, err := s.buildMapa(ctx, q)
 	if err != nil {
-		s.fail(w, r, err, http.StatusInternalServerError)
-		return
+		return nil, err
 	}
-	if isHX(r) && r.Header.Get("HX-Target") == "mapa" {
-		s.fragment(w, r, "mapa_corpo", v)
-		return
+	v.Mercado = mi && me
+	v.RelatorioKm = s.ras != nil && ver("mapa_relatorio")
+	if ver("mapa_inicio") {
+		for _, mv := range v.Viagens {
+			mv.VeInicio = true
+		}
 	}
-	s.page(w, r, "mapa", "Mapa de Entregas", v)
+	if ver("mapa_patio") {
+		v.Patio = s.patioProdelog(ctx, v.Viagens)
+	}
+	if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
+		if err := s.preencherKm(ctx, v, k); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
 }
 
 func (s *Server) buildMapa(ctx context.Context, q url.Values) (*mapaView, error) {

@@ -756,3 +756,73 @@ func TestMapaPatioProdelog(t *testing.T) {
 		t.Errorf("sem o rastreio: %d", b.Code)
 	}
 }
+
+// Mapa da linha (Ctrl+Alt+Q): a janela sobre o painel com o mapa do
+// usuário (o que ele vê na Administração do Mapa) e a viagem da linha em
+// destaque (a AE; sem AE, a nota); só para quem tem o Mapa de Entregas.
+func TestMapaDaLinha(t *testing.T) {
+	noFimDeJunho(t)
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	com := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, CidadeOrigem: "SINOP", AutEmbarque: "37000001", Situacao: "EM VIAGEM",
+		Documento: "901", Destinatario: "CLIENTE A", EstadoDestinatario: "RJ"}
+	sem := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 2, CidadeOrigem: "SINOP", Situacao: "EM VIAGEM",
+		Documento: "902", Destinatario: "CLIENTE B", EstadoDestinatario: "SP"}
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for _, tr := range []*domain.Trip{com, sem} {
+			if err := tx.InsertTrip(tr, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rota := func(tr *domain.Trip) string { return "/viagens/" + strconv.FormatInt(tr.ID, 10) + "/mapa" }
+	hx := map[string]string{"HX-Request": "true"}
+
+	u := a.usuario("ver", "senha-de-teste-1", store.PerfilOperador)
+	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, u.u.ID, "Ver", store.PerfilOperador, true, map[string]int{"painel": 1, "mapa": 1}); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.req(&u, "GET", rota(com), "", hx)
+	b := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(b, `data-modal="mapaOverlay"`) || !strings.Contains(b, `data-mpa-ae="37000001" data-mpa-doc="901"`) ||
+		!strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `id="mpaTip"`) || !strings.Contains(b, "AE 37000001 · nota 901 · CLIENTE A") ||
+		!strings.Contains(b, `data-busca="AE 37000001 |`) || strings.Contains(b, "<html") || strings.Contains(b, "data-mpa-mercado") {
+		t.Errorf("janela do mapa: %d %s", rec.Code, b)
+	}
+	// O que o usuário vê no mapa vale também na janela.
+	a.itensMapa(u, "mapa_mi", "mapa_me")
+	if b := a.req(&u, "GET", rota(com), "", hx).Body.String(); !strings.Contains(b, `data-mpa-mercado="mi"`) || !strings.Contains(b, `data-mpa-mercado="me"`) {
+		t.Errorf("janela sem as caixinhas MI e ME: %s", b)
+	}
+	// Linha sem AE: o destaque pela nota.
+	if b := a.req(&u, "GET", rota(sem), "", hx).Body.String(); !strings.Contains(b, `data-mpa-ae="" data-mpa-doc="902"`) || !strings.Contains(b, "Sem AE · nota 902 · CLIENTE B") {
+		t.Errorf("janela da linha sem AE: %s", b)
+	}
+	// Sem o Mapa de Entregas: recusa, com o aviso.
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	if rec := a.req(&op, "GET", rota(com), "", hx); rec.Code != 403 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Mapa de Entregas") {
+		t.Errorf("sem o mapa: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	// Sem o painel, nem a rota.
+	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
+	if rec := a.req(&vis, "GET", rota(com), "", hx); rec.Code == 200 {
+		t.Errorf("sem o painel: %d", rec.Code)
+	}
+	if rec := a.req(&u, "GET", "/viagens/999999/mapa", "", hx); rec.Code == 200 {
+		t.Errorf("linha que não existe: %d", rec.Code)
+	}
+	// A tela do mapa e a recarga do miolo continuam iguais.
+	if b := a.req(&u, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "<html") || strings.Contains(b, "mapaOverlay") || !strings.Contains(b, `id="mapa"`) {
+		t.Errorf("tela do mapa: %s", b)
+	}
+	if b := a.req(&u, "GET", "/mapa", "", map[string]string{"HX-Request": "true", "HX-Target": "mapa"}).Body.String(); strings.Contains(b, "<html") || !strings.Contains(b, `id="mapa"`) {
+		t.Errorf("miolo do mapa: %s", b)
+	}
+}
