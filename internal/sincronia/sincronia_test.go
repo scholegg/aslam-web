@@ -305,3 +305,80 @@ func TestAcharChegadaNomeCortado(t *testing.T) {
 		t.Error("mesmoDestinatario")
 	}
 }
+
+// fonteQueMove: a linha muda de mês (Previsão de Início editada na janela
+// da linha) enquanto a sincronização busca as chegadas, depois de ter lido
+// o painel.
+type fonteQueMove struct {
+	*fonteFalsa
+	mover func()
+}
+
+func (f fonteQueMove) ChegadasSaidas(ctx context.Context, desde, ate time.Time, placa string) ([]opentech.ChegadaSaida, error) {
+	f.mover()
+	return f.fonteFalsa.ChegadasSaidas(ctx, desde, ate, placa)
+}
+
+// A linha que mudou de mês no meio da consulta não é criada de novo no mês
+// antigo (AE 37884069: duplicada em novembro sem cidade, UF e motorista,
+// depois que a linha foi para outubro); a consulta avisa, e a seguinte
+// atualiza a nota no mês novo.
+func TestSincronizarLinhaMovidaDuranteAConsulta(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun, mai := store.Comp{Ano: 2026, Mes: 6}, store.Comp{Ano: 2026, Mes: 5}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, jun, []ops.Nota{{"autEmbarque": "900", "documento": "D20", "situacao": "EM VIAGEM",
+		"destinatario": "CLIENTE M", "cidadeDestinatario": "RIO DE JANEIRO", "estadoDestinatario": "RJ", "motorista": "ROBERT",
+		"previsaoInicio": texto(h(19, 6, 0)), "previsaoEntrega": texto(h(22, 8, 0))}}, "t", "t"); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := st.Trips(ctx, jun)
+	linha := ts[0]
+	f := fonteQueMove{fonteFalsa: &fonteFalsa{
+		aes:      []opentech.AEResumo{{AE: "900", Situacao: "EM ANDAMENTO", Origem: "SINOP", Placa: "MOV1A11", PrevInicio: h(19, 6, 0)}},
+		entregas: []opentech.Entrega{{AE: "900", Documento: "D20", Situacao: "CHEGADA AO CLIENTE", Destinatario: "CLIENTE M", Prevista: h(22, 8, 0)}},
+	}}
+	movida := false
+	f.mover = func() {
+		if movida {
+			return
+		}
+		movida = true
+		orig := ops.TextoCelula(*domain.FieldByKey("previsaoInicio"), linha)
+		if _, err := ops.GravarLinha(ctx, st, store.Actor{Nome: "Ana"}, ops.LinhaGravacao{ID: linha.ID, PodeCampos: true,
+			Campos: []ops.TabelaEdicao{{ID: linha.ID, Campo: "previsaoInicio", Valor: "30/05/2026 12:00:00", Orig: orig}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !movida {
+		t.Fatal("a fonte não moveu a linha (a consulta não buscou as chegadas)")
+	}
+	if ts, _ := st.Trips(ctx, jun); len(ts) != 0 {
+		t.Fatalf("a nota foi criada de novo em junho: %+v", ts[0])
+	}
+	ms, _ := st.Trips(ctx, mai)
+	if len(ms) != 1 || ms[0].Motorista != "ROBERT" || ms[0].CidadeDestinatario != "RIO DE JANEIRO" {
+		t.Fatalf("maio: %+v", ms)
+	}
+	if r.Novas != 0 || !strings.Contains(strings.Join(r.Avisos, " | "), "não foram criadas de novo") {
+		t.Errorf("resultado: novas=%d avisos=%v", r.Novas, r.Avisos)
+	}
+	// A consulta seguinte encontra a nota em maio e a atualiza lá.
+	f.mover = func() {}
+	r, err = Sincronizar(ctx, st, f, *h(20, 10, 40), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, _ = st.Trips(ctx, mai)
+	if ts, _ := st.Trips(ctx, jun); len(ts) != 0 || len(ms) != 1 || ms[0].Situacao != "CHEGADA AO CLIENTE" || len(r.Avisos) != 0 {
+		t.Errorf("consulta seguinte: junho=%d maio=%+v avisos=%v", len(ts), ms, r.Avisos)
+	}
+}

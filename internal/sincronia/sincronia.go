@@ -303,6 +303,10 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		}
 		r.Novas += res.Novas
 		r.Alteradas += res.Alteradas
+		if res.EmOutroMes > 0 {
+			r.Avisos = append(r.Avisos, fmt.Sprintf("%s: %d nota(s) que a AE já tem em outro mês (linha movida durante a consulta) não foram criadas de novo; a próxima consulta as atualiza lá",
+				c.Label(), res.EmOutroMes))
+		}
 		if res.Novas+res.Alteradas > 0 {
 			r.Meses = append(r.Meses, c)
 		}

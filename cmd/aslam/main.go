@@ -40,6 +40,7 @@ import (
 	"aslam/internal/escoltas"
 	escoltasui "aslam/internal/escoltas/webui"
 	"aslam/internal/opentech"
+	"aslam/internal/ops"
 	"aslam/internal/planilha"
 	"aslam/internal/rastreio"
 	"aslam/internal/sincronia"
@@ -102,6 +103,7 @@ Uso:
   aslam clientes backup -destino arquivo.db cópia consistente do banco de clientes (Administração → Clientes)
   aslam rastreio backup -destino arquivo.db cópia consistente do banco do rastreio (km das AEs pela OpenTech)
   aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
+  aslam viagem excluir -id N -ae AE         exclui uma linha do painel (a AE confere que é a linha certa)
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
@@ -150,6 +152,8 @@ func main() {
 		err = cmdClientes(os.Args[2:])
 	case "rastreio":
 		err = cmdRastreio(os.Args[2:])
+	case "viagem":
+		err = cmdViagem(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -702,6 +706,36 @@ func cmdRastreio(args []string) error {
 	if r.PrimeiroErro != "" {
 		fmt.Println("Primeiro erro:", r.PrimeiroErro)
 	}
+	return nil
+}
+
+// cmdViagem: excluir uma linha do painel pelo id (linha duplicada), com a
+// AE da linha como conferência; vai para a auditoria como a exclusão em
+// Administração → Dados completos (a sincronização não a recria).
+func cmdViagem(args []string) error {
+	if len(args) == 0 || args[0] != "excluir" {
+		usage()
+		return errors.New("informe excluir")
+	}
+	fs := flag.NewFlagSet("viagem", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "banco principal")
+	fiscal := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "banco fiscal (vazio: fiscal.db na pasta do banco principal)")
+	id := fs.Int64("id", 0, "id da linha")
+	ae := fs.String("ae", "", "AE da linha (conferência)")
+	fs.Parse(args[1:])
+	if *id <= 0 || strings.TrimSpace(*ae) == "" {
+		return errors.New("informe -id e -ae")
+	}
+	st, err := openStoreFiscal(*dbPath, *fiscal)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	t, err := ops.ExcluirLinha(context.Background(), st, store.Actor{Nome: "Linha de comando"}, *id, *ae)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Linha %d excluída: AE %s, documento %s, competência %02d/%d.\n", t.ID, t.AutEmbarque, t.Documento, t.Mes, t.Ano)
 	return nil
 }
 

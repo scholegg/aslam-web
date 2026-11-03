@@ -161,3 +161,88 @@ func TestImportarNotas(t *testing.T) {
 	_ = time.Now
 	_ = domain.Now
 }
+
+// A nota que a mesma AE já tem em outro mês não é criada de novo (a linha
+// mudou de mês depois que a sincronização leu o painel): AE 37884069, que
+// ficou duplicada sem cidade, UF e motorista. Outra AE com o mesmo número
+// de documento continua entrando.
+func TestImportarNotaEmOutroMes(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	actor := store.Actor{Nome: "OpenTech"}
+	out, nov := store.Comp{Ano: 2026, Mes: 10}, store.Comp{Ano: 2026, Mes: 11}
+	if _, err := ImportarNotas(ctx, s, actor, out, []Nota{
+		nota("37884069", "EM VIAGEM", "NO PRAZO", "203229 91182", "SUPER MERCADO ZONA SUL", "RIO DE JANEIRO", "30/10/2026 12:00:00", "", "04/11/2026 08:00:00", "", ""),
+	}, "sincronizar_opentech", "OpenTech"); err != nil {
+		t.Fatal(err)
+	}
+	// A sincronização leu o painel com a linha em novembro e grava lá a nota
+	// (sem cidade, UF e motorista: a AE já era conhecida, sem o detalhe).
+	sem := nota(" 37884069 ", "EM VIAGEM", "NO PRAZO", "203229  91182", "SUPER MERCADO ZONA SUL", "", "02/11/2026 09:00:00", "", "05/11/2026 20:36:00", "", "")
+	delete(sem, "motorista")
+	delete(sem, "estadoDestinatario")
+	outraAE := nota("37999999", "EM VIAGEM", "NO PRAZO", "203229 91182", "OUTRO CLIENTE", "SINOP", "02/11/2026 09:00:00", "", "05/11/2026 20:36:00", "", "")
+	r, err := ImportarNotas(ctx, s, actor, nov, []Nota{sem, outraAE}, "sincronizar_opentech", "OpenTech")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Novas != 1 || r.EmOutroMes != 1 {
+		t.Fatalf("resultado: %+v", r)
+	}
+	ns, _ := s.Trips(ctx, nov)
+	if len(ns) != 1 || ns[0].AutEmbarque != "37999999" {
+		t.Fatalf("novembro: %d linha(s) %+v", len(ns), ns)
+	}
+	os, _ := s.Trips(ctx, out)
+	if len(os) != 1 || os[0].Motorista != "JOÃO" || os[0].CidadeDestinatario != "RIO DE JANEIRO" {
+		t.Fatalf("outubro: %+v", os)
+	}
+}
+
+// Excluir uma linha pelo id (aslam viagem excluir): só com a AE da linha;
+// a auditoria guarda os valores e a nota conta como excluída à mão (a
+// sincronização não a recria).
+func TestExcluirLinha(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	nov := store.Comp{Ano: 2026, Mes: 11}
+	if _, err := ImportarNotas(ctx, s, store.Actor{Nome: "OpenTech"}, nov, []Nota{
+		nota("37884069", "EM VIAGEM", "NO PRAZO", "203229 91182", "SUPER MERCADO ZONA SUL", "", "02/11/2026 09:00:00", "", "05/11/2026 20:36:00", "", ""),
+		nota("37884069", "EM VIAGEM", "NO PRAZO", "91200", "OUTRO", "", "03/11/2026 09:00:00", "", "06/11/2026 20:36:00", "", ""),
+	}, "sincronizar_opentech", "OpenTech"); err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := s.Trips(ctx, nov)
+	alvo := ts[0]
+	cli := store.Actor{Nome: "Linha de comando"}
+	if _, err := ExcluirLinha(ctx, s, cli, alvo.ID, "37000000"); err == nil || !strings.Contains(err.Error(), "não da AE 37000000") {
+		t.Fatalf("AE errada: %v", err)
+	}
+	if _, err := ExcluirLinha(ctx, s, cli, 999999, "37884069"); err == nil || !strings.Contains(err.Error(), "não encontrada") {
+		t.Fatalf("linha inexistente: %v", err)
+	}
+	if ts, _ := s.Trips(ctx, nov); len(ts) != 2 {
+		t.Fatalf("recusada apagou: %d", len(ts))
+	}
+	got, err := ExcluirLinha(ctx, s, cli, alvo.ID, " 37884069 ")
+	if err != nil || got.ID != alvo.ID {
+		t.Fatalf("excluir: %v %+v", err, got)
+	}
+	if ts, _ := s.Trips(ctx, nov); len(ts) != 1 || ts[0].Documento != "91200" {
+		t.Fatalf("depois de excluir: %+v", ts)
+	}
+	m, err := s.EdicoesManuais(ctx)
+	if err != nil || !m.Excluidos[domain.NormalizeDocumentKey("203229 91182")] {
+		t.Fatalf("a nota excluída não ficou marcada como excluída à mão: %v %+v", err, m.Excluidos)
+	}
+	es, _, _ := s.AuditLog(ctx, store.AuditFilter{Limit: 5})
+	achou := false
+	for _, e := range es {
+		if e.Acao == "excluir_tabela" && e.ViagemID == alvo.ID && e.UsuarioNome == "Linha de comando" && strings.Contains(e.Detalhe, "SUPER MERCADO ZONA SUL") {
+			achou = true
+		}
+	}
+	if !achou {
+		t.Errorf("auditoria da exclusão: %+v", es)
+	}
+}

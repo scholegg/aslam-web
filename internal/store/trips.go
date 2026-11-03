@@ -265,6 +265,20 @@ func (tx *Tx) TripForUpdate(id int64) (*domain.Trip, error) {
 	return t, err
 }
 
+// NotaEmOutroMes: o documento (chave normalizada) da mesma AE gravado numa
+// competência diferente de c, ou nil. A importação confere antes de criar
+// uma nota: a linha pode ter mudado de mês (Previsão de Início editada)
+// depois que a sincronização leu o painel.
+func (tx *Tx) NotaEmOutroMes(chave, ae string, c Comp) (*domain.Trip, error) {
+	row := tx.QueryRowContext(tx.ctx, selectTrips+" WHERE documento_chave = ? AND UPPER(TRIM(aut_embarque)) = ? AND NOT (ano = ? AND mes = ?) ORDER BY id LIMIT 1",
+		chave, domain.AeKey(ae), c.Ano, c.Mes)
+	t, err := scanTrip(row)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return t, err
+}
+
 // AllTripsForUpdate: todas as competências (importação de DANFE).
 func (tx *Tx) AllTripsForUpdate() ([]*domain.Trip, error) {
 	rows, err := tx.QueryContext(tx.ctx, selectTrips+" ORDER BY ano, mes, ordem, id")

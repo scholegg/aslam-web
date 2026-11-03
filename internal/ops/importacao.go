@@ -28,6 +28,7 @@ type Resultado struct {
 	Alteradas  int // notas existentes com alguma coluna mudada
 	Encerradas int // já com Saída do cliente: preservadas
 	Repetidas  int // o mesmo documento mais de uma vez (vale a última)
+	EmOutroMes int // nota nova que a mesma AE já tem em outro mês: não duplica
 }
 
 // valorDoTexto converte o texto para o tipo da coluna. Data ou número
@@ -164,6 +165,24 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 		}
 
 		// ── Notas novas: nascem com Revisada = 0 ──
+		// A nota da mesma AE que já está em outro mês não é criada de novo:
+		// a linha mudou de mês (Previsão de Início editada) depois que a
+		// sincronização leu o painel; a consulta seguinte a atualiza lá.
+		var criar []item
+		for _, it := range novas {
+			if ae := domain.AeKey(it.nota["autEmbarque"]); ae != "" {
+				outra, err := tx.NotaEmOutroMes(it.chave, ae, comp)
+				if err != nil {
+					return err
+				}
+				if outra != nil {
+					r.EmOutroMes++
+					continue
+				}
+			}
+			criar = append(criar, it)
+		}
+		novas = criar
 		ordem, err := tx.NextOrdem(comp)
 		if err != nil {
 			return err
