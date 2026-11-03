@@ -108,11 +108,11 @@
                 texto: () => 'Clique numa linha para selecioná-la.' +
                     (nivel('painel') >= 2 ? ' Com a linha selecionada, [Ctrl+Alt+D] abre os gastos com descarga do documento.' : '') +
                     (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? ' [Ctrl+Alt+E] abre a edição de todos os dados da linha.' : '') +
-                    (nivel('mapa') >= 1 ? ' [Ctrl+Alt+Q] abre o Mapa de Entregas com a viagem da linha em destaque.' : '') },
+                    (nivel('mapa') >= 1 ? ' [Ctrl+Alt+Q] mostra a viagem da linha no mapa, com o balão dela.' : '') },
             { titulo: 'Atalhos do painel',
                 texto: () => (nivel('painel') >= 2 ? '[Ctrl+Alt+D] abre a descarga da linha selecionada.\n' : '') +
                     (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? '[Ctrl+Alt+E] abre a edição dos dados da linha selecionada: os campos de Dados completos (com a Previsão de Início) e as notas de Dados Fiscais.\n' : '') +
-                    (nivel('mapa') >= 1 ? '[Ctrl+Alt+Q] abre o Mapa de Entregas numa janela sobre o painel, com a viagem da linha selecionada em destaque (de novo, fecha).\n' : '') +
+                    (nivel('mapa') >= 1 ? '[Ctrl+Alt+Q] abre o mapa da viagem da linha selecionada numa janela sobre o painel: só o caminhão dela, com o balão aberto (de novo, fecha).\n' : '') +
                     '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
             passoMenu,
             passoFim,

@@ -68,13 +68,7 @@
                 </div>
             </div>
             <div class="mpa-palco" data-metrica="">
-                <div class="mpa-zoom">
-                    <svg class="mpa-svg" viewBox="0 0 {{$v.MapW}} {{$v.MapH}}" role="img" aria-label="Mapa do Brasil com as viagens por estado de destino">
-                        {{range $v.UFs}}<path d="{{.Path}}" data-uf="{{.UF}}" {{.Niveis}} data-bb="{{.BBox}}"{{if .Total}} class="tem"{{end}}></path>{{end}}
-                    </svg>
-                    {{range $v.UFs}}{{if .Total}}<span class="mpa-uf" style="left:{{.Left}};top:{{.Top}}" data-uf="{{.UF}}" {{.Qtds}}>{{.UF}}<b>{{.Total}}</b></span>{{end}}{{end}}
-                    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-sub="{{.V.Sub}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
-                </div>
+                {{template "mpa_zoom" $v}}
                 <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
                 <button type="button" class="mpa-tela-cheia" data-mpa-tela-cheia title="Tela cheia: só o mapa" aria-label="Tela cheia" aria-pressed="false">{{icon "telaCheia"}}{{icon "sairTela"}}</button>
                 {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>Nenhuma viagem{{if not (and $v.MI $v.ME)}} neste mercado{{end}}</b>{{$v.Escopo}}{{if and $v.Mercado (not (and $v.MI $v.ME))}}: marque MI e ME para ver tudo{{end}}.</div>{{end}}
@@ -84,19 +78,7 @@
     </div>
 
     <!-- Dicas: viagens abertas e estados -->
-    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">
-        <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
-        <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · Carreta {{.Carreta}}{{end}}</div>
-        {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
-        <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
-        {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
-        {{if or .Km .VeInicio}}<div class="mpa-t-km">{{with .Km}}{{if .Sem}}<span>Km: ainda sem leitura da OpenTech</span>{{else}}{{if .VePercorrido}}<span>Km percorrido <b>{{or .Percorrido "—"}}</b></span>{{end}}{{if .VeCalculado}}<span>Km calculado <b>{{or .Calculado "—"}}</b></span>{{end}}{{if .VeRestante}}<span>Km restante <b>{{or .Restante "—"}}</b></span>{{end}}{{if .VeVelocidade}}<span>Velocidade <b>{{or .Velocidade "—"}}</b></span>{{end}}{{end}}{{end}}{{if .VeInicio}}<span>Início da viagem <b>{{or .Inicio "—"}}</b></span>{{end}}</div>{{end}}
-        {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
-        <table class="mpa-t-docs">
-            <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th><th>Prev. Entrega</th></tr></thead>
-            <tbody>{{range .Docs}}<tr><td class="mono"><i class="tone-{{if .Tone}}{{.Tone}}{{else}}muted{{end}}"></i>{{orDash .Documento}}</td><td>{{orDash .Cliente}}<small>{{orDash .Situacao}}</small></td><td>{{orDash .Local}}</td><td class="mpa-t-data">{{orDash .Entrega}}</td></tr>{{end}}</tbody>
-        </table>
-    </template>{{end}}{{end}}
+    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
     {{range $v.UFs}}{{if .Total}}<template id="mpa-uf-{{.UF}}">
         <div class="mpa-escopo-h"><h2>{{.Nome}}</h2><span class="mpa-pill">{{.Total}} viagem(ns)</span></div>
         {{template "mpa_barras" .Linhas}}
@@ -104,26 +86,66 @@
 </div>
 {{end}}
 
-{{/* O Mapa de Entregas numa janela sobre o painel (Ctrl+Alt+Q): o mesmo
-     miolo da tela do mapa, com a viagem da linha em destaque (data-mpa-ae;
-     sem AE, data-mpa-doc). Fecha no X, no Esc e no Ctrl+Alt+Q. */}}
+{{/* O mapa da viagem da linha numa janela sobre o painel (Ctrl+Alt+Q): só
+     o mapa, com o caminhão da viagem e o balão dele aberto (data-mpa-fixar).
+     Fecha no X, no Esc e no Ctrl+Alt+Q. */}}
 {{define "modal_mapa"}}{{$j := .Data.Janela}}
-<div class="overlay mpa-ov" data-modal="mapaOverlay" data-trip="{{$j.Trip}}" role="dialog" aria-modal="true" aria-label="Mapa de Entregas">
-    <div class="mpa mpa-janela" data-mpa-ae="{{$j.AE}}" data-mpa-doc="{{$j.Doc}}">
+<div class="overlay" data-modal="mapaOverlay" data-trip="{{$j.Trip}}" role="dialog" aria-modal="true" aria-label="Mapa da viagem">
+    <div class="mpa mpa-janela" data-mpa-fixar>
         <header class="mpa-head">
             <div class="mpa-head-ic">{{icon "mapa"}}</div>
             <div class="min-w-0">
-                <h1>Mapa de Entregas</h1>
+                <h1>Mapa da viagem</h1>
                 <p>{{if $j.AE}}AE {{$j.AE}}{{else}}Sem AE{{end}} · nota {{dash $j.Doc}}{{with $j.Destinatario}} · {{.}}{{end}}</p>
             </div>
             <div class="mpa-head-r">
                 <button type="button" class="icon-btn" data-close title="Fechar o mapa [Esc]" aria-label="Fechar o mapa">{{icon "x"}}</button>
             </div>
         </header>
-        {{template "mapa_corpo" .}}
+        {{template "mapa_linha_corpo" .}}
         <div id="mpaTip" class="mpa-tip" role="tooltip" hidden></div>
     </div>
 </div>
+{{end}}
+
+{{/* O miolo da janela (também a recarga ao fim de cada consulta, pela rota
+     da janela em data-url): o mapa só com a viagem da linha. */}}
+{{define "mapa_linha_corpo"}}{{$v := .Data}}
+<div id="mapa" class="mpa-corpo" data-url="/viagens/{{$v.Janela.Trip}}/mapa">
+    <div class="mpa-palco" data-metrica="">
+        {{template "mpa_zoom" $v}}
+        <button type="button" class="mpa-brasil" data-mpa-brasil hidden>{{icon "back"}}Ver o Brasil</button>
+        {{if not $v.Trucks}}<div class="mpa-vazio-mapa"><b>A viagem não está mais no mapa</b>Já entregue, fora do período do mapa ou de um mercado que você não vê.</div>{{end}}
+    </div>
+    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
+</div>
+{{end}}
+
+{{/* O mapa do Brasil com os estados, os rótulos e os caminhões (a tela do
+     mapa e a janela da viagem no painel). */}}
+{{define "mpa_zoom"}}{{$v := .}}
+<div class="mpa-zoom">
+    <svg class="mpa-svg" viewBox="0 0 {{$v.MapW}} {{$v.MapH}}" role="img" aria-label="Mapa do Brasil com as viagens por estado de destino">
+        {{range $v.UFs}}<path d="{{.Path}}" data-uf="{{.UF}}" {{.Niveis}} data-bb="{{.BBox}}"{{if .Total}} class="tem"{{end}}></path>{{end}}
+    </svg>
+    {{range $v.UFs}}{{if .Total}}<span class="mpa-uf" style="left:{{.Left}};top:{{.Top}}" data-uf="{{.UF}}" {{.Qtds}}>{{.UF}}<b>{{.Total}}</b></span>{{end}}{{end}}
+    {{range $v.Trucks}}<button type="button" class="mpa-truck tone-{{.V.St.Tone}}{{if .V.Balao}} com-balao{{end}}" style="left:{{.Left}};top:{{.Top}};animation-delay:{{.Delay}}" data-v="{{.V.I}}" data-st="{{.V.St.ID}}" data-sub="{{.V.Sub}}" data-ufs="{{.V.UFs}}" data-busca="{{.V.Busca}}" data-cam="{{.V.CamUF}}" aria-label="AE {{orDash .V.AE}}: {{.V.St.Label}}">{{template "mpa_caminhao"}}{{with .V.Balao}}<span class="mpa-balao{{if .Sem}} sem{{end}}"{{if not .Sem}} data-ini="{{.Ini}}" data-ph="{{.PorHora}}"{{end}}>{{.Valor}}</span>{{end}}</button>{{end}}
+</div>
+{{end}}
+
+{{/* O balão de uma viagem aberta (dica do caminhão). */}}
+{{define "mpa_dica_viagem"}}
+    <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
+    <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · Carreta {{.Carreta}}{{end}}</div>
+    {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
+    <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
+    {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
+    {{if or .Km .VeInicio}}<div class="mpa-t-km">{{with .Km}}{{if .Sem}}<span>Km: ainda sem leitura da OpenTech</span>{{else}}{{if .VePercorrido}}<span>Km percorrido <b>{{or .Percorrido "—"}}</b></span>{{end}}{{if .VeCalculado}}<span>Km calculado <b>{{or .Calculado "—"}}</b></span>{{end}}{{if .VeRestante}}<span>Km restante <b>{{or .Restante "—"}}</b></span>{{end}}{{if .VeVelocidade}}<span>Velocidade <b>{{or .Velocidade "—"}}</b></span>{{end}}{{end}}{{end}}{{if .VeInicio}}<span>Início da viagem <b>{{or .Inicio "—"}}</b></span>{{end}}</div>{{end}}
+    {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}
+    <table class="mpa-t-docs">
+        <thead><tr><th>Nota</th><th>Cliente</th><th>Destino</th><th>Prev. Entrega</th></tr></thead>
+        <tbody>{{range .Docs}}<tr><td class="mono"><i class="tone-{{if .Tone}}{{.Tone}}{{else}}muted{{end}}"></i>{{orDash .Documento}}</td><td>{{orDash .Cliente}}<small>{{orDash .Situacao}}</small></td><td>{{orDash .Local}}</td><td class="mpa-t-data">{{orDash .Entrega}}</td></tr>{{end}}</tbody>
+    </table>
 {{end}}
 
 {{/* Nome, número e linha de baixo de um card (button ou div). */}}

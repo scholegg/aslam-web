@@ -161,17 +161,15 @@
         if (ov.dataset.kind === 'alert') alertOpen(ov);
     }
 
-    // O Mapa de Entregas numa janela sobre o painel (Ctrl+Alt+Q): o mapa da
-    // janela funciona como o da tela do mapa enquanto ela está aberta (os
-    // ouvintes saem ao fechar) e abre com a viagem da linha em destaque.
+    // O mapa da viagem da linha numa janela sobre o painel (Ctrl+Alt+Q): só
+    // o caminhão da viagem, com o balão aberto (data-mpa-fixar), e o resto
+    // como no mapa enquanto a janela está aberta (os ouvintes saem ao fechar).
     function abrirMapaJanela(ov) {
         const raiz = $('.mpa', ov);
         if (!raiz) return;
         const fim = new AbortController();
         ov._fim = () => fim.abort();
         initMapa(raiz, fim.signal);
-        const ae = raiz.dataset.mpaAe || '', doc = raiz.dataset.mpaDoc || '';
-        if (ae || doc) document.dispatchEvent(new CustomEvent('mapa-destacar', { detail: { ae: ae, doc: doc } }));
     }
 
     document.addEventListener('htmx:beforeSwap', e => {
@@ -1549,6 +1547,7 @@
         const tip = raiz && $('#mpaTip', raiz);
         if (!raiz || !tip) return;
         const ouvir = (alvo, tipo, fn, captura) => alvo.addEventListener(tipo, fn, { capture: !!captura, signal: sinal });
+        const fixar = raiz.hasAttribute('data-mpa-fixar'); // janela da viagem: o balão do caminhão fica aberto
         const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
         const temUF = (lista, uf) => (' ' + (lista || '') + ' ').indexOf(' ' + uf + ' ') >= 0;
         let metrica = '';
@@ -1786,18 +1785,16 @@
         raiz.addEventListener('input', e => { if (e.target.id === 'mpaBusca') setBusca(e.target.value); });
         // Notificação de chegada (sino do mapa): a viagem da nota fica em
         // destaque, como na busca pela AE (sem status nem estado escolhido).
-        // As AEs em vermelho (Posição sem atualização) e a janela do mapa no
-        // painel (Ctrl+Alt+Q) fazem o mesmo; linha sem AE: a busca pela nota.
+        // As AEs em vermelho (Posição sem atualização) fazem o mesmo.
         ouvir(document, 'mapa-destacar', e => {
             const ae = (e.detail && e.detail.ae) || '';
-            const doc = (e.detail && e.detail.doc) || '';
-            if (!ae && !doc) return;
+            if (!ae) return;
             if (metrica) setMetrica('');
             if (uf) setUF('');
-            setBusca(ae || doc);
+            setBusca(ae);
             if (achados.length) abrirBusca(0, true); // rola até o caminhão (no celular o mapa fica abaixo)
             else {
-                const qual = !ae ? 'da nota ' + doc + ' (sem AE)' : doc ? 'da nota ' + doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
+                const qual = e.detail.doc ? 'da nota ' + e.detail.doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
                 showToast('A viagem ' + qual + ' não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
             }
         });
@@ -1820,6 +1817,16 @@
         });
 
         // ── Recarga (MI/ME e ao fim de cada consulta à OpenTech) ──
+        // Na janela da viagem, o balão do caminhão abre sozinho (preso, como
+        // no clique), também depois de cada recarga.
+        function fixarCaminhao() {
+            const cam = $('.mpa-truck', raiz);
+            if (!cam) return;
+            fixo = cam;
+            fixoBusca = false;
+            cam.classList.add('foco');
+            mostrar(cam);
+        }
         function preparar() {
             const reabrir = fixoBusca && fixo ? fixo.dataset.busca : null;
             atual = null;
@@ -1829,6 +1836,7 @@
             setMetrica(metrica);
             setUF(uf);
             setBusca(busca, reabrir);
+            if (fixar) fixarCaminhao();
             if (buscaFoco) {
                 const input = $('#mpaBusca', raiz);
                 if (input) { input.focus(); input.setSelectionRange(buscaFoco[0], buscaFoco[1]); }
@@ -1864,7 +1872,7 @@
             if (document.hidden) { pendente = true; return; }
             pendente = false;
             raiz.classList.add('carregando');
-            const url = urlMapa(c);
+            const url = c.dataset.url || urlMapa(c); // a janela da viagem recarrega pela rota dela
             const fim = () => raiz.classList.remove('carregando');
             window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(fim, fim);
         }

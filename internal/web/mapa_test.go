@@ -757,23 +757,29 @@ func TestMapaPatioProdelog(t *testing.T) {
 	}
 }
 
-// Mapa da linha (Ctrl+Alt+Q): a janela sobre o painel com o mapa do
-// usuário (o que ele vê na Administração do Mapa) e a viagem da linha em
-// destaque (a AE; sem AE, a nota); só para quem tem o Mapa de Entregas.
+// Mapa da viagem (Ctrl+Alt+Q): a janela sobre o painel só com o mapa e o
+// caminhão da viagem da linha (a AE inteira; sem AE, a linha), com o balão
+// do que o usuário vê; viagem fora do mapa: o aviso, sem janela; só para
+// quem tem o Mapa de Entregas.
 func TestMapaDaLinha(t *testing.T) {
 	noFimDeJunho(t)
 	ctx := context.Background()
 	a := novoAmbiente(t, Config{})
 	jun := store.Comp{Ano: 2026, Mes: 6}
-	com := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, CidadeOrigem: "SINOP", AutEmbarque: "37000001", Situacao: "EM VIAGEM",
-		Documento: "901", Destinatario: "CLIENTE A", EstadoDestinatario: "RJ"}
-	sem := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 2, CidadeOrigem: "SINOP", Situacao: "EM VIAGEM",
-		Documento: "902", Destinatario: "CLIENTE B", EstadoDestinatario: "SP"}
+	nova := func(ordem int64, ae, sit, doc, dest, uf string) *domain.Trip {
+		return &domain.Trip{Ano: 2026, Mes: 6, Ordem: ordem, CidadeOrigem: "SINOP", AutEmbarque: ae, Situacao: sit, SituacaoTempoEntregaTratativa: "NO PRAZO",
+			Documento: doc, Destinatario: dest, EstadoDestinatario: uf, Motorista: "MOTORISTA " + doc}
+	}
+	com := nova(1, "37000001", "EM VIAGEM", "901", "CLIENTE A", "RJ")
+	mesmaAE := nova(2, "37000001", "EM VIAGEM", "903", "CLIENTE C", "RJ")
+	outra := nova(3, "37000003", "EM VIAGEM", "904", "CLIENTE D", "GO")
+	sem := nova(4, "", "EM VIAGEM", "902", "CLIENTE B", "SP")
+	entregue := nova(5, "37000005", "ENTREGUE/COLETADO", "905", "CLIENTE E", "PR")
 	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
 		if err := tx.EnsureComp(jun); err != nil {
 			return err
 		}
-		for _, tr := range []*domain.Trip{com, sem} {
+		for _, tr := range []*domain.Trip{com, mesmaAE, outra, sem, entregue} {
 			if err := tx.InsertTrip(tr, "teste"); err != nil {
 				return err
 			}
@@ -784,26 +790,44 @@ func TestMapaDaLinha(t *testing.T) {
 	}
 	rota := func(tr *domain.Trip) string { return "/viagens/" + strconv.FormatInt(tr.ID, 10) + "/mapa" }
 	hx := map[string]string{"HX-Request": "true"}
+	recarga := map[string]string{"HX-Request": "true", "HX-Target": "mapa"}
 
 	u := a.usuario("ver", "senha-de-teste-1", store.PerfilOperador)
 	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, u.u.ID, "Ver", store.PerfilOperador, true, map[string]int{"painel": 1, "mapa": 1}); err != nil {
 		t.Fatal(err)
 	}
+	a.itensMapa(u, "mapa_mi", "mapa_me", "mapa_paradas")
 	rec := a.req(&u, "GET", rota(com), "", hx)
 	b := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(b, `data-modal="mapaOverlay"`) || !strings.Contains(b, `data-mpa-ae="37000001" data-mpa-doc="901"`) ||
-		!strings.Contains(b, `id="mapa"`) || !strings.Contains(b, `id="mpaTip"`) || !strings.Contains(b, "AE 37000001 · nota 901 · CLIENTE A") ||
-		!strings.Contains(b, `data-busca="AE 37000001 |`) || strings.Contains(b, "<html") || strings.Contains(b, "data-mpa-mercado") {
-		t.Errorf("janela do mapa: %d %s", rec.Code, b)
+	if rec.Code != 200 || !strings.Contains(b, `data-modal="mapaOverlay"`) || !strings.Contains(b, "data-mpa-fixar") || !strings.Contains(b, "AE 37000001 · nota 901 · CLIENTE A") ||
+		!strings.Contains(b, `data-url="`+rota(com)+`"`) || !strings.Contains(b, `id="mpaTip"`) || strings.Count(b, `class="mpa-truck `) != 1 ||
+		!strings.Contains(b, `data-busca="AE 37000001 |`) || !strings.Contains(b, "CLIENTE C") || strings.Contains(b, "37000003") || strings.Contains(b, "CLIENTE B") {
+		t.Errorf("janela do mapa da viagem: %d %s", rec.Code, b)
 	}
-	// O que o usuário vê no mapa vale também na janela.
-	a.itensMapa(u, "mapa_mi", "mapa_me")
-	if b := a.req(&u, "GET", rota(com), "", hx).Body.String(); !strings.Contains(b, `data-mpa-mercado="mi"`) || !strings.Contains(b, `data-mpa-mercado="me"`) {
-		t.Errorf("janela sem as caixinhas MI e ME: %s", b)
+	// Só o mapa: sem cards, busca, MI/ME, AEs em vermelho, relatório nem tela cheia.
+	for _, fora := range []string{"mpa-kpis", "mpaBusca", "data-mpa-mercado", "mpa-paradas", "data-mpa-relatorio-km", "data-mpa-tela-cheia", "<html"} {
+		if strings.Contains(b, fora) {
+			t.Errorf("a janela da viagem tem %q", fora)
+		}
 	}
-	// Linha sem AE: o destaque pela nota.
-	if b := a.req(&u, "GET", rota(sem), "", hx).Body.String(); !strings.Contains(b, `data-mpa-ae="" data-mpa-doc="902"`) || !strings.Contains(b, "Sem AE · nota 902 · CLIENTE B") {
+	// Linha sem AE: o caminhão dela.
+	if b := a.req(&u, "GET", rota(sem), "", hx).Body.String(); !strings.Contains(b, "Sem AE · nota 902 · CLIENTE B") || strings.Count(b, `class="mpa-truck `) != 1 ||
+		!strings.Contains(b, "| 902 |") || strings.Contains(b, "37000001") {
 		t.Errorf("janela da linha sem AE: %s", b)
+	}
+	// Viagem entregue (sem caminhão no mapa): o aviso, sem janela; na
+	// recarga da janela, o aviso no lugar do mapa.
+	rec = a.req(&u, "GET", rota(entregue), "", hx)
+	if rec.Code != 404 || !strings.Contains(rec.Header().Get("HX-Trigger"), "A viagem da AE 37000005") || strings.Contains(rec.Body.String(), "mapaOverlay") {
+		t.Errorf("viagem entregue: %d %s %s", rec.Code, rec.Header().Get("HX-Trigger"), rec.Body.String())
+	}
+	if b := a.req(&u, "GET", rota(entregue), "", recarga).Body.String(); !strings.Contains(b, "A viagem não está mais no mapa") || strings.Contains(b, "mapaOverlay") {
+		t.Errorf("recarga da viagem que saiu do mapa: %s", b)
+	}
+	// Recarga ao fim da consulta: só o miolo da janela.
+	if b := a.req(&u, "GET", rota(com), "", recarga).Body.String(); !strings.Contains(b, `id="mapa"`) || strings.Contains(b, "mapaOverlay") ||
+		strings.Count(b, `class="mpa-truck `) != 1 || strings.Contains(b, "não está mais no mapa") {
+		t.Errorf("recarga da janela: %s", b)
 	}
 	// Sem o Mapa de Entregas: recusa, com o aviso.
 	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
@@ -818,11 +842,12 @@ func TestMapaDaLinha(t *testing.T) {
 	if rec := a.req(&u, "GET", "/viagens/999999/mapa", "", hx); rec.Code == 200 {
 		t.Errorf("linha que não existe: %d", rec.Code)
 	}
-	// A tela do mapa e a recarga do miolo continuam iguais.
-	if b := a.req(&u, "GET", "/mapa", "", nil).Body.String(); !strings.Contains(b, "<html") || strings.Contains(b, "mapaOverlay") || !strings.Contains(b, `id="mapa"`) {
+	// A tela do mapa continua inteira, com todas as viagens.
+	b = a.req(&u, "GET", "/mapa", "", nil).Body.String()
+	if !strings.Contains(b, "<html") || strings.Contains(b, "mapaOverlay") || strings.Count(b, `class="mpa-truck `) != 3 || !strings.Contains(b, "mpa-kpis") || !strings.Contains(b, "data-mpa-mercado") {
 		t.Errorf("tela do mapa: %s", b)
 	}
-	if b := a.req(&u, "GET", "/mapa", "", map[string]string{"HX-Request": "true", "HX-Target": "mapa"}).Body.String(); strings.Contains(b, "<html") || !strings.Contains(b, `id="mapa"`) {
+	if b := a.req(&u, "GET", "/mapa", "", recarga).Body.String(); strings.Contains(b, "<html") || strings.Count(b, `class="mpa-truck `) != 3 {
 		t.Errorf("miolo do mapa: %s", b)
 	}
 }

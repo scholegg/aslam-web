@@ -143,7 +143,7 @@ func (s *Server) Handler() http.Handler {
 	// Dados completos ou de Dados Fiscais (conferida no handler).
 	mux.HandleFunc("GET /viagens/{id}/dados", s.tela("painel", ver, s.handleLinha))
 	mux.HandleFunc("POST /viagens/{id}/dados", s.tela("painel", ver, s.handleLinhaSalvar))
-	mux.HandleFunc("GET /viagens/{id}/mapa", s.tela("painel", ver, s.handleMapaLinha)) // o mapa numa janela (Ctrl+Alt+Q); confere o acesso ao mapa
+	mux.HandleFunc("GET /viagens/{id}/mapa", s.tela("painel", ver, s.handleMapaLinha)) // o mapa da viagem numa janela (Ctrl+Alt+Q); confere o acesso ao mapa
 	mux.HandleFunc("GET /viagens/{id}/calculadora", s.tela("painel", ver, s.handleCalc))
 	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 
