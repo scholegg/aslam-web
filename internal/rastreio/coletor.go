@@ -48,6 +48,38 @@ type Janela struct{ Inicio, Fim time.Duration }
 // JanelaPadrao: das 05:00 às 19:00.
 var JanelaPadrao = Janela{5 * time.Hour, 19 * time.Hour}
 
+// ExtrasPadrao: horários de consulta além da janela, todo dia (23:00).
+var ExtrasPadrao = []time.Duration{23 * time.Hour}
+
+// ParseExtras lê os horários extras separados por vírgula ("23:00",
+// "12:30, 23:00"); vazio = nenhum.
+func ParseExtras(s string) ([]time.Duration, error) {
+	var out []time.Duration
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		t, err := time.Parse("15:04", p)
+		if err != nil {
+			return nil, fmt.Errorf("horário extra %q: use HH:MM", p)
+		}
+		out = append(out, time.Duration(t.Hour())*time.Hour+time.Duration(t.Minute())*time.Minute)
+	}
+	return out, nil
+}
+
+// TextoExtras: "23:00" ou "12:30 e 23:00".
+func TextoExtras(ds []time.Duration) string {
+	var ps []string
+	for _, d := range ds {
+		ps = append(ps, fmt.Sprintf("%02d:%02d", int(d.Hours()), int(d.Minutes())%60))
+	}
+	if len(ps) <= 1 {
+		return strings.Join(ps, "")
+	}
+	return strings.Join(ps[:len(ps)-1], ", ") + " e " + ps[len(ps)-1]
+}
+
 // ParseJanela lê o início e o fim ("05:00", "19:00").
 func ParseJanela(ini, fim string) (Janela, error) {
 	var j Janela
@@ -81,6 +113,7 @@ type Coletor struct {
 	aes        func(context.Context) ([]AE, error)
 	intervalo  time.Duration
 	janela     Janela
+	extras     []time.Duration // horários de consulta fora da janela (23:00)
 	logf       func(string, ...any)
 	agora      func() time.Time
 	aoTerminar func(Resumo)
@@ -97,11 +130,18 @@ func NovoColetor(b *Banco, fonte Fonte, aes func(context.Context) ([]AE, error),
 	if intervalo <= 0 {
 		intervalo = IntervaloPadrao
 	}
-	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, logf: logf, agora: domain.Now, acordar: make(chan struct{}, 1)}
+	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, extras: ExtrasPadrao, logf: logf, agora: domain.Now,
+		acordar: make(chan struct{}, 1)}
 }
 
 // ComJanela troca o horário do dia das consultas (o padrão é 05:00 às 19:00).
 func (c *Coletor) ComJanela(j Janela) *Coletor { c.janela = j; return c }
+
+// ComExtras troca os horários extras do dia (o padrão é 23:00; nil, nenhum).
+func (c *Coletor) ComExtras(ds []time.Duration) *Coletor { c.extras = ds; return c }
+
+// Extras: os horários de consulta fora da janela.
+func (c *Coletor) Extras() []time.Duration { return c.extras }
 
 // AoTerminar: fn recebe o resumo de cada consulta agendada (também a que
 // falhou), para o aviso nos navegadores.
@@ -127,19 +167,42 @@ func (c *Coletor) Intervalo() time.Duration { return c.intervalo }
 func (c *Coletor) Janela() Janela { return c.janela }
 
 // horario: o primeiro horário da grade do dia (início da janela, depois a
-// cada intervalo, até o fim) depois de t (ou igual a t, com igual).
+// cada intervalo, até o fim; e os horários extras, como as 23:00) depois de
+// t (ou igual a t, com igual).
 func (c *Coletor) horario(t time.Time, igual bool) time.Time {
 	t = t.In(domain.Loc)
 	dia := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, domain.Loc)
 	for d := 0; d < 3; d++ {
 		base := dia.AddDate(0, 0, d)
-		for h := base.Add(c.janela.Inicio); !h.After(base.Add(c.janela.Fim)); h = h.Add(c.intervalo) {
-			if h.After(t) || (igual && h.Equal(t)) {
-				return h
+		var melhor time.Time
+		candidato := func(h time.Time) {
+			if (h.After(t) || (igual && h.Equal(t))) && (melhor.IsZero() || h.Before(melhor)) {
+				melhor = h
 			}
+		}
+		for h := base.Add(c.janela.Inicio); !h.After(base.Add(c.janela.Fim)); h = h.Add(c.intervalo) {
+			candidato(h)
+		}
+		for _, x := range c.extras {
+			candidato(base.Add(x))
+		}
+		if !melhor.IsZero() {
+			return melhor
 		}
 	}
 	return t // não acontece: a janela tem ao menos o horário do início
+}
+
+// extra: h é um dos horários extras do dia.
+func (c *Coletor) extra(h time.Time) bool {
+	h = h.In(domain.Loc)
+	d := time.Duration(h.Hour())*time.Hour + time.Duration(h.Minute())*time.Minute
+	for _, x := range c.extras {
+		if x == d && h.Second() == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // dentro: t está na janela do dia.
@@ -150,12 +213,17 @@ func (c *Coletor) dentro(t time.Time) bool {
 }
 
 // Proxima: quando roda a próxima consulta, depois da última. Segue a grade
-// do dia (05:00, 05:40... até 19:00); o horário perdido com o servidor
-// parado roda na hora, se ainda estiver dentro da janela.
+// do dia (05:00, 05:40... até 19:00, e as 23:00); o horário perdido com o
+// servidor parado roda na hora, se ainda estiver dentro da janela (o extra
+// perdido, se não passou um intervalo dele).
 func (c *Coletor) Proxima(ult, agora time.Time) time.Time {
 	if !ult.IsZero() {
-		if h := c.horario(ult, false); !h.Before(agora) {
+		h := c.horario(ult, false)
+		if !h.Before(agora) {
 			return h
+		}
+		if c.extra(h) && agora.Sub(h) <= c.intervalo {
+			return agora
 		}
 	}
 	if c.dentro(agora) {

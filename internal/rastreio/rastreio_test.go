@@ -412,11 +412,14 @@ func TestProximaConsulta(t *testing.T) {
 	}{
 		{"segue a grade", h(29, 9, 40, 2), h(29, 9, 41, 0), h(29, 10, 20, 0)},
 		{"consulta atrasada não desloca a grade", h(29, 9, 41, 0), h(29, 9, 42, 0), h(29, 10, 20, 0)},
-		{"a última do dia é às 19:00", h(29, 18, 20, 1), h(29, 18, 21, 0), h(29, 19, 0, 0)},
-		{"depois das 19:00, só às 05:00", h(29, 19, 0, 1), h(29, 19, 1, 0), h(30, 5, 0, 0)},
+		{"a última da janela é às 19:00", h(29, 18, 20, 1), h(29, 18, 21, 0), h(29, 19, 0, 0)},
+		{"depois das 19:00, a extra das 23:00", h(29, 19, 0, 1), h(29, 19, 1, 0), h(29, 23, 0, 0)},
+		{"depois das 23:00, só às 05:00", h(29, 23, 0, 30), h(29, 23, 1, 0), h(30, 5, 0, 0)},
+		{"servidor parado às 23:00, volta 23:20: a extra roda na hora", h(29, 19, 0, 10), h(29, 23, 20, 0), h(29, 23, 20, 0)},
+		{"servidor parado às 23:00, volta depois de um intervalo: só às 05:00", h(29, 19, 0, 10), h(29, 23, 50, 0), h(30, 5, 0, 0)},
 		{"servidor parado: o horário perdido roda na hora, dentro da janela", h(29, 8, 20, 0), h(29, 10, 5, 0), h(29, 10, 5, 0)},
 		{"servidor parado à noite: espera as 05:00", h(28, 18, 20, 0), h(29, 3, 0, 0), h(29, 5, 0, 0)},
-		{"servidor parado, volta 19:00:30: fora da janela", h(29, 17, 40, 0), h(29, 19, 0, 30), h(30, 5, 0, 0)},
+		{"servidor parado, volta 19:00:30: fora da janela, a extra das 23:00", h(29, 17, 40, 0), h(29, 19, 0, 30), h(29, 23, 0, 0)},
 		{"primeira vez, dentro da janela: na hora", time.Time{}, h(29, 12, 0, 0), h(29, 12, 0, 0)},
 		{"primeira vez, de madrugada: às 05:00", time.Time{}, h(29, 4, 59, 0), h(29, 5, 0, 0)},
 		{"às 05:00 em ponto", time.Time{}, h(29, 5, 0, 0), h(29, 5, 0, 0)},
@@ -426,7 +429,7 @@ func TestProximaConsulta(t *testing.T) {
 			t.Errorf("%s: %v, quer %v", cs.nome, got, cs.quer)
 		}
 	}
-	// 22 consultas por dia: 05:00 + 21 × 40 min = 19:00.
+	// 23 consultas por dia: 05:00 + 21 × 40 min = 19:00, e a das 23:00.
 	n, ult := 0, h(29, 0, 0, 0)
 	for {
 		p := c.Proxima(ult, ult)
@@ -435,7 +438,7 @@ func TestProximaConsulta(t *testing.T) {
 		}
 		n, ult = n+1, p
 	}
-	if n != 22 || !ult.Equal(h(29, 19, 0, 0)) {
+	if n != 23 || !ult.Equal(h(29, 23, 0, 0)) {
 		t.Errorf("consultas no dia: %d, a última às %v", n, ult)
 	}
 
@@ -447,6 +450,20 @@ func TestProximaConsulta(t *testing.T) {
 	}
 	if _, err := ParseJanela("5h", "19:00"); err == nil {
 		t.Error("horário inválido aceito")
+	}
+	// Sem horário extra, depois das 19:00 só às 05:00.
+	sem := NovoColetor(nil, nil, nil, 0, t.Logf).ComExtras(nil)
+	if got := sem.Proxima(h(29, 19, 0, 1), h(29, 19, 1, 0)); !got.Equal(h(30, 5, 0, 0)) {
+		t.Errorf("sem extra: %v", got)
+	}
+	if xs, err := ParseExtras(" 12:30, 23:00 "); err != nil || len(xs) != 2 || xs[0] != 12*time.Hour+30*time.Minute || TextoExtras(xs) != "12:30 e 23:00" {
+		t.Errorf("extras: %v %v", xs, err)
+	}
+	if xs, err := ParseExtras(""); err != nil || xs != nil || TextoExtras(xs) != "" {
+		t.Errorf("sem extras: %v %v", xs, err)
+	}
+	if _, err := ParseExtras("23h"); err == nil {
+		t.Error("horário extra inválido aceito")
 	}
 }
 
