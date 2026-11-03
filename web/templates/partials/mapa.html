@@ -86,30 +86,21 @@
 </div>
 {{end}}
 
-{{/* O mapa da viagem da linha numa janela sobre o painel (Ctrl+Alt+Q): só
+{{/* O mapa da viagem da linha sobre o painel (Ctrl+Alt+Q), sem janela: só
      o mapa, com o caminhão da viagem e o balão dele aberto (data-mpa-fixar).
-     Fecha no X, no Esc e no Ctrl+Alt+Q. */}}
+     Fecha no Esc, no Ctrl+Alt+Q e no clique fora do mapa. */}}
 {{define "modal_mapa"}}{{$j := .Data.Janela}}
-<div class="overlay" data-modal="mapaOverlay" data-trip="{{$j.Trip}}" role="dialog" aria-modal="true" aria-label="Mapa da viagem">
-    <div class="mpa mpa-janela" data-mpa-fixar>
-        <header class="mpa-head">
-            <div class="mpa-head-ic">{{icon "mapa"}}</div>
-            <div class="min-w-0">
-                <h1>Mapa da viagem</h1>
-                <p>{{if $j.AE}}AE {{$j.AE}}{{else}}Sem AE{{end}} · nota {{dash $j.Doc}}{{with $j.Destinatario}} · {{.}}{{end}}</p>
-            </div>
-            <div class="mpa-head-r">
-                <button type="button" class="icon-btn" data-close title="Fechar o mapa [Esc]" aria-label="Fechar o mapa">{{icon "x"}}</button>
-            </div>
-        </header>
+<div class="overlay" data-modal="mapaOverlay" data-trip="{{$j.Trip}}" role="dialog" aria-modal="true"
+     aria-label="Mapa da viagem: {{if $j.AE}}AE {{$j.AE}}{{else}}sem AE{{end}}, nota {{dash $j.Doc}}{{with $j.Destinatario}}, {{.}}{{end}}">
+    <div class="mpa mpa-janela" data-mpa-fixar tabindex="-1" autofocus>
         {{template "mapa_linha_corpo" .}}
         <div id="mpaTip" class="mpa-tip" role="tooltip" hidden></div>
     </div>
 </div>
 {{end}}
 
-{{/* O miolo da janela (também a recarga ao fim de cada consulta, pela rota
-     da janela em data-url): o mapa só com a viagem da linha. */}}
+{{/* O mapa só com a viagem da linha (também a recarga ao fim de cada
+     consulta, pela rota em data-url). */}}
 {{define "mapa_linha_corpo"}}{{$v := .Data}}
 <div id="mapa" class="mpa-corpo" data-url="/viagens/{{$v.Janela.Trip}}/mapa">
     <div class="mpa-palco" data-metrica="">

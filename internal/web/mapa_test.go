@@ -757,7 +757,7 @@ func TestMapaPatioProdelog(t *testing.T) {
 	}
 }
 
-// Mapa da viagem (Ctrl+Alt+Q): a janela sobre o painel só com o mapa e o
+// Mapa da viagem (Ctrl+Alt+Q): só o mapa sobre o painel, sem janela, com o
 // caminhão da viagem da linha (a AE inteira; sem AE, a linha), com o balão
 // do que o usuário vê; viagem fora do mapa: o aviso, sem janela; só para
 // quem tem o Mapa de Entregas.
@@ -799,19 +799,20 @@ func TestMapaDaLinha(t *testing.T) {
 	a.itensMapa(u, "mapa_mi", "mapa_me", "mapa_paradas")
 	rec := a.req(&u, "GET", rota(com), "", hx)
 	b := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(b, `data-modal="mapaOverlay"`) || !strings.Contains(b, "data-mpa-fixar") || !strings.Contains(b, "AE 37000001 · nota 901 · CLIENTE A") ||
+	if rec.Code != 200 || !strings.Contains(b, `data-modal="mapaOverlay"`) || !strings.Contains(b, "data-mpa-fixar") || !strings.Contains(b, `aria-label="Mapa da viagem: AE 37000001, nota 901, CLIENTE A"`) ||
 		!strings.Contains(b, `data-url="`+rota(com)+`"`) || !strings.Contains(b, `id="mpaTip"`) || strings.Count(b, `class="mpa-truck `) != 1 ||
 		!strings.Contains(b, `data-busca="AE 37000001 |`) || !strings.Contains(b, "CLIENTE C") || strings.Contains(b, "37000003") || strings.Contains(b, "CLIENTE B") {
 		t.Errorf("janela do mapa da viagem: %d %s", rec.Code, b)
 	}
-	// Só o mapa: sem cards, busca, MI/ME, AEs em vermelho, relatório nem tela cheia.
-	for _, fora := range []string{"mpa-kpis", "mpaBusca", "data-mpa-mercado", "mpa-paradas", "data-mpa-relatorio-km", "data-mpa-tela-cheia", "<html"} {
+	// Só o mapa, sem janela: sem título nem botão de fechar, cards, busca,
+	// MI/ME, AEs em vermelho, relatório nem tela cheia.
+	for _, fora := range []string{"mpa-head", "data-close", "mpa-kpis", "mpaBusca", "data-mpa-mercado", "mpa-paradas", "data-mpa-relatorio-km", "data-mpa-tela-cheia", "<html"} {
 		if strings.Contains(b, fora) {
 			t.Errorf("a janela da viagem tem %q", fora)
 		}
 	}
 	// Linha sem AE: o caminhão dela.
-	if b := a.req(&u, "GET", rota(sem), "", hx).Body.String(); !strings.Contains(b, "Sem AE · nota 902 · CLIENTE B") || strings.Count(b, `class="mpa-truck `) != 1 ||
+	if b := a.req(&u, "GET", rota(sem), "", hx).Body.String(); !strings.Contains(b, `aria-label="Mapa da viagem: sem AE, nota 902, CLIENTE B"`) || strings.Count(b, `class="mpa-truck `) != 1 ||
 		!strings.Contains(b, "| 902 |") || strings.Contains(b, "37000001") {
 		t.Errorf("janela da linha sem AE: %s", b)
 	}

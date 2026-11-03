@@ -112,7 +112,7 @@
             { titulo: 'Atalhos do painel',
                 texto: () => (nivel('painel') >= 2 ? '[Ctrl+Alt+D] abre a descarga da linha selecionada.\n' : '') +
                     (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? '[Ctrl+Alt+E] abre a edição dos dados da linha selecionada: os campos de Dados completos (com a Previsão de Início) e as notas de Dados Fiscais.\n' : '') +
-                    (nivel('mapa') >= 1 ? '[Ctrl+Alt+Q] abre o mapa da viagem da linha selecionada numa janela sobre o painel: só o caminhão dela, com o balão aberto (de novo, fecha).\n' : '') +
+                    (nivel('mapa') >= 1 ? '[Ctrl+Alt+Q] mostra o mapa sobre o painel só com a viagem da linha selecionada, com o balão aberto (de novo, Esc ou clique fora do mapa: fecha).\n' : '') +
                     '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
             passoMenu,
             passoFim,

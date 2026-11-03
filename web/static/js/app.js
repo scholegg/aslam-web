@@ -161,9 +161,9 @@
         if (ov.dataset.kind === 'alert') alertOpen(ov);
     }
 
-    // O mapa da viagem da linha numa janela sobre o painel (Ctrl+Alt+Q): só
+    // O mapa da viagem da linha sobre o painel (Ctrl+Alt+Q), sem janela: só
     // o caminhão da viagem, com o balão aberto (data-mpa-fixar), e o resto
-    // como no mapa enquanto a janela está aberta (os ouvintes saem ao fechar).
+    // como no mapa enquanto ele está aberto (os ouvintes saem ao fechar).
     function abrirMapaJanela(ov) {
         const raiz = $('.mpa', ov);
         if (!raiz) return;
@@ -845,8 +845,8 @@
                 if (!id) { showToast('Selecione uma linha primeiro para editar os dados.', 'danger'); return; }
                 ajax('GET', '/viagens/' + encodeURIComponent(id) + '/dados', { target: '#modais', swap: 'beforeend' });
             }
-            // O Mapa de Entregas numa janela sobre o painel, com a viagem da
-            // linha selecionada em destaque; de novo (ou Esc), fecha.
+            // O mapa sobre o painel só com a viagem da linha selecionada, com
+            // o balão aberto; de novo (ou Esc, ou clique fora do mapa), fecha.
             if (e.ctrlKey && e.altKey && (e.code === 'KeyQ' || key === 'q')) {
                 e.preventDefault();
                 const aberto = overlayByName('mapaOverlay');
@@ -1540,14 +1540,14 @@
     //  indicadores, o estado selecionado (com zoom), as dicas, o
     //  contador das diárias e a recarga ao vivo.
     // ═════════════════════════════════════════════════════════
-    // raiz: o .mpa da tela do mapa ou o da janela sobre o painel
-    // (Ctrl+Alt+Q); sinal: o fim da janela (os ouvintes do documento e o
-    // relógio das diárias saem com ela).
+    // raiz: o .mpa da tela do mapa ou o do mapa da viagem sobre o painel
+    // (Ctrl+Alt+Q); sinal: o fechamento dele (os ouvintes do documento e o
+    // relógio das diárias saem junto).
     function initMapa(raiz, sinal) {
         const tip = raiz && $('#mpaTip', raiz);
         if (!raiz || !tip) return;
         const ouvir = (alvo, tipo, fn, captura) => alvo.addEventListener(tipo, fn, { capture: !!captura, signal: sinal });
-        const fixar = raiz.hasAttribute('data-mpa-fixar'); // janela da viagem: o balão do caminhão fica aberto
+        const fixar = raiz.hasAttribute('data-mpa-fixar'); // mapa da viagem: o balão do caminhão fica aberto
         const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
         const temUF = (lista, uf) => (' ' + (lista || '') + ' ').indexOf(' ' + uf + ' ') >= 0;
         let metrica = '';
@@ -1817,7 +1817,7 @@
         });
 
         // ── Recarga (MI/ME e ao fim de cada consulta à OpenTech) ──
-        // Na janela da viagem, o balão do caminhão abre sozinho (preso, como
+        // No mapa da viagem, o balão do caminhão abre sozinho (preso, como
         // no clique), também depois de cada recarga.
         function fixarCaminhao() {
             const cam = $('.mpa-truck', raiz);
@@ -1872,7 +1872,7 @@
             if (document.hidden) { pendente = true; return; }
             pendente = false;
             raiz.classList.add('carregando');
-            const url = c.dataset.url || urlMapa(c); // a janela da viagem recarrega pela rota dela
+            const url = c.dataset.url || urlMapa(c); // o mapa da viagem recarrega pela rota dele
             const fim = () => raiz.classList.remove('carregando');
             window.htmx.ajax('GET', url, { target: '#mapa', swap: 'outerHTML' }).then(fim, fim);
         }
@@ -1940,7 +1940,7 @@
             if (e.key === 'Escape' && raiz.classList.contains('tela-cheia') && !document.fullscreenElement) marcarTelaCheia(false);
         });
         // Só quando o miolo do mapa foi trocado (MI/ME, recarga): no painel,
-        // as recargas da tabela não mexem no mapa da janela.
+        // as recargas da tabela não mexem no mapa da viagem.
         let corpo = $('#mapa', raiz);
         ouvir(document, 'htmx:afterSettle', () => {
             const c = $('#mapa', raiz);

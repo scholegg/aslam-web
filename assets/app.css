@@ -982,12 +982,14 @@
     .mpa.tela-cheia .mpa-tela-cheia svg + svg { display: block; }
     .mpa.tela-cheia { --mpa-h: calc(100vh - 70px); }
     .mpa.tela-cheia .mpa-head, .mpa.tela-cheia .mpa-sel, .mpa.tela-cheia .mpa-kpis, .mpa.tela-cheia .mpa-nota { display: none; }
-    /* O mapa da viagem numa janela sobre o painel (Ctrl+Alt+Q): só o mapa,
-       com o caminhão e o balão dele; os rótulos dos estados sem a contagem. */
-    .mpa.mpa-janela { position: relative; inset: auto; width: min(880px, 100%); max-height: 100%; padding: 12px 14px 14px; gap: 10px;
-        border: 1px solid var(--border-2); border-radius: 14px; box-shadow: 0 24px 64px rgba(0,0,0,.6); --mpa-h: calc(100vh - 150px); }
+    /* O mapa da viagem sobre o painel (Ctrl+Alt+Q), sem janela: só o mapa
+       (do tamanho da tela), com o caminhão e o balão dele; os rótulos dos
+       estados sem a contagem. */
+    .mpa.mpa-janela { position: relative; inset: auto; width: min(calc((100vh - 48px) * 100 / 102.8), 100%); max-height: 100%; padding: 0; gap: 0;
+        overflow: visible; background: none; --mpa-h: calc(100vh - 48px); }
+    .mpa.mpa-janela:focus { outline: none; }
+    .mpa-janela .mpa-palco { border: 1px solid var(--border-2); box-shadow: 0 24px 64px rgba(0,0,0,.6); }
     .mpa-janela .mpa-uf b { display: none; }
-    @media (max-width: 640px) { .mpa.mpa-janela { --mpa-h: calc(100vh - 130px); } }
     .mpa-brasil svg { width: 14px; height: 14px; stroke-width: 2; }
     .mpa-vazio-mapa { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; text-align: center; gap: 4px; font-size: 12px; color: var(--label); pointer-events: none; }
     .mpa-vazio-mapa b { font-size: 14px; color: #fff; }

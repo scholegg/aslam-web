@@ -203,10 +203,10 @@ type mapaView struct {
 	// O que o usuário vê (itens do painel de administração do mapa).
 	Mercado     bool        // caixinhas MI e ME (quem tem os dois mercados)
 	RelatorioKm bool        // botão do Relatório de Km
-	Janela      *mapaJanela // o mapa numa janela sobre o painel (Ctrl+Alt+Q)
+	Janela      *mapaJanela // o mapa da viagem sobre o painel (Ctrl+Alt+Q)
 }
 
-// mapaJanela: a linha do painel cuja viagem o mapa da janela destaca.
+// mapaJanela: a linha do painel cuja viagem o mapa sobre o painel mostra.
 type mapaJanela struct {
 	Trip         int64
 	AE, Doc      string
@@ -226,13 +226,13 @@ func (s *Server) handleMapa(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, "mapa", "Mapa de Entregas", v)
 }
 
-// GET /viagens/{id}/mapa: o mapa da viagem da linha numa janela sobre o
-// painel (Ctrl+Alt+Q): só o mapa, com o caminhão dessa viagem (a AE
+// GET /viagens/{id}/mapa: o mapa da viagem da linha sobre o painel
+// (Ctrl+Alt+Q), sem janela: só o mapa, com o caminhão dessa viagem (a AE
 // inteira; sem AE, a linha) e o balão dele aberto, com o que o usuário vê
 // no balão (Administração do Mapa). Viagem fora do mapa (entregue, fora
-// do período ou de um mercado que o usuário não vê): o aviso, sem janela.
-// A recarga ao fim de cada consulta à OpenTech (HX-Target "mapa") troca só
-// o miolo da janela; a viagem que saiu do mapa vira o aviso nele.
+// do período ou de um mercado que o usuário não vê): só o aviso. A
+// recarga ao fim de cada consulta à OpenTech (HX-Target "mapa") troca só
+// o mapa; a viagem que saiu dele vira o aviso no lugar.
 func (s *Server) handleMapaLinha(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
 	if !u.Pode("mapa", store.Visualizacao) {
@@ -274,7 +274,7 @@ func (s *Server) handleMapaLinha(w http.ResponseWriter, r *http.Request) {
 
 // mapaDoUsuario monta o mapa com o que o usuário vê nele (itens do painel
 // de administração do mapa): a tela do mapa e, só com a viagem do grupo
-// (domain.GroupKey), a janela do painel.
+// (domain.GroupKey), o mapa da viagem sobre o painel.
 func (s *Server) mapaDoUsuario(ctx context.Context, u *store.User, q url.Values, grupo string) (*mapaView, error) {
 	ver := func(item string) bool { return u.Pode(item, store.Visualizacao) }
 	// MI e ME restringem o mercado: com os dois, as caixinhas filtram (vale
@@ -304,7 +304,7 @@ func (s *Server) mapaDoUsuario(ctx context.Context, u *store.User, q url.Values,
 			mv.VeInicio = true
 		}
 	}
-	if ver("mapa_patio") && grupo == "" { // a janela da viagem não tem a barra das AEs
+	if ver("mapa_patio") && grupo == "" { // o mapa da viagem não tem a barra das AEs
 		v.Patio = s.patioProdelog(ctx, v.Viagens)
 	}
 	if k := (kmVisiveis{ver("mapa_km_percorrido"), ver("mapa_km_calculado"), ver("mapa_km_restante"), ver("mapa_velocidade"), ver("mapa_paradas")}); s.ras != nil && k.algum() {
