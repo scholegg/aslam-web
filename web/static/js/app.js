@@ -1188,6 +1188,24 @@
             atualizar();
         }
 
+        // Adiantada → No prazo: as células ADIANTADA da Situação tempo
+        // entrega/tratativa de todas as linhas do mês (também as escondidas
+        // pelo filtro) ficam NO PRAZO, pendentes até Gravar alterações, como
+        // a edição à mão de cada célula.
+        function adiantadaNoPrazo() {
+            fechar(true);
+            const i = cols.findIndex(c => c.key === 'situacaoTempoEntregaTratativa');
+            if (i < 0) return;
+            let n = 0;
+            linhas().forEach(tr => {
+                const td = tr.cells[i + 1];
+                if (tr.classList.contains('excluida') || !td || fixa(td)) return;
+                if (valor(td).trim().toUpperCase() === 'ADIANTADA') { setValor(td, 'NO PRAZO'); n++; }
+            });
+            if (n) showToast(n + ' registro(s) ADIANTADA trocado(s) para NO PRAZO. Confira e clique em Gravar alterações.');
+            else showToast('Nenhum registro ADIANTADA neste mês.', 'warning');
+        }
+
         function setEditando(on) {
             if (!on && pendentes() > 0) {
                 if (!window.confirm('Há alterações não gravadas. Sair da edição e descartá-las?')) return;
@@ -1308,7 +1326,8 @@
                 const tr = novaLinha(null, null, '');
                 tr.scrollIntoView({ block: 'nearest' });
                 abrir($$('td', tr).find(td => !fixa(td)));
-            } else if (acao === 'descartar') {
+            } else if (acao === 'adiantada') adiantadaNoPrazo();
+            else if (acao === 'descartar') {
                 if (!pendentes() || window.confirm('Descartar todas as alterações pendentes?')) { saindo = true; location.replace(urlMes()); }
             } else if (acao === 'gravar') gravar();
             else if (acao === 'recarregar') { saindo = true; location.replace(urlMes()); }

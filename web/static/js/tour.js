@@ -319,6 +319,8 @@
                     'Nada vai para o banco até "Gravar alterações"; "Descartar" desfaz o que está pendente.' },
             { alvo: '[data-acao="nova"]', titulo: 'Nova linha',
                 texto: 'Inclui uma linha. Em edição, cada linha também tem os botões de duplicar e excluir.' },
+            { alvo: '[data-acao="adiantada"]', titulo: 'Adiantada→No prazo',
+                texto: 'Troca ADIANTADA por NO PRAZO na Situação tempo entrega/tratativa de todas as linhas do mês (também as escondidas pelo filtro). As células ficam pendentes: confira e clique em "Gravar alterações".' },
             { alvo: '[data-acao="gravar"]', titulo: 'Gravar alterações', texto: 'Nada vai para o banco até você gravar. "Descartar" desfaz tudo o que está pendente.' },
             { alvo: '.dados-tabela th.ext', titulo: 'Colunas do WMS',
                 texto: 'Vêm do WMS pela AE da linha: a correção grava no banco do WMS e vale para todas as linhas da mesma AE.' },

@@ -31,6 +31,7 @@
             <button type="button" class="btn btn-sm" data-acao="editar" aria-pressed="false">{{icon "editar"}}<span>Habilitar edição</span></button>
             <span class="dados-so-edicao contents">
                 {{if ge $nivel 3}}<button type="button" class="btn btn-sm" data-acao="nova">{{icon "mais"}}Nova linha</button>{{end}}
+                <button type="button" class="btn btn-sm" data-acao="adiantada" title="Troca ADIANTADA por NO PRAZO na Situação tempo entrega/tratativa de todas as linhas deste mês (também as escondidas pelo filtro). Fica pendente até Gravar alterações.">{{icon "clock"}}Adiantada→No prazo</button>
                 <button type="button" class="btn btn-sm" data-acao="descartar">{{icon "x"}}Descartar</button>
                 <button type="button" class="btn btn-sm btn-accent" data-acao="gravar" disabled>{{icon "gravar"}}<span>Gravar alterações</span></button>
                 <span class="text-[11px] text-ink-faint" data-pendentes></span>
