@@ -40,6 +40,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 - **Painel de alertas.** Aberto pelo card Alertas 48h; o painel de atrasos do Ctrl+Alt+A foi removido.
 - **Busca e filtros.** As palavras-chave `REVISADA`, `S31` e `S32`, além dos tooltips de datas e observações.
 - **Dashboard completo.** KPIs com variação contra o mês anterior, evolução, mapa, transportadoras, operação no cliente, semana de entrega, movimentações, Liberação de veículos e Descargas e diárias (mês × mês).
+- **Pontualidade % e Entregues no prazo (Relatórios) contam por viagem, pela mesma regra:** as viagens com todas as notas em ENTREGUE/COLETADO, pela Situação tempo da 1ª nota (ATRASADA: atrasada; outra: no prazo; vazia: fora da conta). Os dois cards mostram o mesmo percentual; a Pontualidade traz embaixo quantas viagens entregues entraram na conta. Até 03/11/2026 a Pontualidade contava nota a nota (em outubro, Mercado interno: 89,6% por nota contra 85,0% por viagem).
 
 ## O que mudou de propósito
 

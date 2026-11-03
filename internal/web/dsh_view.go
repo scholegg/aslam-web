@@ -62,7 +62,7 @@ var kpiDefs = []kpiDef{
 	{lbl: "Viagens (AEs)", get: func(m *metrics) *float64 { return fptr(float64(m.aes)) }, positivo: true, tone: "accent", ic: "caminhao"},
 	{lbl: "Mercado interno", get: func(m *metrics) *float64 { return fptr(float64(m.mercadoInterno)) }, fatia: true, positivo: true, tone: "info", ic: "mercadoInterno"},
 	{lbl: "Mercado externo", get: func(m *metrics) *float64 { return fptr(float64(m.mercadoExterno)) }, fatia: true, positivo: true, tone: "purple", ic: "mercadoExterno"},
-	{lbl: "Pontualidade %", title: "Documentos entregues no prazo, segundo a coluna Situação tempo entrega",
+	{lbl: "Pontualidade %", title: "Viagens no prazo entre as viagens com todos os documentos em ENTREGUE/COLETADO, pela Situação tempo entrega do primeiro documento (a mesma regra de Entregues no prazo)",
 		get: func(m *metrics) *float64 { return m.noPrazo },
 		fmt: func(v *float64) string {
 			if v == nil {
@@ -73,7 +73,7 @@ var kpiDefs = []kpiDef{
 		positivo: true, unidade: "pp", tone: "info", ic: "entregue",
 		extra: func(m *metrics) string {
 			if m.viagensEntreguesBase > 0 {
-				return `<div class="kpi-sub"><span>` + numi(m.viagensEntreguesBase) + ` entregues</span></div>`
+				return `<div class="kpi-sub"><span>` + numi(m.viagensEntreguesBase) + ` viagens entregues</span></div>`
 			}
 			return `<div class="kpi-sub">sem viagens entregues classificadas</div>`
 		}},

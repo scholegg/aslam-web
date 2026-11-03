@@ -118,7 +118,7 @@ type deriv struct {
 	documento, obs                           string
 	gastos, valorAut, valorDif, frete, peso  float64
 	difBruta                                 *float64
-	entregue, atrasado, temTempo, noPrazo    bool
+	entregue, atrasado, temTempo             bool
 	prevObsDone                              bool
 	prevObs                                  *obsPrev
 }
@@ -141,8 +141,6 @@ func derive(t *domain.Trip) *deriv {
 		frete: positivo(t.ValorFreteDevolucao), peso: positivo(t.Peso), difBruta: t.ValorDifDescarga,
 		entregue: domain.IsDelivered(t), atrasado: domain.IsLate(t), temTempo: domain.HasTimeStatus(t),
 	}
-	// "No prazo" vem SEMPRE da coluna Situação tempo: vazio não é pontualidade.
-	d.noPrazo = d.entregue && d.temTempo && !d.atrasado
 	return d
 }
 
@@ -465,7 +463,7 @@ type metrics struct {
 	totals                                 domain.Totals
 	aes, docs                              int
 	mercadoInterno, mercadoExterno         int
-	noPrazo                                *float64
+	noPrazo                                *float64 // Pontualidade %: o mesmo % de Entregues no prazo (por viagem)
 	custoDescarga, custoDiarias            float64
 	viagensEntreguesBase                   int
 	pctViagensNoPrazo, pctViagensAtrasadas *float64
@@ -502,27 +500,20 @@ func (x *dshData) computeMetrics(records []*domain.Trip, idx *domain.AeIndex) *m
 			}
 		}
 	}
-	cls, np := 0, 0
 	for _, t := range records {
 		d := x.d(t)
 		m.custoDescarga += d.gastos
 		m.custoDiarias += d.valorAut
-		if d.entregue && d.temTempo {
-			cls++
-			if d.noPrazo {
-				np++
-			}
-		}
 	}
-	if cls > 0 {
-		v := float64(np) / float64(cls) * 100
-		m.noPrazo = &v
-	}
+	// Pontualidade % e Entregues no prazo, pela mesma regra e por viagem:
+	// as viagens com todas as notas entregues, pela Situação tempo da 1ª
+	// nota (vazia: fora da conta). Antes a Pontualidade contava nota a nota.
 	m.viagensEntreguesBase = classificadas
 	if classificadas > 0 {
 		a := float64(noPrazoV) / float64(classificadas) * 100
 		b := float64(atrasadasV) / float64(classificadas) * 100
 		m.pctViagensNoPrazo, m.pctViagensAtrasadas = &a, &b
+		m.noPrazo = &a
 	}
 	m.aesAtrasadas, m.aesNoPrazo = atrasadasV, noPrazoV
 	return m
