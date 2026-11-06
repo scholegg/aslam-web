@@ -126,7 +126,7 @@
 {{/* O balão de uma viagem aberta (dica do caminhão). */}}
 {{define "mpa_dica_viagem"}}
     <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
-    <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · Carreta {{.Carreta}}{{end}}</div>
+    <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · {{.Carreta}}{{end}}</div>
     {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
     <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
     {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}

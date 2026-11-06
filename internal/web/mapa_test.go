@@ -666,7 +666,7 @@ func TestMapaMesAnterior(t *testing.T) {
 	// lugar do horário da leitura.
 	vis := a.usuario("vis", "senha-de-teste-1", store.PerfilVisualizacao)
 	b := a.req(&vis, "GET", "/mapa", "", nil).Body.String()
-	if !strings.Contains(b, "JOAO · ABC1D23 · Carreta CAR1A23") || strings.Contains(b, "Início da viagem <b>") {
+	if !strings.Contains(b, "JOAO · ABC1D23 · CAR1A23</div>") || strings.Contains(b, "Início da viagem <b>") {
 		t.Error("balão sem a carreta, ou com o início da viagem sem o item")
 	}
 	a.itensMapa(vis, "mapa_inicio")
