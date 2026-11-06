@@ -169,9 +169,10 @@
             {{template "modal_head" (dict "title" "Obs. Valor Descarga" "sub" (print "Gravada junto com o cálculo · Documento " (dash $t.Documento)))}}
             <div class="panel-body">
                 <label class="field">
-                    <span class="field-label">Informação</span>
-                    <input name="obs" class="edit-input mt-1" type="text" maxlength="500" autocomplete="off" autofocus placeholder="Ex.: cliente aceitou a diferença">
+                    <span class="field-label">Informação <span class="text-ink-faint normal-case tracking-normal">(obrigatória)</span></span>
+                    <input name="obs" class="edit-input mt-1" type="text" maxlength="500" autocomplete="off" autofocus aria-required="true" placeholder="Ex.: cliente aceitou a diferença">
                 </label>
+                <div class="obs-erro" data-obs-erro role="alert" hidden>Informe a Obs. Valor Descarga: ela é gravada junto com o cálculo.</div>
             </div>
             <div class="panel-actions">
                 <button type="button" class="btn" data-close>Cancelar</button>

@@ -68,3 +68,38 @@ func TestCalculadoraVerde(t *testing.T) {
 		t.Errorf("sem a Valor Dif Descarga, o botão ficou verde: %s", b)
 	}
 }
+
+// Obs. Valor Descarga obrigatória: o cálculo com ela vazia é recusado, com
+// o aviso, e nada muda na linha.
+func TestCalculadoraObsObrigatoria(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	ctx := context.Background()
+	peso, valor := 30000.0, 600.0
+	tr := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, AutEmbarque: "AE1", Documento: "101", Destinatario: "CLIENTE", Peso: &peso, GastosDescargas: &valor,
+		ObsValorDescarga: "obs anterior"}
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(store.Comp{Ano: 2026, Mes: 6}); err != nil {
+			return err
+		}
+		return tx.InsertTrip(tr, "teste")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	rota := "/viagens/" + strconv.FormatInt(tr.ID, 10) + "/calculadora"
+	for _, obs := range []string{"", "   "} {
+		f := url.Values{"solicitado": {"750,00"}, "obs": {obs}}
+		rec := a.req(&adm, "POST", rota, f.Encode(), map[string]string{"HX-Request": "true"})
+		if rec.Code != 422 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Informe a Obs. Valor Descarga") || strings.Contains(rec.Header().Get("HX-Trigger"), "calcOverlay") {
+			t.Errorf("obs %q: %d %s", obs, rec.Code, rec.Header().Get("HX-Trigger"))
+		}
+	}
+	if got, _ := a.st.Trip(ctx, tr.ID); got.ValorDifDescarga != nil || got.ObsValorDescarga != "obs anterior" {
+		t.Errorf("a recusa mudou a linha: dif=%v obs=%q", got.ValorDifDescarga, got.ObsValorDescarga)
+	}
+	// A caixa avisa que é obrigatória.
+	b := a.req(&adm, "GET", rota, "", map[string]string{"HX-Request": "true"}).Body.String()
+	if !strings.Contains(b, "(obrigatória)") || !strings.Contains(b, `data-obs-erro role="alert" hidden`) {
+		t.Errorf("caixa da Obs. Valor Descarga: %s", b)
+	}
+}

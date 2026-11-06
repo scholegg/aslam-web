@@ -150,6 +150,16 @@ func TestImportarNotas(t *testing.T) {
 	if _, err := SaveDischargeCalc(ctx, s, actor, b.ID, "1.100,00", strings.Repeat("a", MaxObsValorDescarga+1)); err == nil {
 		t.Error("observação longa demais deveria recusar")
 	}
+	// Obs. Valor Descarga obrigatória: vazia ou só com espaços, nada é gravado.
+	calcs, _ := s.Calcs(ctx, store.Comp{Ano: gravada.Ano, Mes: gravada.Mes})
+	for _, vazia := range []string{"", "   "} {
+		if _, err := SaveDischargeCalc(ctx, s, actor, b.ID, "1.300,00", vazia); err == nil || !strings.Contains(err.Error(), "Informe a Obs. Valor Descarga") {
+			t.Errorf("obs %q deveria recusar: %v", vazia, err)
+		}
+	}
+	if depois, _ := s.Calcs(ctx, store.Comp{Ano: gravada.Ano, Mes: gravada.Mes}); len(depois) != len(calcs) {
+		t.Errorf("cálculo com a obs vazia entrou no histórico: %d → %d", len(calcs), len(depois))
+	}
 	if gravada, _ = s.Trip(ctx, b.ID); gravada.ObsValorDescarga != "cliente aceitou a diferença" {
 		t.Errorf("recusa não pode alterar a observação: %q", gravada.ObsValorDescarga)
 	}

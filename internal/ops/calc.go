@@ -17,7 +17,8 @@ type CalcResult struct {
 	ValorDifDescarga *float64 // nil: sem Valor Descarga na linha, nada gravado
 }
 
-// MaxObsValorDescarga limita a observação pedida ao salvar o cálculo.
+// MaxObsValorDescarga limita a observação pedida ao salvar o cálculo
+// (obrigatória: vazia ou só com espaços, o cálculo não é gravado).
 const MaxObsValorDescarga = 500
 
 // SaveDischargeCalc replica SAVE_DISCHARGE_CALC: grava o cálculo no
@@ -34,6 +35,9 @@ func SaveDischargeCalc(ctx context.Context, s *store.Store, actor store.Actor, t
 		return nil, Userf("Informe o valor solicitado pelo cliente.")
 	}
 	obs := strings.TrimSpace(obsRaw)
+	if obs == "" {
+		return nil, Userf("Informe a Obs. Valor Descarga: ela é gravada junto com o cálculo.")
+	}
 	if utf8.RuneCountInString(obs) > MaxObsValorDescarga {
 		return nil, Userf("A Obs. Valor Descarga passa de %d caracteres.", MaxObsValorDescarga)
 	}

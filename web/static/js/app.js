@@ -298,6 +298,15 @@
     }
 
     function confirmCalcObs(obsForm) {
+        // Obrigatória: vazia (ou só espaços), a caixa fica aberta com o aviso.
+        const campo = obsForm.elements.obs;
+        const erro = $('[data-obs-erro]', obsForm);
+        if (campo && !campo.value.trim()) {
+            if (erro) erro.hidden = false;
+            campo.classList.add('erro');
+            campo.focus();
+            return;
+        }
         const calcOv = overlayByName('calcOverlay');
         const calcForm = calcOv && $('form[data-calc-obs]', calcOv);
         closeOverlay(obsForm.closest('.overlay'), { silent: true });
@@ -320,6 +329,11 @@
     // O texto digitado na caixa acompanha o cálculo (sobrevive a um Cancelar).
     document.addEventListener('input', e => {
         if (!e.target.matches || !e.target.matches('form[data-obs-form] input[name=obs]')) return;
+        if (e.target.value.trim()) {
+            const erro = $('[data-obs-erro]', e.target.form);
+            if (erro) erro.hidden = true;
+            e.target.classList.remove('erro');
+        }
         const calcOv = overlayByName('calcOverlay');
         const calcForm = calcOv && $('form[data-calc-obs]', calcOv);
         if (calcForm) calcForm.elements.obs.value = e.target.value;

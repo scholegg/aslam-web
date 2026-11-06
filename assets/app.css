@@ -296,6 +296,9 @@
     .calc-out { display: flex; gap: 18px; flex-wrap: wrap; }
     .calc-out b { display: block; margin-top: 2px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .calc-out b.is-above { color: var(--color-crit); }
+    /* Obs. Valor Descarga obrigatória: o campo vazio fica vermelho, com o aviso embaixo. */
+    .edit-input.erro { border-color: var(--color-crit); }
+    .obs-erro { font-size: 11.5px; color: var(--color-crit); }
     .calc-out b.is-below { color: var(--color-pos); }
 
     /* lista de alertas */
