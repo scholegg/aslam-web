@@ -304,6 +304,19 @@
         if (calcForm) window.htmx.trigger(calcForm, 'calc-confirmado');
     }
 
+    // Cálculo gravado com a Valor Dif Descarga: o botão Calculadora da janela
+    // de datas aberta (por baixo da calculadora) fica verde na hora.
+    document.addEventListener('calc-gravado', e => {
+        const id = String((e.detail && (e.detail.value !== undefined ? e.detail.value : e.detail)) || '');
+        $$('#modais > .overlay[data-modal="docDateOverlay"]').forEach(ov => {
+            const b = ov.dataset.trip === id && $('[data-calc-btn]', ov);
+            if (!b) return;
+            b.classList.remove('btn-accent');
+            b.classList.add('btn-calc-ok');
+            b.title = 'Valor Dif Descarga já gravada. Abrir calculadora de R$/Tonelada';
+        });
+    });
+
     // O texto digitado na caixa acompanha o cálculo (sobrevive a um Cancelar).
     document.addEventListener('input', e => {
         if (!e.target.matches || !e.target.matches('form[data-obs-form] input[name=obs]')) return;

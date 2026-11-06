@@ -107,7 +107,9 @@
                     <div class="field-label">R$/Tonelada</div>
                     <div class="field-value{{if $m.RsTonEmpty}} empty{{end}}">{{if $m.RsTonEmpty}}Sem peso ou sem valor{{else}}{{$m.RsTon}}{{end}}</div>
                 </div>
-                <button type="button" class="btn btn-accent h-8 px-3.5 !rounded-[10px]" title="Abrir calculadora de R$/Tonelada"
+                {{/* Verde (como o bloco das Consultas OpenTech ativas) com a Valor Dif Descarga já gravada. */}}
+                <button type="button" class="btn {{if $t.ValorDifDescarga}}btn-calc-ok{{else}}btn-accent{{end}} h-8 px-3.5 !rounded-[10px]" data-calc-btn
+                        title="{{if $t.ValorDifDescarga}}Valor Dif Descarga já gravada. {{end}}Abrir calculadora de R$/Tonelada"
                         hx-get="/viagens/{{$t.ID}}/calculadora" hx-target="#modais" hx-swap="beforeend">Calculadora</button>
             </div>
             {{if $m.Edit}}

@@ -153,6 +153,10 @@
     .btn svg { width: 13px; height: 13px; stroke-width: 2; }
     .btn-accent { color: #fff; background: var(--color-accent); border-color: var(--color-accent); }
     .btn-accent:hover { color: #fff; background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+    /* Verde do bloco "Consultas OpenTech" ativo (.otp-btn): Calculadora com a Valor Dif Descarga gravada. */
+    .btn-calc-ok { color: #fff; background: rgba(0,230,118,.18); border-color: #00E676; }
+    .btn-calc-ok:hover { color: #fff; background: rgba(0,230,118,.32); border-color: #00E676; }
+    .btn-calc-ok:focus-visible { outline: 2px solid #00E676; outline-offset: 2px; }
     .btn-sm { height: 28px; padding: 0 11px; font-size: 11px; }
 
     /* ── Cards de status (formato dos KPIs do dashboard) ── */

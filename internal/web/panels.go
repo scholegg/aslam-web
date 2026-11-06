@@ -298,6 +298,7 @@ func (s *Server) handleCalcSalvar(w http.ResponseWriter, r *http.Request) {
 		obs = " Obs. Valor Descarga gravada."
 	}
 	if res.ValorDifDescarga != nil {
+		t["calc-gravado"] = id // a janela de datas aberta deixa o botão Calculadora verde
 		t["toast"] = toastOK("Cálculo gravado. Valor Dif Descarga: " + domain.FmtCurrency(*res.ValorDifDescarga) + "." + obs)
 	} else {
 		t["toast"] = toastWarn("Cálculo gravado. Sem Valor Descarga na planilha, a diferença não foi gravada." + obs)
