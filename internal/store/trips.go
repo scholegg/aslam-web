@@ -265,6 +265,33 @@ func (tx *Tx) TripForUpdate(id int64) (*domain.Trip, error) {
 	return t, err
 }
 
+// TripsDasAEs: as linhas do painel destas AEs, em qualquer competência
+// (dentro da transação).
+func (tx *Tx) TripsDasAEs(aes []string) ([]*domain.Trip, error) {
+	if len(aes) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(aes))
+	marcas := make([]string, len(aes))
+	for i, ae := range aes {
+		args[i], marcas[i] = domain.AeKey(ae), "?"
+	}
+	rows, err := tx.QueryContext(tx.ctx, selectTrips+" WHERE UPPER(TRIM(aut_embarque)) IN ("+strings.Join(marcas, ",")+") ORDER BY ano, mes, ordem, id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.Trip
+	for rows.Next() {
+		t, err := scanTrip(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // NotaEmOutroMes: o documento (chave normalizada) da mesma AE gravado numa
 // competência diferente de c, ou nil. A importação confere antes de criar
 // uma nota: a linha pode ter mudado de mês (Previsão de Início editada)

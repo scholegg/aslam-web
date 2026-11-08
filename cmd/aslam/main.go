@@ -653,6 +653,9 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 		if err == nil {
 			conferidoEm = dia
 		}
+		for ae, n := range r.Canceladas {
+			logf("painel pela OpenTech: AE %s cancelada na OpenTech: %d nota(s) excluída(s) do painel", ae, n)
+		}
 		for _, a := range r.Avisos {
 			logf("painel pela OpenTech: %s", a)
 		}

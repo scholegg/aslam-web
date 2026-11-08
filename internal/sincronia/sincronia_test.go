@@ -22,14 +22,15 @@ func h(dia, hora, min int) *time.Time {
 }
 
 type fonteFalsa struct {
-	aes       []opentech.AEResumo
-	detalhes  map[string]*opentech.AEDetalhe
-	entregas  []opentech.Entrega
-	chegadas  []opentech.ChegadaSaida
-	restantes []opentech.Restante
-	pedidos   []string // AEs detalhadas
-	mu        sync.Mutex
-	placas    []string // placas consultadas para chegada e saída (em paralelo)
+	aes        []opentech.AEResumo
+	detalhes   map[string]*opentech.AEDetalhe
+	entregas   []opentech.Entrega
+	chegadas   []opentech.ChegadaSaida
+	restantes  []opentech.Restante
+	pedidos    []string // AEs detalhadas
+	canceladas []string // AEs canceladas na OpenTech
+	mu         sync.Mutex
+	placas     []string // placas consultadas para chegada e saída (em paralelo)
 }
 
 // consultadas: as placas pedidas, em ordem (as chamadas correm em paralelo).
@@ -42,6 +43,9 @@ func (f *fonteFalsa) consultadas() string {
 
 func (f *fonteFalsa) RelacaoAEs(context.Context, time.Time, time.Time) ([]opentech.AEResumo, error) {
 	return f.aes, nil
+}
+func (f *fonteFalsa) AEsCanceladas(context.Context, time.Time, time.Time) ([]string, error) {
+	return f.canceladas, nil
 }
 func (f *fonteFalsa) DetalheAE(_ context.Context, ae string) (*opentech.AEDetalhe, error) {
 	f.pedidos = append(f.pedidos, ae)
@@ -381,4 +385,105 @@ func TestSincronizarLinhaMovidaDuranteAConsulta(t *testing.T) {
 	if ts, _ := st.Trips(ctx, jun); len(ts) != 0 || len(ms) != 1 || ms[0].Situacao != "CHEGADA AO CLIENTE" || len(r.Avisos) != 0 {
 		t.Errorf("consulta seguinte: junho=%d maio=%+v avisos=%v", len(ts), ms, r.Avisos)
 	}
+}
+
+// AE cancelada na OpenTech sai do painel antes da leitura dele, e a AE que a
+// substitui (o mesmo veículo e as mesmas notas) entra como nova, com cidade,
+// UF e motorista: AE 37950408 cancelada, 37950444 no lugar. Antes, as notas
+// da AE nova casavam com as linhas da cancelada e a AE nova nunca entrava.
+func TestSincronizarAECancelada(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	nota := func(ae, doc, dest string) ops.Nota {
+		return ops.Nota{"autEmbarque": ae, "documento": doc, "situacao": "EM VIAGEM", "destinatario": dest, "cidadeDestinatario": "JANDIRA",
+			"estadoDestinatario": "SP", "motorista": "MARIO", "placaVeiculo": "QCR9J05", "previsaoInicio": texto(h(19, 21, 0)), "previsaoEntrega": texto(h(22, 8, 0))}
+	}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, jun, []ops.Nota{
+		nota("37950408", "91609", "PATAGONIA MEAT"), nota("37950408", "91610", "T&C FOODS"), nota("500", "D9", "OUTRO CLIENTE"),
+	}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	nova := opentech.AEResumo{AE: "37950444", Situacao: "EM ANDAMENTO", Origem: "SINOP", Placa: "QCR9J05", PrevInicio: h(19, 21, 0), Inicio: h(20, 7, 6)}
+	f := &fonteFalsa{
+		aes:        []opentech.AEResumo{nova},
+		canceladas: []string{"37950408", "37999999"}, // a segunda não está no painel
+		detalhes: map[string]*opentech.AEDetalhe{"37950444": {AE: "37950444", Motorista: "MARIO HENRIQUE", Placa: "QCR9J05", PrevInicio: h(19, 21, 0),
+			Documentos: []opentech.DocumentoAE{
+				{Numero: "91609", Situacao: "EM VIAGEM", CodSituacao: 4, Destinatario: "PATAGONIA MEAT", Cidade: "JANDIRA", UF: "SP", Prevista: h(22, 8, 0)},
+				{Numero: "91610", Situacao: "EM VIAGEM", CodSituacao: 4, Destinatario: "T&C FOODS", Cidade: "SAO PAULO", UF: "SP", Prevista: h(22, 10, 0)}}}},
+		entregas: []opentech.Entrega{
+			{AE: "37950444", Documento: "91609", Situacao: "EM VIAGEM", Destinatario: "PATAGONIA MEAT", Prevista: h(22, 8, 0)},
+			{AE: "37950444", Documento: "91610", Situacao: "EM VIAGEM", Destinatario: "T&C FOODS", Prevista: h(22, 10, 0)}},
+	}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Excluidas != 2 || r.Canceladas["37950408"] != 2 || len(r.Canceladas) != 1 || r.Novas != 2 || !strings.Contains(r.Texto(), "2 excluída(s) de AE cancelada") {
+		t.Fatalf("resultado: excluídas=%d canceladas=%v novas=%d texto=%q", r.Excluidas, r.Canceladas, r.Novas, r.Texto())
+	}
+	ts, _ := st.Trips(ctx, jun)
+	porAE := map[string][]*domain.Trip{}
+	for _, tr := range ts {
+		porAE[tr.AutEmbarque] = append(porAE[tr.AutEmbarque], tr)
+	}
+	if len(porAE["37950408"]) != 0 || len(porAE["37950444"]) != 2 || len(porAE["500"]) != 1 {
+		t.Fatalf("linhas por AE: %v", map[string]int{"37950408": len(porAE["37950408"]), "37950444": len(porAE["37950444"]), "500": len(porAE["500"])})
+	}
+	for _, tr := range porAE["37950444"] {
+		if tr.Motorista != "MARIO HENRIQUE" || tr.EstadoDestinatario != "SP" || tr.CidadeDestinatario == "" {
+			t.Errorf("nota %s da AE nova sem o detalhe: %+v", tr.Documento, tr)
+		}
+	}
+	// Na auditoria, com os valores; não conta como exclusão à mão.
+	es, _, _ := st.AuditLog(ctx, store.AuditFilter{Limit: 50})
+	n := 0
+	for _, e := range es {
+		if e.Acao == ops.AcaoCanceladaOpenTech && e.UsuarioNome == "OpenTech" && strings.Contains(e.Detalhe, "37950408") {
+			n++
+		}
+	}
+	m, _ := st.EdicoesManuais(ctx)
+	if n != 2 || m.Excluidos[domain.NormalizeDocumentKey("91609")] {
+		t.Errorf("auditoria: %d exclusão(ões) cancelada_opentech; nota marcada como excluída à mão: %v", n, m.Excluidos)
+	}
+	// A consulta seguinte: nada mais a excluir nem a criar.
+	r, err = Sincronizar(ctx, st, f, *h(20, 10, 40), false)
+	if err != nil || r.Excluidas != 0 || r.Novas != 0 {
+		t.Errorf("consulta seguinte: %v excluídas=%d novas=%d", err, r.Excluidas, r.Novas)
+	}
+}
+
+// Sem a lista das canceladas (erro da OpenTech), nada é excluído: só o aviso.
+func TestSincronizarCanceladasComErro(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, jun, []ops.Nota{{"autEmbarque": "37950408", "documento": "91609",
+		"situacao": "EM VIAGEM", "destinatario": "X", "previsaoInicio": texto(h(19, 21, 0))}}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	f := fonteSemCanceladas{&fonteFalsa{}}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ts, _ := st.Trips(ctx, jun); len(ts) != 1 || r.Excluidas != 0 || !strings.Contains(strings.Join(r.Avisos, "|"), "AEs canceladas: fora do ar") {
+		t.Errorf("linhas=%d excluídas=%d avisos=%v", len(ts), r.Excluidas, r.Avisos)
+	}
+}
+
+type fonteSemCanceladas struct{ *fonteFalsa }
+
+func (fonteSemCanceladas) AEsCanceladas(context.Context, time.Time, time.Time) ([]string, error) {
+	return nil, errors.New("fora do ar")
 }

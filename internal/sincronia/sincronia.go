@@ -24,6 +24,7 @@ import (
 // Fonte: a OpenTech (nos testes, um falso).
 type Fonte interface {
 	RelacaoAEs(ctx context.Context, desde, ate time.Time) ([]opentech.AEResumo, error)
+	AEsCanceladas(ctx context.Context, desde, ate time.Time) ([]string, error)
 	DetalheAE(ctx context.Context, ae string) (*opentech.AEDetalhe, error)
 	Entregas(ctx context.Context, desde, ate time.Time) ([]opentech.Entrega, error)
 	ChegadasSaidas(ctx context.Context, desde, ate time.Time, placa string) ([]opentech.ChegadaSaida, error)
@@ -46,11 +47,13 @@ const (
 
 // Resultado de uma sincronização.
 type Resultado struct {
-	AEs        int // AEs da OpenTech no período
-	Detalhadas int // AEs novas consultadas uma a uma
-	Placas     int // cavalos consultados para chegada e saída
-	Novas      int // notas que entraram no painel
-	Alteradas  int // notas existentes com alguma coluna mudada
+	AEs        int            // AEs da OpenTech no período
+	Detalhadas int            // AEs novas consultadas uma a uma
+	Placas     int            // cavalos consultados para chegada e saída
+	Novas      int            // notas que entraram no painel
+	Alteradas  int            // notas existentes com alguma coluna mudada
+	Excluidas  int            // linhas de AEs canceladas na OpenTech que saíram do painel
+	Canceladas map[string]int // as AEs canceladas que tinham linhas no painel e quantas saíram
 	Meses      []store.Comp
 	Avisos     []string // o que falhou sem impedir o resto
 }
@@ -61,6 +64,9 @@ func (r *Resultado) Texto() string {
 		return ""
 	}
 	s := fmt.Sprintf("Painel: %d nota(s) nova(s), %d atualizada(s)", r.Novas, r.Alteradas)
+	if r.Excluidas > 0 {
+		s += fmt.Sprintf(", %d excluída(s) de AE cancelada", r.Excluidas)
+	}
 	if len(r.Avisos) > 0 {
 		s += fmt.Sprintf(" (%d aviso(s))", len(r.Avisos))
 	}
@@ -114,6 +120,25 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 	restantes, err := f.DistanciasRestantes(ctx)
 	if err != nil {
 		r.Avisos = append(r.Avisos, "distâncias restantes: "+err.Error())
+	}
+
+	// AE cancelada na OpenTech sai do painel ANTES de ler o que ele tem: a
+	// AE que a substitui (o mesmo veículo e as mesmas notas) entra como nova,
+	// com o detalhe (cidade, UF, motorista). Sem a lista, nada é excluído.
+	canceladas, err := f.AEsCanceladas(ctx, desde, ate)
+	if err != nil {
+		r.Avisos = append(r.Avisos, "AEs canceladas: "+err.Error())
+	} else if len(canceladas) > 0 {
+		saidas, err := ops.ExcluirAEsCanceladas(ctx, st, store.Actor{Nome: "OpenTech"}, canceladas)
+		if err != nil {
+			return nil, fmt.Errorf("excluir AEs canceladas: %w", err)
+		}
+		for _, n := range saidas {
+			r.Excluidas += n
+		}
+		if len(saidas) > 0 {
+			r.Canceladas = saidas
+		}
 	}
 
 	// O que o painel já tem, desde o mês antes do período (a nota da AE

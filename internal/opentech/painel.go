@@ -57,6 +57,26 @@ func (c *Cliente) RelacaoAEs(ctx context.Context, desde, ate time.Time) ([]AERes
 	return out, nil
 }
 
+// AEsCanceladas: as AEs canceladas com a previsão de início no período
+// (a mesma relação, só com flCancelada; uns 2 s). A sincronização tira do
+// painel as notas delas: a AE que substitui a cancelada traz as mesmas notas.
+func (c *Cliente) AEsCanceladas(ctx context.Context, desde, ate time.Time) ([]string, error) {
+	ls, err := c.consultar(ctx, "sgrRelRelacaoAutorizacaoEmbarqueV2", Param{"nrAE", 0}, Param{"cdCidadeOrigem", 0}, Param{"cdCidadeDestino", 0},
+		Param{"cdMot1", 0}, Param{"cdCavalo", 0}, Param{"cdCarreta1", 0}, Param{"cdCarreta2", 0},
+		Param{"flAndamento", false}, Param{"flAguardandoIni", false}, Param{"flConcluida", false}, Param{"flCancelada", true},
+		Param{"dtPrevInicio", desde}, Param{"dtPrevFim", ate}, Param{"flVinculo", ""})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range ls {
+		if ae := aeDe(l["NRAE"]); ae != "" && strings.Contains(strings.ToUpper(l["SITUACAO"]), "CANCEL") {
+			out = append(out, ae)
+		}
+	}
+	return out, nil
+}
+
 // DocumentoAE: um documento da AE (sgrRetornaAEV3, tabela sgrDocumentos).
 type DocumentoAE struct {
 	Numero       string // NRDOC, como o cliente informou ("202885 E 90444")

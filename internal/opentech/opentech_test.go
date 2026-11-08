@@ -123,6 +123,13 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				`<sgrTB><CDVIAG>37794393</CDVIAG><NRPLACACAVALO>ABC1D23   </NRPLACACAVALO><DTPOS>2026-10-29T09:00:00-03:00</DTPOS><VLLAT>-23.5</VLLAT><VLLONG>-47.4</VLLONG><VLVELOCIDADE>0</VLVELOCIDADE></sgrTB>`, "", ""))
 	case "sgrRelRelacaoAutorizacaoEmbarqueV2":
 		// Relatório das AEs (tabela sgrTB), como a OpenTech devolve com flAndamento.
+		if ps["flCancelada"] == "true" && ps["flAndamento"] == "false" {
+			// Só as canceladas (AEsCanceladas), com uma linha sem AE e uma que não diz cancelada.
+			io.WriteString(w, resposta(metodo, `<sgrTB><NRAE>37950408</NRAE><NRPLACACAVALO>QCR9J05   </NRPLACACAVALO><SITUACAO>CANCELADA</SITUACAO></sgrTB>`+
+				`<sgrTB><NRAE>37618703</NRAE><SITUACAO>CANCELADA</SITUACAO></sgrTB><sgrTB><NRAE>0</NRAE><SITUACAO>CANCELADA</SITUACAO></sgrTB>`+
+				`<sgrTB><NRAE>37705219</NRAE><SITUACAO>EM ANDAMENTO</SITUACAO></sgrTB>`, "", ""))
+			return
+		}
 		if ps["flAndamento"] != "true" {
 			io.WriteString(w, resposta(metodo, "", "Não existem Autorizações para o período informado!", ""))
 			return
@@ -355,6 +362,25 @@ func TestAEsEmAndamento(t *testing.T) {
 	p := f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"]
 	if p["flAndamento"] != "true" || p["flAguardandoIni"] != "false" || p["flConcluida"] != "false" || p["flCancelada"] != "false" ||
 		p["nrAE"] != "0" || p["cdCavalo"] != "0" || p["dtPrevInicio"] == "" || p["dtPrevInicio"] >= p["dtPrevFim"] || p["cdcliente"] != "4321" {
+		t.Errorf("parâmetros: %v", p)
+	}
+}
+
+// As AEs canceladas do período, numa chamada da mesma relação só com o
+// filtro de canceladas.
+func TestAEsCanceladas(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	desde, ate := time.Date(2026, 10, 1, 0, 0, 0, 0, domain.Loc), time.Date(2027, 1, 7, 0, 0, 0, 0, domain.Loc)
+	aes, err := c.AEsCanceladas(context.Background(), desde, ate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(aes, ",") != "37950408,37618703" {
+		t.Errorf("canceladas: %v", aes)
+	}
+	p := f.params["sgrRelRelacaoAutorizacaoEmbarqueV2"]
+	if p["flCancelada"] != "true" || p["flAndamento"] != "false" || p["flAguardandoIni"] != "false" || p["flConcluida"] != "false" ||
+		p["dtPrevInicio"] != "2026-10-01T00:00:00" || p["dtPrevFim"] != "2027-01-07T00:00:00" {
 		t.Errorf("parâmetros: %v", p)
 	}
 }

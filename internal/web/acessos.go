@@ -77,7 +77,7 @@ func telaDaAuditoria(acao string) string {
 		return "Painel · Calculadora"
 	case "importar_csv":
 		return "Painel · Importar CSV" // registros de antes da sincronização com a OpenTech
-	case "sincronizar_opentech":
+	case "sincronizar_opentech", "cancelada_opentech":
 		return "Painel · OpenTech"
 	case "importar_danfe":
 		return "Painel · Importar DANFE"
@@ -114,6 +114,8 @@ func descricaoAuditoria(e store.AuditEntry) string {
 		partes = append(partes, "linha incluída")
 	case "excluir_tabela":
 		partes = append(partes, "linha excluída")
+	case "cancelada_opentech":
+		partes = append(partes, "linha excluída: AE cancelada na OpenTech")
 	}
 	if e.Campo != "" && e.Acao != "usuario" && e.Acao != "parametro" {
 		partes = append(partes, domain.RotuloCampo(e.Campo))

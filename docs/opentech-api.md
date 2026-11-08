@@ -102,6 +102,7 @@ Suporte: integracao@opentechgr.com.br · (47) 2101-6120.
   9 já estavam concluídas (8) ou canceladas (1) na OpenTech. A lista de cada consulta fica gravada no rastreio.db
   (tabela `andamento`, trocada inteira; com erro da OpenTech, fica a anterior): o Mapa de Entregas mantém nos cards a
   viagem do mês anterior já entregue até ela sair dessa lista (concluída).
+- AEs canceladas (08/11/2026): o mesmo `sgrRelRelacaoAutorizacaoEmbarqueV2` só com `flCancelada = true` (os outros filtros false, a previsão de início no período) devolve só as canceladas, SITUACAO "CANCELADA": 13 AEs de 01/10 a 07/01, em 2 s. A sincronização tira do painel as linhas delas antes de ler o painel (a AE que substitui a cancelada vem com as mesmas notas, o mesmo veículo e motorista).
 - Desvio de rota (01/11/2026): nenhum método diz se o veículo está fora da rota agora. O `sgrRelNaoConformidades`
   (tabela `sgrTbNConf`: CDVIAG, DTNCONF, CDTPNCONF, DSTIPONCONF, DSDESC, MMNCONF, NRPLACAVEIC) traz o que a central de
   rastreamento registrou: em 60 dias, 1.351 não conformidades das nossas viagens, 192 de desvio de rota em 126 AEs — tipo
