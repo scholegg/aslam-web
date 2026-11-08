@@ -47,7 +47,7 @@ type linhaCampo struct {
 	Key, Rotulo, Letra string
 	Valor, Orig        string // o que vai no campo e o que a janela mostrou ao abrir
 	Dica, Mascara      string
-	Opcoes             []string // lista fechada (unidade emitente)
+	Opcoes             []string // lista fechada (Situação tempo entrega/tratativa)
 	Pode               bool
 	Motivo             string // por que não se edita
 	Erro               string
@@ -123,6 +123,9 @@ func (s *Server) montarLinha(t *domain.Trip, notas []store.Nota, u *store.User, 
 					c.Motivo = "Edita quem tem Edição em Dados completos."
 				}
 			}
+			if key == "situacaoTempoEntregaTratativa" {
+				c.Opcoes = ops.SituacoesTempoNaLinha
+			}
 			c.Erro = erros[key]
 			ls.Campos = append(ls.Campos, c)
 		}
@@ -142,7 +145,8 @@ func (s *Server) montarLinha(t *domain.Trip, notas []store.Nota, u *store.User, 
 			}
 			switch k {
 			case ops.NotaUnidade:
-				c.Opcoes = domain.UnidadesEmitentes
+				// Só leitura: vem da DANFE (Dados Fiscais corrige).
+				c.Pode, c.Motivo = false, ops.MsgUnidadeNaLinha
 			case ops.NotaPeso:
 				c.Dica = "kg, ex.: 1234,567"
 			case ops.NotaAutorizacao:
@@ -150,7 +154,7 @@ func (s *Server) montarLinha(t *domain.Trip, notas []store.Nota, u *store.User, 
 			case ops.NotaCteFrete:
 				c.Dica = "número do CT-e"
 			}
-			if !podeNotas {
+			if !podeNotas && c.Motivo == "" {
 				c.Motivo = "Edita quem tem Edição em Dados Fiscais."
 			}
 			c.Erro = erros[nome]

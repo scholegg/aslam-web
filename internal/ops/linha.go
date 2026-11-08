@@ -23,6 +23,27 @@ const AcaoEditarLinha = "editar_linha"
 // EditavelNaLinha: campos que a janela edita além dos de Dados completos.
 var EditavelNaLinha = map[string]bool{"previsaoInicio": true}
 
+// SituacoesTempoNaLinha: a lista da Situação tempo entrega/tratativa na
+// janela (como a sincronização com a OpenTech grava). Outro valor que a
+// linha já tenha (ADIANTADA, vazio) fica como está, se não for trocado.
+var SituacoesTempoNaLinha = []string{"NO PRAZO", "ATRASADA", "POSSÍVEL ATRASO"}
+
+// situacaoTempoDaLista: o valor da lista, como gravado (sem acento e em
+// minúsculas também vale); ok false fora da lista.
+func situacaoTempoDaLista(v string) (string, bool) {
+	n := domain.NormalizeStatus(v)
+	for _, s := range SituacoesTempoNaLinha {
+		if domain.NormalizeStatus(s) == n {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+// MsgUnidadeNaLinha: a Unidade emitente vem da DANFE e não se edita na
+// janela da linha (Administração → Dados Fiscais corrige).
+const MsgUnidadeNaLinha = "A Unidade emitente vem da DANFE e não se edita aqui."
+
 // ComBotaoNaLinha: campos que já têm botão na linha do painel (Observações,
 // Devolução e Descarga): ficam fora da janela.
 var ComBotaoNaLinha = map[string]bool{"observacoes": true, "casoDevolucao": true, "obsDevolucao": true, "gastosDescargas": true, "motivoDescarga": true}
@@ -112,6 +133,14 @@ func GravarLinha(ctx context.Context, s *store.Store, actor store.Actor, g Linha
 					f.Header, t.AtualizadoPor, t.AtualizadoEm.In(domain.Loc).Format("15:04"), atual)})
 				continue
 			}
+			if f.Key == "situacaoTempoEntregaTratativa" {
+				s, ok := situacaoTempoDaLista(ed.Valor)
+				if !ok {
+					erros = append(erros, TabelaErro{Campo: ed.Campo, Msg: "Escolha " + strings.Join(SituacoesTempoNaLinha, ", ") + "."})
+					continue
+				}
+				ed.Valor = s
+			}
 			v, err := valorCelula(f, ed.Valor)
 			if err != nil {
 				erros = append(erros, TabelaErro{Campo: ed.Campo, Msg: err.Error()})
@@ -149,6 +178,10 @@ func GravarLinha(ctx context.Context, s *store.Store, actor store.Actor, g Linha
 			}
 			if !g.PodeNotas {
 				erros = append(erros, TabelaErro{ID: ed.ID, Campo: ed.Campo, Msg: "Você não tem Edição em Dados Fiscais para alterar as notas."})
+				continue
+			}
+			if ed.Campo == NotaUnidade {
+				erros = append(erros, TabelaErro{ID: ed.ID, Campo: ed.Campo, Msg: MsgUnidadeNaLinha})
 				continue
 			}
 			a := alts[ed.ID]

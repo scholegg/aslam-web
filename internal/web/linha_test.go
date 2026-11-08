@@ -45,14 +45,52 @@ func TestJanelaLinha(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := a.req(&fis, "GET", rota, "", nil).Body.String()
-	if !strings.Contains(b, `data-modal="linhaOverlay"`) || strings.Contains(b, `name="v_motorista"`) || !strings.Contains(b, `name="v_nota_`+strconv.FormatInt(nota.ID, 10)+`_unidade"`) ||
+	if !strings.Contains(b, `data-modal="linhaOverlay"`) || strings.Contains(b, `name="v_motorista"`) || !strings.Contains(b, `name="v_nota_`+strconv.FormatInt(nota.ID, 10)+`_peso"`) ||
 		!strings.Contains(b, `name="v_valorDifDescarga"`) {
 		t.Errorf("janela de quem só edita Dados Fiscais: %s", b)
+	}
+	// Unidade emitente: só leitura, sem lista, para todos (vem da DANFE).
+	for _, u := range []sessaoTeste{fis, a.usuario("adm2", "senha-de-teste-1", store.PerfilAdmin)} {
+		b := a.req(&u, "GET", rota, "", nil).Body.String()
+		if strings.Contains(b, `_unidade"`) || strings.Contains(b, ">Matupá</option>") || !strings.Contains(b, `title="A Unidade emitente vem da DANFE e não se edita aqui."`) {
+			t.Errorf("unidade emitente editável na janela: %s", b)
+		}
 	}
 	// Administrador: tudo, com a Previsão de Início editável e o Início da
 	// Viagem só para leitura; o seletor das consultas no rodapé (sem a
 	// consulta ligada neste teste, não).
 	adm := a.usuario("adm", "senha-de-teste-1", store.PerfilAdmin)
+	b = a.req(&adm, "GET", rota, "", nil).Body.String()
+	// Situação tempo entrega/tratativa: a lista; a linha sem valor mostra o
+	// vazio selecionado (fica como está se ninguém escolher).
+	lista := func(b string) string {
+		i := strings.Index(b, `name="v_situacaoTempoEntregaTratativa"`)
+		if i < 0 {
+			t.Fatalf("sem a lista da Situação tempo: %s", b)
+		}
+		return b[i : i+strings.Index(b[i:], "</select>")]
+	}
+	if l := lista(b); !strings.Contains(l, `<option value="" selected>—</option>`) || !strings.Contains(l, `<option value="NO PRAZO">`) ||
+		!strings.Contains(l, `<option value="ATRASADA">`) || !strings.Contains(l, `<option value="POSSÍVEL ATRASO">`) || strings.Count(l, "<option") != 4 {
+		t.Errorf("lista da Situação tempo (vazia): %s", l)
+	}
+	// Valor fora da lista (ADIANTADA): continua selecionado, marcado, sem o vazio.
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		antes, err := tx.TripForUpdate(tr.ID)
+		if err != nil {
+			return err
+		}
+		d := antes.Clone()
+		d.SituacaoTempoEntregaTratativa = "ADIANTADA"
+		_, err = tx.UpdateTrip(antes, d, "teste")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if l := lista(a.req(&adm, "GET", rota, "", nil).Body.String()); !strings.Contains(l, `<option value="ADIANTADA" selected>ADIANTADA (fora da lista)</option>`) ||
+		strings.Contains(l, `value=""`) || strings.Count(l, "<option") != 4 {
+		t.Errorf("lista da Situação tempo (ADIANTADA): %s", l)
+	}
 	b = a.req(&adm, "GET", rota, "", nil).Body.String()
 	if !strings.Contains(b, `name="v_motorista" class="edit-input" value="JOAO"`) || !strings.Contains(b, `name="v_previsaoInicio"`) ||
 		strings.Contains(b, `name="v_inicioViagem"`) || !strings.Contains(b, `data-mascara="datahora"`) || strings.Contains(b, "otp-slot") ||

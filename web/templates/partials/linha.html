@@ -42,7 +42,7 @@
     <input type="hidden" name="o_{{$c.Key}}" value="{{$c.Orig}}">
     {{if $c.Opcoes}}
     <select name="v_{{$c.Key}}" class="edit-input">
-        <option value="">—</option>
+        {{if not $c.Valor}}<option value="" selected>—</option>{{end}}
         {{range $c.Opcoes}}<option value="{{.}}"{{if eq . $c.Valor}} selected{{end}}>{{.}}</option>{{end}}
         {{if and $c.Valor (not (contains $c.Opcoes $c.Valor))}}<option value="{{$c.Valor}}" selected>{{$c.Valor}} (fora da lista)</option>{{end}}
     </select>

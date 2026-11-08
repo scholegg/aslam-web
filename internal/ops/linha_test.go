@@ -65,11 +65,22 @@ func TestGravarLinha(t *testing.T) {
 		t.Fatalf("permissões e campos travados: %v", err)
 	}
 
-	// Tudo: motorista, observações, a nota 101 e a Previsão de Início em
-	// novembro (a linha vai para o mês dela).
+	// A Unidade emitente não se edita na janela (vem da DANFE); a Situação
+	// tempo só com um valor da lista.
+	_, err = GravarLinha(ctx, s, actor, LinhaGravacao{ID: trip.ID, PodeCampos: true, PodeNotas: true,
+		Campos: []TabelaEdicao{ed("situacaoTempoEntregaTratativa", "ADIANTADA")},
+		Notas:  []TabelaEdicao{{ID: n101.ID, Campo: NotaUnidade, Valor: "sinop", Orig: ""}}})
+	if !errors.As(err, &erros) || len(erros) != 2 || !strings.Contains(erros[0].Msg, "Escolha NO PRAZO, ATRASADA, POSSÍVEL ATRASO") || erros[1].Msg != MsgUnidadeNaLinha {
+		t.Fatalf("unidade e situação tempo fora da lista: %v", err)
+	}
+
+	// Tudo: motorista, observações, a Situação tempo (sem acento também
+	// vale), o peso da nota 101 e a Previsão de Início em novembro (a linha
+	// vai para o mês dela).
 	res, err := GravarLinha(ctx, s, actor, LinhaGravacao{ID: trip.ID, PodeCampos: true, PodeNotas: true,
-		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("comercial", "conferido"), ed("previsaoInicio", "02/11/2026 06:00:00")},
-		Notas:  []TabelaEdicao{{ID: n101.ID, Campo: NotaUnidade, Valor: "sinop", Orig: ""}, {ID: n101.ID, Campo: NotaPeso, Valor: "1234,5", Orig: ""}}})
+		Campos: []TabelaEdicao{ed("motorista", "MARIA"), ed("comercial", "conferido"), ed("previsaoInicio", "02/11/2026 06:00:00"),
+			ed("situacaoTempoEntregaTratativa", "possivel atraso")},
+		Notas: []TabelaEdicao{{ID: n101.ID, Campo: NotaPeso, Valor: "1234,5", Orig: ""}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,11 +88,11 @@ func TestGravarLinha(t *testing.T) {
 		t.Errorf("resultado: %+v %q", res, res.Mensagem())
 	}
 	depois, _ := s.Trip(ctx, trip.ID)
-	if depois.Motorista != "MARIA" || depois.Comercial != "conferido" || depois.Mes != 11 || depois.PrevisaoInicio == nil || depois.PrevisaoInicio.Day() != 2 {
+	if depois.Motorista != "MARIA" || depois.Comercial != "conferido" || depois.Mes != 11 || depois.SituacaoTempoEntregaTratativa != "POSSÍVEL ATRASO" || depois.PrevisaoInicio == nil || depois.PrevisaoInicio.Day() != 2 {
 		t.Errorf("linha gravada: %+v", depois)
 	}
 	ns, _ = s.NotasDe(ctx, []int64{trip.ID})
-	if n := ns[trip.ID][0]; n.Unidade != "Sinop" || n.Peso == nil || *n.Peso != 1234.5 || n.AlteradoPor != "Ana" {
+	if n := ns[trip.ID][0]; n.Unidade != "" || n.Peso == nil || *n.Peso != 1234.5 || n.AlteradoPor != "Ana" {
 		t.Errorf("nota gravada: %+v", n)
 	}
 	if trips, _ := s.Trips(ctx, out); len(trips) != 0 {
