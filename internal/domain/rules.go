@@ -2,6 +2,7 @@ package domain
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -299,6 +300,41 @@ func GroupKey(t *Trip) string {
 		return "AE|" + ae
 	}
 	return "DOC|" + strconv.FormatInt(t.ID, 10) + "|" + strconv.FormatInt(t.Ordem, 10) + "|" + t.Documento
+}
+
+// OrdemDeEntrega devolve os documentos com as entregas de cada viagem (AE)
+// juntas e em ordem de Previsão de Entrega: a viagem fica no lugar da sua
+// primeira linha, a linha sem previsão vai para o fim da viagem e, na mesma
+// previsão, vale a ordem da competência. A lista recebida não muda.
+func OrdemDeEntrega(trips []*Trip) []*Trip {
+	pos := map[string]int{}
+	var grupos [][]*Trip
+	for _, t := range trips {
+		k := GroupKey(t)
+		i, ok := pos[k]
+		if !ok {
+			i = len(grupos)
+			pos[k] = i
+			grupos = append(grupos, nil)
+		}
+		grupos[i] = append(grupos[i], t)
+	}
+	out := make([]*Trip, 0, len(trips))
+	for _, g := range grupos {
+		sort.SliceStable(g, func(i, j int) bool { return entregaAntes(g[i], g[j]) })
+		out = append(out, g...)
+	}
+	return out
+}
+
+func entregaAntes(a, b *Trip) bool {
+	switch {
+	case a.PrevisaoEntrega == nil:
+		return false
+	case b.PrevisaoEntrega == nil:
+		return true
+	}
+	return a.PrevisaoEntrega.Before(*b.PrevisaoEntrega)
 }
 
 // AeGroup é uma viagem (AE) com seus documentos na ordem da competência.

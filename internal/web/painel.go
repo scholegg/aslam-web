@@ -242,7 +242,7 @@ func (s *Server) buildPainel(ctx context.Context, st painelState) (*painelView, 
 
 	q := parseSearch(st.Query)
 	var filtered []*domain.Trip
-	for _, t := range trips {
+	for _, t := range domain.OrdemDeEntrega(trips) {
 		if !domain.MatchesFilter(t, st.Filter, idx) {
 			continue
 		}
