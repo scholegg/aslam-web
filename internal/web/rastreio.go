@@ -86,6 +86,12 @@ func (s *Server) AvisarRastreio(r rastreio.Resumo) {
 	if r.Painel != "" {
 		a.Texto += " " + r.Painel
 	}
+	if r.Tentativa > 0 {
+		a.Titulo += " · " + strconv.Itoa(r.Tentativa) + "ª nova tentativa"
+	}
+	if !r.NovaTentativa.IsZero() {
+		a.Texto += " Nova tentativa às " + r.NovaTentativa.In(domain.Loc).Format("15:04") + "."
+	}
 	if a.ID == 0 {
 		a.ID = r.Em.Unix()
 	}

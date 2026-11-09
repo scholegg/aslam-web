@@ -279,7 +279,8 @@ func cmdServe(args []string) error {
 		if x := rastreio.TextoExtras(col.Extras()); x != "" {
 			extra = " e às " + x
 		}
-		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s%s (horário de %s)", col.Intervalo(), col.Janela(), extra, domain.Loc)
+		logger.Printf("rastreio: consulta à OpenTech a cada %v, das %s%s (horário de %s); a que falhar, de novo em %v, até %d vezes",
+			col.Intervalo(), col.Janela(), extra, domain.Loc, rastreio.EsperaNovaTentativa, rastreio.MaxNovasTentativas)
 	}
 	if !*secure {
 		logger.Printf("ATENÇÃO: cookie sem a flag Secure (-cookie-seguro=false). Use só em teste local.")

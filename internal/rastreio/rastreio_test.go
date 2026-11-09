@@ -651,3 +651,137 @@ func TestColetorLocais(t *testing.T) {
 		t.Errorf("com erro, o texto anterior se perdeu: %+v %v", ls, err)
 	}
 }
+
+// Nova tentativa: a consulta que falhou roda de novo 5 minutos depois e,
+// falhando outra vez, mais uma; depois, só no horário da grade. Falha é a
+// consulta que não terminou, o painel não atualizado ou mais da metade das
+// AEs com erro; avisos soltos não contam.
+func TestNovaTentativa(t *testing.T) {
+	for _, x := range []struct {
+		nome string
+		r    *Resumo
+		err  error
+		quer bool
+	}{
+		{"terminou bem", &Resumo{AEs: 70, Erros: 1, Painel: "Painel: 0 nota(s) nova(s), 6 atualizada(s) (5 aviso(s))."}, nil, false},
+		{"não terminou", nil, errors.New("viagens do painel: banco"), true},
+		{"OpenTech fora do ar", &Resumo{AEs: 126, Erros: 126}, errors.New("viagens em andamento: ExecuteReader"), true},
+		{"painel não atualizado", &Resumo{AEs: 68, Erros: 1, ErroPainel: "relação de AEs: ExecuteReader requires an open and available Connection"}, nil, true},
+		{"mais da metade com erro", &Resumo{AEs: 83, Erros: 82}, nil, true},
+		{"metade com erro", &Resumo{AEs: 10, Erros: 5}, nil, false},
+		{"nenhuma AE aberta", &Resumo{}, nil, false},
+	} {
+		if got := Falhou(x.r, x.err); got != x.quer {
+			t.Errorf("%s: Falhou = %v", x.nome, got)
+		}
+	}
+
+	c := NovoColetor(nil, nil, nil, 40*time.Minute, t.Logf)
+	h := func(hora, min int) time.Time { return time.Date(2026, 11, 8, hora, min, 0, 0, domain.Loc) }
+	falha := &Resumo{AEs: 68, ErroPainel: "relação de AEs: ExecuteReader"}
+	bem := &Resumo{AEs: 70}
+	// A do horário (17:40) falha: nova tentativa às 17:45 (antes das 18:20).
+	ret := c.novaTentativa(falha, nil, 0, h(17, 40))
+	if !ret.Equal(h(17, 45)) {
+		t.Fatalf("1ª nova tentativa: %v", ret)
+	}
+	if prox, nova := c.planejar(h(17, 40), h(17, 41), ret); !nova || !prox.Equal(h(17, 45)) {
+		t.Errorf("planejar a 1ª: %v %v", prox, nova)
+	}
+	// A 1ª falha: a 2ª às 17:50; a 2ª falha: nenhuma mais, segue a grade (18:20).
+	if ret = c.novaTentativa(falha, nil, 1, h(17, 45)); !ret.Equal(h(17, 50)) {
+		t.Errorf("2ª nova tentativa: %v", ret)
+	}
+	if ret = c.novaTentativa(falha, nil, 2, h(17, 50)); !ret.IsZero() {
+		t.Errorf("3ª nova tentativa: %v", ret)
+	}
+	if prox, nova := c.planejar(h(17, 50), h(17, 51), time.Time{}); nova || !prox.Equal(h(18, 20)) {
+		t.Errorf("depois das duas: %v %v", prox, nova)
+	}
+	// Deu certo: nenhuma nova tentativa.
+	if ret = c.novaTentativa(bem, nil, 0, h(17, 40)); !ret.IsZero() {
+		t.Errorf("deu certo e marcou nova tentativa: %v", ret)
+	}
+	if ret = c.novaTentativa(bem, nil, 1, h(17, 45)); !ret.IsZero() {
+		t.Errorf("a 1ª deu certo e marcou outra: %v", ret)
+	}
+	// Fora da janela também: 19:00 → 19:05; 23:00 (extra) → 23:05, e a grade segue no dia seguinte.
+	if ret = c.novaTentativa(falha, nil, 0, h(19, 0)); !ret.Equal(h(19, 5)) {
+		t.Errorf("19:00: %v", ret)
+	}
+	if prox, nova := c.planejar(h(19, 0), h(19, 1), ret); !nova || !prox.Equal(h(19, 5)) {
+		t.Errorf("planejar 19:05: %v %v", prox, nova)
+	}
+	ret = c.novaTentativa(nil, errors.New("OpenTech"), 0, h(23, 0))
+	if prox, nova := c.planejar(h(23, 0), h(23, 1), ret); !nova || !prox.Equal(h(23, 5)) {
+		t.Errorf("planejar 23:05: %v %v", prox, nova)
+	}
+	if prox, nova := c.planejar(h(23, 10), h(23, 11), time.Time{}); nova || !prox.Equal(time.Date(2026, 11, 9, 5, 0, 0, 0, domain.Loc)) {
+		t.Errorf("depois das 23:10: %v %v", prox, nova)
+	}
+	// O horário da grade que vier antes da nova tentativa roda primeiro (e
+	// encerra as novas tentativas): intervalo curto.
+	curto := NovoColetor(nil, nil, nil, 3*time.Minute, t.Logf)
+	if prox, nova := curto.planejar(h(10, 0), h(10, 1), h(10, 5)); nova || !prox.Equal(h(10, 3)) {
+		t.Errorf("grade antes da nova tentativa: %v %v", prox, nova)
+	}
+}
+
+// O agendador de verdade: a consulta do horário falha (o painel não foi
+// atualizado), roda de novo depois da espera e, falhando outra vez, mais uma;
+// a terceira falha não marca outra. Se uma nova tentativa der certo, para ali.
+func TestNovaTentativaNoAgendador(t *testing.T) {
+	for _, x := range []struct {
+		nome    string
+		falhas  int // consultas seguidas que falham antes de dar certo
+		rodadas int // consultas esperadas
+	}{
+		{"dá certo na 2ª nova tentativa", 2, 3},
+		{"falha nas três", 9, 3},
+		{"dá certo na 1ª", 0, 1},
+	} {
+		t.Run(x.nome, func(t *testing.T) {
+			b := abrir(t)
+			f := &fonteFalsa{desde: map[string]time.Time{}, andamento: map[string]bool{}}
+			c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return nil, nil }, 40*time.Minute, t.Logf)
+			c.ComJanela(Janela{Inicio: 0, Fim: 23*time.Hour + 59*time.Minute}).ComExtras(nil)
+			c.esperaInicio, c.esperaNova = 10*time.Millisecond, 50*time.Millisecond
+			agora := time.Date(2026, 11, 8, 12, 0, 0, 0, domain.Loc)
+			c.agora = func() time.Time { return agora } // o relógio parado: a grade só volta às 12:40
+			n := 0
+			c.AntesDeLer(func(context.Context) (ResumoPainel, error) {
+				n++
+				if n <= x.falhas {
+					return ResumoPainel{}, errors.New("relação de AEs: ExecuteReader requires an open and available Connection")
+				}
+				return ResumoPainel{Texto: "Painel: 0 nota(s) nova(s), 0 atualizada(s)."}, nil
+			})
+			feitas := make(chan Resumo, 10)
+			c.AoTerminar(func(r Resumo) { feitas <- r })
+			ctx, parar := context.WithCancel(context.Background())
+			defer parar()
+			c.Iniciar(ctx)
+			var rs []Resumo
+			for len(rs) < x.rodadas {
+				select {
+				case r := <-feitas:
+					rs = append(rs, r)
+				case <-time.After(5 * time.Second):
+					t.Fatalf("só %d consulta(s): %+v", len(rs), rs)
+				}
+			}
+			select {
+			case r := <-feitas:
+				t.Fatalf("consulta a mais: %+v", r)
+			case <-time.After(300 * time.Millisecond):
+			}
+			for i, r := range rs {
+				falhou := i < x.falhas
+				marcou := falhou && i < MaxNovasTentativas
+				if r.Tentativa != i || (r.ErroPainel != "") != falhou || r.NovaTentativa.IsZero() == marcou {
+					t.Errorf("consulta %d: tentativa=%d erroPainel=%q nova=%v", i, r.Tentativa, r.ErroPainel, r.NovaTentativa)
+				}
+			}
+		})
+	}
+}

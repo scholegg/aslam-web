@@ -236,6 +236,18 @@ func TestAvisoRastreio(t *testing.T) {
 	if got := strings.Join(espera(la, 3*time.Second), "\n"); !strings.Contains(got, "A consulta à OpenTech falhou: OpenTech sgrLogin") {
 		t.Errorf("aviso de falha: %q", got)
 	}
+
+	// Falhou com nova tentativa marcada: o horário dela no aviso; e a nova
+	// tentativa diz qual é no título.
+	nova := time.Date(2026, 11, 8, 23, 5, 0, 0, domain.Loc)
+	a.srv.AvisarRastreio(rastreio.Resumo{Em: em, Falha: "relação de AEs: ExecuteReader", NovaTentativa: nova})
+	if got := strings.Join(espera(la, 3*time.Second), "\n"); !strings.Contains(got, "Nova tentativa às 23:05.") {
+		t.Errorf("aviso com nova tentativa: %q", got)
+	}
+	a.srv.AvisarRastreio(rastreio.Resumo{Consulta: 8, Em: nova, AEs: 3, Tentativa: 1, Painel: "Painel: 1 nota(s) nova(s), 0 atualizada(s)."})
+	if got := strings.Join(espera(la, 3*time.Second), "\n"); !strings.Contains(got, "1ª nova tentativa") || strings.Contains(got, "Nova tentativa às") {
+		t.Errorf("aviso da nova tentativa: %q", got)
+	}
 }
 
 // Quem recebe o fim de cada consulta (os sinos e a recarga do mapa): quem

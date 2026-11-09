@@ -120,6 +120,9 @@ type Coletor struct {
 	antes      func(context.Context) (ResumoPainel, error)
 	mu         sync.Mutex // uma consulta por vez
 
+	esperaNova   time.Duration // espera até a nova tentativa da consulta que falhou
+	esperaInicio time.Duration // a primeira consulta espera o servidor subir
+
 	pmu      sync.Mutex         // a pausa
 	cancelar context.CancelFunc // a consulta agendada em andamento (a pausa a interrompe)
 	acordar  chan struct{}      // retomada com consulta pendente: roda na hora
@@ -131,7 +134,47 @@ func NovoColetor(b *Banco, fonte Fonte, aes func(context.Context) ([]AE, error),
 		intervalo = IntervaloPadrao
 	}
 	return &Coletor{b: b, fonte: fonte, aes: aes, intervalo: intervalo, janela: JanelaPadrao, extras: ExtrasPadrao, logf: logf, agora: domain.Now,
-		acordar: make(chan struct{}, 1)}
+		esperaNova: EsperaNovaTentativa, esperaInicio: time.Minute, acordar: make(chan struct{}, 1)}
+}
+
+// Nova tentativa: a consulta agendada que falhou roda de novo 5 minutos
+// depois; falhando de novo, mais uma vez, 5 minutos depois. Depois disso, só
+// no próximo horário da grade. Vale também fora da janela (19:05, 23:05).
+const (
+	EsperaNovaTentativa = 5 * time.Minute
+	MaxNovasTentativas  = 2
+)
+
+// Falhou: a consulta não serviu e vale uma nova tentativa. Falha é a
+// consulta que não terminou, o painel que não foi atualizado (a
+// sincronização com a OpenTech falhou) ou a leitura das posições com erro
+// em mais da metade das AEs. Avisos soltos (a chegada de uma placa que não
+// respondeu) não contam.
+func Falhou(r *Resumo, err error) bool {
+	if err != nil || r == nil {
+		return true
+	}
+	return r.ErroPainel != "" || (r.AEs > 0 && r.Erros*2 > r.AEs)
+}
+
+// planejar: quando roda a próxima consulta e se ela é a nova tentativa
+// marcada (retentar). O horário da grade que vier antes dela roda primeiro
+// e encerra as novas tentativas.
+func (c *Coletor) planejar(ult, agora, retentar time.Time) (time.Time, bool) {
+	prox := c.Proxima(ult, agora)
+	if !retentar.IsZero() && !prox.Before(retentar) {
+		return retentar, true
+	}
+	return prox, false
+}
+
+// novaTentativa: quando roda a nova tentativa depois da consulta que acabou
+// em fim (vez: 0 a do horário, 1 e 2 as novas tentativas); zero, nenhuma.
+func (c *Coletor) novaTentativa(r *Resumo, err error, vez int, fim time.Time) time.Time {
+	if !Falhou(r, err) || vez >= MaxNovasTentativas {
+		return time.Time{}
+	}
+	return fim.Add(c.esperaNova)
 }
 
 // ComJanela troca o horário do dia das consultas (o padrão é 05:00 às 19:00).
@@ -318,10 +361,13 @@ func (c *Coletor) terminarConsulta() {
 // Iniciar roda as consultas nos horários da grade, contando da última
 // gravada no banco (um reinício do servidor não repete nem pula horário).
 // Pausada, o horário passa e a consulta fica pendente; ao retomar, roda na
-// hora.
+// hora. A consulta que falhou tem até duas novas tentativas, de 5 em 5
+// minutos (novaTentativa).
 func (c *Coletor) Iniciar(ctx context.Context) {
 	go func() {
 		var tentativa time.Time // a última, mesmo a que não chegou a gravar
+		var retentar time.Time  // a nova tentativa marcada (zero: nenhuma)
+		vezes := 0              // novas tentativas já feitas da consulta que falhou
 		for i := 0; ; i++ {
 			ult, err := c.b.UltimaConsulta(ctx)
 			if err != nil {
@@ -331,12 +377,13 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 				ult = tentativa
 			}
 			agora := c.agora()
-			espera := c.Proxima(ult, agora).Sub(agora)
+			prox, nova := c.planejar(ult, agora, retentar)
+			espera := prox.Sub(agora)
 			if p, err := c.b.LerPausa(ctx); err == nil && !p.Pausada && p.Pendente {
-				espera = 0 // retomada (antes de um reinício) com consulta pendente
+				espera, nova = 0, false // retomada (antes de um reinício) com consulta pendente
 			}
-			if i == 0 && espera < time.Minute {
-				espera = time.Minute // dá tempo ao servidor de subir
+			if i == 0 && espera < c.esperaInicio {
+				espera = c.esperaInicio // dá tempo ao servidor de subir
 			}
 			select {
 			case <-ctx.Done():
@@ -344,15 +391,22 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 			case <-time.After(espera):
 			case <-c.acordar:
 			}
+			vez := 0 // 0: a consulta do horário; 1 e 2: as novas tentativas
+			if nova {
+				vez = vezes + 1
+			}
+			retentar = time.Time{}
 			tentativa = c.agora()
 			cctx, ok := c.iniciarConsulta(ctx)
 			if !ok {
+				vezes = 0
 				continue // pausada: fica pendente
 			}
 			r, err := c.Consultar(cctx)
 			interrompida := cctx.Err() != nil && ctx.Err() == nil
 			c.terminarConsulta()
 			if interrompida {
+				vezes = 0
 				c.logf("rastreio: consulta interrompida pela pausa")
 				continue
 			}
@@ -362,6 +416,19 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 			case r.Erros > 0:
 				c.logf("rastreio: %d AE(s) lida(s), %d com erro (o primeiro: %s)", r.AEs, r.Erros, r.PrimeiroErro)
 			}
+			if ctx.Err() == nil {
+				retentar = c.novaTentativa(r, err, vez, c.agora())
+				switch {
+				case !retentar.IsZero():
+					vezes = vez
+					c.logf("rastreio: a consulta falhou; nova tentativa às %s (%d de %d)", retentar.In(domain.Loc).Format("15:04"), vez+1, MaxNovasTentativas)
+				case vez > 0 && Falhou(r, err):
+					vezes = 0
+					c.logf("rastreio: a %dª nova tentativa também falhou; a próxima consulta é no horário da grade", vez)
+				default:
+					vezes = 0
+				}
+			}
 			if c.aoTerminar != nil && ctx.Err() == nil {
 				if r == nil {
 					r = &Resumo{Em: tentativa}
@@ -369,6 +436,7 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 				if err != nil {
 					r.Falha = err.Error()
 				}
+				r.Tentativa, r.NovaTentativa = vez, retentar
 				c.aoTerminar(*r)
 			}
 		}
@@ -377,13 +445,16 @@ func (c *Coletor) Iniciar(ctx context.Context) {
 
 // Resumo de uma consulta.
 type Resumo struct {
-	Consulta     int64
-	Em           time.Time
-	AEs, Erros   int
-	PrimeiroErro string
-	Paradas      []string // AEs abertas com a Última posição no mesmo horário da consulta anterior
-	Painel       string   // resumo da sincronização do painel com a OpenTech
-	Falha        string   // a consulta não terminou (só no aviso)
+	Consulta      int64
+	Em            time.Time
+	AEs, Erros    int
+	PrimeiroErro  string
+	Paradas       []string  // AEs abertas com a Última posição no mesmo horário da consulta anterior
+	Painel        string    // resumo da sincronização do painel com a OpenTech
+	ErroPainel    string    // a sincronização do painel falhou (o painel não foi atualizado)
+	Falha         string    // a consulta não terminou (só no aviso)
+	Tentativa     int       // 0: a consulta do horário; 1 e 2: as novas tentativas (só no aviso)
+	NovaTentativa time.Time // a consulta falhou: quando roda a nova tentativa (só no aviso)
 }
 
 // Consultar faz uma consulta agora: a posição da frota e, para cada AE
@@ -416,7 +487,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 			return nil, err
 		}
 	}
-	res := &Resumo{Consulta: id, Em: inicio, Painel: painel.Texto}
+	res := &Resumo{Consulta: id, Em: inicio, Painel: painel.Texto, ErroPainel: erroPainel}
 	// As viagens em andamento na OpenTech (uma chamada): só elas são lidas.
 	// Sem a lista (erro da OpenTech), todas as do painel, como antes.
 	andamento, errAndamento := c.fonte.AEsEmAndamento(ctx)
