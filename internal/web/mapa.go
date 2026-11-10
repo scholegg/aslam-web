@@ -706,6 +706,7 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 	var alerta *domain.Trip
 	var inicio *time.Time
 	ufNoCliente, ufPendente := "", ""
+	docs := map[*domain.Trip]mapaDoc{}
 	for _, t := range g.Trips {
 		if mv.Carreta == "" {
 			mv.Carreta = strings.TrimSpace(t.PlacaCarreta)
@@ -733,13 +734,18 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 		case domain.IsInTrip(t):
 			d.Tone = "info"
 		}
-		mv.Docs = append(mv.Docs, d)
+		docs[t] = d
 		if uf != "" && ufNoCliente == "" && domain.IsUnloading(t) {
 			ufNoCliente = uf
 		}
 		if uf != "" && ufPendente == "" && !domain.IsDelivered(t) {
 			ufPendente = uf
 		}
+	}
+	// As entregas do balão em ordem de Previsão de Entrega, como no painel
+	// (a sem previsão por último).
+	for _, t := range domain.OrdemDeEntrega(g.Trips) {
+		mv.Docs = append(mv.Docs, docs[t])
 	}
 	mv.UFs = strings.Join(ufs, " ")
 	mv.Inicio = domain.FmtDate(inicio)

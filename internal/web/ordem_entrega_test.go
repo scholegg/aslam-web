@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +82,63 @@ func TestPainelOrdemDeEntrega(t *testing.T) {
 	}
 	if strings.Join(banco, ",") != "DOCA3,DOCASEM,DOCA1,DOCB1,DOCA2" {
 		t.Errorf("ordem do banco mudou: %v", banco)
+	}
+}
+
+// No balão da viagem no Mapa de Entregas (e no mapa da linha, Ctrl+Alt+Q),
+// as entregas também seguem a Previsão de Entrega, a sem previsão por último.
+func TestMapaOrdemDeEntrega(t *testing.T) {
+	noFimDeJunho(t)
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	c := store.Comp{Ano: 2026, Mes: 6}
+	dia := func(d, h int) *time.Time {
+		v := time.Date(2026, 6, d, h, 0, 0, 0, domain.Loc)
+		return &v
+	}
+	nota := func(ordem int64, doc string, prev *time.Time) *domain.Trip {
+		return &domain.Trip{Ano: 2026, Mes: 6, Ordem: ordem, CidadeOrigem: "SINOP", AutEmbarque: "37000001", Documento: doc,
+			Destinatario: "CLIENTE " + doc, EstadoDestinatario: "RJ", Situacao: "EM VIAGEM", SituacaoTempoEntregaTratativa: "NO PRAZO",
+			Motorista: "JOAO", PrevisaoEntrega: prev}
+	}
+	notas := []*domain.Trip{
+		nota(1, "DOCA3", dia(29, 10)),
+		nota(2, "DOCASEM", nil),
+		nota(3, "DOCA1", dia(27, 10)),
+		nota(4, "DOCA2", dia(27, 15)),
+	}
+	if err := a.st.Write(ctx, store.Actor{Nome: "t"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(c); err != nil {
+			return err
+		}
+		for _, n := range notas {
+			if err := tx.InsertTrip(n, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u := a.usuario("ver", "senha-de-teste-1", store.PerfilOperador)
+	if err := a.st.UpdateUser(ctx, store.Actor{Nome: "t"}, u.u.ID, "Ver", store.PerfilOperador, true, map[string]int{"painel": 1, "mapa": 1}); err != nil {
+		t.Fatal(err)
+	}
+	a.itensMapa(u, "mapa_mi", "mapa_me")
+	hx := map[string]string{"HX-Request": "true"}
+	for _, rota := range []string{"/mapa", "/viagens/" + strconv.FormatInt(notas[0].ID, 10) + "/mapa"} {
+		rec := a.req(&u, "GET", rota, "", hx)
+		b := rec.Body.String()
+		if rec.Code != 200 {
+			t.Fatalf("GET %s: %d", rota, rec.Code)
+		}
+		ant := -1
+		for _, d := range []string{"DOCA1", "DOCA2", "DOCA3", "DOCASEM"} {
+			i := strings.Index(b, ">"+d+"</td>")
+			if i < 0 || i < ant {
+				t.Fatalf("GET %s: a entrega %s fora da ordem do balão (%d, anterior %d)", rota, d, i, ant)
+			}
+			ant = i
+		}
 	}
 }
