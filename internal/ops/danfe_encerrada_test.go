@@ -124,3 +124,101 @@ func TestDanfeViagemEncerrada(t *testing.T) {
 		t.Errorf("nota refeita dentro da folga: %+v", r)
 	}
 }
+
+// A nota já gravada como de uma unidade não recebe a DANFE de mesmo nº de
+// outra unidade: a linha deixa de ser candidata (a nota vai para outra linha
+// que cite o nº, ou não é gravada, com o motivo). Com a mesma autorização é
+// a mesma DANFE, e a unidade gravada é corrigida.
+func TestDanfeOutroEmitente(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	actor := store.Actor{Nome: "teste"}
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	hora := func(h int) *time.Time {
+		v := time.Date(2026, 6, 10, h, 0, 0, 0, domain.Loc)
+		return &v
+	}
+	so := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 1, CidadeOrigem: "SINOP", Documento: "500"}
+	duasA := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 2, CidadeOrigem: "SINOP", Documento: "600", PlacaVeiculo: "AAA1B23"}
+	duasB := &domain.Trip{Ano: 2026, Mes: 6, Ordem: 3, CidadeOrigem: "SINOP", Documento: "600", PlacaVeiculo: "CCC1D23"}
+	gravar := func(tr *domain.Trip, unidade string, peso float64, aut *time.Time) {
+		t.Helper()
+		if err := s.Write(ctx, actor, func(tx *store.Tx) error {
+			ns, err := tx.NotasDaViagem(tr.ID)
+			if err != nil {
+				return err
+			}
+			d := ns[0]
+			d.Unidade, d.Peso, d.Autorizacao = unidade, domain.FloatPtr(peso), aut
+			return tx.AlterarNota(ns[0], d, "teste")
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Write(ctx, actor, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		for _, tr := range []*domain.Trip{so, duasA, duasB} {
+			if err := tx.InsertTrip(tr, "teste"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gravar(so, "Matupá", 70, hora(8))
+	gravar(duasA, "Matupá", 80, hora(8))
+	nota := func(num, unidade string, peso float64, prot *time.Time) *danfe.Record {
+		return &danfe.Record{Arquivo: num + ".pdf", NumeroNf: num, Chave: strings.Repeat("5", 30) + strings.Repeat("0", 14-len(num)) + num,
+			Unidade: unidade, PesoBruto: domain.FloatPtr(peso), Protocolo: prot, NroPedido: "P" + num, Placas: map[string]bool{}}
+	}
+	importar := func(notas ...*danfe.Record) *DanfeResult {
+		t.Helper()
+		res := novoResultado(1)
+		if err := s.Write(ctx, actor, func(tx *store.Tx) error {
+			_, err := aplicarNoPainel(tx, notas, res)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	daNota := func(tr *domain.Trip) store.Nota {
+		ns, _ := s.NotasDe(ctx, []int64{tr.ID})
+		return ns[tr.ID][0]
+	}
+
+	// Única linha com o nº, já de Matupá: a DANFE de Sinop não é gravada.
+	r := importar(nota("500", "Sinop", 999, hora(15)))
+	if len(r.NotasAmbiguas) != 1 || r.NotasAmbiguas[0].Tipo != "outro-emitente" || r.LinhasAtualizadas != 0 || len(r.DocumentosSemLinha) != 0 ||
+		!strings.Contains(r.NotasAmbiguas[0].Motivo, "gravada como de Matupá, e esta DANFE é de Sinop") {
+		t.Fatalf("outro emitente: %+v", r)
+	}
+	if msg, alerta := r.Message(); !alerta || !strings.Contains(msg, "já é de outra unidade emitente: NF 500") {
+		t.Errorf("aviso: %s", msg)
+	}
+	if n := daNota(so); n.Unidade != "Matupá" || *n.Peso != 70 {
+		t.Errorf("a nota de Matupá foi alterada: %+v", n)
+	}
+	// Duas linhas com o nº, uma já de Matupá: a de Sinop vai para a outra.
+	if r := importar(nota("600", "Sinop", 300, hora(15))); r.LinhasAtualizadas != 1 || len(r.NotasAmbiguas) != 0 {
+		t.Fatalf("duas linhas: %+v", r)
+	}
+	if a, b := daNota(duasA), daNota(duasB); a.Unidade != "Matupá" || *a.Peso != 80 || b.Unidade != "Sinop" || b.Peso == nil || *b.Peso != 300 {
+		t.Errorf("duas linhas: %+v / %+v", a, b)
+	}
+	// A DANFE da própria unidade continua entrando (reimportação com outro peso).
+	if r := importar(nota("500", "Matupá", 71, hora(8))); r.LinhasAtualizadas != 1 || len(r.NotasAmbiguas) != 0 {
+		t.Errorf("mesma unidade: %+v", r)
+	}
+	// Mesma autorização e unidade diferente: é a mesma DANFE; a unidade é corrigida.
+	if r := importar(nota("500", "Sinop", 71, hora(8))); r.LinhasAtualizadas != 1 || len(r.NotasAmbiguas) != 0 || daNota(so).Unidade != "Sinop" {
+		t.Errorf("mesma DANFE com a unidade corrigida: %+v / %+v", r, daNota(so))
+	}
+	// DANFE sem unidade lida: não há o que comparar, entra como antes.
+	if r := importar(nota("500", "", 72, hora(16))); r.LinhasAtualizadas != 1 || len(r.NotasAmbiguas) != 0 || daNota(so).Unidade != "Sinop" {
+		t.Errorf("sem unidade na DANFE: %+v / %+v", r, daNota(so))
+	}
+}

@@ -76,7 +76,7 @@
         if (r.linhasIncompletas && r.linhasIncompletas.length) console.warn('DANFE — linhas com soma parcial, pedido ausente ou peso duplicado:', r.linhasIncompletas);
         if (r.paresColapsados && r.paresColapsados.length) console.info('DANFE — pares venda/remessa colapsados:', r.paresColapsados);
         if (r.documentosSemLinha && r.documentosSemLinha.length) console.warn('DANFE — NFs sem linha correspondente:', r.documentosSemLinha);
-        if (r.notasAmbiguas && r.notasAmbiguas.length) console.warn('DANFE — NFs não gravadas (mais de uma viagem possível):', r.notasAmbiguas);
+        if (r.notasAmbiguas && r.notasAmbiguas.length) console.warn('DANFE — NFs não gravadas (mais de uma viagem possível, viagem encerrada ou outra unidade emitente):', r.notasAmbiguas);
         if (r.desfeitas && r.desfeitas.length) console.info('DANFE — gravação indevida desfeita (viagem encerrada antes da nota):', r.desfeitas);
         if (r.arquivosComErro && r.arquivosComErro.length) console.warn('DANFE — PDFs que não puderam ser lidos:', r.arquivosComErro);
     });

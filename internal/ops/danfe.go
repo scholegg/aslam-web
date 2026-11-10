@@ -330,6 +330,31 @@ func encerradaAntesDaNota(t *domain.Trip, n *danfe.Record) bool {
 	return fim != nil && n.Protocolo != nil && n.Protocolo.Sub(*fim) > FolgaNotaDepoisDaViagem
 }
 
+// deOutroEmitente: a nota deste nº já está gravada na linha como de outra
+// unidade emitente (devolve qual). As unidades numeram as notas cada uma
+// por si: a DANFE de Sinop não entra na nota de Matupá de mesmo nº. Com a
+// mesma autorização é a mesma DANFE (a unidade gravada estava errada) e a
+// importação a corrige.
+func deOutroEmitente(tx *store.Tx, l *danfeLinha, n *danfe.Record) (string, error) {
+	if n.Unidade == "" {
+		return "", nil
+	}
+	notas, err := tx.NotasDaViagem(l.trip.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, nt := range notas {
+		if nt.Numero != n.NumeroNf || nt.Unidade == "" || nt.Unidade == n.Unidade {
+			continue
+		}
+		if nt.Autorizacao != nil && n.Protocolo != nil && math.Abs(nt.Autorizacao.Sub(*n.Protocolo).Seconds()) < 1 {
+			continue
+		}
+		return nt.Unidade, nil
+	}
+	return "", nil
+}
+
 // desfazerNaEncerrada: a nota que uma importação anterior gravou, desta
 // mesma DANFE (mesma autorização), numa viagem encerrada antes dela volta a
 // ficar vazia, e os pedidos dela saem da linha.
@@ -410,6 +435,8 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 	var ordemDestino []*danfe.Record
 	var semCandidata []*danfe.Record
 	encerradas := map[*danfe.Record][]*danfeLinha{}
+	outroEmitente := map[*danfe.Record][]*danfeLinha{}
+	unidadeGravada := map[*danfe.Record]string{}
 	for _, n := range notas {
 		var cands []*danfeLinha
 		for _, l := range linhas {
@@ -418,6 +445,15 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 			}
 			if encerradaAntesDaNota(l.trip, n) {
 				encerradas[n] = append(encerradas[n], l)
+				continue
+			}
+			u, err := deOutroEmitente(tx, l, n)
+			if err != nil {
+				return 0, err
+			}
+			if u != "" {
+				outroEmitente[n] = append(outroEmitente[n], l)
+				unidadeGravada[n] = u
 				continue
 			}
 			cands = append(cands, l)
@@ -522,6 +558,10 @@ func aplicarDanfe(tx *store.Tx, notas []*danfe.Record, linhas []*danfeLinha, res
 		}
 		if ls := encerradas[n]; len(ls) > 0 {
 			registrarAmbigua(res, n, ls, "a viagem com este nº terminou antes da autorização da nota", "viagem-encerrada", "")
+			continue
+		}
+		if ls := outroEmitente[n]; len(ls) > 0 {
+			registrarAmbigua(res, n, ls, "a nota com este nº já está gravada como de "+unidadeGravada[n]+", e esta DANFE é de "+n.Unidade, "outro-emitente", "")
 			continue
 		}
 		res.DocumentosSemLinha = append(res.DocumentosSemLinha, n.NumeroNf)
@@ -734,7 +774,7 @@ func (r *DanfeResult) Message() (string, bool) {
 	}
 	var outras []string
 	for _, a := range r.NotasAmbiguas {
-		if a.Tipo != "mesmo-mes" && a.Tipo != "mes-sem-nf" && a.Tipo != "sem-protocolo" && a.Tipo != "viagem-encerrada" {
+		if a.Tipo != "mesmo-mes" && a.Tipo != "mes-sem-nf" && a.Tipo != "sem-protocolo" && a.Tipo != "viagem-encerrada" && a.Tipo != "outro-emitente" {
 			outras = append(outras, comMes(a))
 		}
 	}
@@ -749,6 +789,9 @@ func (r *DanfeResult) Message() (string, bool) {
 	}
 	if l := doTipo("viagem-encerrada"); len(l) > 0 {
 		partes = append(partes, "Não gravadas — a viagem com este nº terminou antes da autorização da nota: NF "+listar(l))
+	}
+	if l := doTipo("outro-emitente"); len(l) > 0 {
+		partes = append(partes, "Não gravadas — a nota com este nº já é de outra unidade emitente: NF "+listar(l))
 	}
 	if len(outras) > 0 {
 		partes = append(partes, "Não gravadas (mais de uma viagem possível): NF "+listar(outras))
