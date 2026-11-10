@@ -164,3 +164,29 @@ func TestDestinatarioENatureza(t *testing.T) {
 		t.Errorf("sem destinatário: %q", cnpj)
 	}
 }
+
+// A unidade emitente sai, pela ordem, do CNPJ dentro da chave de acesso,
+// do CNPJ de uma unidade no cabeçalho e da cidade do cabeçalho.
+func TestUnidadeEmitente(t *testing.T) {
+	chave := func(cnpj string) string { return "512610" + cnpj + "55003000091133" + "1492916860" }
+	casos := []struct{ nome, chave, flat, quer string }{
+		{"chave de Sinop", chave("06088741000586"), "", "Sinop"},
+		{"chave de Matupá", chave("06088741000403"), "", "Matupá"},
+		{"chave de Nova Canaã", chave("06088741000829"), "", "Nova Canaã do Norte"},
+		// A chave vence o texto: transferência com as duas cidades no cabeçalho.
+		{"chave vence o cabeçalho", chave("06088741000403"), "VALE GRANDE SINOP - MT 06.088.741/0005-86 DESTINATARIO/REMETENTE", "Matupá"},
+		// Sem chave (folha ilegível): o CNPJ da unidade no cabeçalho.
+		{"CNPJ do cabeçalho", "", "VALE GRANDE 06.088.741/0008-29 CUIABA DESTINATARIO/REMETENTE CLIENTE 06.088.741/0005-86 SINOP - MT", "Nova Canaã do Norte"},
+		{"CNPJ sem pontuação", "", "EMITENTE 06088741000403 DESTINATARIO/REMETENTE", "Matupá"},
+		// Dois CNPJs de unidades no cabeçalho: vale a cidade com a UF.
+		{"dois CNPJs, cidade decide", "", "06.088.741/0005-86 06.088.741/0004-03 RUA A MATUPA/MT DESTINATARIO/REMETENTE", "Matupá"},
+		// Chave de outro emitente e sem CNPJ das unidades: a cidade do cabeçalho.
+		{"só a cidade", chave("12345678000190"), "FRIALTO AV DAS FIGUEIRAS SINOP - MT DESTINATARIO/REMETENTE CLIENTE MATUPA MT", "Sinop"},
+		{"nada conhecido", chave("12345678000190"), "EMITENTE QUALQUER CUIABA - MT DESTINATARIO/REMETENTE SINOP - MT", ""},
+	}
+	for _, c := range casos {
+		if got := UnidadeEmitente(c.chave, c.flat); got != c.quer {
+			t.Errorf("%s: UnidadeEmitente = %q; quer %q", c.nome, got, c.quer)
+		}
+	}
+}

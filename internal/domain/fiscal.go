@@ -37,6 +37,18 @@ func (t *Trip) PesoParcial() bool { return t.NotasComPeso > 0 && t.NotasComPeso 
 // a cidade do emitente.
 var UnidadesEmitentes = []string{"Matupá", "Nova Canaã do Norte", "Sinop"}
 
+// unidadeDoCNPJ: o CNPJ da filial de cada unidade emitente (o mesmo que
+// vai na chave de acesso das notas dela).
+var unidadeDoCNPJ = map[string]string{
+	"06088741000586": "Sinop",
+	"06088741000403": "Matupá",
+	"06088741000829": "Nova Canaã do Norte",
+}
+
+// UnidadeDoCNPJ: a unidade emitente dona do CNPJ ("06.088.741/0005-86" ->
+// "Sinop"); vazio quando o CNPJ não é de uma delas.
+func UnidadeDoCNPJ(cnpj string) string { return unidadeDoCNPJ[SoDigitos(cnpj)] }
+
 // UnidadeValida: vazio (ainda sem DANFE) ou uma das unidades emitentes.
 func UnidadeValida(u string) bool {
 	if u == "" {

@@ -123,6 +123,8 @@ var unidadeDoTexto = map[string]string{
 }
 
 var (
+	// CNPJ impresso: "06.088.741/0005-86" ou os 14 algarismos juntos.
+	rxCNPJImpresso = regexp.MustCompile(`\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b`)
 	// Endereço do emitente: "SINOP - MT", "MATUPA/MT", "NOVA CANAA DO NORTE-MT".
 	rxUnidadeUF = regexp.MustCompile(`(NOVA CANAA DO NORTE|MATUPA|SINOP)\s*[-/]?\s*MT\b`)
 	// Início do bloco do destinatário: a cidade dele não é a do emitente.
@@ -191,6 +193,41 @@ func ExtractDestinatario(flat string) (cnpj string, cpf bool) {
 		i = j
 	}
 	return "", rxCPFFormatado.MatchString(janela)
+}
+
+// UnidadeEmitente: a cidade da unidade que emitiu a nota (Sinop, Matupá ou
+// Nova Canaã do Norte), do sinal mais seguro para o menos:
+//  1. o CNPJ do emitente dentro da chave de acesso (posições 7 a 20): não
+//     depende do desenho da DANFE nem de onde o leitor de PDF põe cada bloco;
+//  2. o CNPJ de uma das unidades impresso no cabeçalho (antes do
+//     destinatário), se for de uma só;
+//  3. a cidade do endereço no cabeçalho (ExtractUnidade).
+//
+// Vazio quando nenhum dos três aponta uma unidade.
+func UnidadeEmitente(chave, flat string) string {
+	if len(chave) == 44 {
+		if u := domain.UnidadeDoCNPJ(chave[6:20]); u != "" {
+			return u
+		}
+	}
+	janela := flat
+	if loc := rxDestinatario.FindStringIndex(flat); loc != nil {
+		janela = flat[:loc[0]]
+	}
+	achou := ""
+	for _, c := range rxCNPJImpresso.FindAllString(janela, -1) {
+		if u := domain.UnidadeDoCNPJ(c); u != "" {
+			if achou != "" && achou != u {
+				achou = ""
+				break
+			}
+			achou = u
+		}
+	}
+	if achou != "" {
+		return achou
+	}
+	return ExtractUnidade(flat)
 }
 
 // ExtractUnidade: a unidade emitente, pela cidade no bloco do emitente
@@ -420,7 +457,7 @@ func ParseFile(arquivo string, pages []string, notas []*Record, paginasSemNf []s
 		}
 
 		if nota.Unidade == "" {
-			nota.Unidade = ExtractUnidade(flat)
+			nota.Unidade = UnidadeEmitente(nota.Chave, flat)
 		}
 		if nota.DestCNPJ == "" && !nota.DestCPF {
 			nota.DestCNPJ, nota.DestCPF = ExtractDestinatario(flat)
