@@ -2310,6 +2310,9 @@
         if (page === 'mapa') initMapa($('.mpa'));
         if (page.indexOf('admin_') === 0 || page === 'senha') {
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+            // Celular: a faixa das seções rola de lado; a seção aberta fica à vista.
+            const nav = $('.adm-nav'), aberta = nav && nav.querySelector('.btn-accent');
+            if (aberta && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = aberta.offsetLeft - (nav.clientWidth - aberta.offsetWidth) / 2;
         }
         // Toda tela logada abre o tempo real (é também a presença em Acessos);
         // o WMS abre o dele (/wms/eventos), que já conta a presença.

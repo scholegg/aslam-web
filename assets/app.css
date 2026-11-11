@@ -1128,3 +1128,16 @@
     .dsh .main { overflow: visible; }
     .dsh .head { position: static; }
 }
+
+/* Celular: o cabeçalho da Administração em duas linhas. Em cima, voltar,
+   título, Importar e o menu do usuário; embaixo, as seções numa faixa que
+   rola de lado (eram 9 botões empilhados numa coluna, quase uma tela). */
+@media (max-width: 760px) {
+    .adm-top { flex-wrap: wrap; row-gap: 8px; }
+    .adm-top .adm-nav { order: 3; flex: none; width: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; padding-right: 22px;
+        scrollbar-width: none; -webkit-overflow-scrolling: touch;
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+    .adm-top .adm-nav::-webkit-scrollbar { display: none; }
+    .adm-top .adm-nav .btn { flex: none; white-space: nowrap; }
+    .adm-top .adm-so-largo { display: none; }
+}

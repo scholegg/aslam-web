@@ -50,6 +50,16 @@ func TestTelasRolamNoCelular(t *testing.T) {
 			t.Errorf("o CSS do celular não tem %q", r)
 		}
 	}
+	// O cabeçalho da Administração: as seções numa faixa que rola de lado.
+	if b := a.req(&adm, "GET", "/admin/usuarios", "", nil).Body.String(); !strings.Contains(b, `class="adm-top glass `) || !strings.Contains(b, `class="adm-nav `) ||
+		!strings.Contains(b, `aria-label="Importar planilha"`) || !strings.Contains(b, `<span class="adm-so-largo">`) {
+		t.Error("cabeçalho da Administração sem a marcação do celular")
+	}
+	for _, r := range []string{".adm-top .adm-nav{", "flex-wrap:nowrap", ".adm-top .adm-so-largo{display:none"} {
+		if !strings.Contains(c[i:], r) {
+			t.Errorf("o CSS do celular não tem %q", r)
+		}
+	}
 	js, err := fs.ReadFile(webassets.FS, "static/js/app.js")
 	if err != nil {
 		t.Fatal(err)
