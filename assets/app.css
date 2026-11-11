@@ -1109,3 +1109,22 @@
         .lin-pausa { width: 100%; }
     }
 }
+
+/* ── Celular: cabeçalho e cards sobem ao rolar ──
+   Nas telas de topo fixo (o cabeçalho e os cards parados, os dados numa área
+   própria que sobrava espremida), a tela inteira passa a rolar: o que fica em
+   cima sobe e some, e os dados ficam com a tela; de volta ao topo, reaparece.
+   .rola-topo: o invólucro que passa a rolar. .rola-livre: o bloco de dados
+   com a altura do conteúdo (painel: 15 linhas por página). .rola-dados: o
+   bloco de dados do tamanho da tela, com a sua própria rolagem (as grades de
+   Dados completos e Dados Fiscais, que têm cabeçalho e colunas presos).
+   Fora das camadas, para valer sobre as classes utilitárias. */
+@media (max-width: 760px) {
+    .rola-topo { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .rola-topo > .rola-livre { flex: none; }
+    .rola-topo > .rola-livre #tabela, .rola-topo > .rola-livre .tscroll { flex: none; }
+    .rola-topo > .rola-dados { flex: none; height: calc(100vh - 20px); height: calc(100dvh - 20px); }
+    .dsh { display: block; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .dsh .main { overflow: visible; }
+    .dsh .head { position: static; }
+}

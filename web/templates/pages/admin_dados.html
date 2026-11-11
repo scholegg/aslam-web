@@ -1,6 +1,6 @@
 {{define "content"}}{{$v := .Data}}{{$nivel := .User.Nivel "admin_dados"}}
 <div class="canvas-bg h-full">
-<div class="absolute inset-0 flex flex-col gap-4 px-[26px] py-5 max-[1100px]:px-4 max-[1100px]:py-3.5">
+<div class="rola-topo absolute inset-0 flex flex-col gap-4 px-[26px] py-5 max-[1100px]:px-4 max-[1100px]:py-3.5">
     {{template "admin_top" .}}
     {{if $v.Ok}}<div class="alert-ok flex-none" role="status">{{$v.Ok}}</div>{{end}}
 
@@ -22,7 +22,7 @@
     </section>
 
     {{if $v.Comp.Valid}}
-    <section id="dados" class="card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}"{{if and $v.Editar (ge $nivel 2)}} data-editar{{end}}>
+    <section id="dados" class="rola-dados card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}"{{if and $v.Editar (ge $nivel 2)}} data-editar{{end}}>
         <div class="flex items-center gap-2 flex-wrap flex-none">
             <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· <span data-contagem>{{len $v.Linhas}} linha(s)</span></span></div>
             <a class="btn btn-sm btn-dica" href="/exportar?c={{$v.Comp}}" data-dica-hover="Exporte dados para a solicitação de diárias" aria-label="Exportar .xlsx: exporte dados para a solicitação de diárias">{{icon "download"}}Exportar .xlsx</a>

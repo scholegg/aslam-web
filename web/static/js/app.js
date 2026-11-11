@@ -615,9 +615,14 @@
         }
 
         let lastComp = api.comp();
+        // No celular a tela inteira rola e a paginação fica no fim: ao trocar
+        // de página, a tabela volta para o começo dela.
+        let trocouDePagina = false;
         document.addEventListener('htmx:afterSwap', e => {
             if (!e.detail.target || e.detail.target.id !== 'tabela') return;
             const t = $('#tabela');
+            if (trocouDePagina && t && window.matchMedia('(max-width: 760px)').matches && t.getBoundingClientRect().top < 0) t.scrollIntoView({ block: 'start' });
+            trocouDePagina = false;
             if (t) {
                 field('p').value = t.dataset.page; // o servidor ajusta página fora do intervalo
                 renderPager(Number(t.dataset.pages), Number(t.dataset.page));
@@ -834,7 +839,7 @@
             const pg = e.target.closest('#pager .pg');
             if (!pg || pg.classList.contains('disabled') || pg.classList.contains('on')) return;
             const p = Number(pg.dataset.page);
-            if (Number.isFinite(p)) api.reload({ p: p });
+            if (Number.isFinite(p)) { trocouDePagina = true; api.reload({ p: p }); }
         });
         if (window.ResizeObserver && $('#pager')) {
             const redraw = debounce(() => renderPager(pagerState.pages, pagerState.page), 120);
@@ -2278,6 +2283,25 @@
     }
 
     // ─────────────────────────────────────────────────────────
+    // ─────────────────────────────────────────────────────────
+    //  CELULAR: ao rolar a grade (.rola-dados), a tela (.rola-topo) sobe o
+    //  cabeçalho e os cards e a grade fica com a tela inteira. A volta é a
+    //  rolagem do navegador: no topo da grade, puxar para baixo os traz.
+    // ─────────────────────────────────────────────────────────
+    const telaDeCelular = window.matchMedia('(max-width: 760px)');
+    document.addEventListener('scroll', e => {
+        const el = e.target;
+        if (!telaDeCelular.matches || !(el instanceof Element) || el.scrollTop < 8) return;
+        const dados = el.closest('.rola-dados');
+        const topo = dados && dados.closest('.rola-topo');
+        if (!topo || topo._subindo) return;
+        const alvo = Math.min(dados.offsetTop - 10, topo.scrollHeight - topo.clientHeight);
+        if (topo.scrollTop >= alvo - 1) return;
+        topo._subindo = true;
+        topo.scrollTo({ top: alvo, behavior: 'smooth' });
+        setTimeout(() => { topo._subindo = false; }, 450);
+    }, true);
+
     document.addEventListener('DOMContentLoaded', () => {
         if (page === 'painel') initPainel();
         if (page === 'relatorios') initDashboard();
