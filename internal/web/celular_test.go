@@ -68,7 +68,7 @@ func TestTelasRolamNoCelular(t *testing.T) {
 		t.Error("o app.js não tem a subida do topo ao rolar a grade")
 	}
 	// O painel do sino (e todo menu) desliza para caber inteiro na tela.
-	if !strings.Contains(string(js), "if (!p.hidden) encaixarMenu(p);") || !strings.Contains(c, ".notif-menu{width:340px;max-width:calc(100vw - 16px)") {
+	if !strings.Contains(string(js), "if (!p.hidden) encaixarMenu(p);") || !strings.Contains(string(js), "dx = (largura - r.width) / 2 - r.left;") || !strings.Contains(c, ".notif-menu{width:340px;max-width:calc(100vw - 16px)") {
 		t.Error("o menu do sino não se encaixa na tela do celular")
 	}
 }

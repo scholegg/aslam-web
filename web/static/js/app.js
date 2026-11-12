@@ -450,6 +450,9 @@
         }
     });
 
+    // Celular: tela de até 760 px de largura (a mesma medida do CSS).
+    const telaDeCelular = window.matchMedia('(max-width: 760px)');
+
     // ─────────────────────────────────────────────────────────
     //  MENU DO USUÁRIO
     // ─────────────────────────────────────────────────────────
@@ -468,12 +471,14 @@
     });
     // O menu abre alinhado à direita do seu botão; quando o botão não é o
     // último do cabeçalho (o sino, no celular), o menu passaria da borda
-    // esquerda da tela: desliza para o lado até caber inteiro.
+    // esquerda da tela: desliza para o lado até caber inteiro. No celular, o
+    // painel das notificações fica no meio da tela.
     function encaixarMenu(p) {
         p.style.right = '';
         const folga = 8, r = p.getBoundingClientRect(), largura = document.documentElement.clientWidth;
         let dx = 0;
-        if (r.left < folga) dx = folga - r.left;
+        if (p.classList.contains('notif-menu') && telaDeCelular.matches) dx = (largura - r.width) / 2 - r.left;
+        else if (r.left < folga) dx = folga - r.left;
         else if (r.right > largura - folga) dx = largura - folga - r.right;
         if (dx) p.style.right = (-dx) + 'px';
     }
@@ -2301,7 +2306,6 @@
     //  cabeçalho e os cards e a grade fica com a tela inteira. A volta é a
     //  rolagem do navegador: no topo da grade, puxar para baixo os traz.
     // ─────────────────────────────────────────────────────────
-    const telaDeCelular = window.matchMedia('(max-width: 760px)');
     document.addEventListener('scroll', e => {
         const el = e.target;
         if (!telaDeCelular.matches || !(el instanceof Element) || el.scrollTop < 8) return;
