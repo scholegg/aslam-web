@@ -460,11 +460,24 @@
             if (own) {
                 p.hidden = !p.hidden;
                 toggle.setAttribute('aria-expanded', String(!p.hidden));
+                if (!p.hidden) encaixarMenu(p);
             } else if (!p.contains(e.target)) {
                 p.hidden = true;
             }
         });
     });
+    // O menu abre alinhado à direita do seu botão; quando o botão não é o
+    // último do cabeçalho (o sino, no celular), o menu passaria da borda
+    // esquerda da tela: desliza para o lado até caber inteiro.
+    function encaixarMenu(p) {
+        p.style.right = '';
+        const folga = 8, r = p.getBoundingClientRect(), largura = document.documentElement.clientWidth;
+        let dx = 0;
+        if (r.left < folga) dx = folga - r.left;
+        else if (r.right > largura - folga) dx = largura - folga - r.right;
+        if (dx) p.style.right = (-dx) + 'px';
+    }
+    window.addEventListener('resize', () => $$('[data-menu-panel]').forEach(p => { if (!p.hidden) encaixarMenu(p); }));
 
     function closeMenus() {
         let any = false;

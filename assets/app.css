@@ -121,7 +121,7 @@
         background: var(--color-accent); color: #fff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center;
         font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--color-bg); }
     .notif-badge[hidden] { display: none; }
-    .notif-menu { width: 340px; max-width: calc(100vw - 24px); padding: 0; overflow: hidden; }
+    .notif-menu { width: 340px; max-width: calc(100vw - 16px); padding: 0; overflow: hidden; }
     .notif-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--color-line); }
     .notif-tit { font-size: 12.5px; font-weight: 600; color: #fff; }
     .notif-sub { font-size: 10.5px; color: var(--color-ink-faint); }
