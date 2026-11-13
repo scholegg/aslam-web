@@ -740,10 +740,20 @@
         });
 
         // ── Tooltip das datas (👁) e das observações (ⓘ) ──
+        // O balão só aparece com interação: o ponteiro sobre o botão, ou o
+        // foco que chegou a ele pelo teclado (Tab). O foco devolvido ao botão
+        // quando a janela dele fecha, ou quando a pessoa volta à aba, não o
+        // abre; e ele some quando o ponteiro ou o foco saem do botão.
         const tip = $('#docTip');
+        const botaoDoTip = t => (t && t.closest) ? t.closest('#tbody [data-tip]') : null;
         let tipAnchor = null;
-        function showTip(btn) {
-            if (!tip || tipAnchor === btn) return;
+        let tipPorFoco = false;   // aberto pelo teclado (fica sem o ponteiro em cima)
+        let tabRecente = false;   // a última tecla foi Tab
+        let tipBloqueado = null;  // botão clicado: não reabre até o ponteiro sair dele
+        function showTip(btn, porFoco) {
+            if (!tip || btn === tipBloqueado) return;
+            tipPorFoco = !!porFoco;
+            if (tipAnchor === btn) return;
             const td = btn.closest('td');
             const tpl = $(btn.dataset.tip === 'info' ? 'template.tip-info' : 'template.tip-datas', td);
             if (!tpl) return;
@@ -767,22 +777,43 @@
         }
         function hideTip() {
             tipAnchor = null;
+            tipPorFoco = false;
             if (!tip) return;
             tip.classList.remove('show');
             tip.setAttribute('aria-hidden', 'true');
         }
+        document.addEventListener('keydown', e => { tabRecente = e.key === 'Tab'; }, true);
+        document.addEventListener('pointerdown', () => { tabRecente = false; }, true);
         document.addEventListener('mouseover', e => {
-            const b = e.target.closest && e.target.closest('#tbody [data-tip]');
-            if (b) showTip(b);
+            const b = botaoDoTip(e.target);
+            if (b) showTip(b, false);
         });
         document.addEventListener('mouseout', e => {
-            const b = e.target.closest && e.target.closest('#tbody [data-tip]');
-            if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) hideTip();
+            const b = botaoDoTip(e.target);
+            if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+            if (b === tipBloqueado) tipBloqueado = null;
+            hideTip();
+        });
+        // O ponteiro andou e já não está sobre o botão do balão (o botão saiu
+        // de baixo dele: a tabela recarregou, uma janela abriu por cima).
+        document.addEventListener('mousemove', e => {
+            if (tipBloqueado && !tipBloqueado.contains(e.target)) tipBloqueado = null;
+            if (tipAnchor && !tipPorFoco && !(tipAnchor.isConnected && tipAnchor.contains(e.target))) hideTip();
         });
         document.addEventListener('focusin', e => {
-            const b = e.target.closest && e.target.closest('#tbody [data-tip]');
-            if (b) showTip(b); else hideTip();
+            const b = botaoDoTip(e.target);
+            if (b && tabRecente) showTip(b, true);
+            else if (tipPorFoco) hideTip();
         });
+        document.addEventListener('focusout', e => {
+            if (tipPorFoco && e.target === tipAnchor) hideTip();
+        });
+        document.addEventListener('click', e => {
+            const b = botaoDoTip(e.target);
+            if (b) { hideTip(); tipBloqueado = b; }
+        }, true);
+        window.addEventListener('blur', hideTip);
+        document.addEventListener('visibilitychange', hideTip);
         window.addEventListener('resize', hideTip);
         document.addEventListener('scroll', hideTip, true);
         document.addEventListener('htmx:beforeSwap', hideTip);
