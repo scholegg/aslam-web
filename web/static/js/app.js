@@ -1865,7 +1865,7 @@
             if (achados.length) abrirBusca(0, true); // rola até o caminhão (no celular o mapa fica abaixo)
             else {
                 const qual = e.detail.doc ? 'da nota ' + e.detail.doc + ' (AE ' + ae + ')' : 'da AE ' + ae;
-                showToast('A viagem ' + qual + ' não está mais no mapa: já entregue, fora do período ou de um mercado desmarcado.', 'warning');
+                showToast('A viagem ' + qual + ' não está mais no mapa: já entregue e concluída na OpenTech, fora do período ou de um mercado desmarcado.', 'warning');
             }
         });
         raiz.addEventListener('keydown', e => {

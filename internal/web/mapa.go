@@ -47,7 +47,7 @@ func mapaStatuses(alertaH string) []mapaStatus {
 }
 
 // Ordem dos caminhões num estado: os que pedem atenção primeiro.
-var mapaGravidade = map[string]int{"alerta": 0, "em-atraso": 1, "aguardando-descarga": 3, "em-viagem": 4}
+var mapaGravidade = map[string]int{"alerta": 0, "em-atraso": 1, "aguardando-descarga": 3, "em-viagem": 4, "entregue": 5}
 
 // statusMapa: o status da AE no mapa (Possível atraso conta em Em viagem).
 func statusMapa(s domain.AeStatus) string {
@@ -141,6 +141,7 @@ type mapaViagem struct {
 	Pos                              *mapaPos // de onde vem a posição do caminhão (dica)
 	Sub                              string   // divisão do No cliente (subAguardando ou subDescarregando)
 	Km                               *mapaKm  // os km e a velocidade do balão (só o que o usuário vê)
+	Caminhao                         bool     // tem caminhão no mapa: aberta, ou entregue ainda em andamento na OpenTech
 	Concluida                        bool     // viagem concluída na OpenTech (não é mais lida): o aviso no lugar da cidade
 	ConcluidaEm                      string   // fim da viagem na OpenTech ("29/10 16:36")
 }
@@ -266,7 +267,7 @@ func (s *Server) handleMapaLinha(w http.ResponseWriter, r *http.Request) {
 		if j.AE == "" {
 			qual = "da nota " + domain.OrDash(j.Doc) + " (sem AE)"
 		}
-		s.fail(w, r, &userMsg{"A viagem " + qual + " não está no mapa: já entregue, fora do período do mapa (o mês atual e as abertas do anterior) ou de um mercado que você não vê."}, http.StatusNotFound)
+		s.fail(w, r, &userMsg{"A viagem " + qual + " não está no mapa: já entregue e concluída na OpenTech, fora do período do mapa (o mês atual e as abertas do anterior) ou de um mercado que você não vê."}, http.StatusNotFound)
 		return
 	}
 	s.fragment(w, r, "modal_mapa", v)
@@ -409,6 +410,10 @@ func (s *Server) buildMapaDe(ctx context.Context, q url.Values, grupo string) (*
 		if sit := sits[domain.AeKey(mv.AE)]; sit.Concluida() {
 			mv.Concluida, mv.ConcluidaEm = true, domain.FmtDate(sit.Fim)
 		}
+		// O caminhão só sai do mapa com a viagem concluída na OpenTech: a
+		// entregue (todas as notas ENTREGUE/COLETADO) fica enquanto a AE está
+		// na lista das em andamento da última consulta.
+		mv.Caminhao = st.ID != string(domain.StEntregue) || (!mv.Concluida && andamento[domain.AeKey(mv.AE)])
 		if st.ID == string(domain.StAguardandoDescarga) {
 			mv.Sub = subNoCliente(g.Trips)
 		}
@@ -470,13 +475,14 @@ func (s *Server) buildMapaDe(ctx context.Context, q url.Values, grupo string) (*
 		v.Kpis = append(v.Kpis, k)
 	}
 
-	// Caminhões (viagens não entregues): na última posição da OpenTech; sem
-	// ela, na cidade de origem; com a origem fora de origensMapa, em espiral
-	// no estado da próxima entrega. Os mais graves vão por último (por cima);
-	// caminhões no mesmo ponto se espalham numa espiral pequena.
+	// Caminhões (viagens abertas e as entregues ainda em andamento na
+	// OpenTech): na última posição da OpenTech; sem ela, na cidade de origem;
+	// com a origem fora de origensMapa, em espiral no estado da próxima
+	// entrega (na entregue, o da última). Os mais graves vão por último (por
+	// cima); caminhões no mesmo ponto se espalham numa espiral pequena.
 	var abertas []*mapaViagem
 	for _, mv := range v.Viagens {
-		if mv.St.ID != string(domain.StEntregue) {
+		if mv.Caminhao {
 			abertas = append(abertas, mv)
 		}
 	}
@@ -744,14 +750,21 @@ func (s *Server) mapaViagem(g *domain.AeGroup, st mapaStatus, rc domain.Ctx, i i
 	}
 	// As entregas do balão em ordem de Previsão de Entrega, como no painel
 	// (a sem previsão por último).
-	for _, t := range domain.OrdemDeEntrega(g.Trips) {
+	ordem := domain.OrdemDeEntrega(g.Trips)
+	for _, t := range ordem {
 		mv.Docs = append(mv.Docs, docs[t])
 	}
 	mv.UFs = strings.Join(ufs, " ")
 	mv.Inicio = domain.FmtDate(inicio)
 	// Caminhão: onde está parado (a nota do balão, ou a 1ª no cliente); senão,
-	// no estado da 1ª nota ainda não entregue.
-	if st.ID != "entregue" {
+	// no estado da 1ª nota ainda não entregue. Na viagem entregue (o caminhão
+	// fica até ela ser concluída na OpenTech), o estado da última entrega.
+	if st.ID == "entregue" {
+		mv.CamUF = normalizeUf(ordem[len(ordem)-1].EstadoDestinatario)
+		if mv.CamUF == "" && len(ufs) > 0 {
+			mv.CamUF = ufs[len(ufs)-1]
+		}
+	} else {
 		mv.CamUF = ufPendente
 		if ufNoCliente != "" {
 			mv.CamUF = ufNoCliente

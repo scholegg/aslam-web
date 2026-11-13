@@ -64,7 +64,7 @@
             <div class="mpa-card-h">
                 <h2>Viagens por estado de destino</h2>
                 <div class="mpa-leg" aria-hidden="true">
-                    {{range $v.Kpis}}{{if ne .ID "entregue"}}<span class="tone-{{.Tone}}"><i></i>{{.Label}}</span>{{end}}{{end}}
+                    {{range $v.Kpis}}<span class="tone-{{.Tone}}"{{if eq .ID "entregue"}} title="Entregue, com a viagem ainda não concluída na OpenTech"{{end}}><i></i>{{.Label}}</span>{{end}}
                 </div>
             </div>
             <div class="mpa-palco" data-metrica="">
@@ -73,12 +73,12 @@
                 <button type="button" class="mpa-tela-cheia" data-mpa-tela-cheia title="Tela cheia: só o mapa" aria-label="Tela cheia" aria-pressed="false">{{icon "telaCheia"}}{{icon "sairTela"}}</button>
                 {{if $v.Vazio}}<div class="mpa-vazio-mapa"><b>Nenhuma viagem{{if not (and $v.MI $v.ME)}} neste mercado{{end}}</b>{{$v.Escopo}}{{if and $v.Mercado (not (and $v.MI $v.ME))}}: marque MI e ME para ver tudo{{end}}.</div>{{end}}
             </div>
-            <p class="mpa-nota">Caminhões: viagens ainda não entregues, na última posição informada pela OpenTech (sem ela, na cidade de origem). Passe o mouse para ver as notas, os clientes e a cidade de referência; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora da contagem dos estados.{{end}}</p>
+            <p class="mpa-nota">Caminhões: viagens ainda não concluídas na OpenTech (a entregue fica no mapa, em verde, até a viagem ser concluída), na última posição informada por ela (sem posição, na cidade de origem). Passe o mouse para ver as notas, os clientes e a cidade de referência; clique num estado para aproximar.{{if $v.SemUF}} {{$v.SemUF}} viagem(ns) sem estado de destino reconhecido ficam fora da contagem dos estados.{{end}}</p>
         </section>
     </div>
 
-    <!-- Dicas: viagens abertas e estados -->
-    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
+    <!-- Dicas: viagens com caminhão no mapa e estados -->
+    {{range $v.Viagens}}{{if .Caminhao}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
     {{range $v.UFs}}{{if .Total}}<template id="mpa-uf-{{.UF}}">
         <div class="mpa-escopo-h"><h2>{{.Nome}}</h2><span class="mpa-pill">{{.Total}} viagem(ns)</span></div>
         {{template "mpa_barras" .Linhas}}
@@ -105,9 +105,9 @@
 <div id="mapa" class="mpa-corpo" data-url="/viagens/{{$v.Janela.Trip}}/mapa">
     <div class="mpa-palco" data-metrica="">
         {{template "mpa_zoom" $v}}
-        {{if not $v.Trucks}}<div class="mpa-vazio-mapa"><b>A viagem não está mais no mapa</b>Já entregue, fora do período do mapa ou de um mercado que você não vê.</div>{{end}}
+        {{if not $v.Trucks}}<div class="mpa-vazio-mapa"><b>A viagem não está mais no mapa</b>Já entregue e concluída na OpenTech, fora do período do mapa ou de um mercado que você não vê.</div>{{end}}
     </div>
-    {{range $v.Viagens}}{{if ne .St.ID "entregue"}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
+    {{range $v.Viagens}}{{if .Caminhao}}<template id="mpa-v-{{.I}}">{{template "mpa_dica_viagem" .}}</template>{{end}}{{end}}
 </div>
 {{end}}
 
@@ -123,12 +123,13 @@
 </div>
 {{end}}
 
-{{/* O balão de uma viagem aberta (dica do caminhão). */}}
+{{/* O balão de uma viagem com caminhão no mapa (dica do caminhão). */}}
 {{define "mpa_dica_viagem"}}
     <div class="mpa-t-h"><b>{{if .AE}}AE {{.AE}}{{else}}Sem AE{{end}}</b><span class="mpa-pill tone-{{.St.Tone}}">{{.St.Label}}</span></div>
     <div class="mpa-t-m">{{orDash .Motorista}}{{if .Placa}} · {{.Placa}}{{end}}{{if .Carreta}} · {{.Carreta}}{{end}}</div>
     {{if .Transp}}<div class="mpa-t-m">{{.Transp}}</div>{{end}}
     <div class="mpa-t-m">{{orDash .Origem}} → {{orDash .Local}}</div>
+    {{if eq .St.ID "entregue"}}<div class="mpa-t-m">Notas entregues: a viagem ainda não foi concluída na OpenTech</div>{{end}}
     {{if .Concluida}}<div class="mpa-t-cid">Viagem concluída na OpenTech{{with .ConcluidaEm}} em <b>{{.}}</b>{{end}}</div>{{else}}{{with .Pos}}{{with .Cidade}}<div class="mpa-t-cid">Cidade de referência: <b>{{.}}</b></div>{{end}}{{end}}{{end}}
     {{if or .Km .VeInicio}}<div class="mpa-t-km">{{with .Km}}{{if .Sem}}<span>Km: ainda sem leitura da OpenTech</span>{{else}}{{if .VePercorrido}}<span>Km percorrido <b>{{or .Percorrido "—"}}</b></span>{{end}}{{if .VeCalculado}}<span>Km calculado <b>{{or .Calculado "—"}}</b></span>{{end}}{{if .VeRestante}}<span>Km restante <b>{{or .Restante "—"}}</b></span>{{end}}{{if .VeVelocidade}}<span>Velocidade <b>{{or .Velocidade "—"}}</b></span>{{end}}{{end}}{{end}}{{if .VeInicio}}<span>Início da viagem <b>{{or .Inicio "—"}}</b></span>{{end}}</div>{{end}}
     {{with .Balao}}<div class="mpa-t-b">Parado no cliente há <b>{{.Parado}}</b> · {{if .Sem}}sem diárias (ATRASADA){{else}}diárias <b data-ini="{{.Ini}}" data-ph="{{.PorHora}}">{{.Valor}}</b>{{end}}</div>{{end}}

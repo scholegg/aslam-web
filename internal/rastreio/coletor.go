@@ -28,7 +28,7 @@ type AE struct {
 	Numero   string    // Aut. de Embarque (CDVIAG na OpenTech)
 	Placa    string    // cavalo
 	Inicio   time.Time // início da viagem (ou a previsão, ou a emissão da NF)
-	Entregue bool      // todas as notas entregues: última leitura e encerra
+	Entregue bool      // todas as notas entregues: fora das em andamento na OpenTech, última leitura e encerra
 }
 
 // Fonte: de onde vêm as posições e o km (a OpenTech; nos testes, um falso).
@@ -457,8 +457,8 @@ type Resumo struct {
 	NovaTentativa time.Time // a consulta falhou: quando roda a nova tentativa (só no aviso)
 }
 
-// Consultar faz uma consulta agora: a posição da frota e, para cada AE
-// aberta (ou recém-entregue) que está em andamento na OpenTech, a trilha
+// Consultar faz uma consulta agora: a posição da frota e, para cada AE do
+// painel que está em andamento na OpenTech (aberta ou já entregue), a trilha
 // desde o último ponto e o km da OpenTech. Grava uma leitura por AE.
 func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 	c.mu.Lock()
@@ -527,7 +527,10 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if err != nil {
 			return nil, err
 		}
-		if ae.Entregue && (v == nil || v.Encerrada) {
+		// A entregue continua sendo lida enquanto a viagem está em andamento
+		// na OpenTech (o caminhão fica no mapa até ela ser concluída).
+		aberta := errAndamento == nil && andamento[ae.Numero]
+		if ae.Entregue && !aberta && (v == nil || v.Encerrada) {
 			continue // entregue antes de ser lida, ou já encerrada
 		}
 		if ctx.Err() != nil {
@@ -553,7 +556,7 @@ func (c *Coletor) Consultar(ctx context.Context) (*Resumo, error) {
 		if det == nil {
 			det = c.detalhe(ctx, ae.Numero)
 		}
-		erro, parada := c.lerAE(ctx, id, ae, v, det, proxima)
+		erro, parada := c.lerAE(ctx, id, ae, v, det, proxima, ae.Entregue && !aberta)
 		res.AEs++
 		if parada && !ae.Entregue {
 			res.Paradas = append(res.Paradas, ae.Numero)
@@ -617,8 +620,9 @@ func (c *Coletor) emAndamento(ctx context.Context, ae string, det *detalheAE) bo
 }
 
 // lerAE lê uma AE e grava a leitura; devolve o erro da OpenTech (texto) e
-// se a Última posição ficou parada.
-func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, det *detalheAE, restante map[string]float64) (string, bool) {
+// se a Última posição ficou parada. encerrar: esta é a última leitura da AE
+// (entregue no painel e fora das em andamento na OpenTech).
+func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, det *detalheAE, restante map[string]float64, encerrar bool) (string, bool) {
 	agora := c.agora()
 	var erros []string
 	// O detalhe da AE (sgrRetornaAEV3, uma chamada rápida): o km percorrido
@@ -720,7 +724,7 @@ func (c *Coletor) lerAE(ctx context.Context, consulta int64, ae AE, v *Viagem, d
 		erros = append(erros, "sem placa no painel nem na OpenTech")
 	}
 
-	v.Encerrada = ae.Entregue
+	v.Encerrada = encerrar
 	l.Erro = strings.Join(erros, "; ")
 	parada, err := c.b.Gravar(context.WithoutCancel(ctx), consulta, l, *v)
 	if err != nil {

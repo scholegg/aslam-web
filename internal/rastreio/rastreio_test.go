@@ -153,7 +153,7 @@ func TestColetor(t *testing.T) {
 			"ABC1D23": {Placa: "ABC1D23", Em: pos(50, 0, 0).Em, Lat: -23.03, Lng: -47},
 			"LMN2B34": {Placa: "LMN2B34", Em: pos(45, 0, 0).Em, Lat: -22.5, Lng: -45},
 		},
-		andamento: map[string]bool{"100": true, "200": true, "300": true, "400": true},
+		andamento: map[string]bool{"100": true, "200": true, "400": true},
 	}
 	aes := []AE{
 		{Numero: "100", Placa: "ABC-1D23", Inicio: inicio},
@@ -202,7 +202,8 @@ func TestColetor(t *testing.T) {
 
 	// 2ª consulta: continua do último ponto; sem o km da OpenTech nesta,
 	// a tela usa o último que veio (o percorrido e o calculado do dia).
-	// Entregue: última leitura e encerra.
+	// Entregue e fora das em andamento na OpenTech: última leitura e encerra.
+	delete(f.andamento, "100")
 	agora = agora.Add(40 * time.Minute)
 	f.trilha["ABC1D23"] = append(f.trilha["ABC1D23"], comAE("100", pos(80, -23.04, -47)))
 	delete(f.ultima, "ABC1D23")
@@ -272,6 +273,76 @@ func TestColetor(t *testing.T) {
 	}
 	if st, err := os.Stat(dest); err != nil || st.Size() == 0 {
 		t.Errorf("backup: %v", err)
+	}
+}
+
+// A AE entregue no painel continua sendo lida enquanto a viagem está em
+// andamento na OpenTech (o caminhão fica no mapa até ela ser concluída): a
+// entregue antes da 1ª leitura e a que já tinha sido encerrada voltam a ser
+// lidas, sem contar como parada. Fora da lista, a concluída fica gravada e
+// não é mais lida.
+func TestColetorEntregueEmAndamento(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	agora := time.Date(2026, 11, 12, 9, 0, 0, 0, domain.Loc)
+	inicio := agora.Add(-48 * time.Hour)
+	pos := func(min int, lat float64) *opentech.Posicao {
+		return &opentech.Posicao{Placa: "ABC1D23", Em: inicio.Add(time.Duration(min) * time.Minute), Lat: lat, Lng: -47}
+	}
+	f := &fonteFalsa{
+		desde:     map[string]time.Time{},
+		andamento: map[string]bool{"100": true},
+		situacoes: situacoesFalsas{"100": {Codigo: opentech.AEEmAndamento}},
+		ultima:    map[string]*opentech.Posicao{"ABC1D23": pos(10, -23)},
+	}
+	aes := []AE{{Numero: "100", Placa: "ABC1D23", Inicio: inicio, Entregue: true}}
+	c := NovoColetor(b, f, func(context.Context) ([]AE, error) { return aes, nil }, 0, t.Logf)
+	c.agora = func() time.Time { return agora }
+
+	// Entregue antes da 1ª leitura, em andamento: é lida e não encerra.
+	if r, err := c.Consultar(ctx); err != nil || r.AEs != 1 {
+		t.Fatalf("entregue em andamento não lida: %+v %v", r, err)
+	}
+	if v, _ := b.Viagem(ctx, "100"); v == nil || v.Encerrada {
+		t.Fatalf("entregue em andamento encerrada: %+v", v)
+	}
+	// A posição não mudou: a entregue não entra nas AEs paradas.
+	agora = agora.Add(40 * time.Minute)
+	if r, _ := c.Consultar(ctx); r.AEs != 1 || len(r.Paradas) != 0 {
+		t.Errorf("entregue em andamento: %+v", r)
+	}
+	// A posição segue atualizada.
+	agora = agora.Add(40 * time.Minute)
+	f.ultima["ABC1D23"] = pos(90, -22.5)
+	c.Consultar(ctx)
+	if ps, _ := b.UltimasPosicoes(ctx, []string{"100"}); ps["100"].Lat != -22.5 {
+		t.Errorf("posição da entregue em andamento: %+v", ps["100"])
+	}
+	// Concluída na OpenTech: fica gravada e não é mais lida.
+	agora = agora.Add(40 * time.Minute)
+	delete(f.andamento, "100")
+	fim := agora.Add(-10 * time.Minute)
+	f.situacoes["100"] = &opentech.SituacaoAE{Codigo: opentech.AEEncerrada, Descricao: "CONCLUÍDA", Fim: &fim}
+	if r, _ := c.Consultar(ctx); r.AEs != 0 {
+		t.Errorf("concluída lida: %+v", r)
+	}
+	if ss, _ := b.Situacoes(ctx, []string{"100"}); !ss["100"].Concluida() {
+		t.Errorf("situação da concluída: %+v", ss)
+	}
+	// Reaberta na OpenTech (de volta à lista): a encerrada volta a ser lida.
+	if _, err := b.w.ExecContext(ctx, "UPDATE viagens SET encerrada_em = '2026-11-12T10:00:00-04:00' WHERE ae = '100'"); err != nil {
+		t.Fatal(err)
+	}
+	agora = agora.Add(40 * time.Minute)
+	f.andamento["100"] = true
+	if r, _ := c.Consultar(ctx); r.AEs != 1 {
+		t.Errorf("entregue de volta ao andamento: %+v", r)
+	}
+	if v, _ := b.Viagem(ctx, "100"); v.Encerrada {
+		t.Errorf("de volta ao andamento, ainda encerrada: %+v", v)
+	}
+	if ss, _ := b.Situacoes(ctx, []string{"100"}); len(ss) != 0 {
+		t.Errorf("situação não apagada: %+v", ss)
 	}
 }
 

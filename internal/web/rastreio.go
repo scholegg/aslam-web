@@ -182,7 +182,7 @@ type mapaParada struct {
 	AE, Desde string // Desde: horário da posição ("29/10 14:20")
 }
 
-// preencherKm põe a última leitura de cada viagem aberta nos cards (os
+// preencherKm põe a última leitura de cada viagem com caminhão no mapa (os
 // tipos de km que o usuário vê) e lista as AEs em trânsito (Em viagem ou Em
 // atraso) com a Última posição sem mudança de horário: no cliente o
 // caminhão fica parado mesmo, e a concluída na OpenTech não é mais lida.
@@ -191,7 +191,7 @@ func (s *Server) preencherKm(ctx context.Context, v *mapaView, ve kmVisiveis) er
 	porAE := map[string][]*mapaViagem{}
 	for _, mv := range v.Viagens {
 		ae := domain.AeKey(mv.AE)
-		if mv.St.ID == "entregue" || ae == "" {
+		if !mv.Caminhao || ae == "" {
 			continue
 		}
 		if porAE[ae] == nil {
