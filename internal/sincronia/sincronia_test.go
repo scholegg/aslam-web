@@ -230,7 +230,8 @@ func TestSincronizar(t *testing.T) {
 	}
 	trips, _ = st.Trips(ctx, jun)
 	for _, tr := range trips {
-		if tr.Documento == "D7" && (tr.ChegadaCliente == nil || tr.SaidaCliente == nil || tr.SituacaoTempoEntregaTratativa != "NO PRAZO") {
+		// Na nota já entregue entram só as datas: a Situação tempo fica.
+		if tr.Documento == "D7" && (tr.ChegadaCliente == nil || tr.SaidaCliente == nil || tr.SituacaoTempoEntregaTratativa != "ATRASADA") {
 			t.Errorf("nota da AE concluída, conferida: %+v", tr)
 		}
 	}
@@ -606,8 +607,8 @@ func TestSincronizarNomeDiferenteEConferenciaLonga(t *testing.T) {
 	defer st.Close()
 	jun := store.Comp{Ano: 2026, Mes: 6}
 	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "t"}, jun, []ops.Nota{
-		{"autEmbarque": "900", "documento": "N1", "situacao": "ENTREGUE/COLETADO", "destinatario": "CLIENTE REAL COMERCIO DE ALIMENTOS",
-			"previsaoInicio": texto(h(1, 6, 0)), "previsaoEntrega": texto(h(2, 8, 0))},
+		{"autEmbarque": "900", "documento": "N1", "situacao": "ENTREGUE/COLETADO", "situacaoTempoEntregaTratativa": "ATRASADA",
+			"destinatario": "CLIENTE REAL COMERCIO DE ALIMENTOS", "previsaoInicio": texto(h(1, 6, 0)), "previsaoEntrega": texto(h(2, 8, 0))},
 		{"autEmbarque": "901", "documento": "N2", "situacao": "EM VIAGEM", "destinatario": "CLIENTE Z",
 			"previsaoInicio": texto(h(18, 6, 0)), "previsaoEntrega": texto(h(21, 8, 0))},
 	}, "t", "t"); err != nil {
@@ -657,5 +658,90 @@ func TestSincronizarNomeDiferenteEConferenciaLonga(t *testing.T) {
 	}
 	if d := datas(); d["N1"] != "02/06/2026 09:00:00 | 02/06/2026 12:30:00" || f.consultadas() != "AAA1A11,BBB2B22" {
 		t.Errorf("conferência de 30 dias: %v, placas %s", d, f.consultadas())
+	}
+	// Na nota que já estava entregue entram só as datas: a Situação tempo
+	// (ATRASADA, pela baixa das 12:00) não é recalculada pela chegada das
+	// 09:00, que daria NO PRAZO... e a auditoria só tem as duas datas.
+	ts, _ := st.Trips(ctx, jun)
+	for _, tr := range ts {
+		if tr.Documento == "N1" && (tr.SituacaoTempoEntregaTratativa != "ATRASADA" || tr.Situacao != "ENTREGUE/COLETADO") {
+			t.Errorf("a nota entregue mudou além das datas: %q %q", tr.Situacao, tr.SituacaoTempoEntregaTratativa)
+		}
+	}
+	// As datas já gravadas não são trocadas: a OpenTech muda a chegada e a
+	// saída, e a nota (com saída) fica preservada.
+	f.chegadas[0].Chegada, f.chegadas[0].Saida = h(3, 9, 0), h(3, 12, 30)
+	f.chegadas[2].Chegada = h(20, 11, 0)
+	if _, err := SincronizarCom(ctx, st, f, agora, true, 30); err != nil {
+		t.Fatal(err)
+	}
+	if d := datas(); d["N1"] != "02/06/2026 09:00:00 | 02/06/2026 12:30:00" || d["N2"] != "20/06/2026 09:30:00 | " {
+		t.Errorf("data gravada foi trocada: %v", d)
+	}
+}
+
+// A linha do painel com mais de um número de nota vale pela primeira: a
+// linha "84079 199256" (a 2ª nota acrescentada à mão) é o documento "84079"
+// da OpenTech. Ela recebe as datas nos campos vazios e nenhuma linha nova é
+// criada; a chegada digitada à mão fica. Com dúvida (duas linhas da AE com a
+// mesma primeira nota), nada é ligado.
+func TestSincronizarPrimeiraNota(t *testing.T) {
+	for doc, quer := range map[string]string{"203567 A 203569": "203567", "91628 203476": "91628", "90572 - HLBU9971151": "90572",
+		"0084079/199256": "84079", "TCLU1241000": "1241000", "S/N": ""} {
+		if got := PrimeiraNota(doc); got != quer {
+			t.Errorf("PrimeiraNota(%q) = %q, quero %q", doc, got, quer)
+		}
+	}
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	nota := func(ae, doc, dest string) ops.Nota {
+		return ops.Nota{"autEmbarque": ae, "documento": doc, "situacao": "EM VIAGEM", "destinatario": dest,
+			"previsaoInicio": texto(h(18, 6, 0)), "previsaoEntrega": texto(h(21, 8, 0))}
+	}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "t"}, jun, []ops.Nota{
+		nota("910", "84079 199256", "CLIENTE A"),
+		nota("911", "70001 70002", "CLIENTE B"), nota("911", "70001 A 70003", "CLIENTE C"),
+	}, "t", "t"); err != nil {
+		t.Fatal(err)
+	}
+	f := &fonteFalsa{
+		aes: []opentech.AEResumo{
+			{AE: "910", Situacao: "EM ANDAMENTO", Placa: "AAA1A11", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)},
+			{AE: "911", Situacao: "EM ANDAMENTO", Placa: "BBB2B22", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)},
+		},
+		entregas: []opentech.Entrega{
+			{AE: "910", Documento: "84079", Situacao: "ENTREGUE/COLETADO", CodSituacao: 1, Destinatario: "CLIENTE A", Prevista: h(21, 8, 0), Realizada: h(20, 9, 0)},
+			{AE: "911", Documento: "70001", Situacao: "CHEGADA AO CLIENTE", Destinatario: "CLIENTE B", Prevista: h(21, 8, 0)},
+		},
+		chegadas: []opentech.ChegadaSaida{
+			{AE: "910", Destinatario: "CLIENTE A", Prevista: h(21, 8, 0), Chegada: h(20, 7, 0), Saida: h(20, 9, 30)},
+			{AE: "911", Destinatario: "CLIENTE B", Prevista: h(21, 8, 0), Chegada: h(20, 8, 0)},
+		},
+		// O detalhe da AE 911 (o documento 70001 fica sem linha: é pedido).
+		detalhes: map[string]*opentech.AEDetalhe{"911": {Motorista: "JOSE", PrevInicio: h(18, 6, 0), Documentos: []opentech.DocumentoAE{
+			{Numero: "70001", Situacao: "CHEGADA AO CLIENTE", Destinatario: "CLIENTE B", Cidade: "SAO PAULO", UF: "SP", Prevista: h(21, 8, 0)}}}},
+	}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, _ := st.Trips(ctx, jun)
+	por := map[string]*domain.Trip{}
+	for _, tr := range ts {
+		por[tr.Documento] = tr
+	}
+	a := por["84079 199256"]
+	if a == nil || por["84079"] != nil || texto(a.ChegadaCliente) != "20/06/2026 07:00:00" || texto(a.SaidaCliente) != "20/06/2026 09:30:00" || a.Situacao != "ENTREGUE/COLETADO" {
+		t.Errorf("a linha com duas notas não recebeu as datas pela primeira (ou foi duplicada): %+v, nova %+v", a, por["84079"])
+	}
+	// Com duas linhas da AE na mesma primeira nota, não há como saber: o
+	// documento entra como nota nova, como antes, e as duas ficam como estão.
+	if r.Novas != 1 || por["70001"] == nil || por["70001 70002"].ChegadaCliente != nil || por["70001 A 70003"].ChegadaCliente != nil {
+		t.Errorf("primeira nota em duas linhas: %+v", r)
 	}
 }

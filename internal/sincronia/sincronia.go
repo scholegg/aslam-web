@@ -10,6 +10,7 @@ package sincronia
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -166,17 +167,26 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	if err != nil {
 		return nil, err
 	}
-	p := painel{notas: map[string][]*domain.Trip{}, aes: map[string]bool{}}
+	p := painel{notas: map[string][]*domain.Trip{}, aes: map[string]bool{}, daAE: map[string][]*domain.Trip{}, primeira: map[string]*domain.Trip{}}
 	for _, t := range existentes {
 		if k := domain.NormalizeDocumentKey(t.Documento); k != "" {
 			p.notas[k] = append(p.notas[k], t)
 		}
-		p.aes[domain.AeKey(t.AutEmbarque)] = true
+		ae := domain.AeKey(t.AutEmbarque)
+		p.aes[ae] = true
+		p.daAE[ae] = append(p.daAE[ae], t)
 	}
 
 	porAE := map[string][]opentech.Entrega{}
 	for _, e := range entregas {
 		porAE[e.AE] = append(porAE[e.AE], e)
+	}
+	for ae, es := range porAE {
+		chaves := make([]string, 0, len(es))
+		for _, e := range es {
+			chaves = append(chaves, domain.NormalizeDocumentKey(e.Documento))
+		}
+		p.casarPrimeiraNota(ae, chaves)
 	}
 	km := map[string]float64{}
 	for _, x := range restantes {
@@ -328,6 +338,12 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 			}
 			cs := casadas[i]
 			n := montarNota(a, det, doc, *prevIni, cs)
+			if t != nil {
+				// A importação acha a linha pelo texto da coluna Documento:
+				// vai o da linha (igual ao da OpenTech, ou a linha achada pela
+				// primeira nota).
+				n["documento"] = t.Documento
+			}
 			var restante *float64
 			if v, ok := km[a.AE+"|"+chave]; ok {
 				restante = &v
@@ -362,12 +378,15 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 
 // painel: as notas que o painel já tem, pela chave do documento, e as AEs.
 type painel struct {
-	notas map[string][]*domain.Trip
-	aes   map[string]bool
+	notas    map[string][]*domain.Trip
+	aes      map[string]bool
+	daAE     map[string][]*domain.Trip // as linhas de cada AE
+	primeira map[string]*domain.Trip   // AE|documento da OpenTech -> a linha da AE com a mesma primeira nota
 }
 
 // nota: a nota do documento, de preferência a da mesma AE (o mesmo número
-// pode aparecer em outro mês, de outra viagem).
+// pode aparecer em outro mês, de outra viagem). Sem o documento igual na AE,
+// a linha dela com a mesma primeira nota (casarPrimeiraNota).
 func (p painel) nota(chave, ae string) *domain.Trip {
 	ts := p.notas[chave]
 	for _, t := range ts {
@@ -375,10 +394,65 @@ func (p painel) nota(chave, ae string) *domain.Trip {
 			return t
 		}
 	}
+	if t := p.primeira[ae+"|"+chave]; t != nil {
+		return t
+	}
 	if len(ts) > 0 {
 		return ts[0]
 	}
 	return nil
+}
+
+// rxNota: um número de nota fiscal dentro da coluna Documento.
+var rxNota = regexp.MustCompile(`\d{3,}`)
+
+// PrimeiraNota: o primeiro número de nota fiscal da coluna Documento
+// ("203567 A 203569" e "91628 203476" → 203567 e 91628; "90572 -
+// HLBU9971151" → 90572). Na linha com mais de uma nota, é ela que vale para
+// achar o documento na OpenTech.
+func PrimeiraNota(documento string) string {
+	return strings.TrimLeft(rxNota.FindString(documento), "0")
+}
+
+// casarPrimeiraNota liga os documentos da OpenTech de uma AE (as chaves) às
+// linhas do painel dela que têm outro texto na coluna Documento, pela
+// primeira nota: a linha "84079 199256" (uma nota acrescentada à mão) é o
+// documento "84079" da OpenTech. Só vale sem dúvida: o documento não tem
+// linha com o texto igual na AE, e há uma só linha e um só documento sem par
+// com aquela primeira nota.
+func (p painel) casarPrimeiraNota(ae string, chaves []string) {
+	daOT := map[string]bool{}
+	for _, k := range chaves {
+		daOT[k] = true
+	}
+	linhas := map[string][]*domain.Trip{} // primeira nota -> linhas sem documento igual na OpenTech
+	for _, t := range p.daAE[ae] {
+		if k := domain.NormalizeDocumentKey(t.Documento); k != "" && !daOT[k] {
+			if n := PrimeiraNota(k); n != "" {
+				linhas[n] = append(linhas[n], t)
+			}
+		}
+	}
+	if len(linhas) == 0 {
+		return
+	}
+	noPainel := map[string]bool{}
+	for _, t := range p.daAE[ae] {
+		noPainel[domain.NormalizeDocumentKey(t.Documento)] = true
+	}
+	docs := map[string][]string{} // primeira nota -> documentos da OpenTech sem linha igual
+	for k := range daOT {
+		if k != "" && !noPainel[k] {
+			if n := PrimeiraNota(k); n != "" {
+				docs[n] = append(docs[n], k)
+			}
+		}
+	}
+	for n, ks := range docs {
+		if len(ks) == 1 && len(linhas[n]) == 1 {
+			p.primeira[ae+"|"+ks[0]] = linhas[n][0]
+		}
+	}
 }
 
 // chegou: a nota já passou pela chegada ao cliente na OpenTech (CHEGADA AO
@@ -402,7 +476,8 @@ func entregue(situacao string) bool {
 // mão e, se a OpenTech voltou a nota entregue para outra situação, a
 // situação e o tempo (a nota fica como está). O tempo é calculado como o
 // portal: com a previsão da OpenTech e a chegada da nota (a do painel, que
-// a sincronização não troca, ou a da OpenTech).
+// a sincronização não troca, ou a da OpenTech). A nota já entregue no painel
+// que recebe a chegada depois fica com o tempo que tem: só as datas entram.
 func situacaoTempo(n ops.Nota, t *domain.Trip, manuais map[int64]map[string]bool, doc opentech.DocumentoAE,
 	cs *opentech.ChegadaSaida, restante *float64, agora time.Time) {
 	situacao, prevista := doc.Situacao, doc.Prevista
@@ -423,6 +498,13 @@ func situacaoTempo(n ops.Nota, t *domain.Trip, manuais map[int64]map[string]bool
 			}
 		}
 		if m["situacaoTempoEntregaTratativa"] {
+			return
+		}
+		// A nota que o painel já tem como entregue e só agora recebe a
+		// chegada (a que tinha ficado sem as datas): entram só as datas, nos
+		// campos vazios; a Situação tempo, calculada na entrega, fica.
+		if entregue(t.Situacao) && t.ChegadaCliente == nil && chegada != nil && !domain.IsBlank(t.SituacaoTempoEntregaTratativa) {
+			delete(n, "situacaoTempoEntregaTratativa")
 			return
 		}
 		if m["situacao"] {
