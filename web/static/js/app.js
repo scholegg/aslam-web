@@ -240,6 +240,12 @@
         }
     });
 
+    // Diária gerada (botão Gerar): a linha fica verde na lista, sem recarregar.
+    document.addEventListener('diaria-gerada', e => {
+        const id = String(e.detail && (e.detail.value != null ? e.detail.value : e.detail));
+        $$('.dia-linha[data-id="' + id + '"]').forEach(tr => tr.classList.add('gerada'));
+    });
+
     // Enter ou espaço num elemento marcado valem o clique (as linhas da
     // lista do cálculo de diárias, que são selecionadas pelo clique).
     document.addEventListener('keydown', e => {

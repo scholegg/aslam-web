@@ -83,7 +83,7 @@ func TestCalculoDeDiarias(t *testing.T) {
 	// Linha selecionada: os três campos com o padrão no lugar do valor.
 	b = abrir(id(com))
 	for _, s := range []string{`hx-post="/viagens/` + id(com) + `/diarias"`, `placeholder="2 (padrão)"`, `placeholder="33,33 (padrão)"`, `placeholder="12,00 (calculado)"`,
-		`hx-get="/viagens/` + id(com) + `/diarias/planilha"`, `class="dia-linha sel"`, "Início da diária <b>03/06/2026 08:00:00</b>", "Valor da diária <b>R$\u00a0400,00</b>"} {
+		`hx-post="/viagens/` + id(com) + `/diarias/planilha"`, `class="dia-linha sel"`, "Início da diária <b>03/06/2026 08:00:00</b>", "Valor da diária <b>R$\u00a0400,00</b>"} {
 		if !strings.Contains(b, s) {
 			t.Errorf("janela da linha selecionada sem %q", s)
 		}
@@ -145,7 +145,7 @@ func TestCalculoDeDiarias(t *testing.T) {
 		t.Errorf("a sincronização mexeu nas horas digitadas: %s %s", hs, v)
 	}
 	// O painel de datas (o balão do olho) e a planilha mostram o valor ajustado.
-	plan := a.req(&adm, "GET", "/viagens/"+id(com)+"/diarias/planilha", "", hx).Body.String()
+	plan := a.req(&adm, "POST", "/viagens/"+id(com)+"/diarias/planilha", "", hx).Body.String()
 	pos := -1
 	for _, k := range planilha.ColunasPainel {
 		i := strings.Index(plan, "<th>"+domain.FieldByKey(k).Header+"</th>")
@@ -164,8 +164,18 @@ func TestCalculoDeDiarias(t *testing.T) {
 		}
 	}
 	// A ATRASADA sai na planilha como na exportação: Sem diárias.
-	if p := a.req(&adm, "GET", "/viagens/"+id(atras)+"/diarias/planilha", "", hx).Body.String(); !strings.Contains(p, "<td>Sem diárias</td>") {
+	if p := a.req(&adm, "POST", "/viagens/"+id(atras)+"/diarias/planilha", "", hx).Body.String(); !strings.Contains(p, "<td>Sem diárias</td>") {
 		t.Error("planilha da ATRASADA sem o Sem diárias")
+	}
+
+	// As linhas geradas ficam verdes na lista (e só elas).
+	if b := abrir(""); !strings.Contains(b, `class="dia-linha gerada" data-id="`+id(com)+`"`) || !strings.Contains(b, `class="dia-linha gerada" data-id="`+id(atras)+`"`) ||
+		strings.Count(b, "dia-linha gerada") != 2 {
+		i := strings.Index(b, `class="dia-linha`)
+		t.Errorf("linhas geradas sem o verde na lista: %s", b[i:i+min(len(b)-i, 300)])
+	}
+	if rec := a.req(&adm, "POST", "/viagens/"+id(pouco)+"/diarias/planilha", "", hx); !strings.Contains(rec.Header().Get("HX-Trigger"), `"diaria-gerada":`+id(pouco)) {
+		t.Error("o Gerar não avisa a lista")
 	}
 
 	// A auditoria tem cada ajuste.
@@ -237,12 +247,12 @@ func TestCalculoDeDiarias(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"e.code === 'KeyH'", "'/diarias?c=' + encodeURIComponent(api.comp())", "overlayByName('diariasOverlay')", "[data-copiar-tabela]", "[data-enter-click]"} {
+	for _, s := range []string{"e.code === 'KeyH'", "'/diarias?c=' + encodeURIComponent(api.comp())", "overlayByName('diariasOverlay')", "[data-copiar-tabela]", "[data-enter-click]", "'diaria-gerada'"} {
 		if !strings.Contains(string(js), s) {
 			t.Errorf("o app.js não tem %q", s)
 		}
 	}
-	for _, s := range []string{".plan-tab", ".dia-linha.sel", ".dia-campos"} {
+	for _, s := range []string{".plan-tab", ".dia-linha.sel", ".dia-campos", ".dia-linha.gerada td", "background:#5b9bd5"} {
 		if !strings.Contains(string(css), s) {
 			t.Errorf("o CSS não tem %q", s)
 		}

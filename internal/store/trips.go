@@ -607,6 +607,36 @@ func (tx *Tx) Audit(e AuditEntry) error {
 	return err
 }
 
+// AcaoDiariaGerada: a auditoria do botão Gerar do cálculo de diárias (a
+// planilha da linha foi gerada para copiar).
+const AcaoDiariaGerada = "gerar_diaria"
+
+// MarcarDiariaGerada registra que a planilha da linha foi gerada.
+func (s *Store) MarcarDiariaGerada(ctx context.Context, actor Actor, t *domain.Trip) error {
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		return tx.Audit(AuditEntry{Acao: AcaoDiariaGerada, ViagemID: t.ID, Comp: Comp{t.Ano, t.Mes}, Documento: t.Documento,
+			Detalhe: "planilha da diária gerada"})
+	})
+}
+
+// DiariasGeradas: as linhas do mês com a planilha da diária já gerada.
+func (s *Store) DiariasGeradas(ctx context.Context, c Comp) (map[int64]bool, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT DISTINCT viagem_id FROM auditoria WHERE acao = ? AND viagem_id IS NOT NULL", AcaoDiariaGerada)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // UltimasAlteracoes: a linha mais recente da auditoria de cada usuário
 // (usuario_id → linha), para a tela de acessos da administração.
 func (s *Store) UltimasAlteracoes(ctx context.Context) (map[int64]AuditEntry, error) {

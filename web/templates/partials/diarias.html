@@ -20,7 +20,7 @@
                         {{if $s.ForaDoMes}}<span class="pill tone-info">linha de {{$s.CompDaLinha}}</span>{{end}}
                     </div>
                     <div class="dia-topo-b">
-                        <button type="button" class="btn btn-sm" hx-get="/viagens/{{$s.ID}}/diarias/planilha" hx-target="#modais" hx-swap="beforeend" title="Planilha da linha, com os cabeçalhos do Exportar .xlsx, para copiar">{{icon "tabela"}}Gerar</button>
+                        <button type="button" class="btn btn-sm" hx-post="/viagens/{{$s.ID}}/diarias/planilha" hx-target="#modais" hx-swap="beforeend" title="Planilha da linha, com os cabeçalhos do Exportar .xlsx, para copiar">{{icon "tabela"}}Gerar</button>
                     </div>
                 </div>
                 <div class="dia-campos">
@@ -61,9 +61,9 @@
                 <thead><tr><th>Nota</th><th>AE</th><th>Destinatário</th><th>Chegada</th><th>Início da diária</th><th>Saída</th><th class="text-right">Horas</th><th class="text-right">R$/hora</th><th class="text-right">Valor</th></tr></thead>
                 <tbody>
                 {{range $v.Linhas}}
-                <tr class="dia-linha{{if .Sel}} sel{{end}}" tabindex="0" role="button" aria-label="Selecionar a nota {{.Documento}}"{{if .Sel}} aria-current="true"{{end}}
+                <tr class="dia-linha{{if .Sel}} sel{{end}}{{if .Gerada}} gerada{{end}}" data-id="{{.ID}}" tabindex="0" role="button" aria-label="Selecionar a nota {{.Documento}}"{{if .Sel}} aria-current="true"{{end}}
                     hx-get="/diarias?c={{$v.Comp}}&sel={{.ID}}" hx-target="closest .overlay" hx-swap="outerHTML" data-enter-click>
-                    <td class="font-mono text-white whitespace-nowrap">{{dash .Documento}}{{if .Ajustada}} <span class="pill tone-warn" title="Esta linha tem ajuste só dela">ajustada</span>{{end}}</td>
+                    <td class="font-mono text-white whitespace-nowrap">{{dash .Documento}}{{if .Ajustada}} <span class="pill tone-warn" title="Esta linha tem ajuste só dela">ajustada</span>{{end}}{{if .Gerada}} <span class="pill tone-pos" title="A planilha desta diária já foi gerada">gerada</span>{{end}}</td>
                     <td class="font-mono whitespace-nowrap">{{dash .AE}}</td>
                     <td>{{dash .Destinatario}}</td>
                     <td class="whitespace-nowrap">{{dash .Chegada}}</td>

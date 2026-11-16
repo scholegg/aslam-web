@@ -46,6 +46,7 @@ type diariaLinha struct {
 	Chegada, Inicio, Saida             string
 	Horas, ValorHora, Valor            string
 	SemDiarias                         bool // ATRASADA: não gera valor
+	Gerada                             bool // a planilha da linha já foi gerada (botão Gerar)
 	Ajustada                           bool // tem algum ajuste só dela
 	AjusteDias, AjusteValor, AjusteHrs bool
 }
@@ -169,6 +170,10 @@ func (s *Server) diariasDoMes(r *http.Request, c store.Comp, sel int64) (*diaria
 		return nil, err
 	}
 	v := &diariasView{Comp: c.String(), CompNome: domain.MonthName(c.Mes) + "/" + strconv.Itoa(c.Ano)}
+	geradas, err := s.st.DiariasGeradas(r.Context(), c)
+	if err != nil {
+		return nil, err
+	}
 	total := 0.0
 	naLista := false
 	var escolhida *domain.Trip
@@ -179,7 +184,9 @@ func (s *Server) diariasDoMes(r *http.Request, c store.Comp, sel int64) (*diaria
 		if t.HorasNaDiaria == nil || *t.HorasNaDiaria <= minHorasDiaria {
 			continue
 		}
-		v.Linhas = append(v.Linhas, s.linhaDaDiaria(t, sel))
+		l := s.linhaDaDiaria(t, sel)
+		l.Gerada = geradas[t.ID]
+		v.Linhas = append(v.Linhas, l)
 		if t.ID == sel {
 			naLista = true
 		}
@@ -360,5 +367,11 @@ func (s *Server) handleDiariasPlanilha(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, http.StatusNotFound)
 		return
 	}
+	// A linha fica marcada como gerada (verde na lista do cálculo de diárias).
+	if err := s.st.MarcarDiariaGerada(r.Context(), actorOf(r), t); err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	trigger(w, triggers{"diaria-gerada": t.ID})
 	s.fragment(w, r, "modal_diarias_planilha", planilhaDaLinha(t))
 }

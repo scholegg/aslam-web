@@ -148,7 +148,7 @@ func (s *Server) Handler() http.Handler {
 	// selecionada e a planilha dela (botão Gerar).
 	mux.HandleFunc("GET /diarias", s.tela("painel", ver, s.handleDiarias))
 	mux.HandleFunc("POST /viagens/{id}/diarias", s.tela("painel", editar, s.handleDiariasSalvar))
-	mux.HandleFunc("GET /viagens/{id}/diarias/planilha", s.tela("painel", ver, s.handleDiariasPlanilha))
+	mux.HandleFunc("POST /viagens/{id}/diarias/planilha", s.tela("painel", ver, s.handleDiariasPlanilha))
 	mux.HandleFunc("GET /viagens/{id}/calculadora", s.tela("painel", ver, s.handleCalc))
 	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 
