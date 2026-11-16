@@ -17,7 +17,7 @@ const (
 	KInt                  // inteiro (semana, revisada, caso devolução)
 )
 
-// Field descreve uma coluna da aba mensal (A:AR), na mesma ordem e com os
+// Field descreve uma coluna da aba mensal (A:AU), na mesma ordem e com os
 // mesmos cabeçalhos de FIELD_MAPS no FormAslam.cs.
 type Field struct {
 	Key     string // chave do registro (igual ao frontend antigo)
@@ -96,6 +96,12 @@ var Fields = []Field{
 
 	// 0 = pendente de revisão (toda linha nova), 1 = revisada, vazio = linha antiga.
 	{Key: "revisada", Header: "Revisada", Col: 44, Kind: KInt, DB: "revisada", Width: 10},
+
+	// Ajustes da diária só desta linha (janela do Ctrl+Alt+H); vazio = o
+	// parâmetro geral (franquia e valor da diária) ou as horas calculadas.
+	{Key: "diariaInicioDias", Header: "Início Diária (dias)", Col: 45, Kind: KNumber, DB: "diaria_inicio_dias", Width: 16},
+	{Key: "diariaValorHora", Header: "Valor Hora Diária R$", Col: 46, Kind: KNumber, DB: "diaria_valor_hora", Width: 18},
+	{Key: "diariaHoras", Header: "Horas Diária (manual)", Col: 47, Kind: KNumber, DB: "diaria_horas", Width: 18},
 }
 
 var fieldByKey = func() map[string]*Field {
@@ -130,6 +136,10 @@ var PanelEditable = map[string]bool{
 	"motivoDescarga":  true,
 	"previsaoEntrega": true,
 	"revisada":        true,
+	// Os ajustes da diária da linha (janela do Ctrl+Alt+H).
+	"diariaInicioDias": true,
+	"diariaValorHora":  true,
+	"diariaHoras":      true,
 }
 
 // SoLeituraNaTabela: colunas que vêm da importação (CSV do roteamento ou
@@ -148,7 +158,7 @@ var BlankCheckKeys = []string{
 // IsMoneyField: colunas exibidas em R$.
 func IsMoneyField(key string) bool {
 	switch key {
-	case "valorAutorizado", "gastosDescargas", "valorDifDescarga", "valorFreteDevolucao":
+	case "valorAutorizado", "gastosDescargas", "valorDifDescarga", "valorFreteDevolucao", "diariaValorHora":
 		return true
 	}
 	return false

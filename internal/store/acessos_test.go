@@ -250,7 +250,7 @@ func TestMigracaoMIME(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"UPDATE usuarios SET acessos = 'mapa=1;mapa_mercado=1;mapa_km=1'", "PRAGMA user_version = 11"} {
+	for _, q := range append(semColunasNovas(), "UPDATE usuarios SET acessos = 'mapa=1;mapa_mercado=1;mapa_km=1'", "PRAGMA user_version = 11") {
 		if _, err := raw.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -291,8 +291,8 @@ func TestMigracaoPatio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1;mapa_desvio=1;mapa_paradas=1' WHERE login = 'com'",
-		"UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1' WHERE login = 'sem'", "PRAGMA user_version = 15"} {
+	for _, q := range append(semColunasNovas(), "UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1;mapa_desvio=1;mapa_paradas=1' WHERE login = 'com'",
+		"UPDATE usuarios SET acessos = 'mapa=1;mapa_inicio=1' WHERE login = 'sem'", "PRAGMA user_version = 15") {
 		if _, err := raw.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -314,5 +314,16 @@ func TestMigracaoPatio(t *testing.T) {
 	if !com.Pode("mapa_patio", Visualizacao) || !com.Pode("mapa_inicio", Visualizacao) || !com.Pode("mapa_paradas", Visualizacao) || !com.Pode("mapa", Visualizacao) ||
 		sem.Pode("mapa_patio", Visualizacao) || !sem.Pode("mapa_inicio", Visualizacao) {
 		t.Errorf("depois da migração 016: com %v, sem %v", com.Acessos, sem.Acessos)
+	}
+}
+
+// semColunasNovas: o banco de volta a uma versão antiga, nos testes das
+// migrações: as colunas que as migrações seguintes criam (ALTER TABLE ADD
+// COLUMN, que não roda duas vezes) saem antes de a versão voltar.
+func semColunasNovas() []string {
+	return []string{
+		"ALTER TABLE viagens DROP COLUMN diaria_inicio_dias", // 017
+		"ALTER TABLE viagens DROP COLUMN diaria_valor_hora",
+		"ALTER TABLE viagens DROP COLUMN diaria_horas",
 	}
 }

@@ -1,0 +1,107 @@
+{{/* Cálculo de diárias (painel, Ctrl+Alt+H): as diárias do mês do painel
+     (linhas com mais de 0,1 hora na diária) e, no topo, a linha selecionada
+     com os ajustes que valem só nela (início da diária, valor da hora e
+     horas digitadas) e o botão Gerar, que abre a planilha da linha. Clicar
+     numa linha da lista a seleciona. */}}
+{{define "modal_diarias"}}{{$v := .Data}}{{$s := $v.Sel}}{{$pode := .User.Pode "painel" 2}}
+<div class="overlay" data-modal="diariasOverlay" data-comp="{{$v.Comp}}"{{with $s}} data-trip="{{.ID}}"{{end}} role="dialog" aria-modal="true" aria-label="Cálculo de diárias">
+    <div class="panel wide dia-panel">
+        {{template "modal_head" (dict "title" (print "Cálculo de diárias • " $v.CompNome) "sub" "Diárias do mês com mais de 0,1 hora na diária. Os ajustes valem só na linha selecionada.")}}
+        <div class="panel-body">
+            {{if $s}}
+            <form class="dia-topo" hx-post="/viagens/{{$s.ID}}/diarias" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop" autocomplete="off">
+                <input type="hidden" name="c" value="{{$v.Comp}}">
+                {{template "orig" $s.Orig}}
+                <div class="dia-topo-h">
+                    <div class="dia-topo-t">
+                        <span class="field-label">Linha selecionada</span>
+                        <b>Nota {{dash $s.Documento}}</b><span class="dia-topo-dest">{{dash $s.Destinatario}}</span>
+                        {{if $s.Ajustada}}<span class="pill tone-warn">ajustada</span>{{end}}
+                        {{if $s.ForaDoMes}}<span class="pill tone-info">linha de {{$s.CompDaLinha}}</span>{{end}}
+                    </div>
+                    <div class="dia-topo-b">
+                        <button type="button" class="btn btn-sm" hx-get="/viagens/{{$s.ID}}/diarias/planilha" hx-target="#modais" hx-swap="beforeend" title="Planilha da linha, com os cabeçalhos do Exportar .xlsx, para copiar">{{icon "tabela"}}Gerar</button>
+                    </div>
+                </div>
+                <div class="dia-campos">
+                    <label class="field"><span class="field-label">Início da diária (dias)</span>
+                        <input name="inicioDias" class="edit-input text-right font-mono" inputmode="decimal" maxlength="8" value="{{$s.InicioDias}}" placeholder="{{$s.PadraoDias}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}} autofocus></label>
+                    <label class="field"><span class="field-label">Valor da hora (R$)</span>
+                        <input name="valorHora" class="edit-input text-right font-mono" inputmode="decimal" maxlength="12" value="{{$s.ValorHora}}" placeholder="{{$s.PadraoValor}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}}></label>
+                    <label class="field"><span class="field-label">Horas na diária</span>
+                        <input name="horas" class="edit-input text-right font-mono" inputmode="decimal" maxlength="10" value="{{$s.Horas}}" placeholder="{{if $s.HorasCalc}}{{$s.HorasCalc}} (calculado){{else}}calculado{{end}}" data-enter-submit{{if not $pode}} disabled{{end}}></label>
+                    {{if $pode}}<div class="dia-acoes">
+                        <button type="submit" class="btn btn-accent">{{icon "gravar"}}Salvar</button>
+                        {{if $s.Ajustada}}<button type="submit" name="padrao" value="1" class="btn" title="Apaga os três ajustes: a linha volta à franquia e ao valor gerais, com as horas calculadas">Voltar ao padrão</button>{{end}}
+                    </div>{{end}}
+                </div>
+                <div class="dia-resumo">
+                    <span>Chegada <b>{{dash $s.Chegada}}</b></span>
+                    <span>Início da diária <b>{{dash $s.Inicio}}</b></span>
+                    <span>Saída <b>{{dash $s.Saida}}</b></span>
+                    <span>Horas na diária <b>{{dash $s.HorasFmt}}</b></span>
+                    <span>Valor da hora <b>{{$s.ValorHoraFmt}}</b></span>
+                    <span class="dia-resumo-v">Valor da diária <b>{{$s.Valor}}</b></span>
+                </div>
+                {{with $s.MotivoSemDi}}<p class="dia-nota">{{.}}</p>{{end}}
+                {{if and $s.ForaDaLista (not $s.MotivoSemDi)}}<p class="dia-nota">Esta linha não está na lista abaixo (não é deste mês ou tem até 0,1 hora na diária).</p>{{end}}
+                <p class="dia-nota">Campo em branco usa o padrão. As horas digitadas ficam como estão: o sistema não as recalcula.</p>
+            </form>
+            {{else}}
+            <div class="dia-topo dia-topo-vazio">
+                <div class="dia-topo-h">
+                    <div class="dia-topo-t"><span class="field-label">Linha selecionada</span><span class="dia-topo-dest">Nenhuma. Clique numa linha da lista abaixo, ou selecione uma linha no painel antes do Ctrl+Alt+H, para ajustar a diária dela.</span></div>
+                    <div class="dia-topo-b"><button type="button" class="btn btn-sm" disabled title="Selecione uma linha primeiro">{{icon "tabela"}}Gerar</button></div>
+                </div>
+            </div>
+            {{end}}
+
+            {{if $v.Linhas}}
+            <div class="tscroll dia-lista"><table class="late-table dia-tab">
+                <thead><tr><th>Nota</th><th>AE</th><th>Destinatário</th><th>Chegada</th><th>Início da diária</th><th>Saída</th><th class="text-right">Horas</th><th class="text-right">R$/hora</th><th class="text-right">Valor</th></tr></thead>
+                <tbody>
+                {{range $v.Linhas}}
+                <tr class="dia-linha{{if .Sel}} sel{{end}}" tabindex="0" role="button" aria-label="Selecionar a nota {{.Documento}}"{{if .Sel}} aria-current="true"{{end}}
+                    hx-get="/diarias?c={{$v.Comp}}&sel={{.ID}}" hx-target="closest .overlay" hx-swap="outerHTML" data-enter-click>
+                    <td class="font-mono text-white whitespace-nowrap">{{dash .Documento}}{{if .Ajustada}} <span class="pill tone-warn" title="Esta linha tem ajuste só dela">ajustada</span>{{end}}</td>
+                    <td class="font-mono whitespace-nowrap">{{dash .AE}}</td>
+                    <td>{{dash .Destinatario}}</td>
+                    <td class="whitespace-nowrap">{{dash .Chegada}}</td>
+                    <td class="whitespace-nowrap{{if .AjusteDias}} dia-aj{{end}}">{{dash .Inicio}}</td>
+                    <td class="whitespace-nowrap">{{dash .Saida}}</td>
+                    <td class="text-right font-mono{{if .AjusteHrs}} dia-aj{{end}}">{{.Horas}}</td>
+                    <td class="text-right font-mono whitespace-nowrap{{if .AjusteValor}} dia-aj{{end}}">{{.ValorHora}}</td>
+                    <td class="text-right font-mono whitespace-nowrap{{if .SemDiarias}} dia-sem{{else}} text-white{{end}}">{{.Valor}}</td>
+                </tr>
+                {{end}}
+                </tbody>
+                <tfoot><tr><td colspan="8">{{$v.Qtd}} linha(s) com horas na diária</td><td class="text-right font-mono text-white whitespace-nowrap">{{$v.Total}}</td></tr></tfoot>
+            </table></div>
+            {{else}}
+            <p class="dia-nota">Nenhuma linha de {{$v.CompNome}} tem mais de 0,1 hora na diária.</p>
+            {{end}}
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{/* A planilha da linha (botão Gerar): os cabeçalhos e os dados do Exportar
+     .xlsx de Dados completos, no visual de planilha do Cálculo da descarga
+     do WMS, para selecionar e copiar (ou pelo botão Copiar). */}}
+{{define "modal_diarias_planilha"}}{{$v := .Data}}
+<div class="overlay" data-modal="diariasPlanilha" role="dialog" aria-modal="true" aria-label="Planilha da linha">
+    <div class="panel plan-desc">
+        {{template "modal_head" (dict "title" (print "Planilha • nota " (dash $v.Documento)) "sub" "Os dados do Exportar .xlsx, só desta linha")}}
+        <div class="panel-body">
+            <table class="plan-tab" id="diariasPlanilhaTabela">
+                <thead><tr>{{range $v.Cabecalho}}<th>{{.}}</th>{{end}}</tr></thead>
+                <tbody><tr>{{range $v.Linha}}<td{{if .Num}} class="plan-n{{if .Rs}} plan-rs{{end}}"{{end}}>{{if .Rs}}<span class="rs">R$</span>{{end}}{{.Texto}}</td>{{end}}</tr></tbody>
+            </table>
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Fechar</button>
+            <button type="button" class="btn btn-accent" data-copiar-tabela="#diariasPlanilhaTabela" autofocus>{{icon "copiar"}}Copiar</button>
+        </div>
+    </div>
+</div>
+{{end}}

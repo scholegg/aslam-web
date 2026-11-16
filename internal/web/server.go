@@ -144,6 +144,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /viagens/{id}/dados", s.tela("painel", ver, s.handleLinha))
 	mux.HandleFunc("POST /viagens/{id}/dados", s.tela("painel", ver, s.handleLinhaSalvar))
 	mux.HandleFunc("GET /viagens/{id}/mapa", s.tela("painel", ver, s.handleMapaLinha)) // o mapa da viagem numa janela (Ctrl+Alt+Q); confere o acesso ao mapa
+	// Cálculo de diárias (Ctrl+Alt+H): as diárias do mês, os ajustes da linha
+	// selecionada e a planilha dela (botão Gerar).
+	mux.HandleFunc("GET /diarias", s.tela("painel", ver, s.handleDiarias))
+	mux.HandleFunc("POST /viagens/{id}/diarias", s.tela("painel", editar, s.handleDiariasSalvar))
+	mux.HandleFunc("GET /viagens/{id}/diarias/planilha", s.tela("painel", ver, s.handleDiariasPlanilha))
 	mux.HandleFunc("GET /viagens/{id}/calculadora", s.tela("painel", ver, s.handleCalc))
 	mux.HandleFunc("POST /viagens/{id}/calculadora", s.tela("painel", editar, s.handleCalcSalvar))
 

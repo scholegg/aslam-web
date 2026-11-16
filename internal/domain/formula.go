@@ -97,6 +97,10 @@ func (p *Params) AlertHours() float64 { return p.Current(ParamAlertaHoras) }
 //	Valor Autorizado = "Sem diárias" se Situação tempo = ATRASADA ou horas ≤ 0;
 //	                   senão horas × (diária ÷ 24)
 //
+// Os ajustes da linha (Ctrl+Alt+H) valem no lugar dos parâmetros gerais: o
+// Início Diária (dias) no lugar da franquia, o Valor Hora Diária no lugar de
+// diária ÷ 24 e as Horas Diária (manual) no lugar das horas calculadas.
+//
 // A vigência dos parâmetros é a da data de Chegada no Cliente: a viagem é
 // calculada pelo valor da época, e um reajuste não muda o passado.
 //
@@ -113,8 +117,7 @@ func ComputeFormulas(t *Trip, p *Params) {
 	ref := Now()
 	if t.ChegadaCliente != nil {
 		ref = *t.ChegadaCliente
-		franquia := p.At(ParamFranquiaHoras, ref)
-		dhi := t.ChegadaCliente.Add(time.Duration(franquia * float64(time.Hour)))
+		dhi := t.ChegadaCliente.Add(time.Duration(FranquiaHoras(t, p) * float64(time.Hour)))
 		t.DataHoraInicio = &dhi
 		if t.SaidaCliente != nil {
 			h := t.SaidaCliente.Sub(dhi).Hours()
@@ -123,14 +126,47 @@ func ComputeFormulas(t *Trip, p *Params) {
 			}
 		}
 	}
+	// Horas digitadas à mão (Ctrl+Alt+H): valem no lugar da conta.
+	if t.DiariaHoras != nil && *t.DiariaHoras >= 0 {
+		horas = *t.DiariaHoras
+	}
 	t.HorasNaDiaria = FloatPtr(horas)
 
 	if atrasadaSemDiaria(t) || horas <= 0 {
 		t.SemDiarias = true
 		return
 	}
-	diaria := p.At(ParamDiariaValor, ref)
-	t.ValorAutorizado = FloatPtr(horas * (diaria / 24))
+	t.ValorAutorizado = FloatPtr(horas * valorHoraDiaria(t, p, ref))
+}
+
+// FranquiaHoras: as horas da chegada até a diária começar a correr: o
+// ajuste da linha (em dias), ou a franquia vigente na chegada.
+func FranquiaHoras(t *Trip, p *Params) float64 {
+	if t.DiariaInicioDias != nil && *t.DiariaInicioDias >= 0 {
+		return *t.DiariaInicioDias * 24
+	}
+	ref := Now()
+	if t.ChegadaCliente != nil {
+		ref = *t.ChegadaCliente
+	}
+	return p.At(ParamFranquiaHoras, ref)
+}
+
+// ValorHoraDiaria: o valor de cada hora de diária da linha: o ajuste dela,
+// ou a diária vigente na chegada ÷ 24.
+func ValorHoraDiaria(t *Trip, p *Params) float64 {
+	ref := Now()
+	if t.ChegadaCliente != nil {
+		ref = *t.ChegadaCliente
+	}
+	return valorHoraDiaria(t, p, ref)
+}
+
+func valorHoraDiaria(t *Trip, p *Params, ref time.Time) float64 {
+	if t.DiariaValorHora != nil && *t.DiariaValorHora > 0 {
+		return *t.DiariaValorHora
+	}
+	return p.At(ParamDiariaValor, ref) / 24
 }
 
 // atrasadaSemDiaria: viagem ATRASADA não gera diária.
@@ -149,8 +185,8 @@ func DiariaCorrendo(t *Trip, p *Params) (inicio time.Time, porHora float64, ok b
 		return time.Time{}, 0, false
 	}
 	ref := *t.ChegadaCliente
-	inicio = ref.Add(time.Duration(p.At(ParamFranquiaHoras, ref) * float64(time.Hour)))
-	return inicio, p.At(ParamDiariaValor, ref) / 24, true
+	inicio = ref.Add(time.Duration(FranquiaHoras(t, p) * float64(time.Hour)))
+	return inicio, valorHoraDiaria(t, p, ref), true
 }
 
 // ValorDiaria: o valor de DiariaCorrendo no instante now.

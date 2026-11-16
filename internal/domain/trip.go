@@ -56,6 +56,11 @@ type Trip struct {
 	SemanaEntrega                 *int       `f:"semanaEntrega"`
 	Revisada                      *int       `f:"revisada"`
 
+	// Ajustes da diária só desta linha (nil: o parâmetro geral).
+	DiariaInicioDias *float64 `f:"diariaInicioDias"` // dias da chegada até a diária correr
+	DiariaValorHora  *float64 `f:"diariaValorHora"`  // R$ por hora de diária
+	DiariaHoras      *float64 `f:"diariaHoras"`      // horas na diária digitadas à mão
+
 	// Fórmulas (ComputeFormulas). Não vão ao banco.
 	DataHoraInicio  *time.Time `f:"dataHoraInicio"`
 	HorasNaDiaria   *float64   `f:"horasNaDiaria"`

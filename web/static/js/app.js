@@ -201,6 +201,55 @@
         setTimeout(() => closeOverlay(overlayByName(name), { silent: true }), 0);
     });
 
+    // Copiar uma tabela (a planilha da linha, botão Gerar do cálculo de
+    // diárias): vai como tabela (colar no Excel separa as células) e como
+    // texto com tabulações.
+    document.addEventListener('click', e => {
+        const btn = e.target.closest && e.target.closest('[data-copiar-tabela]');
+        if (!btn) return;
+        const tab = $(btn.dataset.copiarTabela);
+        if (!tab) return;
+        const texto = $$('tr', tab).map(tr => $$('th, td', tr).map(c => c.textContent.replace(/\s+/g, ' ').trim()).join('\t')).join('\n');
+        const html = '<table>' + $$('tr', tab).map(tr => '<tr>' + $$('th, td', tr).map(c => {
+            const el = document.createElement(c.tagName);
+            el.textContent = c.textContent.replace(/\s+/g, ' ').trim();
+            return el.outerHTML;
+        }).join('') + '</tr>').join('') + '</table>';
+        const ok = () => showToast('Planilha copiada. Cole no Excel ou no e-mail.', 'success');
+        const naMao = () => {
+            // Sem a área de transferência (http ou navegador antigo): a
+            // tabela fica selecionada para o Ctrl+C.
+            const r = document.createRange();
+            r.selectNode(tab);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            let copiou = false;
+            try { copiou = document.execCommand('copy'); } catch (_) { copiou = false; }
+            if (copiou) ok(); else showToast('A tabela está selecionada: use Ctrl+C para copiar.', 'warning');
+        };
+        if (navigator.clipboard && window.ClipboardItem) {
+            navigator.clipboard.write([new ClipboardItem({
+                'text/html': new Blob([html], { type: 'text/html' }),
+                'text/plain': new Blob([texto], { type: 'text/plain' })
+            })]).then(ok, naMao);
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(texto).then(ok, naMao);
+        } else {
+            naMao();
+        }
+    });
+
+    // Enter ou espaço num elemento marcado valem o clique (as linhas da
+    // lista do cálculo de diárias, que são selecionadas pelo clique).
+    document.addEventListener('keydown', e => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+        const el = e.target.matches && e.target.matches('[data-enter-click]') ? e.target : null;
+        if (!el) return;
+        e.preventDefault();
+        el.click();
+    });
+
     // Enter num campo marcado envia (descarga: o botão habilitado; calculadora: salvar).
     document.addEventListener('keydown', e => {
         if (e.key !== 'Enter' || e.repeat) return;
@@ -926,6 +975,15 @@
                 const id = selectedId || (datas && datas.dataset.trip);
                 if (!id) { showToast('Selecione uma linha primeiro para editar os dados.', 'danger'); return; }
                 ajax('GET', '/viagens/' + encodeURIComponent(id) + '/dados', { target: '#modais', swap: 'beforeend' });
+            }
+            // Cálculo de diárias: as diárias do mês do painel e os ajustes da
+            // linha selecionada (sem linha, só a lista; clicar nela seleciona).
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyH' || key === 'h')) {
+                e.preventDefault();
+                if (overlayByName('diariasOverlay')) return;
+                const datas = overlayByName('docDateOverlay');
+                const id = selectedId || (datas && datas.dataset.trip) || '';
+                ajax('GET', '/diarias?c=' + encodeURIComponent(api.comp()) + '&sel=' + encodeURIComponent(id), { target: '#modais', swap: 'beforeend' });
             }
             // O mapa sobre o painel só com a viagem da linha selecionada, com
             // o balão aberto; de novo (ou Esc, ou clique fora do mapa), fecha.

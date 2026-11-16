@@ -311,6 +311,51 @@
         font-size: 14px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: background .12s; }
     .late-remove-btn:hover { background: rgba(239,68,68,.22); }
 
+    /* Cálculo de diárias (Ctrl+Alt+H): no topo, a linha selecionada com os
+       ajustes e o botão Gerar; embaixo, as diárias do mês (clicar seleciona). */
+    .dia-panel .panel-body { gap: 12px; }
+    .dia-topo { display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--color-panel); border: 1px solid var(--color-line); }
+    .dia-topo-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .dia-topo-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; font-size: 13px; color: #fff; }
+    .dia-topo-t .field-label { margin: 0; }
+    .dia-topo-dest { font-size: 11.5px; color: var(--color-ink-soft); }
+    .dia-topo-b { flex: none; }
+    .dia-campos { display: grid; grid-template-columns: repeat(3, minmax(140px, 190px)) 1fr; gap: 10px; align-items: end; }
+    .dia-campos .field { margin: 0; }
+    .dia-acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .dia-resumo { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 11.5px; color: var(--color-label); }
+    .dia-resumo b { margin-left: 4px; color: #D6DEE8; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .dia-resumo-v b { color: var(--color-pos); font-size: 12.5px; }
+    .dia-nota { font-size: 11px; color: var(--color-label); }
+    .dia-lista { max-height: min(46vh, 520px); overflow: auto; }
+    .dia-tab thead th { position: sticky; top: 0; z-index: 1; padding-top: 6px; background: var(--color-card); }
+    .dia-tab tfoot td { padding: 8px; font-size: 11px; font-weight: 600; color: var(--color-label); border-top: 1px solid var(--color-line); }
+    .dia-linha { cursor: pointer; }
+    .dia-linha:hover td, .dia-linha:focus-visible td { background: rgba(255,255,255,.04); }
+    .dia-linha:focus-visible { outline: none; }
+    .dia-linha.sel td { background: rgba(211,17,26,.14); }
+    .dia-linha.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-accent, #D3111A); }
+    .dia-tab td.dia-aj { color: var(--color-warn); }
+    .dia-tab td.dia-sem { color: var(--color-label); }
+    @media (max-width: 760px) {
+        .dia-campos { grid-template-columns: 1fr 1fr; }
+        .dia-acoes { grid-column: 1 / -1; justify-content: stretch; }
+        .dia-acoes .btn { flex: 1; }
+    }
+
+    /* A planilha da linha (botão Gerar): o visual do Cálculo da descarga do
+       WMS (cabeçalho verde, corpo branco com grade preta), da largura das
+       colunas, para selecionar e copiar. */
+    .plan-desc { width: max-content; min-width: min(440px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+    .plan-desc .panel-body { overflow-x: auto; }
+    .plan-tab { width: max-content; border-collapse: collapse; background: #fff; color: #000; user-select: text;
+        font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 13px; line-height: 17px; font-variant-numeric: tabular-nums; }
+    .plan-tab th, .plan-tab td { padding: 2px 6px; border: 1px solid #000; white-space: nowrap; }
+    .plan-tab thead th { text-align: center; font-weight: 700; color: #000; background: #B5E3A2; }
+    .plan-tab .plan-n { text-align: right; }
+    .plan-tab .plan-rs { min-width: 92px; }
+    .plan-tab .plan-rs .rs { float: left; margin-right: 12px; }
+
     /* seletor de meses e de importação (formato dos chips de mês do dashboard) */
     .meta-box { font-size: 11.5px; color: var(--color-ink-soft); padding: 10px 12px; border-radius: 8px; background: var(--color-panel); border: 1px solid var(--color-line); }
     .month-btn { font: inherit; border: 1px solid var(--color-line); border-radius: 9px; background: var(--color-panel); color: #D6DEE8;

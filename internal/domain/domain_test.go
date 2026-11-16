@@ -286,3 +286,72 @@ func TestCNPJ(t *testing.T) {
 		t.Error("FmtCNPJ")
 	}
 }
+
+// Os ajustes da diária da linha (Ctrl+Alt+H) valem no lugar dos parâmetros
+// gerais: o início em dias no lugar da franquia, o valor da hora no lugar da
+// diária ÷ 24 e as horas digitadas no lugar da conta; os outros documentos
+// não mudam, e ATRASADA continua sem diária.
+func TestFormulasAjustesDaLinha(t *testing.T) {
+	p := NewParams(nil)
+	nova := func() *Trip {
+		return &Trip{ChegadaCliente: d("2026-06-01T08:00:00"), SaidaCliente: d("2026-06-03T20:00:00")}
+	}
+	// Início da diária em 1 dia: 36 horas, no valor geral (800 ÷ 24).
+	tr := nova()
+	tr.DiariaInicioDias = FloatPtr(1)
+	ComputeFormulas(tr, p)
+	if tr.DataHoraInicio.Format(DBTimeLayout) != "2026-06-02T08:00:00" || *tr.HorasNaDiaria != 36 || *tr.ValorAutorizado != 1200 {
+		t.Errorf("início em 1 dia: %v %v %v", tr.DataHoraInicio, *tr.HorasNaDiaria, *tr.ValorAutorizado)
+	}
+	// Valor da hora 62,5: 12 horas × 62,5.
+	tr = nova()
+	tr.DiariaValorHora = FloatPtr(62.5)
+	ComputeFormulas(tr, p)
+	if *tr.HorasNaDiaria != 12 || *tr.ValorAutorizado != 750 || ValorHoraDiaria(tr, p) != 62.5 {
+		t.Errorf("valor da hora: %v %v", *tr.HorasNaDiaria, *tr.ValorAutorizado)
+	}
+	// Horas digitadas: valem no lugar da conta, com o início em 1 dia e a
+	// hora a 62,5; a Data/Hora Início segue o ajuste dos dias.
+	tr = nova()
+	tr.DiariaInicioDias, tr.DiariaValorHora, tr.DiariaHoras = FloatPtr(1), FloatPtr(62.5), FloatPtr(10)
+	ComputeFormulas(tr, p)
+	if *tr.HorasNaDiaria != 10 || *tr.ValorAutorizado != 625 || tr.DataHoraInicio.Format(DBTimeLayout) != "2026-06-02T08:00:00" {
+		t.Errorf("horas digitadas: %v %v %v", *tr.HorasNaDiaria, *tr.ValorAutorizado, tr.DataHoraInicio)
+	}
+	// As horas digitadas não dependem da saída (o sistema não as recalcula).
+	tr.SaidaCliente = nil
+	ComputeFormulas(tr, p)
+	if *tr.HorasNaDiaria != 10 || *tr.ValorAutorizado != 625 {
+		t.Errorf("horas digitadas sem a saída: %v %v", *tr.HorasNaDiaria, tr.ValorAutorizado)
+	}
+	// Zero hora digitada: sem diárias.
+	tr.DiariaHoras = FloatPtr(0)
+	ComputeFormulas(tr, p)
+	if !tr.SemDiarias || tr.ValorAutorizado != nil || *tr.HorasNaDiaria != 0 {
+		t.Errorf("zero hora digitada: %+v", tr.ValorAutorizado)
+	}
+	// ATRASADA continua sem diária, mesmo com as horas digitadas.
+	tr = nova()
+	tr.DiariaHoras, tr.SituacaoTempoEntregaTratativa = FloatPtr(10), "ATRASADA"
+	ComputeFormulas(tr, p)
+	if !tr.SemDiarias || tr.ValorAutorizado != nil || *tr.HorasNaDiaria != 10 {
+		t.Error("ATRASADA com horas digitadas autorizou diária")
+	}
+	// Sem ajuste, o cálculo de sempre.
+	tr = nova()
+	ComputeFormulas(tr, p)
+	if *tr.HorasNaDiaria != 12 || *tr.ValorAutorizado != 400 || FranquiaHoras(tr, p) != 48 {
+		t.Errorf("sem ajuste: %v %v", *tr.HorasNaDiaria, *tr.ValorAutorizado)
+	}
+	// A diária correndo (Mapa de Entregas) usa o início e a hora da linha.
+	tr = &Trip{ChegadaCliente: d("2026-06-01T08:00:00"), DiariaInicioDias: FloatPtr(1), DiariaValorHora: FloatPtr(62.5)}
+	if ini, porHora, ok := DiariaCorrendo(tr, p); !ok || ini.Format(DBTimeLayout) != "2026-06-02T08:00:00" || porHora != 62.5 {
+		t.Errorf("diária correndo: %v %v %v", ini, porHora, ok)
+	}
+	// Os ajustes são colunas gravadas, editáveis pela janela.
+	for _, k := range []string{"diariaInicioDias", "diariaValorHora", "diariaHoras"} {
+		if f := FieldByKey(k); f == nil || f.Formula || f.DB == "" || f.Kind != KNumber || !PanelEditable[k] {
+			t.Errorf("coluna %s: %+v", k, f)
+		}
+	}
+}
