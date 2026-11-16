@@ -246,6 +246,11 @@ func (s *Server) buildPainel(ctx context.Context, st painelState) (*painelView, 
 		if !domain.MatchesFilter(t, st.Filter, idx) {
 			continue
 		}
+		// Card Em atraso: das viagens em atraso, só os documentos com
+		// ATRASADA na Situação tempo (os outros cards trazem a viagem inteira).
+		if st.Filter == string(domain.StEmAtraso) && !domain.IsLate(t) {
+			continue
+		}
 		if st.Date != "" && !matchesDateFilter(t, st.Date) {
 			continue
 		}
