@@ -856,3 +856,30 @@ func TestNovaTentativaNoAgendador(t *testing.T) {
 		})
 	}
 }
+
+// UltimoPainelSemErro: o início da última sincronização do painel sem erro
+// (o servidor que reinicia não repete a conferência completa do dia).
+func TestUltimoPainelSemErro(t *testing.T) {
+	ctx := context.Background()
+	b := abrir(t)
+	if _, ok, err := b.UltimoPainelSemErro(ctx); err != nil || ok {
+		t.Fatalf("sem consultas: %v %v", ok, err)
+	}
+	t1 := time.Date(2026, 11, 15, 5, 0, 0, 0, domain.Loc)
+	t2 := time.Date(2026, 11, 16, 5, 0, 0, 0, domain.Loc)
+	for _, c := range []struct {
+		em   time.Time
+		erro string
+	}{{t1, ""}, {t2, "OpenTech fora do ar"}} {
+		id, err := b.IniciarConsulta(ctx, c.em.Add(2*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.GravarPainel(ctx, id, ResumoPainel{}, c.erro, c.em); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if em, ok, err := b.UltimoPainelSemErro(ctx); err != nil || !ok || !em.Equal(t1) {
+		t.Errorf("a última sem erro: %v %v %v", em, ok, err)
+	}
+}

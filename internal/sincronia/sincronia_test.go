@@ -291,22 +291,126 @@ func TestSituacaoTempo(t *testing.T) {
 // nome cortado é o mesmo destinatário da lista de entregas (AE 37848564,
 // "... GMA DE ITAPERUNA" × "... GMA DE ITAPERUNA LTDA"); nome curto
 // diferente, não.
-func TestAcharChegadaNomeCortado(t *testing.T) {
+func TestCasarChegadasNomeCortado(t *testing.T) {
 	prev := time.Date(2026, 11, 3, 12, 0, 0, 0, domain.Loc)
+	outra := prev.Add(24 * time.Hour)
 	cheg := time.Date(2026, 11, 1, 13, 31, 11, 0, domain.Loc)
-	idx := indiceChegadas([]opentech.ChegadaSaida{
+	linhas := []opentech.ChegadaSaida{
 		{AE: "37848564", Destinatario: "IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA", Prevista: &prev, Chegada: &cheg},
 		{AE: "37848564", Destinatario: "FRIGO", Prevista: &prev},
-	})
-	doc := opentech.DocumentoAE{Numero: "91064", Destinatario: "IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA LTDA", Prevista: &prev}
-	if cs := acharChegada(idx, "37848564", doc, true); cs == nil || cs.Chegada == nil || !cs.Chegada.Equal(cheg) {
+	}
+	nota := notaChegada{nomes: []string{"IND.ECOM.DE CARNES E CHARQUE GMA DE ITAPERUNA LTDA"}, prevista: &prev}
+	if cs := casarChegadas(linhas, []notaChegada{nota})[0]; cs == nil || cs.Chegada == nil || !cs.Chegada.Equal(cheg) {
 		t.Errorf("nome cortado: %+v", cs)
 	}
-	if cs := acharChegada(idx, "37848564", opentech.DocumentoAE{Destinatario: "FRIGORIFICO X", Prevista: &prev}, true); cs != nil {
+	// Outro nome, outra previsão, e o relatório tem mais linhas que notas:
+	// nada casa.
+	if cs := casarChegadas(linhas, []notaChegada{{nomes: []string{"FRIGORIFICO X"}, prevista: &outra}})[0]; cs != nil {
 		t.Errorf("nome curto diferente casou: %+v", cs)
 	}
 	if !mesmoDestinatario("Companhia Docas do Estado de São Paulo", "COMPANHIA DOCAS DO ESTADO DE SAO PAULO") || mesmoDestinatario("FRIGO", "FRIGORIFICO X") {
 		t.Error("mesmoDestinatario")
+	}
+}
+
+// A lista de entregas e o relatório de chegadas nem sempre trazem o mesmo
+// nome de destinatário para a nota (casos de novembro de 2026): a nota casa
+// pelo nome que o painel gravou, pela previsão ou pela data realizada, que
+// os dois trazem iguais; e cada linha do relatório serve a uma nota só.
+func TestCasarChegadasNomeDiferente(t *testing.T) {
+	d := func(dia, hora, min int) *time.Time {
+		v := time.Date(2026, 11, dia, hora, min, 0, 0, domain.Loc)
+		return &v
+	}
+	saidas := func(m map[int]*opentech.ChegadaSaida, n int) string {
+		var out []string
+		for i := 0; i < n; i++ {
+			if m[i] == nil || m[i].Saida == nil {
+				out = append(out, "-")
+				continue
+			}
+			out = append(out, m[i].Saida.Format("02 15:04"))
+		}
+		return strings.Join(out, ", ")
+	}
+
+	// AE 37950444: a nota 91610 é "COSTA MEAT" na lista e "T&C FOODS" no
+	// relatório; a previsão é a mesma (o painel ainda não tem a nota: sem o
+	// nome dele).
+	linhas := []opentech.ChegadaSaida{
+		{Destinatario: "PATAGONIA MEAT FOODSERVICE LTDA", Prevista: d(12, 7, 0), Realizada: d(13, 10, 1), Chegada: d(11, 18, 6), Saida: d(13, 10, 1)},
+		{Destinatario: "T&C FOODS COMERCIO E DISTRIBUICAO LTDA", Prevista: d(14, 7, 0), Realizada: d(13, 12, 16), Chegada: d(13, 10, 21), Saida: d(13, 12, 16)},
+		{Destinatario: "COPROSUL COM. IMP. E EXPORTACAO LTDA", Prevista: d(16, 7, 0), Realizada: d(13, 17, 36), Chegada: d(13, 15, 1), Saida: d(13, 17, 36)},
+	}
+	notas := []notaChegada{
+		{i: 0, nomes: []string{"PATAGONIA MEAT FOODSERVICE LTDA"}, prevista: d(12, 7, 0), realizada: d(13, 10, 1)},
+		{i: 1, nomes: []string{"COSTA MEAT DISTRIBUIDORA DE ALIMENTOS LTDA"}, prevista: d(14, 7, 0), realizada: d(13, 12, 16)},
+		{i: 2, nomes: []string{"COPROSUL COM. IMP. E EXPORTACAO LTDA"}, prevista: d(16, 7, 0), realizada: d(13, 17, 36)},
+	}
+	if got := saidas(casarChegadas(linhas, notas), 3); got != "13 10:01, 13 12:16, 13 17:36" {
+		t.Errorf("pela previsão: %s", got)
+	}
+	// O nome que o painel gravou (o do detalhe da AE) é o do relatório.
+	notas[1] = notaChegada{i: 1, nomes: []string{"COSTA MEAT DISTRIBUIDORA DE ALIMENTOS LTDA", "T&C FOODS COMERCIO E DISTRIBUICAO LTDA"}}
+	if got := saidas(casarChegadas(linhas, notas), 3); got != "13 10:01, 13 12:16, 13 17:36" {
+		t.Errorf("pelo nome do painel: %s", got)
+	}
+	// Sem a previsão nem o nome: pela data realizada.
+	notas[1] = notaChegada{i: 1, nomes: []string{"COSTA MEAT DISTRIBUIDORA DE ALIMENTOS LTDA"}, realizada: d(13, 12, 16)}
+	if got := saidas(casarChegadas(linhas[:2], notas[1:2]), 3); got != "-, 13 12:16, -" {
+		t.Errorf("pela data realizada: %s", got)
+	}
+	// Sem nada em comum, mas sobra uma nota e uma linha (uma linha por nota).
+	notas[1] = notaChegada{i: 1, nomes: []string{"COSTA MEAT DISTRIBUIDORA DE ALIMENTOS LTDA"}}
+	if got := saidas(casarChegadas(linhas, notas), 3); got != "13 10:01, 13 12:16, 13 17:36" {
+		t.Errorf("a que sobra: %s", got)
+	}
+	// Com mais linhas que notas, a que sobra não é de ninguém.
+	if got := saidas(casarChegadas(linhas, notas[1:2]), 3); got != "-, -, -" {
+		t.Errorf("sobra sem certeza: %s", got)
+	}
+
+	// AE 37939131: duas notas do mesmo destinatário, "ARENA 1 COMERCIO DE
+	// ALIMENTOS LTDA" na lista e "ARENA COMERCIO DE ALIMENTOS" no relatório,
+	// com a mesma previsão e as mesmas datas: cada uma fica com uma linha.
+	linhas = []opentech.ChegadaSaida{
+		{Destinatario: "FORMOSO CARNES E DERIVADOS LTDA", Prevista: d(10, 17, 36), Chegada: d(10, 6, 27), Saida: d(10, 15, 37)},
+		{Destinatario: "ARENA COMERCIO DE ALIMENTOS", Prevista: d(12, 17, 36), Chegada: d(10, 6, 27), Saida: d(10, 15, 38)},
+		{Destinatario: "ARENA COMERCIO DE ALIMENTOS", Prevista: d(12, 17, 36), Chegada: d(10, 6, 27), Saida: d(10, 15, 38)},
+	}
+	notas = []notaChegada{
+		{i: 0, nomes: []string{"FORMOSO CARNES E DERIVADOS LTDA"}, prevista: d(10, 17, 36)},
+		{i: 1, nomes: []string{"ARENA 1 COMERCIO DE ALIMENTOS LTDA"}, prevista: d(12, 17, 36)},
+		{i: 2, nomes: []string{"ARENA 1 COMERCIO DE ALIMENTOS LTDA"}, prevista: d(12, 17, 36)},
+	}
+	m := casarChegadas(linhas, notas)
+	if got := saidas(m, 3); got != "10 15:37, 10 15:38, 10 15:38" || m[1] == m[2] {
+		t.Errorf("duas notas do mesmo destinatário: %s", got)
+	}
+
+	// Duas notas de nomes desconhecidos com a mesma previsão e datas
+	// diferentes: a data realizada desempata; sem ela, nenhuma casa.
+	linhas = []opentech.ChegadaSaida{
+		{Destinatario: "CLIENTE A", Prevista: d(12, 8, 0), Realizada: d(12, 10, 0), Chegada: d(12, 9, 0), Saida: d(12, 10, 0)},
+		{Destinatario: "CLIENTE B", Prevista: d(12, 8, 0), Realizada: d(12, 15, 0), Chegada: d(12, 14, 0), Saida: d(12, 15, 0)},
+		{Destinatario: "CLIENTE C", Prevista: d(13, 8, 0)},
+	}
+	notas = []notaChegada{
+		{i: 0, nomes: []string{"LOCAL DE ENTREGA 1"}, prevista: d(12, 8, 0), realizada: d(12, 15, 0)},
+		{i: 1, nomes: []string{"LOCAL DE ENTREGA 2"}, prevista: d(12, 8, 0), realizada: d(12, 10, 0)},
+	}
+	if got := saidas(casarChegadas(linhas, notas), 2); got != "12 15:00, 12 10:00" {
+		t.Errorf("desempate pela data realizada: %s", got)
+	}
+	notas[0].realizada, notas[1].realizada = nil, nil
+	if got := saidas(casarChegadas(linhas, notas), 2); got != "-, -" {
+		t.Errorf("mesma previsão, datas diferentes, sem desempate: %s", got)
+	}
+	// Uma linha só para duas notas do mesmo destinatário: nenhuma casa.
+	linhas = []opentech.ChegadaSaida{{Destinatario: "CLIENTE A", Prevista: d(20, 8, 0), Saida: d(12, 10, 0)}}
+	notas = []notaChegada{{i: 0, nomes: []string{"CLIENTE A"}, prevista: d(12, 8, 0)}, {i: 1, nomes: []string{"CLIENTE A"}, prevista: d(13, 8, 0)}}
+	if got := saidas(casarChegadas(linhas, notas), 2); got != "-, -" {
+		t.Errorf("uma linha para duas notas: %s", got)
 	}
 }
 
@@ -486,4 +590,72 @@ type fonteSemCanceladas struct{ *fonteFalsa }
 
 func (fonteSemCanceladas) AEsCanceladas(context.Context, time.Time, time.Time) ([]string, error) {
 	return nil, errors.New("fora do ar")
+}
+
+// A nota casa com a chegada e a saída mesmo quando a lista de entregas e o
+// relatório de chegadas trazem nomes de destinatário diferentes (pela
+// previsão, ou pelo nome que o painel gravou). A nota antiga de uma AE
+// concluída, fora da conferência do dia (15 dias), é recuperada pela
+// conferência com mais dias (aslam rastreio consultar -conferir-dias).
+func TestSincronizarNomeDiferenteEConferenciaLonga(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "t"}, jun, []ops.Nota{
+		{"autEmbarque": "900", "documento": "N1", "situacao": "ENTREGUE/COLETADO", "destinatario": "CLIENTE REAL COMERCIO DE ALIMENTOS",
+			"previsaoInicio": texto(h(1, 6, 0)), "previsaoEntrega": texto(h(2, 8, 0))},
+		{"autEmbarque": "901", "documento": "N2", "situacao": "EM VIAGEM", "destinatario": "CLIENTE Z",
+			"previsaoInicio": texto(h(18, 6, 0)), "previsaoEntrega": texto(h(21, 8, 0))},
+	}, "t", "t"); err != nil {
+		t.Fatal(err)
+	}
+	agora := *h(20, 10, 0)
+	f := &fonteFalsa{
+		aes: []opentech.AEResumo{
+			{AE: "900", Situacao: "CONCLUÍDO", Placa: "AAA1A11", PrevInicio: h(1, 6, 0), Inicio: h(1, 7, 0)},
+			{AE: "901", Situacao: "EM ANDAMENTO", Placa: "BBB2B22", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)},
+		},
+		entregas: []opentech.Entrega{
+			{AE: "900", Documento: "N1", Situacao: "ENTREGUE/COLETADO", CodSituacao: 1, Destinatario: "LOCAL DE ENTREGA DO CLIENTE", Prevista: h(2, 8, 0), Realizada: h(2, 12, 0)},
+			{AE: "901", Documento: "N2", Situacao: "CHEGADA AO CLIENTE", Destinatario: "OUTRO NOME NA LISTA", Prevista: h(21, 8, 0)},
+		},
+		chegadas: []opentech.ChegadaSaida{
+			{AE: "900", Destinatario: "CLIENTE REAL COMERCIO DE ALIMENTOS", Prevista: h(3, 8, 0), Realizada: h(2, 12, 0), Chegada: h(2, 9, 0), Saida: h(2, 12, 30)},
+			{AE: "900", Destinatario: "OUTRA ENTREGA DA MESMA VIAGEM", Prevista: h(4, 8, 0)},
+			{AE: "901", Destinatario: "NOME DO RELATORIO DE CHEGADAS", Prevista: h(21, 8, 0), Chegada: h(20, 9, 30)},
+			{AE: "901", Destinatario: "OUTRA ENTREGA DA MESMA VIAGEM", Prevista: h(22, 8, 0)},
+		},
+	}
+	datas := func() map[string]string {
+		t.Helper()
+		ts, err := st.Trips(ctx, jun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, tr := range ts {
+			out[tr.Documento] = texto(tr.ChegadaCliente) + " | " + texto(tr.SaidaCliente)
+		}
+		return out
+	}
+	// A conferência do dia: a nota em andamento casa pela previsão; a antiga
+	// da AE concluída (previsão de 18 dias atrás) não é consultada.
+	if _, err := Sincronizar(ctx, st, f, agora, true); err != nil {
+		t.Fatal(err)
+	}
+	if d := datas(); d["N2"] != "20/06/2026 09:30:00 | " || d["N1"] != " | " || f.consultadas() != "BBB2B22" {
+		t.Errorf("conferência do dia: %v, placas %s", d, f.consultadas())
+	}
+	// A conferência de 30 dias: a antiga casa pelo nome que o painel gravou.
+	f.placas = nil
+	if _, err := SincronizarCom(ctx, st, f, agora, true, 30); err != nil {
+		t.Fatal(err)
+	}
+	if d := datas(); d["N1"] != "02/06/2026 09:00:00 | 02/06/2026 12:30:00" || f.consultadas() != "AAA1A11,BBB2B22" {
+		t.Errorf("conferência de 30 dias: %v, placas %s", d, f.consultadas())
+	}
 }

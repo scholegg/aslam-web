@@ -161,10 +161,12 @@ func (c *Cliente) Entregas(ctx context.Context, desde, ate time.Time) ([]Entrega
 
 // ChegadaSaida: chegada e saída no cliente de um documento
 // (sgrRelColetaseEntregas). O relatório não traz o número do documento:
-// vale a AE, o destinatário e a previsão de chegada.
+// vale a AE, o destinatário, a previsão de chegada e a data realizada (o
+// nome do destinatário nem sempre é o da lista de entregas).
 type ChegadaSaida struct {
 	AE, Destinatario string
 	Prevista         *time.Time
+	Realizada        *time.Time // a baixa do documento (a mesma data da lista de entregas)
 	Chegada, Saida   *time.Time
 }
 
@@ -184,7 +186,7 @@ func (c *Cliente) ChegadasSaidas(ctx context.Context, desde, ate time.Time, plac
 	for _, l := range ls {
 		// O leitor do dataset põe as colunas em maiúsculas (aqui vêm cdViag, dsNome...).
 		cs := ChegadaSaida{AE: aeDe(l["CDVIAG"]), Destinatario: strings.TrimSpace(l["DSNOME"]), Prevista: dataOuNil(l["PREVCHEGADACLI"]),
-			Chegada: dataOuNil(l["DTCHEGADACLI"]), Saida: dataOuNil(l["DTSAIDACLI"])}
+			Realizada: dataOuNil(l["DTREALIZADA"]), Chegada: dataOuNil(l["DTCHEGADACLI"]), Saida: dataOuNil(l["DTSAIDACLI"])}
 		if cs.AE != "" {
 			out = append(out, cs)
 		}

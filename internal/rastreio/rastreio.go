@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
@@ -239,6 +240,21 @@ func (b *Banco) GravarPainel(ctx context.Context, id int64, p ResumoPainel, erro
 	_, err := b.w.ExecContext(ctx, "UPDATE consultas SET painel_novas = ?, painel_alteradas = ?, painel_erro = ?, painel_inicio = ? WHERE id = ?",
 		p.Novas, p.Alteradas, erro, fmtHora(inicio), id)
 	return err
+}
+
+// UltimoPainelSemErro: quando começou a última sincronização do painel que
+// terminou sem erro (a primeira do dia é a conferência completa).
+func (b *Banco) UltimoPainelSemErro(ctx context.Context) (time.Time, bool, error) {
+	var em string
+	err := b.r.QueryRowContext(ctx, "SELECT painel_inicio FROM consultas WHERE painel_inicio <> '' AND painel_erro = '' ORDER BY id DESC LIMIT 1").Scan(&em)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	t, ok := parseHora(em)
+	return t, ok, nil
 }
 
 // NotificacoesPainel: as consultas desde a data que mudaram o painel

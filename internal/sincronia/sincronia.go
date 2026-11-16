@@ -106,6 +106,17 @@ var camposManuais = []string{"situacao", "situacaoTempoEntregaTratativa", "previ
 // sobrescrita, a nota excluída não volta e a nota entregue não volta a
 // pendente.
 func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time, completa bool) (*Resultado, error) {
+	return SincronizarCom(ctx, st, f, agora, completa, diasConferencia)
+}
+
+// SincronizarCom: a sincronização com a conferência completa voltando
+// diasConf dias na previsão de entrega das notas sem saída (o padrão é
+// diasConferencia; mais, para recuperar notas antigas que ficaram sem
+// chegada ou saída).
+func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Time, completa bool, diasConf int) (*Resultado, error) {
+	if diasConf <= 0 {
+		diasConf = diasConferencia
+	}
 	r := &Resultado{}
 	desde, ate := Periodo(agora)
 	aes, err := f.RelacaoAEs(ctx, desde, ate)
@@ -213,7 +224,7 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 	// completa do dia, até 15 dias).
 	var placas []string
 	vistaPlaca := map[string]bool{}
-	recente, conferencia := agora.AddDate(0, 0, -diasConcluida), agora.AddDate(0, 0, -diasConferencia)
+	recente, conferencia := agora.AddDate(0, 0, -diasConcluida), agora.AddDate(0, 0, -diasConf)
 	for _, a := range aes {
 		det := detalhes[a.AE]
 		placa := a.Placa
@@ -281,11 +292,21 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 	for _, a := range aes {
 		det := detalhes[a.AE]
 		docs := documentos(a, det, porAE[a.AE])
-		porDest := map[string]int{}
-		for _, doc := range docs {
-			porDest[chaveNome(doc.Destinatario)]++
+		// As chegadas e saídas da AE, casadas com as notas dela de uma vez.
+		var pedidos []notaChegada
+		for i, doc := range docs {
+			chave := domain.NormalizeDocumentKey(doc.Numero)
+			if chave == "" || cancelada(doc.Situacao, doc.CodSituacao) {
+				continue
+			}
+			nc := notaChegada{i: i, nomes: []string{doc.Destinatario}, prevista: doc.Prevista, realizada: doc.Realizada}
+			if t := p.nota(chave, a.AE); t != nil {
+				nc.nomes = append(nc.nomes, t.Destinatario)
+			}
+			pedidos = append(pedidos, nc)
 		}
-		for _, doc := range docs {
+		casadas := casarChegadas(chegadas[a.AE], pedidos)
+		for i, doc := range docs {
 			chave := domain.NormalizeDocumentKey(doc.Numero)
 			if chave == "" || cancelada(doc.Situacao, doc.CodSituacao) {
 				continue
@@ -305,7 +326,7 @@ func Sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 			if t != nil {
 				mes = store.Comp{Ano: t.Ano, Mes: t.Mes}
 			}
-			cs := acharChegada(chegadas, a.AE, doc, porDest[chaveNome(doc.Destinatario)] == 1)
+			cs := casadas[i]
 			n := montarNota(a, det, doc, *prevIni, cs)
 			var restante *float64
 			if v, ok := km[a.AE+"|"+chave]; ok {
@@ -491,25 +512,148 @@ func mesmoDestinatario(a, b string) bool {
 	return len(a) >= minNomeCortado && strings.HasPrefix(b, a)
 }
 
-// acharChegada: o relatório de chegadas não traz o número da nota; vale a
-// AE, o destinatário (o nome igual ou cortado) e a previsão (ou, se a nota
-// é a única do destinatário na AE, a única chegada dele).
-func acharChegada(idx map[string][]opentech.ChegadaSaida, ae string, doc opentech.DocumentoAE, unica bool) *opentech.ChegadaSaida {
-	var cs []opentech.ChegadaSaida
-	for _, c := range idx[ae] {
-		if mesmoDestinatario(c.Destinatario, doc.Destinatario) {
-			cs = append(cs, c)
+// notaChegada: uma nota da AE para casar com o relatório de chegadas. Os
+// nomes são o destinatário da lista de entregas e o que o painel gravou (o
+// do detalhe da AE): a lista às vezes traz outro nome para a mesma nota
+// (AE 37950444, nota 91610: "COSTA MEAT DISTRIBUIDORA DE ALIMENTOS LTDA" na
+// lista e "T&C FOODS COMERCIO E DISTRIBUICAO LTDA" no relatório de chegadas
+// e no detalhe).
+type notaChegada struct {
+	i         int // a posição da nota entre os documentos da AE
+	nomes     []string
+	prevista  *time.Time
+	realizada *time.Time
+}
+
+func (n notaChegada) mesmoNome(c opentech.ChegadaSaida) bool {
+	for _, nome := range n.nomes {
+		if strings.TrimSpace(nome) != "" && mesmoDestinatario(c.Destinatario, nome) {
+			return true
 		}
 	}
-	for i := range cs {
-		if doc.Prevista != nil && cs[i].Prevista != nil && cs[i].Prevista.Equal(*doc.Prevista) {
-			return &cs[i]
+	return false
+}
+
+func mesmaData(a, b *time.Time) bool { return a != nil && b != nil && a.Equal(*b) }
+
+// casarChegadas casa as notas de uma AE com as linhas do relatório de
+// chegadas dela (uma linha por nota, sem o número da nota), cada linha para
+// uma nota só. Da evidência mais forte para a mais fraca:
+//
+//  1. o destinatário (igual ou cortado) e a previsão;
+//  2. o destinatário, se só há uma nota e uma linha dele (ou as linhas dele
+//     têm a mesma chegada e saída);
+//  3. a previsão, sem o nome: a lista de entregas e o relatório trazem a
+//     mesma previsão para a nota, mesmo com nomes diferentes;
+//  4. a data realizada (a baixa), que os dois também trazem igual;
+//  5. o que sobra, se sobra uma nota e uma linha e o relatório tem uma linha
+//     por nota.
+//
+// Em 3 e 4, com mais de uma linha candidata, só vale se todas têm a mesma
+// chegada e saída (não importa qual) ou se a data realizada desempata.
+// Devolve a linha de cada nota, pela posição dela (notaChegada.i).
+func casarChegadas(linhas []opentech.ChegadaSaida, notas []notaChegada) map[int]*opentech.ChegadaSaida {
+	out := map[int]*opentech.ChegadaSaida{}
+	if len(linhas) == 0 || len(notas) == 0 {
+		return out
+	}
+	usada := make([]bool, len(linhas))
+	casar := func(n notaChegada, j int) {
+		usada[j] = true
+		out[n.i] = &linhas[j]
+	}
+	livre := func(n notaChegada) bool { return out[n.i] == nil }
+	// mesmasDatas: as linhas têm todas a mesma chegada e a mesma saída.
+	mesmasDatas := func(js []int) bool {
+		igual := func(a, b *time.Time) bool { return (a == nil && b == nil) || mesmaData(a, b) }
+		for _, j := range js[1:] {
+			if !igual(linhas[j].Chegada, linhas[js[0]].Chegada) || !igual(linhas[j].Saida, linhas[js[0]].Saida) {
+				return false
+			}
+		}
+		return true
+	}
+	// candidatas: as linhas livres que servem à nota; concorrentes: as notas
+	// livres a que uma dessas linhas também serve.
+	candidatas := func(n notaChegada, serve func(notaChegada, opentech.ChegadaSaida) bool) (js []int, concorrentes int) {
+		for j := range linhas {
+			if !usada[j] && serve(n, linhas[j]) {
+				js = append(js, j)
+			}
+		}
+		for _, o := range notas {
+			if !livre(o) {
+				continue
+			}
+			for _, j := range js {
+				if serve(o, linhas[j]) {
+					concorrentes++
+					break
+				}
+			}
+		}
+		return js, concorrentes
+	}
+	// escolher: a linha da nota entre as candidatas, se não há dúvida.
+	escolher := func(n notaChegada, js []int, concorrentes int) (int, bool) {
+		switch {
+		case len(js) == 0 || concorrentes > len(js):
+			return 0, false
+		case len(js) == 1 || mesmasDatas(js):
+			return js[0], true
+		}
+		achada, qtd := 0, 0
+		for _, j := range js {
+			if mesmaData(n.realizada, linhas[j].Realizada) {
+				achada, qtd = j, qtd+1
+			}
+		}
+		return achada, qtd == 1
+	}
+	porNome := func(n notaChegada, c opentech.ChegadaSaida) bool { return n.mesmoNome(c) }
+	porPrevista := func(n notaChegada, c opentech.ChegadaSaida) bool { return mesmaData(n.prevista, c.Prevista) }
+	porRealizada := func(n notaChegada, c opentech.ChegadaSaida) bool { return mesmaData(n.realizada, c.Realizada) }
+
+	// 1. Nome e previsão.
+	for _, n := range notas {
+		for j := range linhas {
+			if !usada[j] && n.mesmoNome(linhas[j]) && mesmaData(n.prevista, linhas[j].Prevista) {
+				casar(n, j)
+				break
+			}
 		}
 	}
-	if unica && len(cs) == 1 {
-		return &cs[0]
+	// 2 a 4. Só o nome; só a previsão; só a data realizada.
+	for _, serve := range []func(notaChegada, opentech.ChegadaSaida) bool{porNome, porPrevista, porRealizada} {
+		for _, n := range notas {
+			if !livre(n) {
+				continue
+			}
+			js, concorrentes := candidatas(n, serve)
+			if j, ok := escolher(n, js, concorrentes); ok {
+				casar(n, j)
+			}
+		}
 	}
-	return nil
+	// 5. A última nota e a última linha.
+	if len(linhas) == len(notas) {
+		var sobraNota *notaChegada
+		sobraLinha, notasLivres, linhasLivres := 0, 0, 0
+		for k := range notas {
+			if livre(notas[k]) {
+				sobraNota, notasLivres = &notas[k], notasLivres+1
+			}
+		}
+		for j := range linhas {
+			if !usada[j] {
+				sobraLinha, linhasLivres = j, linhasLivres+1
+			}
+		}
+		if notasLivres == 1 && linhasLivres == 1 {
+			casar(*sobraNota, sobraLinha)
+		}
+	}
+	return out
 }
 
 func chaveNome(s string) string { return strings.Join(strings.Fields(domain.NormalizeStatus(s)), " ") }

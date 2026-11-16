@@ -174,7 +174,14 @@ nenhuma duplicada; 156 placas na conferência completa, 71 numa consulta normal.
 - **`sgrRelColetaseEntregas` sem placa devolve as viagens de todos os clientes da OpenTech** (35 MB, 77.866 linhas de 50.381
   AEs, em 30/10/2026). Por isso a sincronização sempre manda a placa; com ela, a resposta é a mesma do relatório completo
   filtrado pelo cavalo (conferido em 3 placas). O relatório não traz o número da nota (cdDoc é outro código): vale a AE
-  (cdViag), o destinatário (dsNome) e a previsão (PrevChegadaCli, igual à DTPREVISTA da lista de entregas).
+  (cdViag), o destinatário (dsNome), a previsão (PrevChegadaCli, igual à DTPREVISTA da lista de entregas) e a data
+  realizada (dtrealizada, igual à DTREALIZADA da lista).
+- **O dsNome do relatório de chegadas nem sempre é o DSNOME da lista de entregas** (16/11/2026): o do relatório é o
+  destinatário do detalhe da AE (o que o painel grava); a lista às vezes traz outro nome para a mesma nota (o local da
+  entrega?): AE 37950444, nota 91610, "T&C FOODS COMERCIO E DISTRIBUICAO LTDA" no relatório e "COSTA MEAT DISTRIBUIDORA
+  DE ALIMENTOS LTDA" na lista; AE 37952219, nota 91629, "REZENDE E KONCIKOSKI..." × "GET DISTRIBUIDORA DE ALIMENTOS
+  S/A"; AE 37924966, nota 91509, "MULTI ALIMENTOS CDD LTDA." × "REZENDE ALIMENTOS CDD LTDA". A previsão e a data
+  realizada são iguais nos dois; a sincronização casa por elas quando o nome não bate (`sincronia.casarChegadas`).
 - O `sgrRelColetaEntregaListaEntregas` traz notas de AEs que não estão na relação de AEs (88 em 30/10/2026); a sincronização
   só olha as AEs da relação.
 - A OpenTech às vezes volta para PENDENTE a nota de uma AE concluída, com outra previsão (ex.: AE 37443364, nota 89415): o

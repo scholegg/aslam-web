@@ -103,6 +103,7 @@ Uso:
   aslam clientes backup -destino arquivo.db cópia consistente do banco de clientes (Administração → Clientes)
   aslam rastreio backup -destino arquivo.db cópia consistente do banco do rastreio (km das AEs pela OpenTech)
   aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
+  aslam rastreio consultar -conferir-dias N a mesma consulta, conferindo a chegada e a saída das notas sem saída de até N dias atrás
   aslam viagem excluir -id N -ae AE         exclui uma linha do painel (a AE confere que é a linha certa)
   aslam versao
 
@@ -267,7 +268,7 @@ func cmdServe(args []string) error {
 		rb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	srv.IniciarFaturamento(ctx)
-	if ot, col, err := coletorRastreio(rb, st, logger.Printf); err != nil {
+	if ot, col, err := coletorRastreio(rb, st, logger.Printf, 0, true); err != nil {
 		logger.Printf("rastreio: consulta à OpenTech desligada (%v)", err)
 	} else {
 		srv.UsarOpenTech(ot) // o Relatório de Km confere a situação das AEs
@@ -620,7 +621,13 @@ func cmdEscoltas(args []string) error {
 // cada consulta, primeiro o painel (notas novas e atualizadas,
 // internal/sincronia; a primeira do dia confere todas as notas sem saída),
 // depois as posições e o km das AEs do painel.
-func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any)) (*opentech.Cliente, *rastreio.Coletor, error) {
+//
+// conferirDias > 0 (aslam rastreio consultar -conferir-dias): a consulta é
+// completa e volta esses dias na previsão das notas sem saída, para
+// recuperar as antigas. retomarDia: a conferência completa que já rodou
+// hoje (em outro processo, ou antes de o servidor reiniciar) não roda de
+// novo na primeira consulta, que assim não demora mais que as outras.
+func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any), conferirDias int, retomarDia bool) (*opentech.Cliente, *rastreio.Coletor, error) {
 	cfg := opentech.Config{
 		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
 		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
@@ -644,10 +651,18 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 	ot := opentech.Novo(cfg)
 	col := rastreio.NovoColetor(rb, ot, rastreio.AEsDoPainel(st), intervalo, logf).ComJanela(janela).ComExtras(extras)
 	var conferidoEm string // dia da última sincronização completa
+	if retomarDia {
+		if em, ok, err := rb.UltimoPainelSemErro(context.Background()); err != nil {
+			logf("rastreio: última sincronização do painel: %v", err)
+		} else if ok {
+			// A primeira sincronização sem erro do dia é a completa.
+			conferidoEm = em.In(domain.Loc).Format("2006-01-02")
+		}
+	}
 	col.AntesDeLer(func(ctx context.Context) (rastreio.ResumoPainel, error) {
 		agora := domain.Now()
 		dia := agora.In(domain.Loc).Format("2006-01-02")
-		r, err := sincronia.Sincronizar(ctx, st, ot, agora, dia != conferidoEm)
+		r, err := sincronia.SincronizarCom(ctx, st, ot, agora, dia != conferidoEm || conferirDias > 0, conferirDias)
 		if r == nil {
 			return rastreio.ResumoPainel{}, err
 		}
@@ -676,6 +691,7 @@ func cmdRastreio(args []string) error {
 	dest := fs.String("destino", "", "arquivo de destino (backup)")
 	principal := fs.String("db-principal", env("ASLAM_DB", "dados/aslam.db"), "banco principal (as AEs do painel, para consultar)")
 	fiscal := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "banco fiscal (vazio: fiscal.db na pasta do banco principal)")
+	conferir := fs.Int("conferir-dias", 0, "consultar: conferir a chegada e a saída das notas sem saída com a previsão de entrega de até tantos dias atrás (0: os 15 da conferência do dia)")
 	fs.Parse(args[1:])
 	rb, err := rastreio.Abrir(*dbPath)
 	if err != nil {
@@ -698,7 +714,7 @@ func cmdRastreio(args []string) error {
 		return err
 	}
 	defer st.Close()
-	_, col, err := coletorRastreio(rb, st, log.Printf)
+	_, col, err := coletorRastreio(rb, st, log.Printf, *conferir, false)
 	if err != nil {
 		return err
 	}
