@@ -110,13 +110,13 @@
                     (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? ' [Ctrl+Alt+E] abre a edição de todos os dados da linha.' : '') +
                     (nivel('mapa') >= 1 ? ' [Ctrl+Alt+Q] mostra a viagem da linha no mapa, com o balão dela.' : '') +
                     ' [Ctrl+Alt+H] abre o cálculo de diárias do mês, com a linha selecionada pronta para ajustar.' +
-                    ' [Ctrl+Alt+V], ou dois cliques na linha, buscam a viagem dela: o número da AE entra no lugar do que estiver na busca.' },
+                    ' [Ctrl+Alt+V], ou três cliques na linha, buscam a viagem dela: o número da AE entra no lugar do que estiver na busca.' },
             { titulo: 'Atalhos do painel',
                 texto: () => (nivel('painel') >= 2 ? '[Ctrl+Alt+D] abre a descarga da linha selecionada.\n' : '') +
                     (nivel('admin_dados') >= 2 || nivel('admin_fiscais') >= 2 ? '[Ctrl+Alt+E] abre a edição dos dados da linha selecionada: os campos de Dados completos (com a Previsão de Início) e as notas de Dados Fiscais.\n' : '') +
                     (nivel('mapa') >= 1 ? '[Ctrl+Alt+Q] mostra o mapa sobre o painel só com a viagem da linha selecionada, com o balão aberto (de novo, Esc ou clique fora do mapa: fecha).\n' : '') +
                     '[Ctrl+Alt+H] abre o cálculo de diárias: as diárias do mês e, na linha selecionada, o início da diária (dias), o valor da hora e as horas, que valem só nela; o botão Gerar mostra a planilha da linha para copiar.\n' +
-                    '[Ctrl+Alt+V] (ou dois cliques na linha) troca o que estiver na busca pelo número da viagem (AE) da linha selecionada.\n' +
+                    '[Ctrl+Alt+V] (ou três cliques na linha) troca o que estiver na busca pelo número da viagem (AE) da linha selecionada.\n' +
                     '[Esc] fecha a janela aberta.\n[F1] abre esta apresentação.' },
             passoMenu,
             passoFim,

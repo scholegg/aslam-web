@@ -10,7 +10,7 @@ import (
 	"aslam/internal/store"
 )
 
-// Busca pela viagem da linha (Ctrl+Alt+V ou dois cliques): cada linha do
+// Busca pela viagem da linha (Ctrl+Alt+V ou três cliques): cada linha do
 // painel leva o número da viagem (AE) em data-ae, que o app.js põe na busca;
 // a busca por ele traz só as notas daquela viagem.
 func TestPainelBuscaPelaViagemDaLinha(t *testing.T) {

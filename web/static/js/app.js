@@ -767,7 +767,7 @@
             $$('#tbody tr[data-id]').forEach(tr => tr.classList.toggle('row-selected', tr.dataset.id === selectedId));
         }
 
-        // Busca pela viagem da linha (Ctrl+Alt+V ou dois cliques na linha):
+        // Busca pela viagem da linha (Ctrl+Alt+V ou três cliques na linha):
         // o número da viagem (AE) entra no lugar do que houver na busca.
         function buscarViagemDaLinha(tr) {
             if (!search) return;
@@ -778,11 +778,14 @@
             syncSearchClear();
             api.reload({ p: 1 });
         }
-        document.addEventListener('dblclick', e => {
+        // Três cliques seguidos: o 3º clique da mesma série (e.detail === 3);
+        // dois cliques não fazem nada além de selecionar a linha.
+        document.addEventListener('click', e => {
+            if (e.detail !== 3) return;
             const tr = e.target.closest('#tbody tr[data-id]');
             if (!tr || e.target.closest('button')) return;
             const sel = window.getSelection && window.getSelection();
-            if (sel) sel.removeAllRanges(); // o duplo clique não deixa a palavra marcada
+            if (sel) sel.removeAllRanges(); // os cliques não deixam o texto da célula marcado
             selectedId = tr.dataset.id;
             reapplySelection();
             buscarViagemDaLinha(tr);
@@ -1012,7 +1015,7 @@
                 const id = selectedId || (datas && datas.dataset.trip) || '';
                 ajax('GET', '/diarias?c=' + encodeURIComponent(api.comp()) + '&sel=' + encodeURIComponent(id), { target: '#modais', swap: 'beforeend' });
             }
-            // A busca pela viagem (AE) da linha selecionada; também com dois
+            // A busca pela viagem (AE) da linha selecionada; também com três
             // cliques na linha.
             if (e.ctrlKey && e.altKey && (e.code === 'KeyV' || key === 'v')) {
                 e.preventDefault();
