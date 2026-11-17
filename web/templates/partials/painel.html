@@ -49,7 +49,7 @@
 {{end}}
 
 {{define "painel_linha"}}{{$t := .T}}
-<tr data-id="{{$t.ID}}" class="{{.Class}}">
+<tr data-id="{{$t.ID}}" data-ae="{{$t.AutEmbarque}}" class="{{.Class}}">
     <td>{{dash $t.CidadeOrigem}}</td>
     <td class="td-num">{{dash $t.AutEmbarque}}</td>
     <td>

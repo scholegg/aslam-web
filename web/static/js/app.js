@@ -767,6 +767,27 @@
             $$('#tbody tr[data-id]').forEach(tr => tr.classList.toggle('row-selected', tr.dataset.id === selectedId));
         }
 
+        // Busca pela viagem da linha (Ctrl+Alt+V ou dois cliques na linha):
+        // o número da viagem (AE) entra no lugar do que houver na busca.
+        function buscarViagemDaLinha(tr) {
+            if (!search) return;
+            if (!tr) { showToast('Selecione uma linha primeiro para buscar a viagem.', 'danger'); return; }
+            const ae = (tr.dataset.ae || '').trim();
+            if (!ae) { showToast('A linha selecionada não tem número de viagem (Aut. Embarque).', 'danger'); return; }
+            search.value = ae;
+            syncSearchClear();
+            api.reload({ p: 1 });
+        }
+        document.addEventListener('dblclick', e => {
+            const tr = e.target.closest('#tbody tr[data-id]');
+            if (!tr || e.target.closest('button')) return;
+            const sel = window.getSelection && window.getSelection();
+            if (sel) sel.removeAllRanges(); // o duplo clique não deixa a palavra marcada
+            selectedId = tr.dataset.id;
+            reapplySelection();
+            buscarViagemDaLinha(tr);
+        });
+
         document.addEventListener('painel-ir', e => api.reload({ c: e.detail.c, p: 1 }));
         document.addEventListener('viagens-changed', () => { api.reload(); refreshListPanels(); });
 
@@ -990,6 +1011,14 @@
                 const datas = overlayByName('docDateOverlay');
                 const id = selectedId || (datas && datas.dataset.trip) || '';
                 ajax('GET', '/diarias?c=' + encodeURIComponent(api.comp()) + '&sel=' + encodeURIComponent(id), { target: '#modais', swap: 'beforeend' });
+            }
+            // A busca pela viagem (AE) da linha selecionada; também com dois
+            // cliques na linha.
+            if (e.ctrlKey && e.altKey && (e.code === 'KeyV' || key === 'v')) {
+                e.preventDefault();
+                if (topOverlay()) return; // com uma janela aberta, a busca fica atrás dela
+                const tr = selectedId ? $$('#tbody tr[data-id]').find(r => r.dataset.id === selectedId) : null;
+                buscarViagemDaLinha(tr || null);
             }
             // O mapa sobre o painel só com a viagem da linha selecionada, com
             // o balão aberto; de novo (ou Esc, ou clique fora do mapa), fecha.
