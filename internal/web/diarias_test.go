@@ -43,11 +43,12 @@ func TestCalculoDeDiarias(t *testing.T) {
 	atras := linha(3, "DOCC", "ATRASADA", h(2, 8, 0), h(5, 8, 0)) // 24 h, ATRASADA: na lista, sem diárias
 	viagem := linha(4, "DOCD", "NO PRAZO", nil, nil)              // sem chegada
 	viagem.Situacao = "EM VIAGEM"
+	cedo := linha(5, "DOCE", "NO PRAZO", h(1, 8, 0), h(2, 14, 0)) // 30 h: saída antes do início da diária, fora da lista
 	if err := a.st.Write(ctx, store.Actor{Nome: "carga"}, func(tx *store.Tx) error {
 		if err := tx.EnsureComp(c); err != nil {
 			return err
 		}
-		for _, n := range []*domain.Trip{com, pouco, atras, viagem} {
+		for _, n := range []*domain.Trip{com, pouco, atras, viagem, cedo} {
 			if err := tx.InsertTrip(n, "teste"); err != nil {
 				return err
 			}
@@ -247,6 +248,25 @@ func TestCalculoDeDiarias(t *testing.T) {
 	}
 	if hs, v := valor(com); hs != "12,00" || v != "R$\u00a0400,00" {
 		t.Errorf("depois de voltar ao padrão: %s %s", hs, v)
+	}
+
+	// Linha fora da lista (a saída foi antes do início da diária): com o
+	// início em 1 dia ela passa de 0,1 hora e entra na lista, em primeiro;
+	// de volta ao padrão, sai de novo.
+	be := abrir(id(cedo))
+	if o := ordem(be); len(o) != 2 || strings.Contains(strings.Join(o, " "), `data-id="`+id(cedo)+`"`) {
+		t.Errorf("a linha sem diária já está na lista: %v", o)
+	}
+	code, be2, _ := gravar(cedo, be, url.Values{"inicioDias": {"1"}})
+	if o := ordem(be2); code != 200 || len(o) != 3 || !strings.Contains(o[0], `class="dia-linha sel" data-id="`+id(cedo)+`"`) {
+		t.Errorf("com o início em 1 dia, a linha não entrou na lista em primeiro: %d %v", code, o)
+	}
+	if hs, _ := valor(cedo); hs != "6,00" {
+		t.Errorf("horas da linha com o início em 1 dia: %s", hs)
+	}
+	code, be3, _ := gravar(cedo, be2, url.Values{"padrao": {"1"}})
+	if o := ordem(be3); code != 200 || len(o) != 2 || strings.Contains(strings.Join(o, " "), `data-id="`+id(cedo)+`"`) {
+		t.Errorf("de volta ao padrão, a linha continuou na lista: %d %v", code, o)
 	}
 
 	// Mês inválido: aviso, sem janela.
