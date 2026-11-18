@@ -88,6 +88,23 @@ func TestCalculoDeDiarias(t *testing.T) {
 			t.Errorf("janela da linha selecionada sem %q", s)
 		}
 	}
+	// A linha selecionada fica no topo da lista: sem seleção a ordem é a de
+	// entrega (DOCA, DOCC); com a DOCC selecionada, ela vem primeiro.
+	ordem := func(b string) []string {
+		t.Helper()
+		i := strings.Index(b, "<tbody>")
+		if i < 0 {
+			t.Fatal("janela sem a lista")
+		}
+		return regexp.MustCompile(`class="dia-linha[^"]*" data-id="(\d+)"`).FindAllString(b[i:], -1)
+	}
+	if o := ordem(abrir("")); len(o) != 2 || !strings.Contains(o[0], `data-id="`+id(com)+`"`) {
+		t.Errorf("sem seleção, a lista na ordem de entrega: %v", o)
+	}
+	if o := ordem(abrir(id(atras))); len(o) != 2 || !strings.Contains(o[0], `class="dia-linha sel" data-id="`+id(atras)+`"`) ||
+		!strings.Contains(o[1], `data-id="`+id(com)+`"`) {
+		t.Errorf("a linha selecionada não ficou no topo: %v", o)
+	}
 	// A linha fora da lista (0,08 h) também pode ser ajustada.
 	if b := abrir(id(pouco)); !strings.Contains(b, `hx-post="/viagens/`+id(pouco)+`/diarias"`) || !strings.Contains(b, "não está na lista abaixo") || strings.Contains(b, `class="dia-linha sel"`) {
 		t.Error("linha fora da lista: sem os campos ou sem o aviso")

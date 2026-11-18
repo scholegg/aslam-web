@@ -194,6 +194,16 @@ func (s *Server) diariasDoMes(r *http.Request, c store.Comp, sel int64) (*diaria
 			total += *t.ValorAutorizado
 		}
 	}
+	// A linha selecionada vai para o topo da lista (também depois de um clique
+	// em outra linha, que reabre a janela com ela); as demais seguem a ordem
+	// de entrega.
+	for i, l := range v.Linhas {
+		if l.Sel {
+			copy(v.Linhas[1:i+1], v.Linhas[:i])
+			v.Linhas[0] = l
+			break
+		}
+	}
 	v.Qtd = len(v.Linhas)
 	v.Total = domain.FmtCurrency(total)
 	if sel > 0 && escolhida == nil { // a linha selecionada no painel é de outro mês

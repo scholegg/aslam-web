@@ -333,13 +333,13 @@
     .dia-linha { cursor: pointer; }
     .dia-linha:hover td, .dia-linha:focus-visible td { background: rgba(255,255,255,.04); }
     .dia-linha:focus-visible { outline: none; }
-    .dia-linha.sel td { background: rgba(211,17,26,.14); }
+    .dia-linha.sel td { background: rgba(211,17,26,.14); border-bottom: 2px solid rgba(211,17,26,.55); }
     .dia-linha.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-accent, #D3111A); }
     /* Diária já gerada (botão Gerar): o verde do botão Calculadora gravado. */
     .dia-linha.gerada td { color: #fff; background: rgba(0,230,118,.18); border-bottom-color: rgba(0,230,118,.35); }
     .dia-linha.gerada:hover td, .dia-linha.gerada:focus-visible td { background: rgba(0,230,118,.28); }
     .dia-linha.gerada td:first-child { box-shadow: inset 3px 0 0 #00E676; }
-    .dia-linha.gerada.sel td { background: rgba(0,230,118,.3); }
+    .dia-linha.gerada.sel td { background: rgba(0,230,118,.3); border-bottom-color: rgba(211,17,26,.55); }
     .dia-linha.gerada.sel td:first-child { box-shadow: inset 3px 0 0 var(--color-accent, #D3111A); }
     .dia-tab td.dia-aj { color: var(--color-warn); }
     .dia-tab td.dia-sem { color: var(--color-label); }
