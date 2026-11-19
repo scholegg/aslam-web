@@ -478,7 +478,9 @@ func (x *dshData) computeMetrics(records []*domain.Trip, idx *domain.AeIndex) *m
 		if len(g.Trips) == 0 {
 			continue
 		}
-		d0 := x.d(g.Trips[0])
+		// O 1º documento da viagem é o da ordem do painel (Previsão de Entrega):
+		// decide o mercado e a pontualidade, como o status da AE.
+		d0 := x.d(domain.PrimeiroDocumento(g.Trips))
 		if d0.externo {
 			m.mercadoExterno++
 		} else {
@@ -507,7 +509,8 @@ func (x *dshData) computeMetrics(records []*domain.Trip, idx *domain.AeIndex) *m
 	}
 	// Pontualidade % e Entregues no prazo, pela mesma regra e por viagem:
 	// as viagens com todas as notas entregues, pela Situação tempo da 1ª
-	// nota (vazia: fora da conta). Antes a Pontualidade contava nota a nota.
+	// nota na ordem do painel (vazia: fora da conta; desde 19/11/2026, antes
+	// a 1ª de entrada). Antes a Pontualidade contava nota a nota.
 	m.viagensEntreguesBase = classificadas
 	if classificadas > 0 {
 		a := float64(noPrazoV) / float64(classificadas) * 100

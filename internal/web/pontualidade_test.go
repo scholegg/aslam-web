@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"aslam/internal/domain"
 )
@@ -54,5 +55,24 @@ func TestPontualidadePorViagem(t *testing.T) {
 	vazio := []*domain.Trip{nota(8, "AE9", "EM VIAGEM", "NO PRAZO")}
 	if m := x.computeMetrics(vazio, domain.BuildAeIndex(vazio, rc)); m.noPrazo != nil || m.pctViagensNoPrazo != nil {
 		t.Errorf("sem entregues: %v %v", m.noPrazo, m.pctViagensNoPrazo)
+	}
+}
+
+// A 1ª nota da viagem, na pontualidade, é a da ordem do painel (Previsão
+// de Entrega), a mesma do status da AE: a nota ATRASADA que entrou depois,
+// com a previsão mais cedo, faz a viagem entregue contar como atrasada.
+func TestPontualidadePelaPrevisao(t *testing.T) {
+	prev := func(s string) *time.Time { v, _ := domain.ParseDBTime(s); return &v }
+	recs := []*domain.Trip{
+		{ID: 1, Ano: 2026, Mes: 11, Ordem: 1, AutEmbarque: "AE1", Documento: "N1", Situacao: "ENTREGUE/COLETADO",
+			SituacaoTempoEntregaTratativa: "NO PRAZO", PrevisaoEntrega: prev("2026-11-20T21:00:00"), Destinatario: "CLIENTE"},
+		{ID: 2, Ano: 2026, Mes: 11, Ordem: 2, AutEmbarque: "AE1", Documento: "N2", Situacao: "ENTREGUE/COLETADO",
+			SituacaoTempoEntregaTratativa: "ATRASADA", PrevisaoEntrega: prev("2026-11-19T08:00:00"), Destinatario: "CLIENTE"},
+	}
+	rc := domain.Ctx{}
+	x := &dshData{D: map[*domain.Trip]*deriv{}, Ctx: rc}
+	m := x.computeMetrics(recs, domain.BuildAeIndex(recs, rc))
+	if m.viagensEntreguesBase != 1 || m.aesAtrasadas != 1 || m.aesNoPrazo != 0 {
+		t.Errorf("base %d, atrasadas %d, no prazo %d: a viagem devia contar como atrasada", m.viagensEntreguesBase, m.aesAtrasadas, m.aesNoPrazo)
 	}
 }

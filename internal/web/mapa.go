@@ -104,8 +104,8 @@ type mapaKpi struct {
 }
 
 // mapaPrazo: pontualidade das viagens entregues, pela mesma regra dos
-// Relatórios — a Situação tempo da 1ª nota; viagem sem ela fica de fora
-// da conta.
+// Relatórios — a Situação tempo da 1ª nota na ordem do painel (Previsão de
+// Entrega); viagem sem ela fica de fora da conta.
 type mapaPrazo struct {
 	NoPrazo, Atrasadas, SemTempo int
 	PctNoPrazo, PctAtrasadas     string
@@ -423,7 +423,7 @@ func (s *Server) buildMapaDe(ctx context.Context, q url.Values, grupo string) (*
 			contagem[mv.Sub]++
 		}
 		if st.ID == "entregue" {
-			switch d0 := g.Trips[0]; {
+			switch d0 := domain.PrimeiroDocumento(g.Trips); {
 			case !domain.HasTimeStatus(d0):
 				prazo.SemTempo++
 			case domain.IsLate(d0):
