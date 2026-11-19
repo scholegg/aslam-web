@@ -246,7 +246,26 @@ func IsExclusiveStatus(s string) bool {
 	return false
 }
 
-// AeTripStatus classifica UMA AE a partir de todos os seus documentos:
+// PrimeiroDocumento: o 1º documento da viagem na ordem do painel, a da
+// Previsão de Entrega (a linha sem previsão por último; na mesma previsão,
+// a ordem da competência). Desde 19/11/2026; antes, valia a ordem da
+// competência (a de entrada das notas), e uma nota que entrava depois com
+// a previsão mais cedo não decidia o status da viagem.
+func PrimeiroDocumento(docs []*Trip) *Trip {
+	if len(docs) == 0 {
+		return nil
+	}
+	p := docs[0]
+	for _, d := range docs[1:] {
+		if entregaAntes(d, p) {
+			p = d
+		}
+	}
+	return p
+}
+
+// AeTripStatus classifica UMA AE a partir de todos os seus documentos
+// (o 1º documento é o da ordem do painel, ver PrimeiroDocumento):
 //  1. 1º documento EM VIAGEM + ATRASADA ......... EM ATRASO
 //  2. 1º documento EM VIAGEM + POSSÍVEL ATRASO .. POSSÍVEL ATRASO
 //  3. algum documento em alerta ................. ALERTA 48H
@@ -257,7 +276,7 @@ func AeTripStatus(docs []*Trip, c Ctx) AeStatus {
 	if len(docs) == 0 {
 		return ""
 	}
-	p := docs[0]
+	p := PrimeiroDocumento(docs)
 	if IsInTrip(p) {
 		if IsLate(p) {
 			return StEmAtraso

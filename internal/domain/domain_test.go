@@ -355,3 +355,48 @@ func TestFormulasAjustesDaLinha(t *testing.T) {
 		}
 	}
 }
+
+// O 1º documento da viagem, para Em atraso e Possível atraso, é o da ordem
+// do painel (Previsão de Entrega), não o da ordem de entrada das notas: na
+// AE 38026766 a nota ATRASADA entrou por último, com a previsão mais cedo.
+func TestStatusPeloPrimeiroDocumentoDaPrevisao(t *testing.T) {
+	c := Ctx{Now: *d("2026-11-19T12:00:00"), AlertHours: 48}
+	nota := func(id int64, tempo, prev string) *Trip {
+		tr := &Trip{ID: id, Ordem: id, AutEmbarque: "38026766", Situacao: "EM VIAGEM", SituacaoTempoEntregaTratativa: tempo}
+		if prev != "" {
+			tr.PrevisaoEntrega = d(prev)
+		}
+		return tr
+	}
+	// Na ordem de entrada: a 1ª no prazo; a ATRASADA, com a menor previsão, é a 5ª.
+	docs := []*Trip{
+		nota(1, "NO PRAZO", "2026-11-20T21:02:00"),
+		nota(2, "NO PRAZO", "2026-11-24T21:02:00"),
+		nota(3, "NO PRAZO", "2026-11-26T21:02:00"),
+		nota(4, "NO PRAZO", "2026-11-26T21:02:00"),
+		nota(5, "ATRASADA", "2026-11-19T08:00:00"),
+		nota(6, "NO PRAZO", "2026-11-20T08:00:00"),
+	}
+	if p := PrimeiroDocumento(docs); p.ID != 5 {
+		t.Errorf("1º documento: %d, queria a 5 (menor previsão)", p.ID)
+	}
+	if s := AeTripStatus(docs, c); s != StEmAtraso {
+		t.Errorf("status da AE: %q, queria em-atraso", s)
+	}
+	// Possível atraso também segue a previsão.
+	docs[4].SituacaoTempoEntregaTratativa = "POSSIVEL ATRASO"
+	if s := AeTripStatus(docs, c); s != StPossivelAtraso {
+		t.Errorf("status com o possível atraso: %q", s)
+	}
+	// Sem previsão vai para o fim; na mesma previsão, vale a ordem de entrada.
+	sem := []*Trip{nota(1, "ATRASADA", ""), nota(2, "NO PRAZO", "2026-11-21T08:00:00"), nota(3, "ATRASADA", "2026-11-21T08:00:00")}
+	if p := PrimeiroDocumento(sem); p.ID != 2 {
+		t.Errorf("1º documento com nota sem previsão: %d, queria a 2", p.ID)
+	}
+	if s := AeTripStatus(sem, c); s != StEmViagem {
+		t.Errorf("a ATRASADA sem previsão não decide: %q", s)
+	}
+	if PrimeiroDocumento(nil) != nil {
+		t.Error("viagem sem documentos")
+	}
+}
