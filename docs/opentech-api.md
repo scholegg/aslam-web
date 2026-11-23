@@ -208,3 +208,29 @@ O `sgrRelColetaseEntregas` por placa leva de 24 a 53 s (medido em produção; co
 Com ~71 placas por consulta, uma de cada vez, a sincronização do painel levava de 30 a 36 minutos (a primeira do dia,
 completa, 64 minutos), e as posições do mapa eram lidas meia hora depois do horário. Correção: só as placas com nota
 que já chegou ao cliente na OpenTech e ainda sem chegada ou saída no painel, 4 chamadas ao mesmo tempo.
+
+## Inclusão de documentos (notas fiscais), pesquisada em 23/11/2026
+Páginas da documentação (wshelp) e o WSDL de produção; nenhum método de escrita foi chamado.
+
+| Método | Para quê | Parâmetros (WSDL) | Documento |
+|---|---|---|---|
+| `sgrIncluirDocumentoAE` | inclui documentos numa AE existente | chaveacesso, cdpas, **cdclienteopentech**, cdviagem, documentos | `sgrDocumentoAE` |
+| `sgrNovaEntregaProdutoV3` | idem (a página não tem a tabela de parâmetros; vieram do WSDL) | chaveacesso, cdpas, cdcliente, cdviagem, documentos | `sgrDocumentoProdutosSeqV2` |
+| `sgrIncluirDocumentosEntregas` | documentos de entrega **sem AE** (devolve CDDOC, NRDOC, TPDOC, FLSITUACAO, DSSITUACAO) | chaveacesso, cdpas, cdcliente, cdtransp, dtemissaodoc ("AAAA-MM-DD"), documentos | `sgrDocumentoProdutosSeqV2` |
+
+- **`sgrDocumentoAE`, obrigatórios na documentação:** nrDoc (até 20), tpDoc (`sgrListaTipoDocumento`: CDDOC), valorDoc,
+  tpOperacao (`sgrListaTiposOperacao`: CDTPOP), dtPrevista ("AAAA-MM-DD hh:mm"), cdCidIBGE (`sgrListaCidades`: CDIBGE), dsRua (até 50),
+  nrRua (até 6), Latitude/Longitude (0 sem a informação), dsNome (até 50), qtVolumes, qtPecas e produtos (ao menos um `sgrProduto`:
+  cdprod de `sgrListaProdutos` e valor). CNPJ/CPF do emitente, do destinatário e do embarcador são opcionais.
+- **No WSDL** (23/11/2026), a classe tem 42 campos, nesta ordem: nrDoc, tpDoc, valorDoc, tpOperacao, dtPrevista, dtPrevistaSaida, cdCidIBGE,
+  dsRua, nrRua, complementoRua, dsBairro, nrCep, nrFone1, nrFone2, nrCnpjCPFEmbarcador, cdEmbarcadorCliente, nrCnpjCPFEmitente,
+  nrCnpjCPFDestinatario, nrCnpjCpfDestinatarioSequencia, Latitude, Longitude, dsNome, qtVolumes, qtPecas, nrControleCliente1..10, produtos,
+  vlCubagem, vlPeso, cdTransp, flTrocaNota, cdTrocaNota, cdProgramacaoDestinatario, flReentrega (nillable). Os numéricos e a data são
+  obrigatórios na estrutura (minOccurs 1; vão com 0); os textos, não (vão em branco). `sgrProduto`: cdprod, cdprodutocliente (opcional), valor.
+  A documentação não cita nrControleCliente7..10, cdTrocaNota nem flReentrega.
+- **Erros (Quadro 4, "Documento"):** -99 cidade não cadastrada, previsão inválida, nome ou endereço do local de entrega vazio, tipo de
+  documento ou de operação inválido, operação de coleta/entrega não permitida ao cliente; 99 produto obrigatório, AE finalizada ou
+  cancelada; -110 documento já na AE, já usado em outra AE ou já entregue (não reutilizável); -999 erro geral (vínculo, código do documento).
+- **No portal**, o cadastro manual pede só número, tipo de documento, CNPJ, tipo de operação, produto e valor (o portal deve completar o
+  resto pelo cadastro do destinatário). Se a API aceita o mesmo mínimo, só o teste mostra: o `aslam opentech incluir-documento` manda esses
+  seis dados e o resto em branco ou 0 (a previsão como "0001-01-01T00:00:00", o mínimo do .NET), e a resposta diz o que falta.

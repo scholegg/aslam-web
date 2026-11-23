@@ -113,20 +113,43 @@ func fmtValor(v any) string {
 	return fmt.Sprint(v)
 }
 
-// Chamar executa um método e devolve o sgrData, sem interpretar a descrição.
-func (c *Cliente) Chamar(ctx context.Context, metodo string, params ...Param) (*Resultado, error) {
+// Lista: parâmetro do tipo ArrayOf<classe> (uma lista de objetos, como os
+// documentos do sgrIncluirDocumentoAE). Cada item é escrito pelo
+// encoding/xml, com o nome da classe e os campos na ordem do WSDL.
+type Lista []any
+
+// Envelope monta o pedido SOAP do método, com os parâmetros na ordem dada.
+func Envelope(metodo string, params ...Param) ([]byte, error) {
 	var corpo bytes.Buffer
 	corpo.WriteString(`<?xml version="1.0" encoding="utf-8"?>` +
 		`<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` +
 		`<soap:Body><` + metodo + ` xmlns="` + Namespace + `">`)
 	for _, p := range params {
 		corpo.WriteString("<" + p.Nome + ">")
-		xml.EscapeText(&corpo, []byte(fmtValor(p.Valor)))
+		if l, ok := p.Valor.(Lista); ok {
+			for _, item := range l {
+				x, err := xml.Marshal(item)
+				if err != nil {
+					return nil, fmt.Errorf("OpenTech %s, parâmetro %s: %w", metodo, p.Nome, err)
+				}
+				corpo.Write(x)
+			}
+		} else {
+			xml.EscapeText(&corpo, []byte(fmtValor(p.Valor)))
+		}
 		corpo.WriteString("</" + p.Nome + ">")
 	}
 	corpo.WriteString(`</` + metodo + `></soap:Body></soap:Envelope>`)
+	return corpo.Bytes(), nil
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.URL, &corpo)
+// Chamar executa um método e devolve o sgrData, sem interpretar a descrição.
+func (c *Cliente) Chamar(ctx context.Context, metodo string, params ...Param) (*Resultado, error) {
+	env, err := Envelope(metodo, params...)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.URL, bytes.NewReader(env))
 	if err != nil {
 		return nil, err
 	}

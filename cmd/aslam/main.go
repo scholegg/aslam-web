@@ -105,6 +105,9 @@ Uso:
   aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
   aslam rastreio consultar -conferir-dias N a mesma consulta, conferindo a chegada e a saída das notas sem saída de até N dias atrás
   aslam viagem excluir -id N -ae AE         exclui uma linha do painel (a AE confere que é a linha certa)
+  aslam opentech tabelas                    códigos de tipo de documento, tipo de operação e produto da OpenTech (só leitura)
+  aslam opentech incluir-documento -ae N -nf X -tipo T -operacao O -cnpj C -produto P -valor V [-enviar]
+                                            monta a inclusão de um documento (nota fiscal) na AE; só com -enviar GRAVA na OpenTech
   aslam versao
 
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
@@ -155,6 +158,8 @@ func main() {
 		err = cmdRastreio(os.Args[2:])
 	case "viagem":
 		err = cmdViagem(os.Args[2:])
+	case "opentech":
+		err = cmdOpentech(os.Args[2:])
 	case "versao", "version", "-v", "--version":
 		fmt.Println("aslam", version)
 	case "-h", "--help", "help", "ajuda":
@@ -616,6 +621,19 @@ func cmdEscoltas(args []string) error {
 	return nil
 }
 
+// configOpenTech: o acesso à OpenTech pelas variáveis do ambiente (no Fly,
+// os secrets da máquina).
+func configOpenTech() opentech.Config {
+	return opentech.Config{
+		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
+		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
+		Senha:   os.Getenv("ASLAM_OPENTECH_SENHA"),
+		Dominio: env("ASLAM_OPENTECH_DOMINIO", ""),
+		PAS:     envInt("ASLAM_OPENTECH_PAS", 0),
+		Cliente: envInt("ASLAM_OPENTECH_CLIENTE", 0),
+	}
+}
+
 // coletorRastreio monta o cliente da OpenTech com as credenciais do
 // ambiente e o coletor que o usa (sem elas, a consulta fica desligada): a
 // cada consulta, primeiro o painel (notas novas e atualizadas,
@@ -628,14 +646,7 @@ func cmdEscoltas(args []string) error {
 // hoje (em outro processo, ou antes de o servidor reiniciar) não roda de
 // novo na primeira consulta, que assim não demora mais que as outras.
 func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any), conferirDias int, retomarDia bool) (*opentech.Cliente, *rastreio.Coletor, error) {
-	cfg := opentech.Config{
-		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
-		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
-		Senha:   os.Getenv("ASLAM_OPENTECH_SENHA"),
-		Dominio: env("ASLAM_OPENTECH_DOMINIO", ""),
-		PAS:     envInt("ASLAM_OPENTECH_PAS", 0),
-		Cliente: envInt("ASLAM_OPENTECH_CLIENTE", 0),
-	}
+	cfg := configOpenTech()
 	if err := cfg.Validar(); err != nil {
 		return nil, nil, err
 	}

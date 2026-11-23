@@ -38,6 +38,7 @@ type falso struct {
 	veics   int // chamadas a sgrConsultaVeic
 	chave   string
 	params  map[string]map[string]string // método → parâmetros da última chamada
+	corpos  map[string]string            // método → o pedido inteiro da última chamada
 	recusar bool                         // recusa a chave uma vez
 }
 
@@ -68,9 +69,10 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.params == nil {
-		f.params = map[string]map[string]string{}
+		f.params, f.corpos = map[string]map[string]string{}, map[string]string{}
 	}
 	f.params[metodo] = ps
+	f.corpos[metodo] = string(corpo)
 	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
 	if metodo == "sgrLogin" {
 		f.logins++
@@ -180,6 +182,18 @@ func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		io.WriteString(w, resposta(metodo,
 			`<Table><NRPLACA>ABC1D23</NRPLACA><DTPOSICAO>2026-10-29T10:20:00-03:00</DTPOSICAO><VLLAT>-23.25</VLLAT><VLLONG>-47.29</VLLONG></Table>`, "", ""))
+	case "sgrIncluirDocumentoAE":
+		if ps["cdclienteopentech"] != "4321" || ps["cdviagem"] == "" {
+			io.WriteString(w, resposta(metodo, "", "Não foi possível incluir o Documento na Autorização de Embarque.", ""))
+			return
+		}
+		io.WriteString(w, resposta(metodo, `<Table><CDVIAG>`+ps["cdviagem"]+`</CDVIAG></Table>`, "", ""))
+	case "sgrListaTipoDocumento":
+		io.WriteString(w, resposta(metodo, `<Table><CDDOC>1</CDDOC><DSDOCUMENTO>NOTA FISCAL</DSDOCUMENTO></Table><Table><CDDOC>2</CDDOC><DSDOCUMENTO>CT-E</DSDOCUMENTO></Table>`, "", ""))
+	case "sgrListaTiposOperacao":
+		io.WriteString(w, resposta(metodo, `<Table><CDTPOP>3</CDTPOP><DSTPOP>ENTREGA</DSTPOP></Table>`, "", ""))
+	case "sgrListaProdutos":
+		io.WriteString(w, resposta(metodo, `<Table><CDPROD>7</CDPROD><DSPROD>CARNE BOVINA</DSPROD></Table>`, "", ""))
 	case "sgrRetornaQuilometragemVeiculo":
 		io.WriteString(w, resposta(metodo,
 			`<Table><VIAGEM>37794393</VIAGEM><VLKMPERCORRIDO>152340.5</VLKMPERCORRIDO></Table>`+
@@ -497,5 +511,89 @@ func TestMetodosPainel(t *testing.T) {
 		if c, u := CidadeUF(in); c != quer[0] || u != quer[1] {
 			t.Errorf("CidadeUF(%q) = %q %q", in, c, u)
 		}
+	}
+}
+
+// Inclusão de documento na AE (sgrIncluirDocumentoAE): os parâmetros na
+// ordem do WSDL (o cliente em cdclienteopentech), o documento com os 42
+// campos na ordem da classe sgrDocumentoAE, o produto dentro de produtos,
+// o valor com ponto e 2 casas, a data zero como o mínimo do .NET e o texto
+// escapado. Com a chave recusada, renova e repete.
+func TestIncluirDocumentosAE(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	doc := NovoDocumento{Numero: "92055", Tipo: 1, Valor: 12345.6, TipoOperacao: 3, CNPJDestinatario: "01060735000416",
+		Nome: "CLIENTE & CIA", Produtos: []Produto{{Codigo: 7, Valor: 12345.6}}}
+	r, err := c.IncluirDocumentosAE(context.Background(), 38026766, []NovoDocumento{doc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Linhas) != 1 || r.Linhas[0]["CDVIAG"] != "38026766" {
+		t.Fatalf("retorno: %+v", r)
+	}
+	corpo := f.corpos["sgrIncluirDocumentoAE"]
+	ordem := func(nomes ...string) {
+		t.Helper()
+		ant := -1
+		for _, n := range nomes {
+			i := strings.Index(corpo[ant+1:], n)
+			if i < 0 {
+				t.Fatalf("pedido sem %s, ou fora da ordem:\n%s", n, corpo)
+			}
+			ant += 1 + i
+		}
+	}
+	ordem(`<sgrIncluirDocumentoAE xmlns="http://tempuri.org/">`, "<chaveacesso>CHAVE1</chaveacesso>", "<cdpas>77</cdpas>",
+		"<cdclienteopentech>4321</cdclienteopentech>", "<cdviagem>38026766</cdviagem>", "<documentos><sgrDocumentoAE>")
+	// Os campos da classe, na ordem do WSDL de produção (23/11/2026).
+	campos := []string{"nrDoc", "tpDoc", "valorDoc", "tpOperacao", "dtPrevista", "cdCidIBGE", "dsRua", "nrRua", "complementoRua",
+		"dsBairro", "nrCep", "nrFone1", "nrFone2", "nrCnpjCPFEmbarcador", "cdEmbarcadorCliente", "nrCnpjCPFEmitente",
+		"nrCnpjCPFDestinatario", "nrCnpjCpfDestinatarioSequencia", "Latitude", "Longitude", "dsNome", "qtVolumes", "qtPecas",
+		"nrControleCliente1", "nrControleCliente2", "nrControleCliente3", "nrControleCliente4", "nrControleCliente5",
+		"nrControleCliente6", "nrControleCliente7", "nrControleCliente8", "nrControleCliente9", "nrControleCliente10",
+		"produtos", "vlCubagem", "vlPeso", "cdTransp", "flTrocaNota", "cdTrocaNota", "cdProgramacaoDestinatario", "flReentrega"}
+	tags := make([]string, len(campos))
+	for i, n := range campos {
+		tags[i] = "<" + n + ">"
+	}
+	ordem(tags...)
+	for _, s := range []string{"<nrDoc>92055</nrDoc>", "<valorDoc>12345.60</valorDoc>", "<dtPrevista>0001-01-01T00:00:00</dtPrevista>",
+		"<nrCnpjCPFDestinatario>01060735000416</nrCnpjCPFDestinatario>", "<dsNome>CLIENTE &amp; CIA</dsNome>", "<Latitude>0</Latitude>",
+		"<produtos><sgrProduto><cdprod>7</cdprod><valor>12345.60</valor></sgrProduto></produtos>", "<flReentrega>0</flReentrega>"} {
+		if !strings.Contains(corpo, s) {
+			t.Errorf("pedido sem %s", s)
+		}
+	}
+	if strings.Contains(corpo, "dtPrevistaSaida") || strings.Contains(corpo, "cdprodutocliente") {
+		t.Error("campos opcionais vazios foram no pedido")
+	}
+	// A previsão informada vai no horário de Brasília, sem fuso.
+	doc.Previsao = DataHora(time.Date(2026, 11, 24, 8, 0, 0, 0, domain.Loc))
+	env, err := EnvelopeIncluirDocumentosAE("CHAVE", 77, 4321, 38026766, []NovoDocumento{doc})
+	if err != nil || !strings.Contains(string(env), "<dtPrevista>2026-11-24T08:00:00</dtPrevista>") {
+		t.Errorf("previsão no pedido: %v\n%s", err, env)
+	}
+	// Chave recusada: renova e repete (a recusada não gravou nada).
+	f.recusar = true
+	if _, err := c.IncluirDocumentosAE(context.Background(), 38026766, []NovoDocumento{doc}); err != nil || f.logins != 2 {
+		t.Errorf("renovação da chave: %v, %d logins", err, f.logins)
+	}
+}
+
+// As tabelas de códigos que a inclusão pede: tipos de documento e de
+// operação (só a chave) e os produtos do cliente (chave, PAS e cliente).
+func TestTabelasDaInclusao(t *testing.T) {
+	c, f := novoFalso(t, "s3nha")
+	ctx := context.Background()
+	if ls, err := c.TiposDocumento(ctx); err != nil || len(ls) != 2 || ls[0]["DSDOCUMENTO"] != "NOTA FISCAL" {
+		t.Errorf("tipos de documento: %v %v", ls, err)
+	}
+	if ps := f.params["sgrListaTipoDocumento"]; len(ps) != 1 || ps["chaveacesso"] == "" {
+		t.Errorf("parâmetros do sgrListaTipoDocumento: %v", ps)
+	}
+	if ls, err := c.TiposOperacao(ctx); err != nil || len(ls) != 1 || ls[0]["CDTPOP"] != "3" {
+		t.Errorf("tipos de operação: %v %v", ls, err)
+	}
+	if ls, err := c.Produtos(ctx); err != nil || len(ls) != 1 || ls[0]["CDPROD"] != "7" || f.params["sgrListaProdutos"]["cdcliente"] != "4321" {
+		t.Errorf("produtos: %v %v", ls, err)
 	}
 }
