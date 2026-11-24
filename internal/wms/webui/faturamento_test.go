@@ -155,9 +155,7 @@ func TestFaturamentoComNotas(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"AE9"}}); rec.Code != 200 {
-		t.Fatalf("nova carga: %d %s", rec.Code, rec.Body.String())
-	}
+	novaCargaComAE(t, adm, url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}, "AE9")
 	cargas, _ := wb.EmAndamento(ctx, "")
 	id := strconv.FormatInt(cargas[0].ID, 10)
 

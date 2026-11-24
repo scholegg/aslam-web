@@ -82,20 +82,21 @@ type CelHora struct {
 
 // Linha: uma carga na tabela.
 type Linha struct {
-	C         *wms.Carga
-	St        wms.Status
-	Horas     []CelHora
-	Perm      string // permanência final (h)
-	PermAgora string // no pátio: tempo até agora
-	PermAlta  bool
-	Est       wms.Estouros
-	DataCarr  string
-	Alterado  string
-	Retro     bool
-	Campos    map[string]CampoTela // campos editáveis na linha
-	ChegadaMs int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
-	Fora      bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
-	Notas     NotasAE              // X e Y: notas da AE no banco fiscal
+	C          *wms.Carga
+	St         wms.Status
+	Horas      []CelHora
+	Perm       string // permanência final (h)
+	PermAgora  string // no pátio: tempo até agora
+	PermAlta   bool
+	Est        wms.Estouros
+	DataCarr   string
+	Alterado   string
+	Retro      bool
+	Campos     map[string]CampoTela // campos editáveis na linha
+	ChegadaMs  int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
+	Fora       bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
+	Notas      NotasAE              // X e Y: notas da AE no banco fiscal
+	Transporte bool                 // pode alterar algum dado do transporte (botão Transporte)
 }
 
 // colunasLinha: campos que a tabela mostra e edita na própria linha
@@ -229,6 +230,9 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE
 	for _, k := range colunasLinha {
 		cp, _ := wms.CampoPorChave(k)
 		l.Campos[k] = campoTela(c, cp, rg, ativos)
+		if l.Campos[k].Pode && ehTransporte(k) {
+			l.Transporte = true
+		}
 	}
 	if d := c.Data("data_carregamento"); d != nil {
 		l.DataCarr = d.Format("02/01")

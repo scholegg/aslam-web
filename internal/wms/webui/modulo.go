@@ -87,6 +87,8 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	mux.HandleFunc("GET /wms/cargas/{id}/linha", g(m.linhaAtual))
 	mux.HandleFunc("POST /wms/cargas/{id}/campo", g(m.campoSalvar))
 	mux.HandleFunc("POST /wms/cargas/{id}/apontar", g(m.apontar))
+	mux.HandleFunc("GET /wms/cargas/{id}/transporte", g(m.transporteForm))
+	mux.HandleFunc("POST /wms/cargas/{id}/transporte", g(m.transporteSalvar))
 	h.AceitarArquivo("/wms/faturamento")
 	mux.HandleFunc("POST /wms/faturamento", g(m.faturamento))
 	mux.HandleFunc("GET /wms/faturamento/resultado", g(m.faturamentoResultado))

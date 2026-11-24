@@ -283,6 +283,88 @@ func (s *Servico) Alterar(ctx context.Context, q Quem, id int64, chave, bruto, o
 	return out, err
 }
 
+// Mudanca: um campo de uma janela com vários campos (a janela Transporte).
+// Orig é o valor que a tela mostrava, como no Alterar.
+type Mudanca struct {
+	Chave, Bruto, Orig string
+}
+
+// AlterarVarios grava vários campos da carga juntos, com as regras do
+// Alterar campo a campo (permissão do grupo, conflito com outra pessoa,
+// validação), numa transação só: se um campo é recusado, nenhum é gravado.
+// Horários ficam de fora (são apontados). Devolve a carga e os rótulos dos
+// campos que mudaram (vazio: nada mudou).
+func (s *Servico) AlterarVarios(ctx context.Context, q Quem, id int64, ms []Mudanca) (*wms.Carga, []string, error) {
+	var out *wms.Carga
+	var mudaram []string
+	err := s.escrever(ctx, q, func(tx *banco.Tx) error {
+		mudaram = nil
+		r, err := regrasTx(tx, q.Perfil)
+		if err != nil {
+			return err
+		}
+		c, err := tx.Carga(id)
+		if err != nil {
+			return err
+		}
+		vc, err := validacao(tx, s, c)
+		if err != nil {
+			return err
+		}
+		depois := c.Clone()
+		var logs []banco.LinhaLog
+		for _, m := range ms {
+			cp, ok := wms.CampoPorChave(m.Chave)
+			if !ok || !cp.Editavel() || cp.EhHora() {
+				return wms.Errof("Campo inválido.")
+			}
+			d := r.Campo(c, m.Chave)
+			if !d.Pode {
+				return &negado{msg: cp.Rotulo + ": " + d.Motivo, linha: banco.LinhaLog{CargaID: id, Coluna: cp.Coluna, Campo: cp.Rotulo,
+					Anterior: wms.Exibir(cp, c.V[m.Chave]), Novo: strings.TrimSpace(m.Bruto), Detalhe: d.Motivo}}
+			}
+			if c.V[m.Chave] != m.Orig {
+				quem := c.AlteradoPor
+				if quem == "" {
+					quem = "outra pessoa"
+				}
+				return wms.Errof("%s desta carga foi alterado por %s às %s (agora: %s). Confira e tente de novo.",
+					cp.Rotulo, quem, c.AlteradoEm.Format("15:04"), domain.OrDash(wms.Exibir(cp, c.V[m.Chave])))
+			}
+			novo, err := wms.Normalizar(cp, m.Bruto, vc)
+			if err != nil {
+				return err
+			}
+			if novo == c.V[m.Chave] {
+				continue
+			}
+			depois.V[m.Chave] = novo
+			res := banco.ResAutorizado
+			if d.ForaGrupo {
+				res = banco.ResForaGrupo
+			}
+			logs = append(logs, banco.LinhaLog{CargaID: id, Coluna: cp.Coluna, Campo: cp.Rotulo,
+				Anterior: wms.Exibir(cp, c.V[m.Chave]), Novo: wms.Exibir(cp, novo), Resultado: res})
+			mudaram = append(mudaram, cp.Rotulo)
+		}
+		if len(logs) == 0 {
+			out = c
+			return nil
+		}
+		if err := tx.AtualizarCarga(c, depois); err != nil {
+			return err
+		}
+		for _, l := range logs {
+			if err := tx.Registrar(l); err != nil {
+				return err
+			}
+		}
+		out = depois
+		return nil
+	})
+	return out, mudaram, err
+}
+
 // Apontar carimba o horário atual num campo de hora vazio (os botões de
 // apontamento da planilha: hora, usuário e log).
 func (s *Servico) Apontar(ctx context.Context, q Quem, id int64, chave string) (*wms.Carga, error) {

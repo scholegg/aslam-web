@@ -157,6 +157,8 @@
         <div class="wms-vei">
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_cavalo") "cls" "wms-in-placa" "ph" "cavalo")}}
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_carreta") "cls" "wms-in-placa" "ph" "carreta")}}
+            {{if $l.Transporte}}<button type="button" class="wms-transp" hx-get="/wms/cargas/{{$id}}/transporte" hx-target="#modais" hx-swap="beforeend"
+                title="Transporte da carga {{$id}}: container, placas, motorista, transportador e Número AE" aria-label="Transporte da carga {{$id}}">{{icon "caminhao"}}</button>{{end}}
         </div>
     </td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "motorista") "cls" "wms-in-mot" "ph" "motorista")}}</td>

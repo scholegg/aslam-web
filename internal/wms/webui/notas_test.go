@@ -82,9 +82,7 @@ func TestNotasDaAEECTe(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"AE7"}}); rec.Code != 200 {
-		t.Fatalf("nova carga: %d %s", rec.Code, rec.Body.String())
-	}
+	novaCargaComAE(t, adm, url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}, "AE7")
 	cargas, _ := wb.EmAndamento(ctx, "")
 	id := strconv.FormatInt(cargas[0].ID, 10)
 
@@ -220,9 +218,7 @@ func TestNotasDaAEECTe(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"AE8"}}); rec.Code != 200 {
-		t.Fatalf("segunda carga: %d", rec.Code)
-	}
+	novaCargaComAE(t, adm, url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}, "AE8")
 	todas, _ := wb.EmAndamento(ctx, "")
 	id2 := strconv.FormatInt(todas[len(todas)-1].ID, 10)
 	if rec := adm.post("/wms/cargas/"+id2+"/apontar", url.Values{"campo": {"h_saida"}, "origem": {"linha"}}); !strings.Contains(rec.Body.String(), `data-id="`+id2+`"`) {
@@ -294,9 +290,7 @@ func TestHorariosDoWMSEmDadosCompletos(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}, "numero_ae": {"ae9"}}); rec.Code != 200 {
-		t.Fatalf("carga: %d", rec.Code)
-	}
+	novaCargaComAE(t, adm, url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}, "ae9")
 	cs, _ := wb.EmAndamento(ctx, "")
 	cid := strconv.FormatInt(cs[0].ID, 10)
 	adm.post("/wms/cargas/"+cid+"/apontar", url.Values{"campo": {"h_chegada"}, "origem": {"linha"}})

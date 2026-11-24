@@ -135,6 +135,7 @@
                 <button type="submit" class="btn btn-sm">{{icon "lixeira"}}Excluir</button>
             </form>
             {{end}}
+            {{if $d.Transporte}}<button type="button" class="btn" hx-get="/wms/cargas/{{$c.ID}}/transporte" hx-target="#modais" hx-swap="beforeend" title="Container, placas, motorista, transportador e Número AE">{{icon "caminhao"}}Transporte</button>{{end}}
             <button type="button" class="btn" data-close>Fechar</button>
         </div>
     </div>
@@ -144,7 +145,7 @@
 {{define "wms_nova"}}{{$n := .Data}}
 <div class="overlay" data-modal="wmsNova" data-lock role="dialog" aria-modal="true" aria-label="Nova carga">
     <form class="panel wms-panel-n" hx-post="/wms/cargas" hx-swap="none" hx-sync="this:drop">
-        {{template "modal_head_wms" (dict "title" "Nova carga" "sub" "Os horários são apontados depois, pelos setores")}}
+        {{template "modal_head_wms" (dict "title" "Nova carga" "sub" "O transporte fica no botão Transporte da carga; os horários são apontados depois, pelos setores")}}
         <div class="panel-body wms-campos wms-nova">
             {{range $i, $f := $n.Campos}}
             <label class="wms-f">
@@ -163,6 +164,44 @@
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Cancelar</button>
             <button type="submit" class="btn btn-accent">{{icon "mais"}}Abrir carga</button>
+        </div>
+    </form>
+</div>
+{{end}}
+
+{{/* Janela Transporte (no estilo da Nova carga): os dados do transporte da
+     carga, fora da Nova carga desde 24/11/2026. Grava só o que mudou, tudo
+     junto; o que o grupo não altera aparece só para leitura. */}}
+{{define "wms_transporte"}}{{$t := .Data}}{{$c := $t.C}}
+<div class="overlay" data-modal="wmsTransporte" data-lock role="dialog" aria-modal="true" aria-label="Transporte da carga {{$c.ID}}">
+    <form class="panel wms-panel-n" hx-post="/wms/cargas/{{$c.ID}}/transporte" hx-swap="none" hx-sync="this:drop">
+        {{template "modal_head_wms" (dict "title" (print "Transporte · carga " $c.ID) "sub" "Container, placas, motorista, transportador e Número AE")}}
+        {{with $t.Aviso}}<div class="panel-warn">{{.}}</div>{{end}}
+        <div class="panel-body wms-campos wms-nova">
+            {{range $i, $f := $t.Campos}}
+            <label class="wms-f{{if not $f.Pode}} lock{{end}}">
+                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
+                {{if $f.Pode}}
+                <input type="hidden" name="orig_{{$f.Chave}}" value="{{$f.Orig}}">
+                <input type="hidden" name="ed_{{$f.Chave}}" value="{{$f.Editar}}">
+                {{if $f.Opcoes}}
+                <select name="{{$f.Chave}}" class="edit-input">
+                    <option value="">—</option>
+                    {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Editar}} selected{{end}}>{{.}}</option>{{end}}
+                    {{if and $f.Editar (not (contains $f.Opcoes $f.Editar))}}<option value="{{$f.Editar}}" selected>{{$f.Editar}} (fora da lista)</option>{{end}}
+                </select>
+                {{else}}
+                <input name="{{$f.Chave}}" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}} autocomplete="off">
+                {{end}}
+                {{else}}
+                <span class="wms-f-v" title="{{$f.Motivo}}">{{orDash $f.Valor}}</span>
+                {{end}}
+            </label>
+            {{end}}
+        </div>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            {{if and $t.PodeGravar (not $t.Aviso)}}<button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar</button>{{end}}
         </div>
     </form>
 </div>

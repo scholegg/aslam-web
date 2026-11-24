@@ -50,6 +50,21 @@ type Detalhe struct {
 	Perfil      *wms.Perfil
 	Criado      string
 	Notas       NotasAE // notas da AE no banco fiscal (X e Y)
+	Transporte  bool    // pode alterar algum dado do transporte (botão Transporte)
+}
+
+// camposTransporte: os dados do transporte, fora da Nova carga desde
+// 24/11/2026: ficam na janela Transporte (botão no painel da carga e na
+// linha), além da edição na linha e no painel.
+var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "transportador", "numero_ae"}
+
+func ehTransporte(chave string) bool {
+	for _, k := range camposTransporte {
+		if k == chave {
+			return true
+		}
+	}
+	return false
 }
 
 var secoesDetalhe = []struct {
@@ -101,7 +116,11 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 		st := SecaoTela{Titulo: s.titulo}
 		for _, k := range s.chaves {
 			cp, _ := wms.CampoPorChave(k)
-			st.Campos = append(st.Campos, campoTela(c, cp, rg, ativos))
+			ct := campoTela(c, cp, rg, ativos)
+			if ct.Pode && ehTransporte(k) {
+				d.Transporte = true
+			}
+			st.Campos = append(st.Campos, ct)
 		}
 		d.Secoes = append(d.Secoes, st)
 	}
@@ -260,7 +279,7 @@ func (m *Modulo) novaForm(q *req) {
 		n.Unidade = rg.Cfg.UnidadePadrao
 	}
 	for _, cp := range wms.Gravaveis() {
-		if cp.EhHora() {
+		if cp.EhHora() || ehTransporte(cp.Chave) {
 			continue
 		}
 		ct := campoTela(nil, cp, rg, ativos)
@@ -286,6 +305,9 @@ func (m *Modulo) novaSalvar(q *req) {
 	}
 	valores := map[string]string{}
 	for _, cp := range wms.Gravaveis() {
+		if ehTransporte(cp.Chave) {
+			continue // a Nova carga não traz os dados do transporte (janela Transporte)
+		}
 		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
 	}
 	c, err := m.svc.Criar(q.r.Context(), q.quem(), valores)
@@ -296,6 +318,103 @@ func (m *Modulo) novaSalvar(q *req) {
 	q.w.Header().Set("HX-Reswap", "none")
 	m.aviso(q, "Carga "+strconv.FormatInt(c.ID, 10)+" aberta.", "success",
 		map[string]any{"wms-recarregar": true, "modal-fechar": "wmsNova", "wms-abrir": c.ID})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+// TransporteTela: a janela Transporte de uma carga.
+type TransporteTela struct {
+	C          *wms.Carga
+	Campos     []CampoTela
+	PodeGravar bool
+	Aviso      string // somente leitura (manutenção, edição retroativa)
+}
+
+// transporteForm: a janela Transporte (Container, placas, Motorista,
+// Transportador e Número AE), com o que o grupo pode alterar.
+func (m *Modulo) transporteForm(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	ctx := q.r.Context()
+	c, err := m.svc.B.Carga(ctx, id)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	ativos, err := m.svc.B.Ativos(ctx)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	t := TransporteTela{C: c}
+	for _, k := range camposTransporte {
+		cp, _ := wms.CampoPorChave(k)
+		ct := campoTela(c, cp, rg, ativos)
+		if ct.Pode {
+			t.PodeGravar = true
+		}
+		t.Campos = append(t.Campos, ct)
+	}
+	switch {
+	case rg.EmManutencao():
+		t.Aviso = "Modo manutenção ativo: somente leitura."
+	case rg.Retroativa(c) && !q.p.EhAdmin():
+		t.Aviso = "Carga mais antiga que o limite de edição retroativa: somente leitura."
+	case !t.PodeGravar:
+		t.Aviso = "O seu grupo não altera os dados do transporte desta carga."
+	}
+	m.fragmento(q, "wms_transporte", t)
+}
+
+// transporteSalvar grava a janela Transporte: só os campos que a pessoa
+// mudou, todos juntos (se um é recusado, nenhum é gravado).
+func (m *Modulo) transporteSalvar(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 64<<10)
+	if err := q.r.ParseForm(); err != nil {
+		m.falha(q, err)
+		return
+	}
+	var ms []ops.Mudanca
+	for _, k := range camposTransporte {
+		vs, ok := q.r.PostForm[k]
+		if !ok || len(vs) == 0 {
+			continue // campo que o grupo não altera: não veio no formulário
+		}
+		if strings.TrimSpace(vs[0]) == strings.TrimSpace(q.r.PostForm.Get("ed_"+k)) {
+			continue // não mudou
+		}
+		ms = append(ms, ops.Mudanca{Chave: k, Bruto: vs[0], Orig: q.r.PostForm.Get("orig_" + k)})
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	if len(ms) == 0 {
+		m.aviso(q, "Nada mudou no transporte da carga "+strconv.FormatInt(id, 10)+".", "info", map[string]any{"modal-fechar": "wmsTransporte"})
+		q.w.WriteHeader(http.StatusOK)
+		return
+	}
+	c, mudaram, err := m.svc.AlterarVarios(q.r.Context(), q.quem(), id, ms)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	// Número AE novo: a carga com a Saída pode ficar completa (notas com CTe).
+	c = m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c)
+	msg := "Nada mudou no transporte da carga " + strconv.FormatInt(id, 10) + "."
+	if len(mudaram) > 0 {
+		msg = "Transporte da carga " + strconv.FormatInt(id, 10) + " gravado: " + strings.Join(mudaram, ", ") + "."
+	}
+	m.aviso(q, msg, "success", map[string]any{"modal-fechar": "wmsTransporte", "wms-transporte": c.ID, "wms-resumo": true})
 	q.w.WriteHeader(http.StatusOK)
 }
 

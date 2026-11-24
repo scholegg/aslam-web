@@ -130,6 +130,11 @@
     .wms-cte-ro { font-variant-numeric: tabular-nums; width: auto; }
     .wms-notas td, .wms-notas th { font-size: 11.5px; }
     .wms-vei { display: flex; gap: 4px; align-items: center; }
+    /* Botão Transporte da linha (abre a janela com os dados do transporte). */
+    .wms-transp { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px;
+        color: var(--s-patio, #FBBF24); border: 1px dashed color-mix(in srgb, var(--s-patio, #FBBF24) 60%, transparent); }
+    .wms-transp svg { width: 14px; height: 14px; }
+    .wms-transp:hover, .wms-transp:focus-visible { color: #fff; background: color-mix(in srgb, var(--s-patio, #FBBF24) 25%, transparent); border-style: solid; outline: none; }
     .wms-cli { font: inherit; text-align: left; display: flex; flex-direction: column; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; max-width: 220px; }
     .wms-cli:hover { background: rgba(255,255,255,.05); }
     .wms-cli:hover .wms-l1 { text-decoration: underline; text-underline-offset: 2px; }
