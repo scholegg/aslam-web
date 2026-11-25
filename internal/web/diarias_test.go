@@ -254,6 +254,18 @@ func TestCalculoDeDiarias(t *testing.T) {
 	// início em 1 dia ela passa de 0,1 hora e entra na lista, em primeiro;
 	// de volta ao padrão, sai de novo.
 	be := abrir(id(cedo))
+	// Sem diária, os campos de ajuste vêm logo abaixo do motivo; com diária,
+	// acima do resumo (Chegada, Início, Saída...).
+	if i, j := strings.Index(be, "A saída foi antes do início da diária."), strings.Index(be, `name="inicioDias"`); i < 0 || j < i ||
+		strings.Count(be, `name="inicioDias"`) != 1 {
+		t.Error("linha sem diária: os campos não estão abaixo do motivo")
+	}
+	if b := abrir(id(atras)); strings.Index(b, `name="inicioDias"`) < strings.Index(b, "ATRASADA não gera diária") {
+		t.Error("linha ATRASADA: os campos não estão abaixo do motivo")
+	}
+	if b := abrir(id(com)); strings.Index(b, `name="inicioDias"`) > strings.Index(b, "Chegada <b>") || strings.Contains(b, "não gera diária") {
+		t.Error("linha com diária: os campos não estão acima do resumo")
+	}
 	if o := ordem(be); len(o) != 2 || strings.Contains(strings.Join(o, " "), `data-id="`+id(cedo)+`"`) {
 		t.Errorf("a linha sem diária já está na lista: %v", o)
 	}
