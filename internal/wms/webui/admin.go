@@ -178,7 +178,8 @@ func (m *Modulo) adminPermissoes(q *req) {
 	}
 	var campos []wms.Campo
 	for _, c := range wms.Gravaveis() {
-		if !wms.HorasOcultas[c.Chave] { // expensao-wms: fora da tela
+		// expensao-wms: fora da tela. Os Pedidos seguem a permissão do Romaneio.
+		if !wms.HorasOcultas[c.Chave] && c.Chave != wms.CampoPedidos {
 			campos = append(campos, c)
 		}
 	}

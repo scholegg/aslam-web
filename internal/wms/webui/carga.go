@@ -51,6 +51,10 @@ type Detalhe struct {
 	Criado      string
 	Notas       NotasAE // notas da AE no banco fiscal (X e Y)
 	Transporte  bool    // pode alterar algum dado do transporte (botão Transporte)
+	Locais      []wms.Local
+	PodeLocais  bool   // inclui e altera locais de carregamento (quem edita o Romaneio)
+	MaxLocais   int    // wms.MaxLocais
+	Fim         string // unidade onde o carregamento termina (com locais complementares)
 }
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
@@ -71,7 +75,7 @@ var secoesDetalhe = []struct {
 	titulo string
 	chaves []string
 }{
-	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "container", "transportador",
+	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "container", "transportador",
 		"volume_previsto", "observacoes"}},
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas da AE, no bloco próprio
@@ -140,6 +144,15 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 	}
 	if !c.CriadoEm.IsZero() {
 		d.Criado = c.CriadoPor + " · " + c.CriadoEm.Format("02/01/2006 15:04")
+	}
+	locais, err := m.svc.B.LocaisDe(ctx, []int64{c.ID})
+	if err != nil {
+		return nil, err
+	}
+	d.Locais, d.MaxLocais = locais[c.ID], wms.MaxLocais
+	d.PodeLocais = rg.PodeLocais(c).Pode
+	if len(d.Locais) > 0 {
+		d.Fim = wms.UnidadeFinal(c, d.Locais)
 	}
 	d.Log, err = m.svc.B.Log(ctx, banco.FiltroLog{CargaID: id, Limite: 60})
 	return d, err
@@ -294,6 +307,20 @@ func (m *Modulo) novaForm(q *req) {
 		}
 		n.Campos = append(n.Campos, ct)
 	}
+	// Pedidos (coluna AF, a última do catálogo) logo depois do Romaneio.
+	for i, ct := range n.Campos {
+		if ct.Chave != wms.CampoPedidos {
+			continue
+		}
+		resto := append(n.Campos[:i:i], n.Campos[i+1:]...)
+		for j, r := range resto {
+			if r.Chave == "romaneio" {
+				n.Campos = append(append(resto[:j+1:j+1], ct), resto[j+1:]...)
+				break
+			}
+		}
+		break
+	}
 	m.fragmento(q, "wms_nova", n)
 }
 
@@ -415,6 +442,128 @@ func (m *Modulo) transporteSalvar(q *req) {
 		msg = "Transporte da carga " + strconv.FormatInt(id, 10) + " gravado: " + strings.Join(mudaram, ", ") + "."
 	}
 	m.aviso(q, msg, "success", map[string]any{"modal-fechar": "wmsTransporte", "wms-transporte": c.ID, "wms-resumo": true})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+// LocalTela: a janela de um local de carregamento complementar.
+type LocalTela struct {
+	C        *wms.Carga
+	L        wms.Local // em branco ao incluir
+	Seq      int       // 0: incluir
+	Unidades []string
+	Locais   []wms.Local
+	Titulo   string
+}
+
+// localForm: a janela para incluir (/locais/novo) ou alterar (/locais/{seq})
+// um local de carregamento complementar.
+func (m *Modulo) localForm(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	ctx := q.r.Context()
+	c, err := m.svc.B.Carga(ctx, id)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	rg, err := m.svc.Regras(ctx, q.p)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	if d := rg.PodeLocais(c); !d.Pode {
+		m.falha(q, &wms.Erro{Msg: d.Motivo})
+		return
+	}
+	locais, err := m.svc.B.LocaisDe(ctx, []int64{id})
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	ativos, err := m.svc.B.Ativos(ctx)
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	t := LocalTela{C: c, Locais: locais[id], Unidades: ativos[wms.ListaUnidades]}
+	if s := q.r.PathValue("seq"); s != "" {
+		seq, _ := strconv.Atoi(s)
+		achou := false
+		for _, l := range t.Locais {
+			if l.Seq == seq {
+				t.L, t.Seq, achou = l, seq, true
+			}
+		}
+		if !achou {
+			m.falha(q, &wms.Erro{Msg: "Local de carregamento não encontrado: reabra a carga."})
+			return
+		}
+	} else if len(t.Locais) >= wms.MaxLocais {
+		m.falha(q, &wms.Erro{Msg: "A carga já tem " + strconv.Itoa(wms.MaxLocais) + " locais de carregamento além do inicial."})
+		return
+	}
+	t.Titulo = "Incluir local de carregamento · carga " + strconv.FormatInt(id, 10)
+	if t.Seq > 0 {
+		t.Titulo = "Local " + strconv.Itoa(t.Seq) + " de carregamento · carga " + strconv.FormatInt(id, 10)
+	}
+	m.fragmento(q, "wms_local", t)
+}
+
+func localDoForm(q *req, prefixo string) wms.Local {
+	f := q.r.PostForm
+	return wms.Local{Unidade: f.Get(prefixo + "unidade"), Romaneio: f.Get(prefixo + "romaneio"), Pedidos: f.Get(prefixo + "pedidos")}
+}
+
+// localSalvar inclui (seq 0) ou altera um local de carregamento complementar.
+func (m *Modulo) localSalvar(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 64<<10)
+	if err := q.r.ParseForm(); err != nil {
+		m.falha(q, err)
+		return
+	}
+	seq, _ := strconv.Atoi(q.r.PostForm.Get("seq"))
+	_, ls, err := m.svc.GravarLocal(q.r.Context(), q.quem(), id, seq, localDoForm(q, ""), localDoForm(q, "orig_"))
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	msg := "Local de carregamento gravado na carga " + strconv.FormatInt(id, 10) + "."
+	if len(ls) > 0 && seq == 0 {
+		msg = "Local " + strconv.Itoa(ls[len(ls)-1].Seq) + " de carregamento incluído na carga " + strconv.FormatInt(id, 10) + ": " + ls[len(ls)-1].Unidade + "."
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	m.aviso(q, msg, "success", map[string]any{"modal-fechar": "wmsLocal", "wms-carga": id})
+	q.w.WriteHeader(http.StatusOK)
+}
+
+// localRemover tira um local complementar (os seguintes sobem um número).
+func (m *Modulo) localRemover(q *req) {
+	id, ok := idDe(q)
+	if !ok {
+		m.falha(q, banco.ErrNaoEncontrado)
+		return
+	}
+	q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 64<<10)
+	if err := q.r.ParseForm(); err != nil {
+		m.falha(q, err)
+		return
+	}
+	seq, _ := strconv.Atoi(q.r.PathValue("seq"))
+	if _, _, err := m.svc.RemoverLocal(q.r.Context(), q.quem(), id, seq, localDoForm(q, "orig_")); err != nil {
+		m.falha(q, err)
+		return
+	}
+	q.w.Header().Set("HX-Reswap", "none")
+	m.aviso(q, "Local "+strconv.Itoa(seq)+" de carregamento removido da carga "+strconv.FormatInt(id, 10)+".", "success",
+		map[string]any{"modal-fechar": "wmsLocal", "wms-carga": id})
 	q.w.WriteHeader(http.StatusOK)
 }
 

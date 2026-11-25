@@ -130,6 +130,10 @@
     .wms-cte-ro { font-variant-numeric: tabular-nums; width: auto; }
     .wms-notas td, .wms-notas th { font-size: 11.5px; }
     .wms-vei { display: flex; gap: 4px; align-items: center; }
+    /* Locais de carregamento: a marca na linha e a tabela do painel. */
+    .wms-local-tag { display: block; margin-top: 2px; font-size: 10px; color: var(--s-logistica, #60A5FA); white-space: nowrap; }
+    .wms-locais td, .wms-locais th { font-size: 11.5px; }
+    .wms-f-largo { grid-column: 1 / -1; }
     /* Botão Transporte da linha (abre a janela com os dados do transporte). */
     .wms-transp { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px;
         color: var(--s-patio, #FBBF24); border: 1px dashed color-mix(in srgb, var(--s-patio, #FBBF24) 60%, transparent); }

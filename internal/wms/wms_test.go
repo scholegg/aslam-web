@@ -17,8 +17,8 @@ func hora(d, hm string) string {
 }
 
 func TestCatalogo(t *testing.T) {
-	if len(Campos) != 31 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AE" {
-		t.Fatalf("catálogo A:AE: %d campos", len(Campos))
+	if len(Campos) != 32 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AF" {
+		t.Fatalf("catálogo A:AF: %d campos", len(Campos))
 	}
 	if len(Horas()) != 12 || Horas()[0].Chave != "h_chegada" || Horas()[11].Chave != "h_saida" {
 		t.Errorf("12 carimbos K..V: %v", Horas())
@@ -253,5 +253,26 @@ func TestVolumeEObservacoes(t *testing.T) {
 	}
 	if _, err := Normalizar(obs, strings.Repeat("a", 501), Contexto{}); err == nil {
 		t.Error("observação com mais de 500 caracteres")
+	}
+}
+
+// Pedidos (coluna AF e os locais de carregamento): números separados por
+// vírgula, ponto e vírgula ou espaço, sem repetidos, na ordem digitada.
+func TestPedidos(t *testing.T) {
+	cp, _ := CampoPorChave("pedidos")
+	for bruto, quer := range map[string]string{
+		"51001, 51002":             "51001, 51002",
+		"51001;51002 51003\n51001": "51001, 51002, 51003",
+		" 51001 ,, ped-7/A ":       "51001, PED-7/A",
+		"":                         "",
+	} {
+		if v, err := Normalizar(cp, bruto, Contexto{}); err != nil || v != quer {
+			t.Errorf("%q: %q %v, queria %q", bruto, v, err, quer)
+		}
+	}
+	for _, ruim := range []string{"51001 <b>", strings.Repeat("9", 31)} {
+		if _, err := Normalizar(cp, ruim, Contexto{}); err == nil {
+			t.Errorf("%q aceito", ruim)
+		}
 	}
 }

@@ -104,7 +104,7 @@ func (c *Carga) NoPatio() bool { return !c.Vazio("h_chegada") && c.Vazio("h_said
 func (c *Carga) TextoBusca() string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatInt(c.ID, 10))
-	for _, k := range []string{"unidade", "romaneio", "container", "placa_cavalo", "placa_carreta", "motorista",
+	for _, k := range []string{"unidade", "romaneio", "pedidos", "container", "placa_cavalo", "placa_carreta", "motorista",
 		"transportador", "nota_fiscal", "numero_cte", "numero_ae"} {
 		b.WriteByte(' ')
 		b.WriteString(c.V[k])

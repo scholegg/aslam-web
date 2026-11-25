@@ -113,7 +113,7 @@ func (r *Regras) Campo(c *wms.Carga, chave string) Decisao {
 		return Decisao{Motivo: fmt.Sprintf("Carga com mais de %d dia(s): somente leitura (edição retroativa só pelo administrador).", r.Cfg.RetroativaDias)}
 	}
 	d := Decisao{Pode: true}
-	if !r.Matriz.Pode(r.Perfil.Grupo, chave) {
+	if !r.Matriz.Pode(r.Perfil.Grupo, wms.PermissaoDe(chave)) {
 		if r.Cfg.BloquearForaGrupo {
 			return Decisao{Motivo: fmt.Sprintf("O campo %s (coluna %s) não é do grupo %s.", cp.Rotulo, cp.Coluna, r.Perfil.Grupo)}
 		}

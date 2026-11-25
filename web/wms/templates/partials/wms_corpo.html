@@ -80,16 +80,16 @@
     <div class="tscroll">
         <table class="ptable wms-table">
             <thead><tr>
-                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th>Romaneio</th><th class="wms-c-vei">Veículo</th>
+                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei">Veículo</th>
                 <th>Motorista</th><th>Container</th><th>Transportador</th><th class="text-right">Volume previsto (kg)</th><th>Observações</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
                 <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
             </tr></thead>
-            <tbody>
+            <tbody hx-vals='{"u": "{{$t.E.Unidade}}"}'>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="22"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="23"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>
@@ -152,7 +152,16 @@
             {{else}}<span class="wms-l1 vazio">—</span><span class="wms-l2">AE {{$l.Notas.AE}} sem linhas no painel</span>{{end}}
         </button>
     </td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}</td>
+    {{/* Locais de carregamento: no filtro de uma unidade complementar, a
+         linha mostra a parte dela (romaneio e pedidos do local); senão, os
+         do 1º local (a carga), com o aviso dos locais complementares. */}}
+    {{with $l.Parte}}
+    <td><span class="wms-ro wms-in-m">{{orDash .Romaneio}}</span><span class="wms-l2 wms-local-tag" title="Local {{.Seq}} de carregamento desta carga; o 1º é {{index $c.V "unidade"}}">local {{.Seq}} · início {{index $c.V "unidade"}}</span></td>
+    <td><span class="wms-ro wms-in-m" title="Pedidos do local {{.Seq}}">{{orDash .Pedidos}}</span></td>
+    {{else}}
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}{{if $l.NLocais}}<span class="wms-l2 wms-local-tag" title="Locais de carregamento: abra a carga para ver">+{{$l.NLocais}} local(is) · fim {{$l.Fim}}</span>{{end}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "pedidos") "cls" "wms-in-m" "ph" "pedidos")}}</td>
+    {{end}}
     <td class="wms-c-vei">
         <div class="wms-vei">
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_cavalo") "cls" "wms-in-placa" "ph" "cavalo")}}
@@ -191,7 +200,7 @@
     </td>
     {{end}}
     <td class="td-num text-right">{{if $l.Perm}}<span class="wms-perm{{if $l.PermAlta}} alta{{end}}">{{$l.Perm}}</span>{{else if $l.PermAgora}}<span class="wms-perm agora{{if $l.PermAlta}} alta{{end}}" title="No pátio: horas desde a chegada" data-chegada="{{$l.ChegadaMs}}">{{$l.PermAgora}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "unidade") "cls" "wms-in-m")}}</td>
+    <td>{{with $l.Parte}}<span class="wms-ro wms-in-m">{{.Unidade}}</span><span class="wms-l2 wms-local-tag">local {{.Seq}}</span>{{else}}{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "unidade") "cls" "wms-in-m")}}{{if $l.Fim}}<span class="wms-l2 wms-local-tag">fim {{$l.Fim}}</span>{{end}}{{end}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_entrega") "cls" "wms-in-data")}}</td>
     <td>{{template "wms_notas_cel" $l.Notas}}</td>
     <td>{{template "wms_cte_cel" (dict "id" $id "n" $l.Notas)}}</td>

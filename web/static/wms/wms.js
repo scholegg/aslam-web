@@ -250,6 +250,14 @@
         // Transporte gravado na janela: o painel da carga aberto mostra os
         // dados de novo e a linha é trocada (esta aba não recebe o próprio
         // tempo real).
+        // Local de carregamento gravado ou removido: o mesmo que o Transporte.
+        document.addEventListener('wms-carga', e => {
+            const id = e.detail && (e.detail.value || e.detail);
+            if (!id) return;
+            const ov = $('#modais > .overlay[data-modal="wmsCarga"][data-carga="' + id + '"]');
+            if (ov) { ov.remove(); abrir(id); }
+            if (!trocarLinha(id)) recarregarLogo();
+        });
         document.addEventListener('wms-transporte', e => {
             const id = e.detail && (e.detail.value || e.detail);
             if (!id) return;

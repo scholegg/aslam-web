@@ -100,12 +100,15 @@ func (b *Banco) NoPatio(ctx context.Context, unidade string) ([]*wms.Carga, erro
 // EmAndamento: cargas sem Saída registrada, de qualquer data — o que o
 // painel do WMS mostra. As que estão no pátio há mais tempo vêm primeiro;
 // as que ainda não chegaram, por data de carregamento.
+//
+// Com a unidade, também as cargas que complementam o carregamento nela
+// (locais de carregamento): cada unidade vê a sua parte.
 func (b *Banco) EmAndamento(ctx context.Context, unidade string) ([]*wms.Carga, error) {
 	q := selectCarga + " WHERE concluida_em = ''"
 	var args []any
 	if unidade != "" {
-		q += " AND unidade = ?"
-		args = append(args, unidade)
+		q += " AND (unidade = ? OR id IN (SELECT carga_id FROM locais WHERE unidade = ?))"
+		args = append(args, unidade, unidade)
 	}
 	q += " ORDER BY h_chegada = '', h_chegada, data_carregamento, id"
 	return lerCargas(b.r.QueryContext(ctx, q, args...))
@@ -231,6 +234,9 @@ func (tx *Tx) ConcluirCarga(id int64, detalhe string) (bool, error) {
 
 // ExcluirCarga apaga a carga (o log dela fica).
 func (tx *Tx) ExcluirCarga(id int64) error {
+	if _, err := tx.ExecContext(tx.ctx, "DELETE FROM locais WHERE carga_id = ?", id); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(tx.ctx, "DELETE FROM cargas WHERE id = ?", id)
 	if err != nil {
 		return err

@@ -113,6 +113,9 @@ func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
 		}
 		return s, nil
 
+	case TipoPedidos:
+		return NormalizarPedidos(c.Rotulo, s)
+
 	case TipoDecimal:
 		// "24.500,5", "24500.5" ou "24.500 kg": só número (e a unidade kg).
 		d := strings.TrimSpace(strings.TrimSuffix(strings.ToLower(s), "kg"))
@@ -231,4 +234,40 @@ func resumo(s string) string {
 		return string(r[:60]) + "…"
 	}
 	return s
+}
+
+// Pedidos: até maxPedidos números (ou códigos) de até maxPedido caracteres.
+const (
+	maxPedidos = 30
+	maxPedido  = 30
+)
+
+var sepPedidos = regexp.MustCompile(`[\s,;]+`)
+
+// NormalizarPedidos: os pedidos digitados separados por vírgula, ponto e
+// vírgula ou espaço viram "51001, 51002" (maiúsculas, sem repetidos, na
+// ordem digitada).
+func NormalizarPedidos(rotulo, s string) (string, error) {
+	var out []string
+	visto := map[string]bool{}
+	for _, p := range sepPedidos.Split(strings.TrimSpace(s), -1) {
+		p = strings.ToUpper(strings.Trim(p, ".-/"))
+		if p == "" || visto[p] {
+			continue
+		}
+		if len([]rune(p)) > maxPedido {
+			return "", Errof("%s: o pedido \"%s\" tem mais de %d caracteres. Separe os pedidos por vírgula.", rotulo, resumo(p), maxPedido)
+		}
+		if strings.ContainsFunc(p, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-./", r)
+		}) {
+			return "", Errof("%s: \"%s\" não é um número de pedido. Separe os pedidos por vírgula.", rotulo, resumo(p))
+		}
+		visto[p] = true
+		out = append(out, p)
+	}
+	if len(out) > maxPedidos {
+		return "", Errof("%s: no máximo %d pedidos.", rotulo, maxPedidos)
+	}
+	return strings.Join(out, ", "), nil
 }

@@ -20,6 +20,7 @@ const (
 	TipoVinculado              // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
 	TipoDecimal                // número ≥ 0 com até 3 casas (volume previsto, em kg)
 	TipoObservacao             // texto livre, como digitado (observações), até 500 caracteres
+	TipoPedidos                // números de pedido, separados por vírgula ou espaço ("51001, 51002")
 )
 
 // Secao é a cor do cabeçalho na planilha: qual setor preenche o campo.
@@ -111,6 +112,9 @@ var Campos = []Campo{
 	// Transportador; preenchidas pela Logística.
 	{Chave: "volume_previsto", Coluna: "AD", Rotulo: "Volume Previsto", Tipo: TipoDecimal, Secao: SecaoLogistica},
 	{Chave: "observacoes", Coluna: "AE", Rotulo: "Observações", Tipo: TipoObservacao, Secao: SecaoLogistica},
+	// Pedidos do 1º local de carregamento (a própria carga), 24/11/2026; os
+	// locais complementares têm os seus (Local). A permissão é a do Romaneio.
+	{Chave: "pedidos", Coluna: "AF", Rotulo: "Pedidos", Tipo: TipoPedidos, Secao: SecaoLogistica},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {

@@ -97,11 +97,17 @@ type Linha struct {
 	Fora       bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
 	Notas      NotasAE              // X e Y: notas da AE no banco fiscal
 	Transporte bool                 // pode alterar algum dado do transporte (botão Transporte)
+	// Locais de carregamento: Parte é o local complementar da unidade do
+	// filtro (cada unidade vê a sua parte: o romaneio e os pedidos dela);
+	// Fim, a unidade onde o carregamento termina; NLocais, os complementares.
+	Parte   *wms.Local
+	Fim     string
+	NLocais int
 }
 
 // colunasLinha: campos que a tabela mostra e edita na própria linha
 // (além dos 12 horários).
-var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio",
+var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio", "pedidos",
 	"container", "transportador", "volume_previsto", "observacoes", "data_entrega", "numero_ae"}
 
 // Tela: o painel do WMS.
@@ -127,7 +133,7 @@ type Tela struct {
 
 // passaFiltro: a carga atende aos filtros de status, foco e busca da tela
 // (a unidade já vem filtrada da consulta).
-func passaFiltro(c *wms.Carga, e Estado, busca string, rg *ops.Regras) bool {
+func passaFiltro(c *wms.Carga, ls []wms.Local, e Estado, busca string, rg *ops.Regras) bool {
 	st := c.Status()
 	if e.Status > 0 && st.Codigo != e.Status {
 		return false
@@ -147,7 +153,28 @@ func passaFiltro(c *wms.Carga, e Estado, busca string, rg *ops.Regras) bool {
 			return false
 		}
 	}
-	return busca == "" || strings.Contains(c.TextoBusca(), busca)
+	return busca == "" || strings.Contains(c.TextoBusca(), busca) || strings.Contains(wms.TextoBuscaLocais(ls), busca)
+}
+
+// naUnidade: a carga carrega na unidade (a inicial ou um local complementar).
+func naUnidade(c *wms.Carga, ls []wms.Local, unidade string) bool {
+	if unidade == "*" || unidade == "" || strings.EqualFold(c.V["unidade"], unidade) {
+		return true
+	}
+	for _, l := range ls {
+		if strings.EqualFold(l.Unidade, unidade) {
+			return true
+		}
+	}
+	return false
+}
+
+func idsDe(cs []*wms.Carga) []int64 {
+	ids := make([]int64, len(cs))
+	for i, c := range cs {
+		ids[i] = c.ID
+	}
+	return ids
 }
 
 func (m *Modulo) montarTela(q *req) (*Tela, error) { return m.montar(q, true) }
@@ -180,11 +207,15 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	t.Horas = wms.HorasNaTela()
 	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
 
+	locais, err := m.svc.B.LocaisDe(ctx, idsDe(cargas))
+	if err != nil {
+		return nil, err
+	}
 	// Filtros que não mudam os indicadores: foco, status e busca.
 	busca := wms.NormalizarBusca(e.Q)
 	var filtradas []*wms.Carga
 	for _, c := range cargas {
-		if passaFiltro(c, e, busca, rg) {
+		if passaFiltro(c, locais[c.ID], e, busca, rg) {
 			filtradas = append(filtradas, c)
 		}
 	}
@@ -211,7 +242,7 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	pagina := filtradas[ini:fim]
 	porAE := m.notasDasCargas(ctx, pagina)
 	for _, c := range pagina {
-		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porAE))
+		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porAE, locais[c.ID], e.Unidade))
 	}
 	if t.Total == 0 {
 		switch {
@@ -224,9 +255,19 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	return t, nil
 }
 
-func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE map[string][]store.NotaDaLinha) Linha {
+func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE map[string][]store.NotaDaLinha, ls []wms.Local, unidade string) Linha {
 	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c),
-		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porAE, rg.Perfil)}
+		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porAE, rg.Perfil), NLocais: len(ls)}
+	if len(ls) > 0 {
+		l.Fim = wms.UnidadeFinal(c, ls)
+	}
+	if unidade != "*" && unidade != "" && !strings.EqualFold(c.V["unidade"], unidade) {
+		for i := range ls {
+			if strings.EqualFold(ls[i].Unidade, unidade) {
+				l.Parte = &ls[i]
+			}
+		}
+	}
 	for _, k := range colunasLinha {
 		cp, _ := wms.CampoPorChave(k)
 		l.Campos[k] = campoTela(c, cp, rg, ativos)
@@ -316,12 +357,25 @@ func (m *Modulo) linha(q *req, c *wms.Carga) {
 		m.falha(q, err)
 		return
 	}
-	l := montarLinha(c, rg, ativos, m.notasDasCargas(ctx, []*wms.Carga{c}))
+	locais, err := m.svc.B.LocaisDe(ctx, []int64{c.ID})
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	e := lerEstado(q.r, q.p)
+	if !q.r.URL.Query().Has("u") {
+		// Gravação feita na própria linha: a unidade do filtro vem no
+		// formulário (hx-vals da tabela), para a linha mostrar a mesma parte.
+		e.Unidade = "*"
+		if u := q.r.PostFormValue("u"); u != "" {
+			e.Unidade = u
+		}
+	}
+	l := montarLinha(c, rg, ativos, m.notasDasCargas(ctx, []*wms.Carga{c}), locais[c.ID], e.Unidade)
 	// Atualização pelo tempo real: a linha fica no lugar, marcada, se deixou
 	// de atender aos filtros (sai na próxima recarga da lista).
 	if q.r.URL.Query().Has("u") {
-		e := lerEstado(q.r, q.p)
-		l.Fora = (e.Unidade != "*" && !strings.EqualFold(c.V["unidade"], e.Unidade)) || !passaFiltro(c, e, wms.NormalizarBusca(e.Q), rg)
+		l.Fora = !naUnidade(c, locais[c.ID], e.Unidade) || !passaFiltro(c, locais[c.ID], e, wms.NormalizarBusca(e.Q), rg)
 	}
 	m.fragmento(q, "wms_linha", l)
 }

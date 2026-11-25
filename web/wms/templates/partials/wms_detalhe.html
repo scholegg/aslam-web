@@ -30,7 +30,7 @@
         <div class="panel-head">
             <div class="min-w-0">
                 <div class="panel-title flex items-center gap-2.5 flex-wrap">Carga {{$c.ID}} <span class="wms-st t-{{$d.St.Tom}}"><b>{{$d.St.Cod}}</b>{{$d.St.Descricao}}</span></div>
-                <div class="panel-sub">{{index $c.V "unidade"}} · carregamento {{exibir "data_carregamento" (index $c.V "data_carregamento")}}{{with index $c.V "romaneio"}} · {{.}}{{end}}{{if $d.Criado}} · aberta por {{$d.Criado}}{{end}}</div>
+                <div class="panel-sub">{{index $c.V "unidade"}}{{with $d.Fim}} → {{.}}{{end}} · carregamento {{exibir "data_carregamento" (index $c.V "data_carregamento")}}{{with index $c.V "romaneio"}} · {{.}}{{end}}{{if $d.Criado}} · aberta por {{$d.Criado}}{{end}}</div>
             </div>
             <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
         </div>
@@ -93,6 +93,30 @@
                 </div>
             </div>
             {{end}}
+
+            {{/* Locais de carregamento: o 1º é a própria carga (Unidade, Romaneio
+                 e Pedidos, nos campos acima); os complementares, até MaxLocais. */}}
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">Locais de carregamento <span>início {{orDash (index $c.V "unidade")}}{{with $d.Fim}} · fim {{.}}{{end}}</span></div>
+                <div class="overflow-x-auto">
+                <table class="data-table wms-locais">
+                    <thead><tr><th>Local</th><th>Unidade</th><th>Romaneio</th><th>Pedidos</th><th></th></tr></thead>
+                    <tbody>
+                        <tr><td class="font-mono">1 <span class="text-ink-faint">· início</span></td><td>{{orDash (index $c.V "unidade")}}</td>
+                            <td class="font-mono">{{orDash (index $c.V "romaneio")}}</td><td class="font-mono">{{orDash (index $c.V "pedidos")}}</td>
+                            <td class="text-ink-faint text-[11px]">nos campos da carga</td></tr>
+                        {{range $i, $l := $d.Locais}}
+                        <tr><td class="font-mono">{{$l.Seq}}{{if eq (len $d.Locais) (add $i 1)}} <span class="text-ink-faint">· fim</span>{{end}}</td><td>{{$l.Unidade}}</td>
+                            <td class="font-mono">{{orDash $l.Romaneio}}</td><td class="font-mono">{{orDash $l.Pedidos}}</td>
+                            <td>{{if $d.PodeLocais}}<button type="button" class="btn btn-sm" hx-get="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}" hx-target="#modais" hx-swap="beforeend">{{icon "editar"}}Alterar</button>{{end}}</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+                </div>
+                {{if and $d.PodeLocais (lt (len $d.Locais) $d.MaxLocais)}}
+                <div class="mt-2"><button type="button" class="btn btn-sm btn-accent" hx-get="/wms/cargas/{{$c.ID}}/locais/novo" hx-target="#modais" hx-swap="beforeend">{{icon "mais"}}Incluir local de carregamento</button></div>
+                {{end}}
+            </div>
 
             {{$n := $d.Notas}}
             <div class="wms-bloco">
@@ -204,6 +228,47 @@
             {{if and $t.PodeGravar (not $t.Aviso)}}<button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar</button>{{end}}
         </div>
     </form>
+</div>
+{{end}}
+
+{{/* Janela de um local de carregamento complementar: incluir (Seq 0) ou
+     alterar e remover. Unidade do cadastro, romaneio e pedidos. */}}
+{{define "wms_local"}}{{$t := .Data}}{{$c := $t.C}}
+<div class="overlay" data-modal="wmsLocal" data-lock role="dialog" aria-modal="true" aria-label="Local de carregamento da carga {{$c.ID}}">
+    <div class="panel wms-panel-n">
+        {{template "modal_head_wms" (dict "title" $t.Titulo "sub" (print "Início em " (index $c.V "unidade") "; cada local com o seu romaneio e os seus pedidos"))}}
+        <form id="wmsLocalForm" hx-post="/wms/cargas/{{$c.ID}}/locais" hx-swap="none" hx-sync="this:drop">
+            <input type="hidden" name="seq" value="{{$t.Seq}}">
+            <input type="hidden" name="orig_unidade" value="{{$t.L.Unidade}}"><input type="hidden" name="orig_romaneio" value="{{$t.L.Romaneio}}"><input type="hidden" name="orig_pedidos" value="{{$t.L.Pedidos}}">
+            <div class="panel-body wms-campos wms-nova">
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Unidade</span>
+                    <select name="unidade" class="edit-input" required>
+                        <option value="">—</option>
+                        {{range $t.Unidades}}{{if ne . (index $c.V "unidade")}}<option value="{{.}}"{{if eq . $t.L.Unidade}} selected{{end}}>{{.}}</option>{{end}}{{end}}
+                    </select>
+                </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Romaneio</span>
+                    <input name="romaneio" class="edit-input" value="{{$t.L.Romaneio}}" autocomplete="off" autofocus>
+                </label>
+                <label class="wms-f wms-f-largo">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Pedidos <span class="text-ink-faint normal-case tracking-normal">separados por vírgula</span></span>
+                    <input name="pedidos" class="edit-input" value="{{$t.L.Pedidos}}" placeholder="51001, 51002" autocomplete="off">
+                </label>
+            </div>
+        </form>
+        <div class="panel-actions">
+            {{if $t.Seq}}
+            <form class="mr-auto" hx-post="/wms/cargas/{{$c.ID}}/locais/{{$t.Seq}}/remover" hx-swap="none" hx-sync="this:drop" data-wms-confirm="Remover o local {{$t.Seq}} ({{$t.L.Unidade}}) da carga {{$c.ID}}?">
+                <input type="hidden" name="orig_unidade" value="{{$t.L.Unidade}}"><input type="hidden" name="orig_romaneio" value="{{$t.L.Romaneio}}"><input type="hidden" name="orig_pedidos" value="{{$t.L.Pedidos}}">
+                <button type="submit" class="btn btn-sm">{{icon "lixeira"}}Remover local</button>
+            </form>
+            {{end}}
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" form="wmsLocalForm" class="btn btn-accent">{{icon "gravar"}}Gravar</button>
+        </div>
+    </div>
 </div>
 {{end}}
 
