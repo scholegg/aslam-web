@@ -3,6 +3,24 @@
      com os ajustes que valem só nela (início da diária, valor da hora e
      horas digitadas) e o botão Gerar, que abre a planilha da linha. Clicar
      numa linha da lista a seleciona. */}}
+{{/* Os campos de ajuste da linha selecionada: acima do resumo; na linha que
+     não gera diária, abaixo do motivo (A saída foi antes do início da
+     diária, ATRASADA, sem Chegada ou sem Saída). */}}
+{{define "dia_campos"}}{{$s := .s}}{{$pode := .pode}}
+                <div class="dia-campos">
+                    <label class="field"><span class="field-label">Início da diária (dias)</span>
+                        <input name="inicioDias" class="edit-input text-right font-mono" inputmode="decimal" maxlength="8" value="{{$s.InicioDias}}" placeholder="{{$s.PadraoDias}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}} autofocus></label>
+                    <label class="field"><span class="field-label">Valor da hora (R$)</span>
+                        <input name="valorHora" class="edit-input text-right font-mono" inputmode="decimal" maxlength="12" value="{{$s.ValorHora}}" placeholder="{{$s.PadraoValor}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}}></label>
+                    <label class="field"><span class="field-label">Horas na diária</span>
+                        <input name="horas" class="edit-input text-right font-mono" inputmode="decimal" maxlength="10" value="{{$s.Horas}}" placeholder="{{if $s.HorasCalc}}{{$s.HorasCalc}} (calculado){{else}}calculado{{end}}" data-enter-submit{{if not $pode}} disabled{{end}}></label>
+                    {{if $pode}}<div class="dia-acoes">
+                        <button type="submit" class="btn btn-accent">{{icon "gravar"}}Salvar</button>
+                        {{if $s.Ajustada}}<button type="submit" name="padrao" value="1" class="btn" title="Apaga os três ajustes: a linha volta à franquia e ao valor gerais, com as horas calculadas">Voltar ao padrão</button>{{end}}
+                    </div>{{end}}
+                </div>
+{{end}}
+
 {{define "modal_diarias"}}{{$v := .Data}}{{$s := $v.Sel}}{{$pode := .User.Pode "painel" 2}}
 <div class="overlay" data-modal="diariasOverlay" data-comp="{{$v.Comp}}"{{with $s}} data-trip="{{.ID}}"{{end}} role="dialog" aria-modal="true" aria-label="Cálculo de diárias">
     <div class="panel wide dia-panel">
@@ -23,18 +41,7 @@
                         <button type="button" class="btn btn-sm" hx-post="/viagens/{{$s.ID}}/diarias/planilha" hx-target="#modais" hx-swap="beforeend" title="Planilha da linha, com os cabeçalhos do Exportar .xlsx, para copiar">{{icon "tabela"}}Gerar</button>
                     </div>
                 </div>
-                <div class="dia-campos">
-                    <label class="field"><span class="field-label">Início da diária (dias)</span>
-                        <input name="inicioDias" class="edit-input text-right font-mono" inputmode="decimal" maxlength="8" value="{{$s.InicioDias}}" placeholder="{{$s.PadraoDias}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}} autofocus></label>
-                    <label class="field"><span class="field-label">Valor da hora (R$)</span>
-                        <input name="valorHora" class="edit-input text-right font-mono" inputmode="decimal" maxlength="12" value="{{$s.ValorHora}}" placeholder="{{$s.PadraoValor}} (padrão)" data-enter-submit{{if not $pode}} disabled{{end}}></label>
-                    <label class="field"><span class="field-label">Horas na diária</span>
-                        <input name="horas" class="edit-input text-right font-mono" inputmode="decimal" maxlength="10" value="{{$s.Horas}}" placeholder="{{if $s.HorasCalc}}{{$s.HorasCalc}} (calculado){{else}}calculado{{end}}" data-enter-submit{{if not $pode}} disabled{{end}}></label>
-                    {{if $pode}}<div class="dia-acoes">
-                        <button type="submit" class="btn btn-accent">{{icon "gravar"}}Salvar</button>
-                        {{if $s.Ajustada}}<button type="submit" name="padrao" value="1" class="btn" title="Apaga os três ajustes: a linha volta à franquia e ao valor gerais, com as horas calculadas">Voltar ao padrão</button>{{end}}
-                    </div>{{end}}
-                </div>
+                {{if not $s.MotivoSemDi}}{{template "dia_campos" (dict "s" $s "pode" $pode)}}{{end}}
                 <div class="dia-resumo">
                     <span>Chegada <b>{{dash $s.Chegada}}</b></span>
                     <span>Início da diária <b>{{dash $s.Inicio}}</b></span>
@@ -43,7 +50,8 @@
                     <span>Valor da hora <b>{{$s.ValorHoraFmt}}</b></span>
                     <span class="dia-resumo-v">Valor da diária <b>{{$s.Valor}}</b></span>
                 </div>
-                {{with $s.MotivoSemDi}}<p class="dia-nota">{{.}}</p>{{end}}
+                {{/* Linha que não gera diária: os campos vêm depois do motivo. */}}
+                {{with $s.MotivoSemDi}}<p class="dia-nota">{{.}}</p>{{template "dia_campos" (dict "s" $s "pode" $pode)}}{{end}}
                 {{if and $s.ForaDaLista (not $s.MotivoSemDi)}}<p class="dia-nota">Esta linha não está na lista abaixo (não é deste mês ou tem até 0,1 hora na diária).</p>{{end}}
                 <p class="dia-nota">Campo em branco usa o padrão. As horas digitadas ficam como estão: o sistema não as recalcula.</p>
             </form>
