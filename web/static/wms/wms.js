@@ -250,6 +250,34 @@
         // Transporte gravado na janela: o painel da carga aberto mostra os
         // dados de novo e a linha é trocada (esta aba não recebe o próprio
         // tempo real).
+        // Nova carga: incluir (até data-max) e tirar locais de carregamento.
+        function numerarLocais(box) {
+            const itens = $$('[data-local]', box);
+            itens.forEach((el, i) => { const n = $('[data-local-n]', el); if (n) n.textContent = 'Local ' + (i + 2); });
+            const b = $('[data-local-incluir]', box);
+            if (b) b.hidden = itens.length >= Number(box.dataset.max || 2);
+        }
+        document.addEventListener('click', e => {
+            const inc = e.target.closest('[data-local-incluir]');
+            if (inc) {
+                const box = inc.closest('[data-locais]');
+                const lista = box && $('[data-locais-lista]', box);
+                const modelo = box && $('template[data-local-modelo]', box);
+                if (!lista || !modelo || $$('[data-local]', box).length >= Number(box.dataset.max || 2)) return;
+                lista.appendChild(modelo.content.cloneNode(true));
+                numerarLocais(box);
+                const sel = $$('[data-local] select', lista).pop();
+                if (sel) sel.focus();
+                return;
+            }
+            const rem = e.target.closest('[data-local-remover]');
+            if (rem) {
+                const box = rem.closest('[data-locais]');
+                rem.closest('[data-local]').remove();
+                if (box) numerarLocais(box);
+            }
+        });
+
         // Local de carregamento gravado ou removido: o mesmo que o Transporte.
         document.addEventListener('wms-carga', e => {
             const id = e.detail && (e.detail.value || e.detail);

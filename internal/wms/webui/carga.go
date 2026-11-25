@@ -76,7 +76,7 @@ var secoesDetalhe = []struct {
 	chaves []string
 }{
 	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "container", "transportador",
-		"volume_previsto", "observacoes"}},
+		"volume_previsto", "peso_maximo", "observacoes"}},
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas da AE, no bloco próprio
 }
@@ -266,9 +266,30 @@ func (m *Modulo) apontar(q *req) {
 
 // NovaCarga: formulário de abertura.
 type NovaCarga struct {
-	Campos  []CampoTela
-	Unidade string
-	Hoje    string
+	Campos     []CampoTela
+	Unidade    string
+	Hoje       string
+	PodeLocais bool     // inclui locais de carregamento (quem edita o Romaneio)
+	Unidades   []string // para os locais
+	MaxLocais  int
+}
+
+// depoisDe põe o campo chave logo depois de ancora (as colunas novas do
+// catálogo, no fim, ficam junto das que elas completam).
+func depoisDe(cs []CampoTela, chave, ancora string) []CampoTela {
+	for i, ct := range cs {
+		if ct.Chave != chave {
+			continue
+		}
+		resto := append(cs[:i:i], cs[i+1:]...)
+		for j, r := range resto {
+			if r.Chave == ancora {
+				return append(append(resto[:j+1:j+1], ct), resto[j+1:]...)
+			}
+		}
+		return cs
+	}
+	return cs
 }
 
 func (m *Modulo) novaForm(q *req) {
@@ -307,20 +328,11 @@ func (m *Modulo) novaForm(q *req) {
 		}
 		n.Campos = append(n.Campos, ct)
 	}
-	// Pedidos (coluna AF, a última do catálogo) logo depois do Romaneio.
-	for i, ct := range n.Campos {
-		if ct.Chave != wms.CampoPedidos {
-			continue
-		}
-		resto := append(n.Campos[:i:i], n.Campos[i+1:]...)
-		for j, r := range resto {
-			if r.Chave == "romaneio" {
-				n.Campos = append(append(resto[:j+1:j+1], ct), resto[j+1:]...)
-				break
-			}
-		}
-		break
-	}
+	// Pedidos (AF) logo depois do Romaneio; Peso Máximo (AG), do Peso Pedido.
+	n.Campos = depoisDe(n.Campos, wms.CampoPedidos, "romaneio")
+	n.Campos = depoisDe(n.Campos, "peso_maximo", "volume_previsto")
+	// Locais de carregamento complementares, incluídos já na Nova carga.
+	n.PodeLocais, n.Unidades, n.MaxLocais = rg.Campo(nil, "romaneio").Pode, ativos[wms.ListaUnidades], wms.MaxLocais
 	m.fragmento(q, "wms_nova", n)
 }
 
@@ -337,14 +349,35 @@ func (m *Modulo) novaSalvar(q *req) {
 		}
 		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
 	}
-	c, err := m.svc.Criar(q.r.Context(), q.quem(), valores)
+	// Locais de carregamento da Nova carga (o bloco em branco é ignorado).
+	f := q.r.PostForm
+	us, rs, ps := f["local_unidade"], f["local_romaneio"], f["local_pedidos"]
+	var locais []wms.Local
+	for i := range us {
+		l := wms.Local{Unidade: strings.TrimSpace(us[i])}
+		if i < len(rs) {
+			l.Romaneio = rs[i]
+		}
+		if i < len(ps) {
+			l.Pedidos = ps[i]
+		}
+		if l.Unidade == "" && strings.TrimSpace(l.Romaneio) == "" && strings.TrimSpace(l.Pedidos) == "" {
+			continue
+		}
+		locais = append(locais, l)
+	}
+	c, err := m.svc.CriarComLocais(q.r.Context(), q.quem(), valores, locais)
 	if err != nil {
 		m.falha(q, err)
 		return
 	}
+	// A carga aberta não abre o painel (26/11/2026): a tabela recarrega com ela.
+	msg := "Carga " + strconv.FormatInt(c.ID, 10) + " aberta."
+	if len(locais) > 0 {
+		msg = "Carga " + strconv.FormatInt(c.ID, 10) + " aberta, com " + strconv.Itoa(len(locais)) + " local(is) de carregamento além do inicial."
+	}
 	q.w.Header().Set("HX-Reswap", "none")
-	m.aviso(q, "Carga "+strconv.FormatInt(c.ID, 10)+" aberta.", "success",
-		map[string]any{"wms-recarregar": true, "modal-fechar": "wmsNova", "wms-abrir": c.ID})
+	m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true, "modal-fechar": "wmsNova", "wms-carga-nova": c.ID})
 	q.w.WriteHeader(http.StatusOK)
 }
 
@@ -501,8 +534,8 @@ func (m *Modulo) localForm(q *req) {
 			m.falha(q, &wms.Erro{Msg: "Local de carregamento não encontrado: reabra a carga."})
 			return
 		}
-	} else if len(t.Locais) >= wms.MaxLocais {
-		m.falha(q, &wms.Erro{Msg: "A carga já tem " + strconv.Itoa(wms.MaxLocais) + " locais de carregamento além do inicial."})
+	} else {
+		m.falha(q, &wms.Erro{Msg: "Os locais de carregamento são incluídos na Nova carga."})
 		return
 	}
 	t.Titulo = "Incluir local de carregamento · carga " + strconv.FormatInt(id, 10)
@@ -530,6 +563,11 @@ func (m *Modulo) localSalvar(q *req) {
 		return
 	}
 	seq, _ := strconv.Atoi(q.r.PostForm.Get("seq"))
+	if seq <= 0 {
+		// Desde 26/11/2026 os locais são incluídos só na Nova carga.
+		m.falha(q, &wms.Erro{Msg: "Os locais de carregamento são incluídos na Nova carga."})
+		return
+	}
 	_, ls, err := m.svc.GravarLocal(q.r.Context(), q.quem(), id, seq, localDoForm(q, ""), localDoForm(q, "orig_"))
 	if err != nil {
 		m.falha(q, err)

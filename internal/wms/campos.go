@@ -18,7 +18,7 @@ const (
 	TipoCalculado              // status e permanência: nunca editados
 	TipoAuditoria              // alterado por / em: postos pelo sistema
 	TipoVinculado              // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
-	TipoDecimal                // número ≥ 0 com até 3 casas (volume previsto, em kg)
+	TipoDecimal                // número ≥ 0 com até 3 casas (peso pedido e peso máximo, em kg)
 	TipoObservacao             // texto livre, como digitado (observações), até 500 caracteres
 	TipoPedidos                // números de pedido, separados por vírgula ou espaço ("51001, 51002")
 )
@@ -110,11 +110,14 @@ var Campos = []Campo{
 	{Chave: "alterado_em", Coluna: "AC", Rotulo: "Alterado Em", Tipo: TipoAuditoria, Secao: SecaoCalculada},
 	// Depois da planilha original (22/10/2026): na tela, logo após o
 	// Transportador; preenchidas pela Logística.
-	{Chave: "volume_previsto", Coluna: "AD", Rotulo: "Volume Previsto", Tipo: TipoDecimal, Secao: SecaoLogistica},
+	// AD era "Volume Previsto" até 26/11/2026 (a importação aceita os dois títulos).
+	{Chave: "volume_previsto", Coluna: "AD", Rotulo: "Peso Pedido", Tipo: TipoDecimal, Secao: SecaoLogistica},
 	{Chave: "observacoes", Coluna: "AE", Rotulo: "Observações", Tipo: TipoObservacao, Secao: SecaoLogistica},
 	// Pedidos do 1º local de carregamento (a própria carga), 24/11/2026; os
 	// locais complementares têm os seus (Local). A permissão é a do Romaneio.
 	{Chave: "pedidos", Coluna: "AF", Rotulo: "Pedidos", Tipo: TipoPedidos, Secao: SecaoLogistica},
+	// Peso máximo da carga, em kg, como o Peso Pedido (26/11/2026).
+	{Chave: "peso_maximo", Coluna: "AG", Rotulo: "Peso Máximo", Tipo: TipoDecimal, Secao: SecaoLogistica},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {

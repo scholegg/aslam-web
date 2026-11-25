@@ -67,11 +67,27 @@ func TestVolumeEObservacoesNaLinha(t *testing.T) {
 	if b := logi.do("GET", "/wms/cargas/nova", nil, "", true).Body.String(); !strings.Contains(b, `name="volume_previsto"`) || !strings.Contains(b, `name="observacoes"`) {
 		t.Error("nova carga sem volume previsto e observações")
 	}
-	if rec := logi.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"22/10/2026"}, "volume_previsto": {"24.500,5"}, "observacoes": {"Descarga às 8h"}}); rec.Code != 200 {
+	// Peso Máximo (AG, 26/11/2026) logo depois do Peso Pedido (AD, o antigo Volume Previsto).
+	if b := logi.do("GET", "/wms/cargas/nova", nil, "", true).Body.String(); !strings.Contains(b, "Peso Pedido") || strings.Contains(b, "Volume Previsto") ||
+		strings.Index(b, `name="peso_maximo"`) < strings.Index(b, `name="volume_previsto"`) || strings.Index(b, `name="peso_maximo"`) > strings.Index(b, `name="observacoes"`) {
+		t.Error("nova carga: Peso Pedido e Peso Máximo fora do lugar")
+	}
+	if rec := logi.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"22/10/2026"}, "volume_previsto": {"24.500,5"},
+		"peso_maximo": {"30.000 kg"}, "observacoes": {"Descarga às 8h"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	b := logi.do("GET", "/wms", nil, "", false).Body.String()
-	i, j := strings.Index(b, "<th>Transportador</th>"), strings.Index(b, "Volume previsto (kg)")
+	if k := strings.Index(b, "Peso máximo (kg)"); k < strings.Index(b, "Peso pedido (kg)") || !strings.Contains(b, `value="30.000"`) {
+		t.Error("coluna Peso máximo depois do Peso pedido, com o valor")
+	}
+	if c, _ := wb.Carga(ctx, 1); c.V["peso_maximo"] != "30000" {
+		t.Errorf("peso máximo gravado: %q", c.V["peso_maximo"])
+	}
+	// A Portaria não edita o Peso Máximo (os mesmos grupos do Peso Pedido).
+	if rec := port.post("/wms/cargas/1/campo", url.Values{"campo": {"peso_maximo"}, "valor": {"1"}, "orig": {"30000"}}); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("portaria no peso máximo: %d", rec.Code)
+	}
+	i, j := strings.Index(b, "<th>Transportador</th>"), strings.Index(b, "Peso pedido (kg)")
 	if i < 0 || j < i || !strings.Contains(b, "<th>Observações</th>") || !strings.Contains(b, `value="24.500,5"`) || !strings.Contains(b, `value="Descarga às 8h"`) {
 		t.Error("colunas na linha (depois do Transportador) com os valores")
 	}

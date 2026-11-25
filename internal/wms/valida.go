@@ -38,7 +38,7 @@ const maxTexto = 120
 // maxObservacao: tamanho das observações (texto livre).
 const maxObservacao = 500
 
-// maxVolume: teto do volume previsto, em kg (acima disso é digitação errada).
+// maxVolume: teto do peso pedido e do peso máximo, em kg (acima disso é digitação errada).
 const maxVolume = 1e7
 
 // Contexto para validar: listas do cadastro e referências de data.

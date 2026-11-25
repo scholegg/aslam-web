@@ -134,6 +134,14 @@
     .wms-local-tag { display: block; margin-top: 2px; font-size: 10px; color: var(--s-logistica, #60A5FA); white-space: nowrap; }
     .wms-locais td, .wms-locais th { font-size: 11.5px; }
     .wms-f-largo { grid-column: 1 / -1; }
+    /* Nova carga: os locais de carregamento complementares. */
+    .wms-nova-locais { padding: 4px 22px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+    .wms-nova-locais .wms-bloco-t { margin: 0; }
+    [data-locais-lista] { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+    [data-locais-lista]:empty { display: none; }
+    .wms-nova-local { display: grid; grid-template-columns: 58px minmax(150px, 1fr) minmax(110px, .8fr) minmax(150px, 1.2fr) 30px; gap: 6px; align-items: center; width: 100%; }
+    .wms-nova-local-n { font-size: 11px; font-weight: 700; color: var(--s-logistica, #60A5FA); }
+    @media (max-width: 640px) { .wms-nova-local { grid-template-columns: 1fr 1fr; } .wms-nova-local-n { grid-column: 1 / -1; } }
     /* Botão Transporte da linha (abre a janela com os dados do transporte). */
     .wms-transp { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px;
         color: var(--s-patio, #FBBF24); border: 1px dashed color-mix(in srgb, var(--s-patio, #FBBF24) 60%, transparent); }

@@ -86,67 +86,77 @@ func TestLocaisDeCarregamento(t *testing.T) {
 		return m[1]
 	}
 
-	// A Nova carga tem os Pedidos (do 1º local) logo depois do Romaneio.
+	// A Nova carga tem os Pedidos (do 1º local) logo depois do Romaneio e o
+	// bloco dos locais de carregamento complementares (para quem edita o
+	// Romaneio), com as unidades do cadastro.
 	b := logi.do("GET", "/wms/cargas/nova", nil, "", true).Body.String()
 	if r, p, v := strings.Index(b, `name="romaneio"`), strings.Index(b, `name="pedidos"`), strings.Index(b, `name="volume_previsto"`); r < 0 || p < r || v < p {
 		t.Error("Nova carga sem os Pedidos logo depois do Romaneio")
 	}
-	if rec := logi.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "pedidos": {"51001 51002;51001"},
-		"data_carregamento": {"24/11/2026"}}); rec.Code != 200 {
-		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	if !strings.Contains(b, "data-local-incluir") || !strings.Contains(b, `name="local_unidade"`) || !strings.Contains(b, `<option value="Matupá - MT">`) {
+		t.Error("Nova carga sem o Incluir local de carregamento")
+	}
+	nova := func(c *cliente, us, rs, ps []string) (int, string) {
+		t.Helper()
+		v := url.Values{"unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "pedidos": {"51001 51002;51001"}, "data_carregamento": {"24/11/2026"},
+			"local_unidade": us, "local_romaneio": rs, "local_pedidos": ps}
+		rec := c.post("/wms/cargas", v)
+		return rec.Code, rec.Header().Get("HX-Trigger")
+	}
+	// Recusados, e nada é gravado: a unidade inicial, unidade repetida, mais de 2.
+	for _, c := range []struct {
+		us  []string
+		msg string
+	}{{[]string{"Sinop - MT"}, "local inicial"}, {[]string{"Matupá - MT", "Matupá - MT"}, "local 2"},
+		{[]string{"Matupá - MT", "Nova Canaã do Norte - MT", "Cuiabá - MT"}, "2 locais de carregamento"}} {
+		if code, tr := nova(logi, c.us, nil, nil); code != http.StatusUnprocessableEntity || !strings.Contains(tr, c.msg) {
+			t.Errorf("nova carga com %v: %d %s", c.us, code, tr)
+		}
+	}
+	if cs, _ := wb.Todas(ctx); len(cs) != 0 {
+		t.Fatalf("carga gravada com local recusado: %d", len(cs))
+	}
+	// A Portaria não abre carga (nem com locais).
+	if code, _ := nova(port, []string{"Matupá - MT"}, nil, nil); code != http.StatusUnprocessableEntity {
+		t.Errorf("portaria abrindo carga: %d", code)
+	}
+	// A Logística abre a carga com o local 2 (Matupá) e o 3 (Nova Canaã); o
+	// bloco em branco é ignorado. O painel não abre sozinho.
+	code, tr := nova(logi, []string{"Matupá - MT", "", "Nova Canaã do Norte - MT"}, []string{"rm-2", "", "RM-3"}, []string{"52001, 52002", "", "53001"})
+	if code != 200 || !strings.Contains(tr, "2 local(is) de carregamento") || strings.Contains(tr, "wms-abrir") {
+		t.Fatalf("nova carga com locais: %d %s", code, tr)
 	}
 	if c := carga(); c.V["pedidos"] != "51001, 51002" {
 		t.Errorf("pedidos da carga: %q", c.V["pedidos"])
-	}
-	// Os Pedidos seguem a permissão do Romaneio (sem coluna própria na matriz).
-	if b := adm.do("GET", "/wms/admin/permissoes", nil, "", false).Body.String(); strings.Contains(b, `value="pedidos"`) {
-		t.Error("Pedidos na matriz de permissões")
-	}
-
-	// A Logística inclui o local 2 (Matupá) e o 3 (Nova Canaã).
-	b = logi.do("GET", "/wms/cargas/1", nil, "", true).Body.String()
-	if !strings.Contains(b, "Locais de carregamento") || !strings.Contains(b, `hx-get="/wms/cargas/1/locais/novo"`) {
-		t.Fatal("painel sem o bloco dos locais ou sem o Incluir")
-	}
-	if b := logi.do("GET", "/wms/cargas/1/locais/novo", nil, "", true).Body.String(); !strings.Contains(b, `data-modal="wmsLocal"`) ||
-		!strings.Contains(b, `<option value="Matupá - MT">`) || strings.Contains(b, `<option value="Sinop - MT"`) {
-		t.Error("janela de incluir local: sem Matupá ou com a unidade inicial")
-	}
-	incluir := func(c *cliente, unidade, romaneio, pedidos string) (int, string) {
-		t.Helper()
-		rec := c.post("/wms/cargas/1/locais", url.Values{"seq": {"0"}, "unidade": {unidade}, "romaneio": {romaneio}, "pedidos": {pedidos}})
-		return rec.Code, rec.Header().Get("HX-Trigger")
-	}
-	if code, tr := incluir(logi, "Matupá - MT", "rm-2", "52001, 52002"); code != 200 || !strings.Contains(tr, `"wms-carga":1`) || !strings.Contains(tr, "wmsLocal") {
-		t.Fatalf("incluir o local 2: %d %s", code, tr)
-	}
-	// A unidade inicial e uma já incluída não se repetem.
-	for _, c := range []struct{ unidade, msg string }{{"Sinop - MT", "local inicial"}, {"Matupá - MT", "local 2"}} {
-		if code, tr := incluir(logi, c.unidade, "", ""); code != http.StatusUnprocessableEntity || !strings.Contains(tr, c.msg) {
-			t.Errorf("incluir %s: %d %s", c.unidade, code, tr)
-		}
-	}
-	if code, tr := incluir(logi, "Nova Canaã do Norte - MT", "RM-3", "53001"); code != 200 {
-		t.Fatalf("incluir o local 3: %d %s", code, tr)
 	}
 	ls := locais()
 	if len(ls) != 2 || ls[0].Seq != 2 || ls[0].Unidade != "Matupá - MT" || ls[0].Romaneio != "RM-2" || ls[0].Pedidos != "52001, 52002" ||
 		ls[1].Seq != 3 || ls[1].Unidade != "Nova Canaã do Norte - MT" {
 		t.Fatalf("locais gravados: %+v", ls)
 	}
-	// Limite: 2 além do inicial.
-	if code, tr := incluir(logi, "Matupá - MT", "", ""); code != http.StatusUnprocessableEntity || !strings.Contains(tr, "tem 2 locais") {
-		t.Errorf("terceiro local complementar: %d %s", code, tr)
+	// Os Pedidos seguem a permissão do Romaneio (sem coluna própria na matriz).
+	if b := adm.do("GET", "/wms/admin/permissoes", nil, "", false).Body.String(); strings.Contains(b, `value="pedidos"`) {
+		t.Error("Pedidos na matriz de permissões")
 	}
-	// A Portaria (não edita o Romaneio) não inclui nem altera: negado e no log.
-	if code, tr := incluir(port, "Matupá - MT", "", ""); code != http.StatusUnprocessableEntity || !strings.Contains(tr, "PORTARIA") {
-		t.Errorf("portaria incluindo local: %d %s", code, tr)
+	// No painel: alterar e remover; incluir, não (só na Nova carga).
+	b = logi.do("GET", "/wms/cargas/1", nil, "", true).Body.String()
+	if !strings.Contains(b, "Locais de carregamento") || strings.Contains(b, "/locais/novo") || !strings.Contains(b, `hx-get="/wms/cargas/1/locais/2"`) {
+		t.Error("painel: sem os locais, com o Incluir, ou sem o Alterar")
+	}
+	if rec := logi.post("/wms/cargas/1/locais", url.Values{"seq": {"0"}, "unidade": {"Cuiabá - MT"}}); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Header().Get("HX-Trigger"), "na Nova carga") {
+		t.Errorf("incluir pelo painel: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	// A Portaria (não edita o Romaneio) não altera: sem o botão, e negado no log.
+	if b := port.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); strings.Contains(b, "/locais/2") {
+		t.Error("Alterar local para quem não edita o Romaneio")
+	}
+	f0 := url.Values{"seq": {"2"}, "unidade": {"Matupá - MT"}, "romaneio": {"X"}, "orig_unidade": {"Matupá - MT"}, "orig_romaneio": {"RM-2"}, "orig_pedidos": {"52001, 52002"}}
+	if rec := port.post("/wms/cargas/1/locais", f0); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Header().Get("HX-Trigger"), "PORTARIA") {
+		t.Errorf("portaria alterando local: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	if b := adm.do("GET", "/wms/admin/log?res=NEGADO", nil, "", false).Body.String(); !strings.Contains(b, "joao") {
 		t.Error("tentativa da Portaria fora do log")
-	}
-	if b := port.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); strings.Contains(b, "/locais/novo") || strings.Contains(b, "/locais/2") {
-		t.Error("botões dos locais para quem não edita o Romaneio")
 	}
 
 	// No painel: início e fim, e os três locais.

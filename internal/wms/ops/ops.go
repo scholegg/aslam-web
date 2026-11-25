@@ -411,6 +411,13 @@ func (s *Servico) Apontar(ctx context.Context, q Quem, id int64, chave string) (
 // Criar abre uma carga nova. Só os campos liberados ao grupo são aceitos;
 // Unidade e Data Carregamento vêm preenchidas por padrão.
 func (s *Servico) Criar(ctx context.Context, q Quem, valores map[string]string) (*wms.Carga, error) {
+	return s.CriarComLocais(ctx, q, valores, nil)
+}
+
+// CriarComLocais abre a carga com os locais de carregamento complementares
+// (a Nova carga, desde 26/11/2026), tudo na mesma transação: um local
+// recusado e nada é gravado.
+func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string]string, locais []wms.Local) (*wms.Carga, error) {
 	var out *wms.Carga
 	err := s.escrever(ctx, q, func(tx *banco.Tx) error {
 		r, err := regrasTx(tx, q.Perfil)
@@ -451,12 +458,36 @@ func (s *Servico) Criar(ctx context.Context, q Quem, valores map[string]string) 
 		if c.Vazio("unidade") {
 			return wms.Errof("Informe a unidade.")
 		}
+		var ls []wms.Local
+		if len(locais) > 0 {
+			if d := r.Campo(nil, "romaneio"); !d.Pode {
+				return &negado{msg: d.Motivo, linha: banco.LinhaLog{Campo: "Locais de carregamento", Detalhe: "nova carga: " + d.Motivo}}
+			}
+			if ls, err = validarLocais(c, locais, vc); err != nil {
+				return err
+			}
+		}
 		id, err := tx.InserirCarga(c)
 		if err != nil {
 			return err
 		}
 		out = c
-		return tx.Registrar(banco.LinhaLog{CargaID: id, Campo: "Carga", Novo: resumo(c), Resultado: banco.ResCriada})
+		if err := tx.Registrar(banco.LinhaLog{CargaID: id, Campo: "Carga", Novo: resumo(c), Resultado: banco.ResCriada}); err != nil {
+			return err
+		}
+		if len(ls) == 0 {
+			return nil
+		}
+		if err := tx.GravarLocais(c, ls); err != nil {
+			return err
+		}
+		for _, l := range ls {
+			if err := tx.Registrar(banco.LinhaLog{CargaID: id, Campo: fmt.Sprintf("Local %d de carregamento", l.Seq), Anterior: "—",
+				Novo: l.Texto(), Resultado: banco.ResAutorizado}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return out, err
 }

@@ -133,7 +133,8 @@ func TestTelasEPermissoes(t *testing.T) {
 
 	// Carga nova pelo administrador, com HTML no romaneio (tem de sair escapado).
 	rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "romaneio": {"<b>X</b>"}, "data_carregamento": {"20/10/2026"}})
-	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "wms-abrir") {
+	// A carga aberta não abre o painel sozinha (26/11/2026): a tabela recarrega.
+	if tr := rec.Header().Get("HX-Trigger"); rec.Code != 200 || strings.Contains(tr, "wms-abrir") || !strings.Contains(tr, "wms-recarregar") {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 

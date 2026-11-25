@@ -95,7 +95,8 @@
             {{end}}
 
             {{/* Locais de carregamento: o 1º é a própria carga (Unidade, Romaneio
-                 e Pedidos, nos campos acima); os complementares, até MaxLocais. */}}
+                 e Pedidos, nos campos acima); os complementares, até MaxLocais,
+                 são incluídos na Nova carga (aqui: alterar e remover). */}}
             <div class="wms-bloco">
                 <div class="wms-bloco-t">Locais de carregamento <span>início {{orDash (index $c.V "unidade")}}{{with $d.Fim}} · fim {{.}}{{end}}</span></div>
                 <div class="overflow-x-auto">
@@ -113,9 +114,6 @@
                     </tbody>
                 </table>
                 </div>
-                {{if and $d.PodeLocais (lt (len $d.Locais) $d.MaxLocais)}}
-                <div class="mt-2"><button type="button" class="btn btn-sm btn-accent" hx-get="/wms/cargas/{{$c.ID}}/locais/novo" hx-target="#modais" hx-swap="beforeend">{{icon "mais"}}Incluir local de carregamento</button></div>
-                {{end}}
             </div>
 
             {{$n := $d.Notas}}
@@ -185,6 +183,27 @@
             </label>
             {{end}}
         </div>
+        {{if $n.PodeLocais}}
+        {{/* Locais de carregamento complementares (até MaxLocais): cada um com
+             unidade, romaneio e pedidos; o 1º é a Unidade acima. */}}
+        <div class="wms-nova-locais" data-locais data-max="{{$n.MaxLocais}}">
+            <div class="wms-bloco-t">Locais de carregamento <span>o 1º é a Unidade acima; inclua até {{$n.MaxLocais}} se a carga complementa em outras unidades</span></div>
+            <template data-local-modelo>
+                <div class="wms-nova-local" data-local>
+                    <span class="wms-nova-local-n" data-local-n>Local 2</span>
+                    <select name="local_unidade" class="edit-input" aria-label="Unidade do local" required>
+                        <option value="">unidade…</option>
+                        {{range $n.Unidades}}<option value="{{.}}">{{.}}</option>{{end}}
+                    </select>
+                    <input name="local_romaneio" class="edit-input" placeholder="romaneio" aria-label="Romaneio do local" autocomplete="off">
+                    <input name="local_pedidos" class="edit-input" placeholder="pedidos: 51001, 51002" aria-label="Pedidos do local" autocomplete="off">
+                    <button type="button" class="icon-btn sm" data-local-remover title="Tirar este local" aria-label="Tirar este local">{{icon "x"}}</button>
+                </div>
+            </template>
+            <div data-locais-lista></div>
+            <button type="button" class="btn btn-sm" data-local-incluir>{{icon "mais"}}Incluir local de carregamento</button>
+        </div>
+        {{end}}
         <div class="panel-actions">
             <button type="button" class="btn" data-close>Cancelar</button>
             <button type="submit" class="btn btn-accent">{{icon "mais"}}Abrir carga</button>

@@ -198,7 +198,7 @@ func novaCargaComAE(t *testing.T, c *cliente, v url.Values, ae string) {
 	t.Helper()
 	rec := c.post("/wms/cargas", v)
 	var tr struct {
-		Abrir int64 `json:"wms-abrir"`
+		Abrir int64 `json:"wms-carga-nova"`
 	}
 	if rec.Code != 200 || json.Unmarshal([]byte(rec.Header().Get("HX-Trigger")), &tr) != nil || tr.Abrir == 0 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

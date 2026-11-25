@@ -153,6 +153,32 @@ func normalizarLocal(l wms.Local, vc wms.Contexto) (wms.Local, error) {
 	return out, nil
 }
 
+// validarLocais: os locais da Nova carga, numerados (2, 3), com a unidade
+// do cadastro, sem repetir a inicial nem entre si, até wms.MaxLocais.
+func validarLocais(c *wms.Carga, ls []wms.Local, vc wms.Contexto) ([]wms.Local, error) {
+	if len(ls) > wms.MaxLocais {
+		return nil, wms.Errof("A carga tem no máximo %d locais de carregamento além do inicial.", wms.MaxLocais)
+	}
+	var out []wms.Local
+	for i, l := range ls {
+		n, err := normalizarLocal(l, vc)
+		if err != nil {
+			return nil, wms.Errof("Local %d de carregamento: %s", i+2, err.Error())
+		}
+		if strings.EqualFold(n.Unidade, c.V["unidade"]) {
+			return nil, wms.Errof("Local %d de carregamento: %s já é o local inicial desta carga.", i+2, n.Unidade)
+		}
+		for _, a := range out {
+			if strings.EqualFold(a.Unidade, n.Unidade) {
+				return nil, wms.Errof("Local %d de carregamento: a carga já carrega em %s (local %d).", i+2, n.Unidade, a.Seq)
+			}
+		}
+		n.Seq = i + 2
+		out = append(out, n)
+	}
+	return out, nil
+}
+
 func indiceLocal(ls []wms.Local, seq int) int {
 	for i, l := range ls {
 		if l.Seq == seq {

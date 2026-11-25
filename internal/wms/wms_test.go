@@ -17,8 +17,8 @@ func hora(d, hm string) string {
 }
 
 func TestCatalogo(t *testing.T) {
-	if len(Campos) != 32 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AF" {
-		t.Fatalf("catálogo A:AF: %d campos", len(Campos))
+	if len(Campos) != 33 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AG" {
+		t.Fatalf("catálogo A:AG: %d campos", len(Campos))
 	}
 	if len(Horas()) != 12 || Horas()[0].Chave != "h_chegada" || Horas()[11].Chave != "h_saida" {
 		t.Errorf("12 carimbos K..V: %v", Horas())
