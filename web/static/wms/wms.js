@@ -94,13 +94,23 @@
             const a = document.activeElement;
             return !!(a && tr.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
         }
+        // O que a linha mostra (sem o destaque e a contagem da permanência,
+        // que a tela atualiza sozinha).
+        function conteudoLinha(tr) {
+            const c = tr.cloneNode(true);
+            c.classList.remove('wms-atualizada');
+            $$('[data-chegada]', c).forEach(el => { el.textContent = ''; });
+            return c.outerHTML;
+        }
         function trocarLinha(id) {
             const tr = $('#wmsCorpo tr[data-id="' + id + '"]');
             if (!tr) return false;
             if (editandoLinha(tr)) { adiadas.add(id); return true; }
+            const antes = conteudoLinha(tr);
             window.htmx.ajax('GET', '/wms/cargas/' + id + '/linha?' + estadoQuery(), { target: tr, swap: 'outerHTML' }).then(() => {
                 const nova = $('#wmsCorpo tr[data-id="' + id + '"]');
-                if (!nova) return;
+                // Só destaca quando algum dado da linha mudou de fato.
+                if (!nova || conteudoLinha(nova) === antes) return;
                 nova.classList.add('wms-atualizada');
                 setTimeout(() => nova.classList.remove('wms-atualizada'), 2500);
                 contarPermanencia();
@@ -240,12 +250,14 @@
 
         document.addEventListener('wms-recarregar', recarregarLogo);
         document.addEventListener('wms-resumo', atualizarResumoLogo);
-        // CTe gravado na janela: o painel da carga aberto mostra as notas de
-        // novo; as linhas das cargas da AE vêm pelo tempo real.
+        // CTe importado: o painel da carga aberto mostra as notas de novo e a
+        // linha volta com os números (e sem o botão, com todas as notas).
         document.addEventListener('wms-cte', e => {
             const id = e.detail && (e.detail.value || e.detail);
+            if (!id) return;
             const ov = $('#modais > .overlay[data-modal="wmsCarga"][data-carga="' + id + '"]');
             if (ov) { ov.remove(); abrir(id); }
+            if (!trocarLinha(id)) recarregarLogo();
         });
         // Transporte gravado na janela: o painel da carga aberto mostra os
         // dados de novo e a linha é trocada (esta aba não recebe o próprio
@@ -324,9 +336,7 @@
             es.addEventListener('wms', ev => {
                 let d;
                 try { d = JSON.parse(ev.data); } catch (err) { return; }
-                // Notas da AE (CTe, DANFE, painel): também na própria aba, que só
-                // trocou a janela; as linhas vêm daqui.
-                if (d.propria && d.tipo !== 'notas') return; // esta aba já se atualizou
+                if (d.propria) return; // esta aba já se atualizou (inclusive o CTe importado)
                 if (d.tipo !== 'notas') avisarPainel(d);
                 const ids = d.cargas || [];
                 if (!ids.length) { recarregarLogo(); return; } // mudança geral (importação, cadastros)
@@ -420,8 +430,38 @@
         form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
     }
 
+    // ── CTe do frete (DACTE em PDF) ──
+    // O botão da coluna Número CTe (ou do painel da carga) abre a escolha dos
+    // PDFs, que vão para /wms/cte: o CTe entra nas notas do Faturamento que
+    // ele cita; a linha volta com os números e o botão some quando todas as
+    // notas têm CTe.
+    function initCte() {
+        const form = $('#wmsCte');
+        const inp = form && $('input[type=file]', form);
+        if (!inp) return;
+        let carga = '';
+        const enviando = () => form.classList.contains('htmx-request');
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-cte]');
+            if (!b) return;
+            e.preventDefault();
+            if (enviando()) { toast('Os CTes ainda estão sendo lidos. Aguarde.', 'warning'); return; }
+            carga = b.dataset.cte;
+            inp.value = '';
+            inp.click();
+        });
+        inp.addEventListener('cancel', () => toast('Nenhum CTe importado.', 'warning'));
+        inp.addEventListener('change', () => {
+            if (!inp.files || !inp.files.length) { toast('Nenhum CTe importado.', 'warning'); return; }
+            if (!carga) return;
+            toast('Lendo ' + inp.files.length + ' CTe(s)…');
+            window.htmx.ajax('POST', '/wms/cte?carga=' + encodeURIComponent(carga), { source: form, swap: 'none' });
+        });
+        form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
-        if (page === 'wms') { initTela(); initFaturamento(); }
+        if (page === 'wms') { initTela(); initFaturamento(); initCte(); }
         if (page.indexOf('wms_admin') === 0) {
             const box = document.querySelector('[data-sinal-admin]');
             if (box) iniciarSinal(Number(box.dataset.sinalAdmin) || 45);

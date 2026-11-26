@@ -93,7 +93,7 @@ func TestJanelaTransporte(t *testing.T) {
 		}
 	}
 	// Mesmo enviados, os dados do transporte não entram pela Nova carga.
-	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"24/11/2026"},
+	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"24/11/2026"},
 		"placa_cavalo": {"QAB1C23"}, "container": {"TSTU1234567"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
@@ -196,6 +196,9 @@ func TestJanelaTransporte(t *testing.T) {
 // janela Transporte (desde 24/11/2026 a AE não entra na Nova carga).
 func novaCargaComAE(t *testing.T, c *cliente, v url.Values, ae string) {
 	t.Helper()
+	if v.Get("mercado") == "" {
+		v.Set("mercado", "MI")
+	}
 	rec := c.post("/wms/cargas", v)
 	var tr struct {
 		Abrir int64 `json:"wms-carga-nova"`

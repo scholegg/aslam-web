@@ -97,6 +97,8 @@ func telaDaAuditoria(acao string) string {
 		return "Administração · Dados completos (WMS)"
 	case "wms_cte":
 		return "WMS · CTe do frete"
+	case "cte_wms":
+		return "WMS · CTe do frete (DACTE)"
 	case "migrar_fiscal":
 		return "Banco fiscal"
 	case "duplicar_tabela":

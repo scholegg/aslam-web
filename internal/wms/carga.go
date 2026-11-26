@@ -24,8 +24,9 @@ type Carga struct {
 	CriadoEm    time.Time
 	AlteradoPor string
 	AlteradoEm  time.Time
-	// ConcluidaEm: a carga saiu do WMS (Saída registrada e todas as notas da
-	// AE com CTe). Depois disso só o administrador edita, em Dados completos.
+	// ConcluidaEm: a carga saiu do WMS (Saída registrada e todas as notas do
+	// Faturamento com CTe; suspensa desde 26/11/2026). Depois disso só o
+	// administrador edita, em Dados completos.
 	ConcluidaEm time.Time
 }
 
@@ -105,7 +106,7 @@ func (c *Carga) TextoBusca() string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatInt(c.ID, 10))
 	for _, k := range []string{"unidade", "romaneio", "pedidos", "container", "placa_cavalo", "placa_carreta", "motorista",
-		"transportador", "nota_fiscal", "numero_cte", "numero_ae"} {
+		"transportador", "nota_fiscal", "numero_cte", "numero_ae", "cliente", "mercado"} {
 		b.WriteByte(' ')
 		b.WriteString(c.V[k])
 	}

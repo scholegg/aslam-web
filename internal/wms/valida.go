@@ -38,6 +38,9 @@ const maxTexto = 120
 // maxObservacao: tamanho das observações (texto livre).
 const maxObservacao = 500
 
+// maxClientes: tamanho do campo Cliente (um ou mais clientes).
+const maxClientes = 300
+
 // maxVolume: teto do peso pedido e do peso máximo, em kg (acima disso é digitação errada).
 const maxVolume = 1e7
 
@@ -115,6 +118,21 @@ func Normalizar(c Campo, bruto string, ctx Contexto) (string, error) {
 
 	case TipoPedidos:
 		return NormalizarPedidos(c.Rotulo, s)
+
+	case TipoClientes:
+		if len([]rune(s)) > maxClientes {
+			return "", Errof("%s: no máximo %d caracteres.", c.Rotulo, maxClientes)
+		}
+		return strings.ToUpper(s), nil
+
+	case TipoMercado:
+		switch NormalizarBusca(s) {
+		case "MI", "MERCADO INTERNO", "INTERNO":
+			return "MI", nil
+		case "ME", "MERCADO EXTERNO", "EXTERNO", "EXPORTACAO":
+			return "ME", nil
+		}
+		return "", Errof("%s: escolha MI (mercado interno) ou ME (mercado externo).", c.Rotulo)
 
 	case TipoDecimal:
 		// "24.500,5", "24500.5" ou "24.500 kg": só número (e a unidade kg).

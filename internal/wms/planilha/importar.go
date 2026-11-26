@@ -42,6 +42,10 @@ var cabecalhos = func() map[string]string {
 	m["NUMERO CTE"] = "numero_cte"
 	m["NUMERO AE"] = "numero_ae"
 	m["VOLUME PREVISTO"] = "volume_previsto" // título da coluna AD até 26/11/2026
+	m["CLIENTES"] = "cliente"
+	m["MERCADO"] = "mercado"
+	m["MI ME"] = "mercado"
+	m["MI/ME"] = "mercado"
 	return m
 }()
 

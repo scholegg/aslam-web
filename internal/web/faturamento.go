@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"path/filepath"
 	"runtime/debug"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"aslam/internal/clientes"
+	"aslam/internal/danfe"
 	"aslam/internal/ops"
 	"aslam/internal/store"
 )
@@ -110,6 +112,71 @@ func (h *Host) ImportarNotasFaturamento(w http.ResponseWriter, r *http.Request, 
 		s.hub.AvisarDescarga()
 	}
 	return f, nil
+}
+
+// ImportarCTesFrete lê os DACTEs do campo "arquivos" (a coluna Número CTe
+// da carga do WMS) e grava o CTe do frete nas notas do Faturamento da carga
+// que cada CT-e cita (ops/cte.go). Sem nenhum CT-e lido, nada é gravado.
+func (h *Host) ImportarCTesFrete(w http.ResponseWriter, r *http.Request, cargaID int64) (*ops.ResultadoCTe, error) {
+	s := h.s
+	if !s.danfeMu.TryLock() {
+		return nil, &userMsg{"Já há uma leitura de PDF em andamento. Aguarde terminar e envie de novo."}
+	}
+	defer s.danfeMu.Unlock()
+	defer debug.FreeOSMemory()
+	if err := s.readUpload(w, r, s.cfg.MaxUploadMB*4); err != nil {
+		return nil, err
+	}
+	var dactes []*danfe.Dacte
+	var ilegiveis, semCTe []string
+	n := 0
+	for _, fh := range r.MultipartForm.File["arquivos"] {
+		if !strings.EqualFold(filepath.Ext(fh.Filename), ".pdf") {
+			continue
+		}
+		if n++; n > maxDanfeArquivos {
+			return nil, &userMsg{fmt.Sprintf("Envie no máximo %d PDFs por vez.", maxDanfeArquivos)}
+		}
+		nome := filepath.Base(fh.Filename)
+		data, err := lerArquivoPDF(fh)
+		if err == nil {
+			var pages []string
+			if pages, err = s.pdf.Pages(r.Context(), data); err == nil {
+				lidos := danfe.LerDactes(nome, pages)
+				if len(lidos) == 0 {
+					semCTe = append(semCTe, nome)
+				}
+				dactes = append(dactes, lidos...)
+				continue
+			}
+		}
+		ilegiveis = append(ilegiveis, nome)
+	}
+	if n == 0 {
+		return nil, &userMsg{"Escolha os CTes (DACTEs em PDF)."}
+	}
+	if len(dactes) == 0 {
+		return nil, &userMsg{fmt.Sprintf("Nenhum CT-e foi lido nos %d PDF(s): confira se são os DACTEs do frete da carga.", n)}
+	}
+	res, err := ops.ImportarCTesFrete(r.Context(), s.st, actorOf(r), dactes, cargaID)
+	if err != nil {
+		return nil, err
+	}
+	res.ArquivosIlegiveis, res.SemCTe = ilegiveis, semCTe
+	return res, nil
+}
+
+// lerArquivoPDF: o conteúdo de um PDF enviado, com o teto de tamanho.
+func lerArquivoPDF(fh *multipart.FileHeader) ([]byte, error) {
+	if fh.Size > maxDanfeArquivoMB<<20 {
+		return nil, fmt.Errorf("arquivo com mais de %d MB", maxDanfeArquivoMB)
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxDanfeArquivoMB<<20))
 }
 
 // FaturamentoDaCarga: o resultado do Faturamento de uma carga do WMS como

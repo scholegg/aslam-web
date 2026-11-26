@@ -269,6 +269,16 @@ func aplicarEspera(tx *store.Tx) (map[int64]bool, error) {
 	if err := tx.MarcarNoPainel(marcar); err != nil {
 		return nil, err
 	}
+	// O CTe do frete já importado no WMS (DACTE) vai junto para o painel.
+	var comCTe []store.DescargaNF
+	for _, n := range recs {
+		if d := porRec[n]; noPainel[d.ID] && d.CteFrete != "" {
+			comCTe = append(comCTe, d)
+		}
+	}
+	if _, err := cteNoPainel(tx, comCTe); err != nil {
+		return nil, err
+	}
 	return noPainel, recalcularLinhas(tx, nums)
 }
 

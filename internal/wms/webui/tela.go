@@ -95,7 +95,7 @@ type Linha struct {
 	Campos     map[string]CampoTela // campos editáveis na linha
 	ChegadaMs  int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
 	Fora       bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
-	Notas      NotasAE              // X e Y: notas da AE no banco fiscal
+	Notas      NotasCarga           // X e Y: notas do Faturamento e o CTe delas
 	Transporte bool                 // pode alterar algum dado do transporte (botão Transporte)
 	// Locais de carregamento: Parte é o local complementar da unidade do
 	// filtro (cada unidade vê a sua parte: o romaneio e os pedidos dela);
@@ -108,7 +108,7 @@ type Linha struct {
 // colunasLinha: campos que a tabela mostra e edita na própria linha
 // (além dos 12 horários).
 var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio", "pedidos",
-	"container", "transportador", "volume_previsto", "peso_maximo", "observacoes", "data_entrega", "numero_ae"}
+	"container", "transportador", "volume_previsto", "peso_maximo", "observacoes", "data_entrega", "numero_ae", "cliente", "mercado"}
 
 // Tela: o painel do WMS.
 type Tela struct {
@@ -240,9 +240,9 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 		fim = len(filtradas)
 	}
 	pagina := filtradas[ini:fim]
-	porAE := m.notasDasCargas(ctx, pagina)
+	porCarga := m.notasDasCargas(ctx, pagina)
 	for _, c := range pagina {
-		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porAE, locais[c.ID], e.Unidade))
+		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porCarga, locais[c.ID], e.Unidade))
 	}
 	if t.Total == 0 {
 		switch {
@@ -255,9 +255,9 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	return t, nil
 }
 
-func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porAE map[string][]store.NotaDaLinha, ls []wms.Local, unidade string) Linha {
+func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCarga map[int64][]store.DescargaNF, ls []wms.Local, unidade string) Linha {
 	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c),
-		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porAE, rg.Perfil), NLocais: len(ls)}
+		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porCarga, rg.Perfil), NLocais: len(ls)}
 	if len(ls) > 0 {
 		l.Fim = wms.UnidadeFinal(c, ls)
 	}

@@ -825,34 +825,6 @@ func (s *Store) NotasDaCompetencia(ctx context.Context, c Comp) ([]NotaDaLinha, 
 	return lerNotasDaLinha(ctx, s.r, "WHERE v.ano = ? AND v.mes = ? ORDER BY v.ordem, v.id, n.ordem, n.id", c.Ano, c.Mes)
 }
 
-// NotasDasAEs: as notas de todas as linhas (de qualquer mês) de cada AE,
-// pela AE normalizada (domain.AeKey).
-func (s *Store) NotasDasAEs(ctx context.Context, aes []string) (map[string][]NotaDaLinha, error) {
-	out := map[string][]NotaDaLinha{}
-	vistas := map[string]bool{}
-	var chaves []any
-	for _, ae := range aes {
-		if k := domain.AeKey(ae); k != "" && !vistas[k] {
-			vistas[k] = true
-			chaves = append(chaves, k)
-		}
-	}
-	for len(chaves) > 0 {
-		lote := chaves[:min(len(chaves), 500)]
-		chaves = chaves[len(lote):]
-		ls, err := lerNotasDaLinha(ctx, s.r, "WHERE UPPER(TRIM(v.aut_embarque)) IN ("+strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")+
-			") ORDER BY v.ano, v.mes, v.ordem, v.id, n.ordem, n.id", lote...)
-		if err != nil {
-			return nil, err
-		}
-		for _, l := range ls {
-			k := domain.AeKey(l.AE)
-			out[k] = append(out[k], l)
-		}
-	}
-	return out, nil
-}
-
 // LinhasDasAEs: as linhas do painel (documentos) de cada AE, de qualquer
 // mês, pela AE normalizada (domain.AeKey), na ordem do painel.
 func (s *Store) LinhasDasAEs(ctx context.Context, aes []string) (map[string][]*domain.Trip, error) {
@@ -886,39 +858,6 @@ func (s *Store) LinhasDasAEs(ctx context.Context, aes []string) (map[string][]*d
 func (s *Store) LinhasComEntregaNoEstado(ctx context.Context, uf string, desde time.Time) ([]*domain.Trip, error) {
 	return s.queryTrips(ctx, s.r, "WHERE UPPER(TRIM(estado_destinatario)) = ? AND previsao_inicio >= ? AND TRIM(aut_embarque) <> '' ORDER BY previsao_inicio, id",
 		strings.ToUpper(strings.TrimSpace(uf)), desde.In(domain.Loc).Format(domain.DBTimeLayout))
-}
-
-// AEsDasViagens: a AE (normalizada) de cada linha informada.
-func (s *Store) AEsDasViagens(ctx context.Context, ids []int64) (map[int64]string, error) {
-	out := map[int64]string{}
-	for len(ids) > 0 {
-		lote := ids[:min(len(ids), 500)]
-		ids = ids[len(lote):]
-		args := make([]any, len(lote))
-		for i, id := range lote {
-			args[i] = id
-		}
-		rows, err := s.r.QueryContext(ctx, "SELECT id, aut_embarque FROM viagens WHERE id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")+")", args...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var id int64
-			var ae string
-			if err := rows.Scan(&id, &ae); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if k := domain.AeKey(ae); k != "" {
-				out[id] = k
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }
 
 // BackupFiscal grava uma cópia consistente do banco fiscal em path.

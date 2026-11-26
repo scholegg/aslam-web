@@ -11,9 +11,9 @@ type ContagemStatus struct {
 	Qtde int
 }
 
-// StatusEmAndamento: os cards de status do painel. A carga sai da tela
-// quando, com a Saída registrada, todas as notas da AE têm CTe; até lá a
-// carga que já saiu fica no card 12. Os cards 05, 06, 09 e 10 dependem dos
+// StatusEmAndamento: os cards de status do painel. A carga que já saiu fica
+// no card 12 até ser concluída (a conclusão automática está suspensa desde
+// 26/11/2026, à espera da regra do início da viagem). Os cards 05, 06, 09 e 10 dependem dos
 // carimbos escondidos (expensao-wms) e ficam fora; o 11 nunca foi card.
 var StatusEmAndamento = []int{2, 3, 4, 7, 8, 12}
 

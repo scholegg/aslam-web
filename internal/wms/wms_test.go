@@ -17,8 +17,8 @@ func hora(d, hm string) string {
 }
 
 func TestCatalogo(t *testing.T) {
-	if len(Campos) != 33 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AG" {
-		t.Fatalf("catálogo A:AG: %d campos", len(Campos))
+	if len(Campos) != 35 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AI" {
+		t.Fatalf("catálogo A:AI: %d campos", len(Campos))
 	}
 	if len(Horas()) != 12 || Horas()[0].Chave != "h_chegada" || Horas()[11].Chave != "h_saida" {
 		t.Errorf("12 carimbos K..V: %v", Horas())
@@ -28,6 +28,27 @@ func TestCatalogo(t *testing.T) {
 		if c.Coluna != string(letras[i]) {
 			t.Errorf("campo %s fora de ordem: coluna %s", c.Chave, c.Coluna)
 		}
+	}
+}
+
+// Cliente (AH) e MI/ME (AI): o cliente em maiúsculas, até 300 caracteres; o
+// mercado só MI ou ME (também por extenso).
+func TestClienteEMercado(t *testing.T) {
+	cli, _ := CampoPorChave("cliente")
+	mer, _ := CampoPorChave("mercado")
+	if v, err := Normalizar(cli, "  Frigorífico A,  mercado b ", Contexto{}); err != nil || v != "FRIGORÍFICO A, MERCADO B" {
+		t.Errorf("cliente: %q %v", v, err)
+	}
+	if _, err := Normalizar(cli, strings.Repeat("x", 301), Contexto{}); err == nil {
+		t.Error("cliente com mais de 300 caracteres aceito")
+	}
+	for bruto, quer := range map[string]string{"mi": "MI", "ME": "ME", "Mercado Interno": "MI", "externo": "ME", "exportação": "ME"} {
+		if v, err := Normalizar(mer, bruto, Contexto{}); err != nil || v != quer {
+			t.Errorf("mercado %q: %q %v", bruto, v, err)
+		}
+	}
+	if _, err := Normalizar(mer, "MX", Contexto{}); err == nil || !strings.Contains(err.Error(), "escolha MI") {
+		t.Errorf("mercado inválido: %v", err)
 	}
 }
 

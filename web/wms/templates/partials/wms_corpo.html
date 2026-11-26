@@ -70,7 +70,7 @@
         <div class="text-[12.5px] font-semibold flex items-center gap-[9px]">Cargas em andamento <span id="wmsTotal" class="pill tone-accent">{{$t.Total}}</span>
             {{if or $t.E.Status $t.E.Foco}}<button type="button" class="btn-clear-filters show" data-limpar="1">{{icon "x"}}Limpar filtro</button>{{end}}
         </div>
-        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter. Com a Saída registrada e o CTe de todas as notas, a carga sai da tela.</span>
+        <span class="text-[10.5px] text-ink-faint">Edite direto na linha: grava ao sair do campo ou com Enter.</span>
         <div class="wms-legenda" aria-label="Legenda das cores (setor que aponta)">
             <span><i class="s-logistica"></i>Logística</span><span><i class="s-patio"></i>Portaria / Balança</span>
             <span><i class="s-fiscal"></i>Faturamento</span><span><i class="s-sanitaria"></i>Qualidade / SIF</span>
@@ -80,7 +80,7 @@
     <div class="tscroll">
         <table class="ptable wms-table">
             <thead><tr>
-                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei">Veículo</th>
+                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th class="wms-c-mer" title="Mercado interno (MI) ou externo (ME)">MI/ME</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei">Veículo</th>
                 <th>Motorista</th><th>Container</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th>Observações</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
@@ -89,7 +89,7 @@
             <tbody hx-vals='{"u": "{{$t.E.Unidade}}"}'>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="24"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Cargas com a Saída e o CTe de todas as notas saem da tela. Mude a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="25"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>
@@ -123,20 +123,21 @@
 {{end}}
 {{end}}
 
-{{/* X: as notas da AE da carga, vindas do painel (banco fiscal). */}}
+{{/* X: as notas importadas no Faturamento da carga (banco fiscal). */}}
 {{define "wms_notas_cel"}}{{$n := .}}
-{{if $n.SemAE}}<span class="wms-ro wms-in-p wms-nf vazio" title="Nota Fiscal: informe o Número AE da carga (as notas vêm do painel pela AE)">sem AE</span>
-{{else if not $n.Notas}}<span class="wms-ro wms-in-p wms-nf vazio" title="Nenhuma nota no painel com a AE {{$n.AE}}">—</span>
-{{else}}<span class="wms-ro wms-in-p wms-nf" title="Notas da AE {{$n.AE}}: {{$n.Lista}}">{{$n.Resumo}}</span>{{end}}
+{{if not $n.Notas}}<span class="wms-ro wms-in-p wms-nf vazio" title="Nota Fiscal: as notas entram ao registrar o Faturamento (botão do horário, com as DANFEs)">—</span>
+{{else}}<span class="wms-ro wms-in-p wms-nf" title="Notas do Faturamento: {{$n.Lista}}">{{$n.Resumo}}</span>{{end}}
 {{end}}
 
-{{/* Y: quantas notas da AE já têm o CTe do frete; abre a janela de CTe. */}}
+{{/* Y: os CTes do frete importados (DACTE em PDF). O botão de importar fica
+     até todas as notas do Faturamento terem CTe. */}}
 {{define "wms_cte_cel"}}{{$n := .n}}
-{{if $n.Notas}}
-    {{if $n.PodeCTe}}<button type="button" class="wms-cte{{if eq $n.ComCTe (len $n.Notas)}} ok{{end}}" hx-get="/wms/cargas/{{.id}}/cte" hx-target="#modais" hx-swap="beforeend"
-        title="CTe do frete por nota{{with $n.CTes}} · {{.}}{{end}} · clique para informar">{{icon "editar"}}{{$n.ComCTe}}/{{len $n.Notas}}</button>
-    {{else}}<span class="wms-ro wms-in-p wms-cte-ro{{if eq $n.ComCTe (len $n.Notas)}} ok{{end}}" title="CTe do frete{{with $n.CTes}} · {{.}}{{else}}: nenhum informado{{end}}">{{$n.ComCTe}}/{{len $n.Notas}}</span>{{end}}
-{{else}}<span class="wms-ro wms-in-p text-ink-faint">—</span>{{end}}
+{{if not $n.Notas}}<span class="wms-ro wms-in-p text-ink-faint" title="Número CTe: importado depois do Faturamento (as notas da carga)">—</span>
+{{else}}<span class="wms-cte-cel">
+    {{if $n.CTes}}<span class="wms-ro wms-in-p wms-cte-num{{if $n.Completa}} ok{{end}}" title="CTe do frete · {{$n.CTesDica}}{{if $n.Faltam}} · falta CTe para {{$n.Faltam}} nota(s){{end}}">{{$n.CTesResumo}}</span>{{end}}
+    {{if $n.PodeCTe}}<button type="button" class="wms-cte" data-cte="{{.id}}" title="Importar o CTe do frete (DACTE em PDF){{if $n.CTes}} · falta para {{$n.Faltam}} de {{len $n.Notas}} nota(s){{end}}">{{icon "upload"}}{{if $n.CTes}}{{$n.ComCTe}}/{{len $n.Notas}}{{else}}Importar{{end}}</button>
+    {{else if not $n.CTes}}<span class="wms-ro wms-in-p wms-cte-ro" title="CTe do frete: nenhum importado">0/{{len $n.Notas}}</span>{{end}}
+</span>{{end}}
 {{end}}
 
 {{/* Uma linha da tabela (também é a resposta de cada gravação feita nela). */}}
@@ -144,14 +145,14 @@
 <tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
     <td class="wms-c-data td-num">{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_carregamento") "cls" "wms-in-data")}}{{if $l.Retro}}<span class="wms-lock" title="Somente leitura (edição retroativa)">{{icon "eye"}}</span>{{end}}</td>
     <td><span class="wms-st t-{{$l.St.Tom}}"><b>{{$l.St.Cod}}</b>{{$l.St.Descricao}}</span></td>
-    {{/* Cliente: os destinatários das linhas do painel com a AE da carga. */}}
+    {{/* Cliente: o(s) cliente(s) digitado(s) na Nova carga (AH); abre a carga. */}}
     <td class="wms-c-cli">
         <button type="button" class="wms-cli" data-abrir="{{$id}}" title="Abrir a carga {{$id}}: histórico{{if $l.Alterado}} · última alteração {{$l.Alterado}}{{end}}">
-            {{if $l.Notas.Clientes}}{{range $l.Notas.Clientes}}<span class="wms-l1">{{.}}</span>{{end}}
-            {{else if $l.Notas.SemAE}}<span class="wms-l1 vazio">sem AE</span><span class="wms-l2">informe o Número AE</span>
-            {{else}}<span class="wms-l1 vazio">—</span><span class="wms-l2">AE {{$l.Notas.AE}} sem linhas no painel</span>{{end}}
+            {{with index $c.V "cliente"}}<span class="wms-l1">{{.}}</span>
+            {{else}}<span class="wms-l1 vazio">—</span><span class="wms-l2">cliente não informado</span>{{end}}
         </button>
     </td>
+    <td class="wms-c-mer">{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "mercado") "cls" "wms-in-mer" "ph" "MI/ME")}}</td>
     {{/* Locais de carregamento: no filtro de uma unidade complementar, a
          linha mostra a parte dela (romaneio e pedidos do local); senão, os
          do 1º local (a carga), com o aviso dos locais complementares. */}}

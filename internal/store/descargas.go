@@ -35,12 +35,15 @@ type DescargaNF struct {
 	NoPainel    bool
 	Carga       string // AE da carga do WMS
 	CargaID     int64  // a carga do WMS
+	CteFrete    string // nº do CT-e do frete (importado do DACTE)
+	CteChave    string // chave de acesso do CT-e
 	CriadoEm    time.Time
 	CriadoPor   string
 	ExpiraEm    time.Time
 }
 
-const colunasDescarga = "id, chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga, dados, no_painel, carga, carga_id, criado_em, criado_por, expira_em"
+const colunasDescarga = "id, chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga, dados, no_painel, carga, carga_id, " +
+	"cte_frete, cte_chave, criado_em, criado_por, expira_em"
 
 func scanDescarga(sc rowScanner) (DescargaNF, error) {
 	var d DescargaNF
@@ -48,7 +51,7 @@ func scanDescarga(sc rowScanner) (DescargaNF, error) {
 	var noPainel int
 	var criado, expira string
 	if err := sc.Scan(&d.ID, &d.Chave, &d.Numero, &d.NumeroVenda, &d.Unidade, &d.CNPJ, &d.Fora, &peso, &ton, &valor, &d.Dados,
-		&noPainel, &d.Carga, &d.CargaID, &criado, &d.CriadoPor, &expira); err != nil {
+		&noPainel, &d.Carga, &d.CargaID, &d.CteFrete, &d.CteChave, &criado, &d.CriadoPor, &expira); err != nil {
 		return d, err
 	}
 	nulo := func(n sql.NullFloat64) *float64 {
@@ -183,6 +186,55 @@ func (s *Store) DescargasSemTon(ctx context.Context) ([]DescargaNF, error) {
 // do número.
 func (s *Store) DescargasDaCarga(ctx context.Context, cargaID int64) ([]DescargaNF, error) {
 	return lerDescargas(ctx, s.r, "WHERE carga_id = ? ORDER BY CAST(numero AS INTEGER), numero", cargaID)
+}
+
+// DescargasDasCargas: as notas do Faturamento de cada carga do WMS (a tela
+// do WMS: colunas Nota Fiscal e Número CTe), na ordem do número.
+func (s *Store) DescargasDasCargas(ctx context.Context, ids []int64) (map[int64][]DescargaNF, error) {
+	out := map[int64][]DescargaNF{}
+	for len(ids) > 0 {
+		lote := ids[:min(len(ids), 400)]
+		ids = ids[len(lote):]
+		args := make([]any, len(lote))
+		for i, id := range lote {
+			args[i] = id
+		}
+		ds, err := lerDescargas(ctx, s.r, "WHERE carga_id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(lote)), ",")+
+			") ORDER BY carga_id, CAST(numero AS INTEGER), numero", args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range ds {
+			out[d.CargaID] = append(out[d.CargaID], d)
+		}
+	}
+	return out, nil
+}
+
+// DescargasDaCargaTx: as notas do Faturamento de uma carga, lidas dentro
+// da transação (importação do CTe).
+func (tx *Tx) DescargasDaCargaTx(cargaID int64) ([]DescargaNF, error) {
+	return lerDescargas(tx.ctx, tx, "WHERE carga_id = ? ORDER BY CAST(numero AS INTEGER), numero", cargaID)
+}
+
+// GravarCTeDaDescarga: o CTe do frete (número e chave) de uma nota do
+// Faturamento.
+func (tx *Tx) GravarCTeDaDescarga(id int64, numero, chave string) error {
+	_, err := tx.ExecContext(tx.ctx, "UPDATE fiscal.descargas SET cte_frete = ?, cte_chave = ?, alterado_em = ? WHERE id = ?",
+		numero, chave, fmtTime(tx.now), id)
+	return err
+}
+
+// NotasDoPainelPorNumero: as notas das linhas do painel com estes números
+// (com a linha, para conferir a unidade de origem).
+func (tx *Tx) NotasDoPainelPorNumero(nums []string) ([]NotaDaLinha, error) {
+	var out []NotaDaLinha
+	err := emLotes(nums, func(marcas string, args []any) error {
+		ls, err := lerNotasDaLinha(tx.ctx, tx, "WHERE n.numero IN ("+marcas+") ORDER BY n.id", args...)
+		out = append(out, ls...)
+		return err
+	})
+	return out, err
 }
 
 // ContarForaDoPainel: quantas notas ainda esperam o painel.

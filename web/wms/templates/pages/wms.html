@@ -29,7 +29,7 @@
         </label>
         <label class="flex items-center gap-[7px] flex-[1_1_240px] min-w-[200px]">
             <span class="tsearch">{{icon "search"}}
-                <input id="wmsBusca" name="q" type="text" value="{{$t.E.Q}}" placeholder="Buscar placa, romaneio, motorista, transportador, NF, AE, ID…">
+                <input id="wmsBusca" name="q" type="text" value="{{$t.E.Q}}" placeholder="Buscar placa, romaneio, cliente, motorista, transportador, NF, AE, ID…">
                 <button type="button" class="tsearch-clear{{if $t.E.Q}} show{{end}}" id="wmsBuscaLimpar" title="Limpar busca" aria-label="Limpar busca">{{icon "x"}}</button>
             </span>
         </label>
@@ -44,6 +44,9 @@
 <div id="modais"></div>
 <form id="wmsFaturamento" hidden hx-encoding="multipart/form-data">
     <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple aria-label="Notas fiscais (DANFEs em PDF)">
+</form>
+<form id="wmsCte" hidden hx-encoding="multipart/form-data">
+    <input type="file" name="arquivos" accept=".pdf,application/pdf" multiple aria-label="CTes do frete (DACTEs em PDF)">
 </form>
 <template id="wmsFatAvisoTpl">
 <div class="overlay" data-modal="wmsFatAviso" role="status" aria-label="Importe as Notas Fiscais">

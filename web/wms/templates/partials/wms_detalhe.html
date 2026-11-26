@@ -118,18 +118,17 @@
 
             {{$n := $d.Notas}}
             <div class="wms-bloco">
-                <div class="wms-bloco-t">Notas da AE{{with $n.AE}} {{.}}{{end}} <span>X e Y · vêm do painel (banco fiscal) pela AE da carga</span></div>
-                {{if $n.SemAE}}<div class="text-[11.5px] text-ink-faint">Informe o Número AE da carga para ver as notas.</div>
-                {{else if not $n.Notas}}<div class="text-[11.5px] text-ink-faint">Nenhuma nota no painel com a AE {{$n.AE}}.</div>
+                <div class="wms-bloco-t">Notas fiscais da carga <span>X e Y · as notas do Faturamento (DANFEs) e o CTe do frete de cada uma (DACTE)</span></div>
+                {{if not $n.Notas}}<div class="text-[11.5px] text-ink-faint">As notas fiscais entram ao registrar o Faturamento (botão do horário, com as DANFEs da carga).</div>
                 {{else}}
                 <div class="overflow-x-auto">
                 <table class="data-table wms-notas">
-                    <thead><tr><th>Nota</th><th>Unidade</th><th class="text-right">Peso</th><th>Autorização</th><th>CTe do frete</th><th>Destinatário</th></tr></thead>
+                    <thead><tr><th>Nota</th><th>Unidade</th><th class="text-right">Peso bruto</th><th>CTe do frete</th></tr></thead>
                     <tbody>{{range $n.Notas}}<tr><td class="font-mono">{{.Numero}}</td><td>{{orDash .Unidade}}</td><td class="text-right td-num">{{orDash (pesoKg .Peso)}}</td>
-                        <td class="td-num">{{orDash (dateFull .Autorizacao)}}</td><td class="font-mono">{{orDash .CteFrete}}</td><td>{{orDash .Destinatario}}</td></tr>{{end}}</tbody>
+                        <td class="font-mono">{{orDash .CteFrete}}</td></tr>{{end}}</tbody>
                 </table>
                 </div>
-                {{if $n.PodeCTe}}<div class="mt-2"><button type="button" class="btn btn-sm btn-accent" hx-get="/wms/cargas/{{$c.ID}}/cte" hx-target="#modais" hx-swap="beforeend">{{icon "editar"}}Inserir CTe do frete</button></div>{{end}}
+                {{if $n.PodeCTe}}<div class="mt-2"><button type="button" class="btn btn-sm btn-accent" data-cte="{{$c.ID}}">{{icon "upload"}}Importar CTe do frete (DACTE)</button>{{if $n.ComCTe}} <span class="text-[11.5px] text-ink-faint">falta para {{$n.Faltam}} de {{len $n.Notas}} nota(s)</span>{{end}}</div>{{end}}
                 {{end}}
             </div>
 
@@ -173,8 +172,8 @@
             <label class="wms-f">
                 <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
                 {{if $f.Opcoes}}
-                <select name="{{$f.Chave}}" class="edit-input"{{if eq $f.Chave "unidade"}} required{{end}}>
-                    {{if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
+                <select name="{{$f.Chave}}" class="edit-input"{{if or (eq $f.Chave "unidade") (eq $f.Chave "mercado")}} required{{end}}>
+                    {{if eq $f.Chave "mercado"}}<option value="">escolha MI ou ME…</option>{{else if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
                     {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Editar}} selected{{end}}>{{.}}</option>{{end}}
                 </select>
                 {{else}}
@@ -288,28 +287,6 @@
             <button type="submit" form="wmsLocalForm" class="btn btn-accent">{{icon "gravar"}}Gravar</button>
         </div>
     </div>
-</div>
-{{end}}
-
-{{/* Janela de CTe do frete (no estilo da Nova carga): uma linha por nota da AE. */}}
-{{define "wms_cte"}}{{$v := .Data}}{{$c := $v.C}}
-<div class="overlay" data-modal="wmsCte" data-lock role="dialog" aria-modal="true" aria-label="CTe do frete">
-    <form class="panel wms-panel-n" hx-post="/wms/cargas/{{$c.ID}}/cte" hx-swap="none" hx-sync="this:drop">
-        {{template "modal_head_wms" (dict "title" (print "CTe do frete · carga " $c.ID) "sub" (print "AE " $v.N.AE " · " (len $v.N.Notas) " nota(s) do painel · em branco apaga"))}}
-        <div class="panel-body wms-campos wms-nova">
-            {{range $i, $n := $v.N.Notas}}
-            <label class="wms-f">
-                <span class="wms-f-l"><i class="s-fiscal"></i>Nota {{$n.Numero}} <span class="wms-col">{{if $n.Unidade}}{{$n.Unidade}}{{else}}unidade —{{end}}{{with pesoKg $n.Peso}} · {{.}}{{end}}</span></span>
-                <input type="hidden" name="orig_{{$n.ID}}" value="{{$n.CteFrete}}">
-                <input name="cte_{{$n.ID}}" class="edit-input" value="{{$n.CteFrete}}" placeholder="nº do CT-e" maxlength="30" autocomplete="off"{{if eq $i 0}} autofocus{{end}}>
-            </label>
-            {{end}}
-        </div>
-        <div class="panel-actions">
-            <button type="button" class="btn" data-close>Cancelar</button>
-            <button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar CTe</button>
-        </div>
-    </form>
 </div>
 {{end}}
 

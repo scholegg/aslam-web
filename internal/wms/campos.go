@@ -17,11 +17,16 @@ const (
 	TipoInteiro                // número inteiro ≥ 0 (NF, CTe)
 	TipoCalculado              // status e permanência: nunca editados
 	TipoAuditoria              // alterado por / em: postos pelo sistema
-	TipoVinculado              // nota fiscal e CTe: vêm do banco fiscal pela AE, não são digitados na carga
+	TipoVinculado              // nota fiscal e CTe: vêm do banco fiscal (Faturamento e DACTE), não são digitados na carga
 	TipoDecimal                // número ≥ 0 com até 3 casas (peso pedido e peso máximo, em kg)
 	TipoObservacao             // texto livre, como digitado (observações), até 500 caracteres
 	TipoPedidos                // números de pedido, separados por vírgula ou espaço ("51001, 51002")
+	TipoClientes               // um ou mais clientes da carga, digitados num campo só, até 300 caracteres
+	TipoMercado                // MI (mercado interno) ou ME (mercado externo)
 )
+
+// Mercados: as opções do campo MI/ME.
+var Mercados = []string{"MI", "ME"}
 
 // Secao é a cor do cabeçalho na planilha: qual setor preenche o campo.
 type Secao string
@@ -98,10 +103,10 @@ var Campos = []Campo{
 	{Chave: "h_liberacao_viagem", Coluna: "U", Rotulo: "H Liberação Viagem", Curto: "Liber.", Tipo: TipoHora, Secao: SecaoLogistica},
 	{Chave: "h_saida", Coluna: "V", Rotulo: "H Saída", Curto: "Saída", Tipo: TipoHora, Secao: SecaoPatio},
 	{Chave: "status", Coluna: "W", Rotulo: "Status do Veículo", Tipo: TipoCalculado, Secao: SecaoCalculada},
-	// X e Y: as notas da AE da carga (Número AE) no banco fiscal, e o CTe
-	// do frete de cada uma, digitado na janela de CTe por quem o
-	// administrador habilita. As colunas antigas do wms.db ficam só como
-	// histórico.
+	// X e Y: as notas importadas no Faturamento da carga (banco fiscal) e
+	// o CTe do frete de cada uma, importado do DACTE em PDF por quem o
+	// administrador habilita (26/11/2026; antes vinham pela AE). As colunas
+	// antigas do wms.db ficam só como histórico.
 	{Chave: "nota_fiscal", Coluna: "X", Rotulo: "Nota Fiscal", Tipo: TipoVinculado, Secao: SecaoFiscal},
 	{Chave: "numero_cte", Coluna: "Y", Rotulo: "Número CTe", Tipo: TipoVinculado, Secao: SecaoFiscal},
 	{Chave: "numero_ae", Coluna: "Z", Rotulo: "Número AE", Tipo: TipoTexto, Secao: SecaoSanitaria},
@@ -118,6 +123,11 @@ var Campos = []Campo{
 	{Chave: "pedidos", Coluna: "AF", Rotulo: "Pedidos", Tipo: TipoPedidos, Secao: SecaoLogistica},
 	// Peso máximo da carga, em kg, como o Peso Pedido (26/11/2026).
 	{Chave: "peso_maximo", Coluna: "AG", Rotulo: "Peso Máximo", Tipo: TipoDecimal, Secao: SecaoLogistica},
+	// Cliente(s) da carga e o mercado (MI/ME), digitados na Nova carga por
+	// quem digita o Romaneio (26/11/2026): a coluna Cliente da tela deixa de
+	// vir das linhas do painel pela AE.
+	{Chave: "cliente", Coluna: "AH", Rotulo: "Cliente", Tipo: TipoClientes, Secao: SecaoLogistica},
+	{Chave: "mercado", Coluna: "AI", Rotulo: "MI/ME", Tipo: TipoMercado, Secao: SecaoLogistica},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {

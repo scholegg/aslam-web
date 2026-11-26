@@ -36,6 +36,11 @@ func danfePDF(nf, natureza, doc, peso string) []byte {
 		"NOME/RAZAO SOCIAL CNPJ/CPF DATA DA EMISSAO", "CLIENTE", strings.TrimSpace(doc + " 20/10/2026"), "DESTINATARIO/REMETENTE",
 		"CALCULO DO IMPOSTO", "TRANSPORTADOR/VOLUMES TRANSPORTADOS", "QUANTIDADE ESPECIE MARCA NUMERACAO PESO BRUTO PESO LIQUIDO",
 		"108 CX FRIALTO " + peso + " 1,000", "Nro pedido: 51" + strings.ReplaceAll(nf, ".", "")[3:] + "."}
+	return pdfDeLinhas(linhas)
+}
+
+// pdfDeLinhas: um PDF de uma página com as linhas de texto, uma embaixo da outra.
+func pdfDeLinhas(linhas []string) []byte {
 	var content strings.Builder
 	content.WriteString("BT /F1 11 Tf 14 TL 50 760 Td\n")
 	for _, l := range linhas {

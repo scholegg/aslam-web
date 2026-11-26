@@ -28,7 +28,7 @@ import (
 // Modulo é o WMS pendurado no servidor do Aslam.
 type Modulo struct {
 	svc       *ops.Servico
-	aslam     *store.Store // usuários (só leitura) e notas da AE no banco fiscal (CTe do frete)
+	aslam     *store.Store // usuários (só leitura) e as notas do Faturamento das cargas (banco fiscal)
 	fsys      fs.FS        // web/wms (embutido)
 	host      *web.Host
 	hub       *hub
@@ -43,10 +43,11 @@ type Modulo struct {
 // Novo cria o módulo. fsys é o conteúdo de web/wms (templates/).
 func Novo(svc *ops.Servico, aslam *store.Store, fsys fs.FS, backupDir string) *Modulo {
 	m := &Modulo{svc: svc, aslam: aslam, fsys: fsys, hub: novoHub(), backupDir: backupDir}
+	// Tempo real só do que muda nas cargas (wms.db) e nas notas delas
+	// (Faturamento e CTe, publicados por quem importa). Alterações no painel
+	// principal não mexem mais nas linhas do WMS (26/11/2026): nenhuma
+	// coluna da tela vem mais dele.
 	svc.B.Assinar(m.hub.publicar)
-	// Notas e linhas do painel mudaram (CTe, DANFE, CSV, Dados Fiscais): as
-	// cargas das AEs afetadas trocam de linha. Fora da gravação de quem mudou.
-	aslam.Subscribe(func(ev store.ChangeEvent) { go m.notasMudaram(ev) })
 	return m
 }
 
@@ -67,11 +68,10 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	if err := m.carregar(); err != nil {
 		panic(fmt.Errorf("templates do WMS: %w", err))
 	}
-	// Cargas com Saída que já têm todos os CTe (de antes desta subida) saem
-	// da tela; cadastros antigos viram níveis da grade (uma vez).
+	// Cadastros antigos viram níveis da grade (uma vez). A conclusão das
+	// cargas com Saída e CTe está suspensa (notas.go).
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	m.migrarAcessos(ctx)
-	m.concluirPendentes(ctx, nil)
 	cancel()
 	g := func(fn handler) http.HandlerFunc { return h.Logado(m.wms(fn, false)) }
 	adm := func(fn handler) http.HandlerFunc { return h.Logado(m.wms(fn, true)) }
@@ -95,8 +95,8 @@ func (m *Modulo) Rotas(mux *http.ServeMux, h *web.Host) {
 	h.AceitarArquivo("/wms/faturamento")
 	mux.HandleFunc("POST /wms/faturamento", g(m.faturamento))
 	mux.HandleFunc("GET /wms/faturamento/resultado", g(m.faturamentoResultado))
-	mux.HandleFunc("GET /wms/cargas/{id}/cte", g(m.cteForm))
-	mux.HandleFunc("POST /wms/cargas/{id}/cte", g(m.cteSalvar))
+	h.AceitarArquivo("/wms/cte")
+	mux.HandleFunc("POST /wms/cte", g(m.cte))
 	mux.HandleFunc("POST /wms/cargas/{id}/excluir", adm(m.excluir))
 	mux.HandleFunc("POST /wms/manutencao/sinal", adm(m.sinal))
 

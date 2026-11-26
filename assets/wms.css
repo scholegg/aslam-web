@@ -94,8 +94,9 @@
     .wms-c-data { width: 128px; }
     .wms-c-cli { min-width: 150px; }
     .wms-c-vei { min-width: 190px; }
-    /* Cliente: um destinatário por linha (vários clientes empilhados). */
+    /* Cliente: o(s) cliente(s) digitado(s) na Nova carga, numa linha. */
     .wms-c-cli .wms-l1 { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+    .wms-c-mer { width: 88px; }
     .wms-c-cli .wms-l1 + .wms-l1 { margin-top: 1px; }
     .wms-l1.vazio { color: var(--color-muted); font-weight: 500; }
     .wms-cel { margin: 0; }
@@ -111,6 +112,7 @@
     .wms-in-m { width: 130px; }
     .wms-in-g { width: 170px; }
     .wms-in-p { width: 96px; }
+    .wms-in-mer { width: 84px; }
     .wms-in-vol { width: 110px; text-align: right; }
     .wms-in-obs { width: 240px; }
     .wms-in-hora { width: 130px; }
@@ -119,7 +121,7 @@
     .wms-ro.wms-in-mot { display: block; width: auto; }
     .wms-ro.wms-in-obs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
     .wms-ro.wms-in-vol { text-align: right; }
-    /* X e Y: notas da AE (banco fiscal) e CTe do frete por nota */
+    /* X e Y: notas do Faturamento (banco fiscal) e o CTe do frete importado */
     .wms-nf { font-family: var(--font-mono); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; width: auto; }
     .wms-nf.vazio { font-family: inherit; color: var(--color-muted); }
     .wms-cte { font: inherit; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
@@ -128,6 +130,9 @@
     .wms-cte:hover { color: #fff; background: color-mix(in srgb, var(--s-fiscal, #FB923C) 25%, transparent); border-style: solid; }
     .wms-cte.ok, .wms-cte-ro.ok { color: var(--color-pos, #34D399); border-color: color-mix(in srgb, var(--color-pos, #34D399) 55%, transparent); border-style: solid; }
     .wms-cte-ro { font-variant-numeric: tabular-nums; width: auto; }
+    .wms-cte-cel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .wms-cte-num { font-family: var(--font-mono); color: #fff; width: auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+    .wms-cte-num.ok { color: var(--color-pos, #34D399); }
     .wms-notas td, .wms-notas th { font-size: 11.5px; }
     .wms-vei { display: flex; gap: 4px; align-items: center; }
     /* Locais de carregamento: a marca na linha e a tabela do painel. */

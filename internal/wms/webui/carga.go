@@ -49,8 +49,8 @@ type Detalhe struct {
 	Manut       bool
 	Perfil      *wms.Perfil
 	Criado      string
-	Notas       NotasAE // notas da AE no banco fiscal (X e Y)
-	Transporte  bool    // pode alterar algum dado do transporte (botão Transporte)
+	Notas       NotasCarga // notas do Faturamento da carga e o CTe delas (X e Y)
+	Transporte  bool       // pode alterar algum dado do transporte (botão Transporte)
 	Locais      []wms.Local
 	PodeLocais  bool   // inclui e altera locais de carregamento (quem edita o Romaneio)
 	MaxLocais   int    // wms.MaxLocais
@@ -75,10 +75,10 @@ var secoesDetalhe = []struct {
 	titulo string
 	chaves []string
 }{
-	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "container", "transportador",
-		"volume_previsto", "peso_maximo", "observacoes"}},
+	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "cliente", "mercado",
+		"container", "transportador", "volume_previsto", "peso_maximo", "observacoes"}},
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
-	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas da AE, no bloco próprio
+	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas do Faturamento, no bloco próprio
 }
 
 func campoTela(c *wms.Carga, cp wms.Campo, rg *ops.Regras, ativos map[string][]string) CampoTela {
@@ -91,6 +91,9 @@ func campoTela(c *wms.Carga, cp wms.Campo, rg *ops.Regras, ativos map[string][]s
 		Carimbo: d.Carimbo, Correcao: d.Correcao, Input: "text"}
 	if cp.Tipo == wms.TipoLista {
 		ct.Opcoes = ativos[cp.Lista]
+	}
+	if cp.Tipo == wms.TipoMercado {
+		ct.Opcoes = wms.Mercados
 	}
 	if cp.Tipo == wms.TipoData {
 		ct.Input = "date"
@@ -240,7 +243,8 @@ func (m *Modulo) apontar(q *req) {
 	case c.Concluida():
 		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " saiu da unidade com as notas e CTe completos e deixa o painel."
 	case chave == "h_saida":
-		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) + " fica no painel até todas as notas da AE terem CTe."
+		msg = cp.Rotulo + " registrada às " + c.Hora(chave).Format("15:04") + ": a carga " + strconv.FormatInt(id, 10) +
+			" fica no painel (a conclusão automática está suspensa até a regra do início da viagem)."
 	}
 	if q.r.FormValue("origem") == "detalhe" {
 		d, err := m.montarDetalhe(q, id)
@@ -328,8 +332,11 @@ func (m *Modulo) novaForm(q *req) {
 		}
 		n.Campos = append(n.Campos, ct)
 	}
-	// Pedidos (AF) logo depois do Romaneio; Peso Máximo (AG), do Peso Pedido.
+	// Pedidos (AF) logo depois do Romaneio, e o Cliente (AH) e o MI/ME (AI)
+	// depois deles; Peso Máximo (AG), do Peso Pedido.
 	n.Campos = depoisDe(n.Campos, wms.CampoPedidos, "romaneio")
+	n.Campos = depoisDe(n.Campos, "cliente", wms.CampoPedidos)
+	n.Campos = depoisDe(n.Campos, "mercado", "cliente")
 	n.Campos = depoisDe(n.Campos, "peso_maximo", "volume_previsto")
 	// Locais de carregamento complementares, incluídos já na Nova carga.
 	n.PodeLocais, n.Unidades, n.MaxLocais = rg.Campo(nil, "romaneio").Pode, ativos[wms.ListaUnidades], wms.MaxLocais
@@ -348,6 +355,18 @@ func (m *Modulo) novaSalvar(q *req) {
 			continue // a Nova carga não traz os dados do transporte (janela Transporte)
 		}
 		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
+	}
+	// MI/ME: obrigatório na Nova carga para quem pode preenchê-lo.
+	if strings.TrimSpace(valores["mercado"]) == "" {
+		rg, err := m.svc.Regras(q.r.Context(), q.p)
+		if err != nil {
+			m.falha(q, err)
+			return
+		}
+		if rg.Campo(nil, "mercado").Pode {
+			m.falha(q, wms.Errof("MI/ME: escolha MI (mercado interno) ou ME (mercado externo) para abrir a carga."))
+			return
+		}
 	}
 	// Locais de carregamento da Nova carga (o bloco em branco é ignorado).
 	f := q.r.PostForm
