@@ -1,6 +1,8 @@
 package wms
 
 import (
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,7 +40,45 @@ func (l Local) Texto() string {
 	if l.Pedidos != "" {
 		t += " · pedidos " + l.Pedidos
 	}
+	if l.PesoPedido != "" {
+		cp, _ := CampoPorChave(CampoPesoPedido)
+		t += " · peso pedido " + Exibir(cp, l.PesoPedido) + " kg"
+	}
+	if l.PesoMaximo != "" {
+		cp, _ := CampoPorChave(CampoPesoMaximo)
+		t += " · peso máximo " + Exibir(cp, l.PesoMaximo) + " kg"
+	}
 	return t
+}
+
+// Pesos da carga (AD e AG): os da unidade inicial; cada local tem os seus.
+const (
+	CampoPesoPedido = "volume_previsto"
+	CampoPesoMaximo = "peso_maximo"
+)
+
+// PesoTotal: o peso (Peso Pedido ou Peso Máximo) da carga toda, a unidade
+// inicial e os locais, como valor canônico ("48500.5"); vazio quando
+// nenhum deles tem o peso.
+func PesoTotal(c *Carga, ls []Local, chave string) string {
+	soma, algum := 0.0, false
+	somar := func(v string) {
+		if n, err := strconv.ParseFloat(v, 64); err == nil && v != "" {
+			soma, algum = soma+n, true
+		}
+	}
+	somar(c.V[chave])
+	for _, l := range ls {
+		if chave == CampoPesoMaximo {
+			somar(l.PesoMaximo)
+		} else {
+			somar(l.PesoPedido)
+		}
+	}
+	if !algum {
+		return ""
+	}
+	return strconv.FormatFloat(math.Round(soma*1000)/1000, 'f', -1, 64)
 }
 
 // Local: um local de carregamento complementar (Seq 2 ou 3).
@@ -47,6 +87,9 @@ type Local struct {
 	Unidade  string
 	Romaneio string
 	Pedidos  string
+	// Pesos do local (kg, valor canônico), como os da carga (migração 011).
+	PesoPedido string
+	PesoMaximo string
 	// Obs: a 1ª observação do local, digitada na Nova carga; vira um
 	// comentário (Observacao), não fica na tabela locais.
 	Obs string

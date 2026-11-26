@@ -150,6 +150,16 @@ func normalizarLocal(l wms.Local, vc wms.Contexto) (wms.Local, error) {
 	if out.Pedidos, err = wms.Normalizar(cpd, l.Pedidos, vc); err != nil {
 		return out, err
 	}
+	for _, p := range []struct {
+		chave string
+		dest  *string
+		bruto string
+	}{{wms.CampoPesoPedido, &out.PesoPedido, l.PesoPedido}, {wms.CampoPesoMaximo, &out.PesoMaximo, l.PesoMaximo}} {
+		cp, _ := wms.CampoPorChave(p.chave)
+		if *p.dest, err = wms.Normalizar(cp, p.bruto, vc); err != nil {
+			return out, err
+		}
+	}
 	co, _ := wms.CampoPorChave(wms.CampoObservacoes)
 	if out.Obs, err = wms.Normalizar(co, l.Obs, vc); err != nil {
 		return out, err
@@ -193,7 +203,7 @@ func indiceLocal(ls []wms.Local, seq int) int {
 }
 
 func mesmoLocal(a, b wms.Local) bool {
-	return a.Unidade == b.Unidade && a.Romaneio == b.Romaneio && a.Pedidos == b.Pedidos
+	return a.Unidade == b.Unidade && a.Romaneio == b.Romaneio && a.Pedidos == b.Pedidos && a.PesoPedido == b.PesoPedido && a.PesoMaximo == b.PesoMaximo
 }
 
 func conflitoLocal(c *wms.Carga, seq int) error {

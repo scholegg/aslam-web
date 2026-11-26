@@ -150,8 +150,16 @@
     [data-locais-lista]:empty { display: none; }
     .wms-nova-local { display: grid; grid-template-columns: 58px minmax(150px, 1fr) minmax(110px, .8fr) minmax(150px, 1.2fr) 30px; gap: 6px; align-items: center; width: 100%; }
     .wms-nova-local-n { font-size: 11px; font-weight: 700; color: var(--s-logistica, #60A5FA); }
+    .wms-nova-local-pp { grid-column: 2; }
+    .wms-nova-local-pm { grid-column: 3; }
     .wms-nova-local-obs { grid-column: 2 / 5; }
-    @media (max-width: 640px) { .wms-nova-local { grid-template-columns: 1fr 1fr; } .wms-nova-local-n, .wms-nova-local-obs { grid-column: 1 / -1; } }
+    @media (max-width: 640px) {
+        .wms-nova-local { grid-template-columns: 1fr 1fr; } .wms-nova-local-n, .wms-nova-local-obs { grid-column: 1 / -1; }
+        .wms-nova-local-pp { grid-column: 1; } .wms-nova-local-pm { grid-column: 2; }
+    }
+    /* Total da carga com locais (pesos da unidade inicial e dos locais). */
+    .wms-tot { display: block; text-align: right; font-size: 10.5px; color: var(--s-logistica, #60A5FA); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wms-locais-total td { font-weight: 700; color: #fff; border-top: 1px solid var(--color-line-strong); }
     /* Observações por filial: a mais recente na linha, todas no balão (ⓘ) e no painel. */
     .wms-c-obs { min-width: 250px; }
     .wms-obs { display: flex; flex-direction: column; gap: 3px; }

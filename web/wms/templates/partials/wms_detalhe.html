@@ -101,17 +101,21 @@
                 <div class="wms-bloco-t">Locais de carregamento <span>início {{orDash (index $c.V "unidade")}}{{with $d.Fim}} · fim {{.}}{{end}}</span></div>
                 <div class="overflow-x-auto">
                 <table class="data-table wms-locais">
-                    <thead><tr><th>Local</th><th>Unidade</th><th>Romaneio</th><th>Pedidos</th><th></th></tr></thead>
+                    <thead><tr><th>Local</th><th>Unidade</th><th>Romaneio</th><th>Pedidos</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th></th></tr></thead>
                     <tbody>
                         <tr><td class="font-mono">1 <span class="text-ink-faint">· início</span></td><td>{{orDash (index $c.V "unidade")}}</td>
                             <td class="font-mono">{{orDash (index $c.V "romaneio")}}</td><td class="font-mono">{{orDash (index $c.V "pedidos")}}</td>
+                            <td class="text-right td-num">{{orDash (exibir "volume_previsto" (index $c.V "volume_previsto"))}}</td><td class="text-right td-num">{{orDash (exibir "peso_maximo" (index $c.V "peso_maximo"))}}</td>
                             <td class="text-ink-faint text-[11px]">nos campos da carga</td></tr>
                         {{range $i, $l := $d.Locais}}
                         <tr><td class="font-mono">{{$l.Seq}}{{if eq (len $d.Locais) (add $i 1)}} <span class="text-ink-faint">· fim</span>{{end}}</td><td>{{$l.Unidade}}</td>
                             <td class="font-mono">{{orDash $l.Romaneio}}</td><td class="font-mono">{{orDash $l.Pedidos}}</td>
+                            <td class="text-right td-num">{{orDash (exibir "volume_previsto" $l.PesoPedido)}}</td><td class="text-right td-num">{{orDash (exibir "peso_maximo" $l.PesoMaximo)}}</td>
                             <td>{{if $d.PodeLocais}}<button type="button" class="btn btn-sm" hx-get="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}" hx-target="#modais" hx-swap="beforeend">{{icon "editar"}}Alterar</button>{{end}}</td></tr>
                         {{end}}
                     </tbody>
+                    {{if $d.Locais}}<tfoot><tr class="wms-locais-total"><td colspan="4">Total da carga</td>
+                        <td class="text-right td-num">{{orDash $d.TotalPedido}}</td><td class="text-right td-num">{{orDash $d.TotalMaximo}}</td><td></td></tr></tfoot>{{end}}
                 </table>
                 </div>
             </div>
@@ -214,6 +218,8 @@
                     <input name="local_romaneio" class="edit-input" placeholder="romaneio" aria-label="Romaneio do local" autocomplete="off">
                     <input name="local_pedidos" class="edit-input" placeholder="pedidos: 51001, 51002" aria-label="Pedidos do local" autocomplete="off">
                     <button type="button" class="icon-btn sm" data-local-remover title="Tirar este local" aria-label="Tirar este local">{{icon "x"}}</button>
+                    <input name="local_peso_pedido" class="edit-input wms-nova-local-pp" placeholder="peso pedido (kg)" inputmode="decimal" aria-label="Peso pedido do local" autocomplete="off">
+                    <input name="local_peso_maximo" class="edit-input wms-nova-local-pm" placeholder="peso máximo (kg)" inputmode="decimal" aria-label="Peso máximo do local" autocomplete="off">
                     <input name="local_obs" class="edit-input wms-nova-local-obs" placeholder="observações deste local" maxlength="500" aria-label="Observações do local" autocomplete="off">
                 </div>
             </template>
@@ -276,6 +282,7 @@
         <form id="wmsLocalForm" hx-post="/wms/cargas/{{$c.ID}}/locais" hx-swap="none" hx-sync="this:drop">
             <input type="hidden" name="seq" value="{{$t.Seq}}">
             <input type="hidden" name="orig_unidade" value="{{$t.L.Unidade}}"><input type="hidden" name="orig_romaneio" value="{{$t.L.Romaneio}}"><input type="hidden" name="orig_pedidos" value="{{$t.L.Pedidos}}">
+            <input type="hidden" name="orig_peso_pedido" value="{{$t.L.PesoPedido}}"><input type="hidden" name="orig_peso_maximo" value="{{$t.L.PesoMaximo}}">
             <div class="panel-body wms-campos wms-nova">
                 <label class="wms-f">
                     <span class="wms-f-l"><i class="s-logistica"></i>Unidade</span>
@@ -292,12 +299,21 @@
                     <span class="wms-f-l"><i class="s-logistica"></i>Pedidos <span class="text-ink-faint normal-case tracking-normal">separados por vírgula</span></span>
                     <input name="pedidos" class="edit-input" value="{{$t.L.Pedidos}}" placeholder="51001, 51002" autocomplete="off">
                 </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Peso Pedido <span class="text-ink-faint normal-case tracking-normal">kg</span></span>
+                    <input name="peso_pedido" class="edit-input" value="{{exibir "volume_previsto" $t.L.PesoPedido}}" inputmode="decimal" autocomplete="off">
+                </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Peso Máximo <span class="text-ink-faint normal-case tracking-normal">kg</span></span>
+                    <input name="peso_maximo" class="edit-input" value="{{exibir "peso_maximo" $t.L.PesoMaximo}}" inputmode="decimal" autocomplete="off">
+                </label>
             </div>
         </form>
         <div class="panel-actions">
             {{if $t.Seq}}
             <form class="mr-auto" hx-post="/wms/cargas/{{$c.ID}}/locais/{{$t.Seq}}/remover" hx-swap="none" hx-sync="this:drop" data-wms-confirm="Remover o local {{$t.Seq}} ({{$t.L.Unidade}}) da carga {{$c.ID}}?">
                 <input type="hidden" name="orig_unidade" value="{{$t.L.Unidade}}"><input type="hidden" name="orig_romaneio" value="{{$t.L.Romaneio}}"><input type="hidden" name="orig_pedidos" value="{{$t.L.Pedidos}}">
+                <input type="hidden" name="orig_peso_pedido" value="{{$t.L.PesoPedido}}"><input type="hidden" name="orig_peso_maximo" value="{{$t.L.PesoMaximo}}">
                 <button type="submit" class="btn btn-sm">{{icon "lixeira"}}Remover local</button>
             </form>
             {{end}}

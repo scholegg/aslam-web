@@ -56,6 +56,8 @@ type Detalhe struct {
 	PodeLocais  bool    // inclui e altera locais de carregamento (quem edita o Romaneio)
 	MaxLocais   int     // wms.MaxLocais
 	Fim         string  // unidade onde o carregamento termina (com locais complementares)
+	// Pesos da carga toda (a unidade inicial e os locais), com locais.
+	TotalPedido, TotalMaximo string
 }
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
@@ -166,6 +168,7 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 	d.Obs = montarObs(c, d.Locais, obs[c.ID], nil, rg)
 	if len(d.Locais) > 0 {
 		d.Fim = wms.UnidadeFinal(c, d.Locais)
+		d.TotalPedido, d.TotalMaximo = pesoTotal(c, d.Locais, wms.CampoPesoPedido), pesoTotal(c, d.Locais, wms.CampoPesoMaximo)
 	}
 	d.Log, err = m.svc.B.Log(ctx, banco.FiltroLog{CargaID: id, Limite: 60})
 	return d, err
@@ -383,6 +386,7 @@ func (m *Modulo) novaSalvar(q *req) {
 	// Locais de carregamento da Nova carga (o bloco em branco é ignorado).
 	f := q.r.PostForm
 	us, rs, ps, os := f["local_unidade"], f["local_romaneio"], f["local_pedidos"], f["local_obs"]
+	pps, pms := f["local_peso_pedido"], f["local_peso_maximo"]
 	var locais []wms.Local
 	for i := range us {
 		l := wms.Local{Unidade: strings.TrimSpace(us[i])}
@@ -395,7 +399,13 @@ func (m *Modulo) novaSalvar(q *req) {
 		if i < len(os) {
 			l.Obs = os[i]
 		}
-		if l.Unidade == "" && strings.TrimSpace(l.Romaneio) == "" && strings.TrimSpace(l.Pedidos) == "" && strings.TrimSpace(l.Obs) == "" {
+		if i < len(pps) {
+			l.PesoPedido = pps[i]
+		}
+		if i < len(pms) {
+			l.PesoMaximo = pms[i]
+		}
+		if l.Unidade == "" && strings.TrimSpace(l.Romaneio+l.Pedidos+l.Obs+l.PesoPedido+l.PesoMaximo) == "" {
 			continue
 		}
 		locais = append(locais, l)
@@ -579,7 +589,8 @@ func (m *Modulo) localForm(q *req) {
 
 func localDoForm(q *req, prefixo string) wms.Local {
 	f := q.r.PostForm
-	return wms.Local{Unidade: f.Get(prefixo + "unidade"), Romaneio: f.Get(prefixo + "romaneio"), Pedidos: f.Get(prefixo + "pedidos")}
+	return wms.Local{Unidade: f.Get(prefixo + "unidade"), Romaneio: f.Get(prefixo + "romaneio"), Pedidos: f.Get(prefixo + "pedidos"),
+		PesoPedido: f.Get(prefixo + "peso_pedido"), PesoMaximo: f.Get(prefixo + "peso_maximo")}
 }
 
 // localSalvar inclui (seq 0) ou altera um local de carregamento complementar.

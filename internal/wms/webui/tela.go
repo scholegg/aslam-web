@@ -104,6 +104,23 @@ type Linha struct {
 	Parte   *wms.Local
 	Fim     string
 	NLocais int
+	// Pesos da carga toda (a unidade inicial e os locais), para a carga
+	// com locais: "48.500,5"; vazio sem nenhum peso.
+	TotalPedido, TotalMaximo string
+}
+
+// pesoTotal: o peso da carga toda, no formato da tela; vazio quando
+// nenhum local tem esse peso (o total seria o da unidade inicial).
+func pesoTotal(c *wms.Carga, ls []wms.Local, chave string) string {
+	algum := false
+	for _, l := range ls {
+		algum = algum || (chave == wms.CampoPesoMaximo && l.PesoMaximo != "") || (chave == wms.CampoPesoPedido && l.PesoPedido != "")
+	}
+	if !algum {
+		return ""
+	}
+	cp, _ := wms.CampoPorChave(chave)
+	return wms.Exibir(cp, wms.PesoTotal(c, ls, chave))
 }
 
 // colunasLinha: campos que a tabela mostra e edita na própria linha
@@ -267,6 +284,7 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCa
 		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porCarga, rg.Perfil), NLocais: len(ls)}
 	if len(ls) > 0 {
 		l.Fim = wms.UnidadeFinal(c, ls)
+		l.TotalPedido, l.TotalMaximo = pesoTotal(c, ls, wms.CampoPesoPedido), pesoTotal(c, ls, wms.CampoPesoMaximo)
 	}
 	if unidade != "*" && unidade != "" && !strings.EqualFold(c.V["unidade"], unidade) {
 		for i := range ls {

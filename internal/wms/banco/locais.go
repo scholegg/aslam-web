@@ -19,7 +19,7 @@ func lerLocais(rows *sql.Rows, err error) (map[int64][]wms.Local, error) {
 	for rows.Next() {
 		var id int64
 		var l wms.Local
-		if err := rows.Scan(&id, &l.Seq, &l.Unidade, &l.Romaneio, &l.Pedidos); err != nil {
+		if err := rows.Scan(&id, &l.Seq, &l.Unidade, &l.Romaneio, &l.Pedidos, &l.PesoPedido, &l.PesoMaximo); err != nil {
 			return nil, err
 		}
 		out[id] = append(out[id], l)
@@ -27,7 +27,7 @@ func lerLocais(rows *sql.Rows, err error) (map[int64][]wms.Local, error) {
 	return out, rows.Err()
 }
 
-const selectLocais = "SELECT carga_id, seq, unidade, romaneio, pedidos FROM locais"
+const selectLocais = "SELECT carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo FROM locais"
 
 // LocaisDe: os locais complementares de cada carga, em ordem.
 func (b *Banco) LocaisDe(ctx context.Context, ids []int64) (map[int64][]wms.Local, error) {
@@ -71,8 +71,8 @@ func (tx *Tx) GravarLocais(c *wms.Carga, ls []wms.Local) error {
 		return err
 	}
 	for i, l := range ls {
-		if _, err := tx.ExecContext(tx.ctx, "INSERT INTO locais (carga_id, seq, unidade, romaneio, pedidos) VALUES (?, ?, ?, ?, ?)",
-			c.ID, i+2, l.Unidade, l.Romaneio, l.Pedidos); err != nil {
+		if _, err := tx.ExecContext(tx.ctx, "INSERT INTO locais (carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			c.ID, i+2, l.Unidade, l.Romaneio, l.Pedidos, l.PesoPedido, l.PesoMaximo); err != nil {
 			return err
 		}
 	}

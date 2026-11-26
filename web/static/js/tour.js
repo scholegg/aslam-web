@@ -182,7 +182,7 @@
             { alvo: '.wms-table tbody .wms-cli', titulo: 'Cliente',
                 texto: 'O(s) cliente(s) digitado(s) na Nova carga, ao lado do MI/ME (mercado interno ou externo). Clique para abrir a carga, com as notas, os locais de carregamento e o histórico de alterações.' },
             { alvo: '.wms-table tbody .wms-local-tag', titulo: 'Locais de carregamento',
-                texto: 'A carga que complementa o carregamento em outra unidade (até 2 locais além do inicial, cada um com romaneio e pedidos) mostra onde termina. No filtro de cada unidade, a linha traz a parte dela. Os locais são incluídos na Nova carga, por quem edita o Romaneio; no painel da carga, são alterados ou removidos.' },
+                texto: 'A carga que complementa o carregamento em outra unidade (até 2 locais além do inicial, cada um com romaneio, pedidos, peso pedido e peso máximo) mostra onde termina; nas colunas de peso, o total da carga fica embaixo do peso da unidade inicial. No filtro de cada unidade, a linha traz a parte dela. Os locais são incluídos na Nova carga, por quem edita o Romaneio; no painel da carga, são alterados ou removidos.' },
             { alvo: '.wms-table tbody [data-obs-tip]', titulo: 'Observações',
                 texto: 'As observações de cada filial da carga (a unidade inicial e cada local de carregamento). Na linha fica a mais recente; passe o mouse (ou chegue pelo Tab) no ⓘ para ver todas, com quem escreveu e quando. Escreva a nova no campo e grave com [Enter]: cada uma fica guardada, nada é apagado nem trocado. No filtro da unidade de um local, a linha mostra e grava as daquela filial; no painel da carga, cada filial tem as suas.' },
             { alvo: '.wms-table tbody .wms-transp', titulo: 'Transporte',
