@@ -29,8 +29,10 @@ swap_size_mb = 512
   ASLAM_SESSION_HOURS = "12"
   ASLAM_UPLOAD_MB = "50"
   # Teto flexível do Go: perto dele o coletor de lixo trabalha mais, em vez
-  # de deixar a memória passar de 1 GB da máquina (PDF ou planilha pesados).
-  GOMEMLIMIT = "800MiB"
+  # de deixar a memória passar dos 768 MB da máquina (PDF ou planilha
+  # pesados); sobra espaço para o Litestream e o sistema. O swap (512 MB)
+  # segura um pico maior.
+  GOMEMLIMIT = "560MiB"
 
 [http_service]
   internal_port = 8080
@@ -65,6 +67,10 @@ swap_size_mb = 512
   initial_size = "1gb"
   snapshot_retention = 14
 
+# 26/11/2026: de shared-cpu-2x/1 GB para shared-cpu-1x/768 MB (custo). Em
+# uso normal o Aslam fica perto de 110 MB e a CPU parada; o pico medido foi
+# de 372 MB. Se a memória apertar (importação grande de DANFEs), volte para
+# 1gb antes de mexer no GOMEMLIMIT.
 [[vm]]
-  size = "shared-cpu-2x"
-  memory = "1gb"
+  size = "shared-cpu-1x"
+  memory = "768mb"

@@ -151,9 +151,17 @@ quando o DNS propagar.
 
 ## Custos
 
-- **Máquina:** `shared-cpu-2x` com 1 GB, sempre ligada (`min_machines_running = 1`).
+- **Máquina:** `shared-cpu-1x` com 768 MB (desde 26/11/2026; antes,
+  `shared-cpu-2x` com 1 GB), sempre ligada (`min_machines_running = 1`).
   Parada, ela solta os recursos reservados no servidor do Fly, e religar
-  depende de haver capacidade livre ali.
+  depende de haver capacidade livre ali. Em uso normal o Aslam fica perto de
+  110 MB, com a CPU parada; o pico medido com 1 GB foi de 372 MB. O
+  `GOMEMLIMIT` (560 MiB) e o swap de 512 MB seguram picos de PDF e planilha;
+  se a memória apertar, volte o `memory` do `[[vm]]` para `1gb` (e o
+  `GOMEMLIMIT` para `800MiB`). Na região `gru` o preço de CPU e memória é
+  1,615× o da tabela do Fly; uma reserva anual (Billing → Reservations, blocos
+  de US$ 36/ano = US$ 5/mês de uso em máquinas compartilhadas de `gru`) dá
+  40% de desconto.
 - **Volume:** 1 GB.
 - **Tigris:** os primeiros 5 GB são gratuitos.
 
