@@ -150,7 +150,29 @@
     [data-locais-lista]:empty { display: none; }
     .wms-nova-local { display: grid; grid-template-columns: 58px minmax(150px, 1fr) minmax(110px, .8fr) minmax(150px, 1.2fr) 30px; gap: 6px; align-items: center; width: 100%; }
     .wms-nova-local-n { font-size: 11px; font-weight: 700; color: var(--s-logistica, #60A5FA); }
-    @media (max-width: 640px) { .wms-nova-local { grid-template-columns: 1fr 1fr; } .wms-nova-local-n { grid-column: 1 / -1; } }
+    .wms-nova-local-obs { grid-column: 2 / 5; }
+    @media (max-width: 640px) { .wms-nova-local { grid-template-columns: 1fr 1fr; } .wms-nova-local-n, .wms-nova-local-obs { grid-column: 1 / -1; } }
+    /* Observações por filial: a mais recente na linha, todas no balão (ⓘ) e no painel. */
+    .wms-c-obs { min-width: 250px; }
+    .wms-obs { display: flex; flex-direction: column; gap: 3px; }
+    .wms-obs-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; }
+    .wms-obs-btn { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+        color: var(--color-muted); border: 1px solid var(--color-line); }
+    .wms-obs-btn svg { width: 12px; height: 12px; }
+    .wms-obs-btn.tem { color: var(--s-logistica, #60A5FA); border-color: color-mix(in srgb, var(--s-logistica, #60A5FA) 55%, transparent); }
+    .wms-obs-btn:hover, .wms-obs-btn:focus-visible { color: #fff; background: color-mix(in srgb, var(--s-logistica, #60A5FA) 22%, transparent); }
+    .wms-obs-ult { font-size: 11.5px; color: var(--color-ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .wms-obs-ult.vazio { color: var(--color-muted); font-style: italic; }
+    .wms-obs-nova .wms-in { height: 22px; font-size: 11px; width: 250px; }
+    .wms-obs-grupo { margin-top: 6px; font-size: 9.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--s-logistica, #60A5FA); }
+    .wms-obs-item { padding: 4px 0; border-bottom: 1px dashed var(--color-line); }
+    .wms-obs-item:last-child { border-bottom: 0; }
+    .wms-obs-meta { font-size: 10px; color: var(--color-label); }
+    .wms-obs-txt { font-size: 12px; line-height: 1.45; color: var(--color-ink-soft); white-space: pre-wrap; word-break: break-word; }
+    .doc-tip .wms-obs-list { max-height: 300px; overflow-y: auto; }
+    .wms-obs-filial + .wms-obs-filial { margin-top: 8px; }
+    .wms-obs-form { display: flex; gap: 6px; margin-top: 6px; }
+    .wms-obs-form .edit-input { flex: 1; min-width: 0; }
     /* Botão Transporte da linha (abre a janela com os dados do transporte). */
     .wms-transp { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px;
         color: var(--s-patio, #FBBF24); border: 1px dashed color-mix(in srgb, var(--s-patio, #FBBF24) 60%, transparent); }

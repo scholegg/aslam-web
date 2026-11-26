@@ -1,6 +1,9 @@
 package wms
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Locais de carregamento (24/11/2026): a carga que começa numa unidade e
 // complementa o carregamento em mais uma ou duas. O 1º local é a própria
@@ -13,6 +16,10 @@ const MaxLocais = 2
 // CampoPedidos: os pedidos do 1º local (coluna AF). Quem edita o Romaneio
 // edita os Pedidos e os locais complementares (PermissaoDe).
 const CampoPedidos = "pedidos"
+
+// CampoObservacoes: as observações (AE), comentários por filial desde a
+// migração 010.
+const CampoObservacoes = "observacoes"
 
 // PermissaoDe: o campo cuja permissão vale na matriz (Pedidos: Romaneio).
 func PermissaoDe(chave string) string {
@@ -40,6 +47,9 @@ type Local struct {
 	Unidade  string
 	Romaneio string
 	Pedidos  string
+	// Obs: a 1ª observação do local, digitada na Nova carga; vira um
+	// comentário (Observacao), não fica na tabela locais.
+	Obs string
 }
 
 // UnidadeFinal: onde o carregamento termina (o último local); sem locais
@@ -59,4 +69,24 @@ func TextoBuscaLocais(ls []Local) string {
 		b.WriteString(" " + l.Unidade + " " + l.Romaneio + " " + l.Pedidos)
 	}
 	return NormalizarBusca(b.String())
+}
+
+// Observacao: um comentário de uma filial (unidade) da carga, gravado à
+// parte e nunca sobrescrito (migração 010).
+type Observacao struct {
+	ID      int64
+	CargaID int64
+	Unidade string
+	Texto   string
+	Login   string
+	Nome    string
+	Em      time.Time
+}
+
+// Autor: o nome de quem escreveu (o login, nas observações migradas).
+func (o Observacao) Autor() string {
+	if o.Nome != "" {
+		return o.Nome
+	}
+	return o.Login
 }

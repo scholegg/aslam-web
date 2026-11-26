@@ -150,6 +150,10 @@ func normalizarLocal(l wms.Local, vc wms.Contexto) (wms.Local, error) {
 	if out.Pedidos, err = wms.Normalizar(cpd, l.Pedidos, vc); err != nil {
 		return out, err
 	}
+	co, _ := wms.CampoPorChave(wms.CampoObservacoes)
+	if out.Obs, err = wms.Normalizar(co, l.Obs, vc); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 

@@ -116,6 +116,23 @@
                 </div>
             </div>
 
+            {{$o := $d.Obs}}
+            <div class="wms-bloco">
+                <div class="wms-bloco-t">Observações <span>por filial · cada uma fica gravada com quem e quando, mais nova primeiro</span></div>
+                {{range $o.Grupos}}
+                <div class="wms-obs-filial">
+                    <div class="wms-obs-grupo">{{.Rotulo}}</div>
+                    {{range .Itens}}<div class="wms-obs-item"><div class="wms-obs-meta">{{.Autor}} · {{.Em.Format "02/01/2006 15:04"}}</div><div class="wms-obs-txt">{{.Texto}}</div></div>
+                    {{else}}<div class="text-[11.5px] text-ink-faint">Sem observações.</div>{{end}}
+                    {{if .Pode}}<form class="wms-obs-form" hx-post="/wms/cargas/{{$c.ID}}/observacoes" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop">
+                        <input type="hidden" name="unidade" value="{{.Unidade}}">
+                        <input name="texto" class="edit-input" placeholder="nova observação de {{.Unidade}}" maxlength="500" required autocomplete="off" aria-label="Nova observação de {{.Unidade}}">
+                        <button type="submit" class="btn btn-sm">{{icon "mais"}}Gravar</button>
+                    </form>{{end}}
+                </div>
+                {{end}}
+            </div>
+
             {{$n := $d.Notas}}
             <div class="wms-bloco">
                 <div class="wms-bloco-t">Notas fiscais da carga <span>X e Y · as notas do Faturamento (DANFEs) e o CTe do frete de cada uma (DACTE)</span></div>
@@ -197,6 +214,7 @@
                     <input name="local_romaneio" class="edit-input" placeholder="romaneio" aria-label="Romaneio do local" autocomplete="off">
                     <input name="local_pedidos" class="edit-input" placeholder="pedidos: 51001, 51002" aria-label="Pedidos do local" autocomplete="off">
                     <button type="button" class="icon-btn sm" data-local-remover title="Tirar este local" aria-label="Tirar este local">{{icon "x"}}</button>
+                    <input name="local_obs" class="edit-input wms-nova-local-obs" placeholder="observações deste local" maxlength="500" aria-label="Observações do local" autocomplete="off">
                 </div>
             </template>
             <div data-locais-lista></div>

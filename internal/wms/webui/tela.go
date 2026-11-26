@@ -96,6 +96,7 @@ type Linha struct {
 	ChegadaMs  int64                // no pátio: chegada em ms (a tela conta a permanência sozinha)
 	Fora       bool                 // atualizada pelo tempo real, mas fora dos filtros da tela
 	Notas      NotasCarga           // X e Y: notas do Faturamento e o CTe delas
+	Obs        ObsTela              // observações por filial (balão e a nova)
 	Transporte bool                 // pode alterar algum dado do transporte (botão Transporte)
 	// Locais de carregamento: Parte é o local complementar da unidade do
 	// filtro (cada unidade vê a sua parte: o romaneio e os pedidos dela);
@@ -108,7 +109,7 @@ type Linha struct {
 // colunasLinha: campos que a tabela mostra e edita na própria linha
 // (além dos 12 horários).
 var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio", "pedidos",
-	"container", "transportador", "volume_previsto", "peso_maximo", "observacoes", "data_entrega", "numero_ae", "cliente", "mercado",
+	"container", "transportador", "volume_previsto", "peso_maximo", "data_entrega", "numero_ae", "cliente", "mercado",
 	"contato_motorista"}
 
 // Tela: o painel do WMS.
@@ -242,8 +243,12 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	}
 	pagina := filtradas[ini:fim]
 	porCarga := m.notasDasCargas(ctx, pagina)
+	obs, err := m.svc.B.ObservacoesDe(ctx, idsDe(pagina))
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range pagina {
-		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porCarga, locais[c.ID], e.Unidade))
+		t.Linhas = append(t.Linhas, montarLinha(c, rg, ativos, porCarga, locais[c.ID], obs[c.ID], e.Unidade))
 	}
 	if t.Total == 0 {
 		switch {
@@ -256,7 +261,8 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 	return t, nil
 }
 
-func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCarga map[int64][]store.DescargaNF, ls []wms.Local, unidade string) Linha {
+func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCarga map[int64][]store.DescargaNF, ls []wms.Local,
+	obs []wms.Observacao, unidade string) Linha {
 	l := Linha{C: c, St: c.Status(), Est: c.Avaliar(rg.Cfg.Metas, rg.Agora), Alterado: c.AlteradoPor, Retro: rg.Retroativa(c),
 		Campos: map[string]CampoTela{}, Notas: montarNotas(c, porCarga, rg.Perfil), NLocais: len(ls)}
 	if len(ls) > 0 {
@@ -269,6 +275,7 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCa
 			}
 		}
 	}
+	l.Obs = montarObs(c, ls, obs, l.Parte, rg)
 	for _, k := range colunasLinha {
 		cp, _ := wms.CampoPorChave(k)
 		l.Campos[k] = campoTela(c, cp, rg, ativos)
@@ -372,7 +379,12 @@ func (m *Modulo) linha(q *req, c *wms.Carga) {
 			e.Unidade = u
 		}
 	}
-	l := montarLinha(c, rg, ativos, m.notasDasCargas(ctx, []*wms.Carga{c}), locais[c.ID], e.Unidade)
+	obs, err := m.svc.B.ObservacoesDe(ctx, []int64{c.ID})
+	if err != nil {
+		m.falha(q, err)
+		return
+	}
+	l := montarLinha(c, rg, ativos, m.notasDasCargas(ctx, []*wms.Carga{c}), locais[c.ID], obs[c.ID], e.Unidade)
 	// Atualização pelo tempo real: a linha fica no lugar, marcada, se deixou
 	// de atender aos filtros (sai na próxima recarga da lista).
 	if q.r.URL.Query().Has("u") {

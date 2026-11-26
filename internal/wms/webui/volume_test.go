@@ -88,7 +88,8 @@ func TestVolumeEObservacoesNaLinha(t *testing.T) {
 		t.Errorf("portaria no peso máximo: %d", rec.Code)
 	}
 	i, j := strings.Index(b, "<th>Transportador</th>"), strings.Index(b, "Peso pedido (kg)")
-	if i < 0 || j < i || !strings.Contains(b, "<th>Observações</th>") || !strings.Contains(b, `value="24.500,5"`) || !strings.Contains(b, `value="Descarga às 8h"`) {
+	if i < 0 || j < i || !strings.Contains(b, ">Observações</th>") || !strings.Contains(b, `value="24.500,5"`) ||
+		!strings.Contains(b, `<span class="wms-obs-ult">Descarga às 8h</span>`) {
 		t.Error("colunas na linha (depois do Transportador) com os valores")
 	}
 	// Logística corrige na linha; Portaria não.
@@ -96,12 +97,17 @@ func TestVolumeEObservacoesNaLinha(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `value="25.000"`) {
 		t.Errorf("logística no volume: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	rec = port.post("/wms/cargas/1/campo", url.Values{"campo": {"observacoes"}, "valor": {"x"}, "orig": {"Descarga às 8h"}, "origem": {"linha"}})
-	if c, _ := wb.Carga(ctx, 1); c.V["observacoes"] != "Descarga às 8h" {
-		t.Errorf("portaria gravou observações: %d %q", rec.Code, c.V["observacoes"])
+	// Observações (desde 26/11/2026, comentários por filial): a Portaria não
+	// grava, e ninguém sobrescreve pelo campo.
+	rec = port.post("/wms/cargas/1/observacoes", url.Values{"texto": {"x"}, "origem": {"linha"}})
+	if obs, _ := wb.ObservacoesDe(ctx, []int64{1}); rec.Code != http.StatusUnprocessableEntity || len(obs[1]) != 1 {
+		t.Errorf("portaria gravou observação: %d %d", rec.Code, len(obs[1]))
 	}
-	if b := port.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, `name="campo" value="observacoes"`) {
-		t.Error("portaria com campo de observações aberto")
+	if rec := logi.post("/wms/cargas/1/campo", url.Values{"campo": {"observacoes"}, "valor": {"x"}, "orig": {""}}); rec.Code == 200 {
+		t.Error("observação sobrescrita pelo campo")
+	}
+	if b := port.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, `name="texto"`) {
+		t.Error("portaria com o campo de nova observação")
 	}
 	// Matriz de permissões: as colunas AD e AE aparecem para o administrador.
 	if b := adm.do("GET", "/wms/admin/permissoes", nil, "", false).Body.String(); !strings.Contains(b, ">AD<") || !strings.Contains(b, ">AE<") {

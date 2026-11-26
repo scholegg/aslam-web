@@ -81,7 +81,7 @@
         <table class="ptable wms-table">
             <thead><tr>
                 <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th class="wms-c-mer" title="Mercado interno (MI) ou externo (ME)">MI/ME</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei" title="Placa Cavalo, Placa Carreta e Container">Veículo e container</th>
-                <th>Motorista</th><th title="Contato do motorista ou do gestor imediato">Contato motorista</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th>Observações</th>
+                <th>Motorista</th><th title="Contato do motorista ou do gestor imediato">Contato motorista</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th class="wms-c-obs" title="Por filial: a mais recente na linha; o ⓘ mostra todas">Observações</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
                 <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
@@ -140,6 +140,32 @@
 </span>{{end}}
 {{end}}
 
+{{/* Observações por filial: a mais recente e o balão (ⓘ) com todas; a nova
+     grava com Enter (cada uma fica com quem e quando, nada é sobrescrito). */}}
+{{define "wms_obs_cel"}}{{$o := .o}}{{$id := .id}}
+<div class="wms-obs">
+    <div class="wms-obs-l1">
+        <button type="button" class="wms-obs-btn{{if $o.Total}} tem{{end}}" data-obs-tip data-abrir="{{$id}}" aria-label="Observações da carga {{$id}}{{with $o.Total}}: {{.}}{{end}}">{{icon "info"}}{{with $o.Total}}<b>{{.}}</b>{{end}}</button>
+        {{with $o.Ultima}}<span class="wms-obs-ult">{{.Texto}}</span>{{else}}<span class="wms-obs-ult vazio">sem observações</span>{{end}}
+    </div>
+    {{if $o.Pode}}<form class="wms-cel wms-obs-nova" hx-post="/wms/cargas/{{$id}}/observacoes" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop">
+        <input type="hidden" name="unidade" value="{{$o.Unidade}}"><input type="hidden" name="origem" value="linha">
+        <input name="texto" class="wms-in wms-in-obs" placeholder="nova observação · Enter grava" maxlength="500" autocomplete="off" aria-label="Nova observação de {{$o.Unidade}}" title="Nova observação de {{$o.Unidade}}">
+    </form>{{end}}
+</div>
+<template class="wms-obs-tpl">
+    <div class="doc-tip-head"><span class="doc-tip-doc">Observações · carga {{$id}}</span><span class="doc-tip-week">{{if $o.Total}}{{$o.Total}} · mais nova primeiro{{else}}nenhuma{{end}}</span></div>
+    <div class="wms-obs-list">
+    {{range $o.Grupos}}{{if or .Itens (gt (len $o.Grupos) 1)}}
+    {{if gt (len $o.Grupos) 1}}<div class="wms-obs-grupo">{{.Rotulo}}</div>{{end}}
+    {{range .Itens}}<div class="wms-obs-item"><div class="wms-obs-meta">{{.Autor}} · {{.Em.Format "02/01 15:04"}}</div><div class="wms-obs-txt">{{.Texto}}</div></div>
+    {{else}}<div class="doc-tip-empty">Sem observações.</div>{{end}}
+    {{end}}{{end}}
+    {{if and (not $o.Total) (eq (len $o.Grupos) 1)}}<div class="doc-tip-empty">Sem observações nesta carga.</div>{{end}}
+    </div>
+</template>
+{{end}}
+
 {{/* Uma linha da tabela (também é a resposta de cada gravação feita nela). */}}
 {{define "wms_linha"}}{{$l := .Data}}{{$c := $l.C}}{{$id := $c.ID}}
 <tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
@@ -177,7 +203,7 @@
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "volume_previsto") "cls" "wms-in-vol" "ph" "kg")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "peso_maximo") "cls" "wms-in-vol" "ph" "kg")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "observacoes") "cls" "wms-in-obs")}}</td>
+    <td class="wms-c-obs">{{template "wms_obs_cel" (dict "id" $id "o" $l.Obs)}}</td>
     {{range $l.Horas}}
     <td class="wms-hc s-{{.Secao}}">
         {{if .Hora}}

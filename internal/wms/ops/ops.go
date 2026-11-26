@@ -215,6 +215,9 @@ func (s *Servico) Alterar(ctx context.Context, q Quem, id int64, chave, bruto, o
 	if !ok || !cp.Editavel() {
 		return nil, wms.Errof("Campo inválido.")
 	}
+	if chave == wms.CampoObservacoes {
+		return nil, wms.Errof("As observações não se alteram: escreva uma nova (cada uma fica gravada com quem e quando).")
+	}
 	var out *wms.Carga
 	err := s.escrever(ctx, q, func(tx *banco.Tx) error {
 		r, err := regrasTx(tx, q.Perfil)
@@ -484,6 +487,12 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 		for _, l := range ls {
 			if err := tx.Registrar(banco.LinhaLog{CargaID: id, Campo: fmt.Sprintf("Local %d de carregamento", l.Seq), Anterior: "—",
 				Novo: l.Texto(), Resultado: banco.ResAutorizado}); err != nil {
+				return err
+			}
+			if l.Obs == "" {
+				continue
+			}
+			if _, err := tx.IncluirObservacao(id, l.Unidade, l.Obs); err != nil {
 				return err
 			}
 		}

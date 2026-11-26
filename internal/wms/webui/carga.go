@@ -52,9 +52,10 @@ type Detalhe struct {
 	Notas       NotasCarga // notas do Faturamento da carga e o CTe delas (X e Y)
 	Transporte  bool       // pode alterar algum dado do transporte (botão Transporte)
 	Locais      []wms.Local
-	PodeLocais  bool   // inclui e altera locais de carregamento (quem edita o Romaneio)
-	MaxLocais   int    // wms.MaxLocais
-	Fim         string // unidade onde o carregamento termina (com locais complementares)
+	Obs         ObsTela // observações de cada filial, com a nova por filial
+	PodeLocais  bool    // inclui e altera locais de carregamento (quem edita o Romaneio)
+	MaxLocais   int     // wms.MaxLocais
+	Fim         string  // unidade onde o carregamento termina (com locais complementares)
 }
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
@@ -80,7 +81,7 @@ var secoesDetalhe = []struct {
 	chaves []string
 }{
 	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "cliente", "mercado",
-		"container", "transportador", "volume_previsto", "peso_maximo", "observacoes"}},
+		"container", "transportador", "volume_previsto", "peso_maximo"}}, // Observações: bloco próprio, por filial
 	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista", "contato_motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas do Faturamento, no bloco próprio
 }
@@ -158,6 +159,11 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 	}
 	d.Locais, d.MaxLocais = locais[c.ID], wms.MaxLocais
 	d.PodeLocais = rg.PodeLocais(c).Pode
+	obs, err := m.svc.B.ObservacoesDe(ctx, []int64{c.ID})
+	if err != nil {
+		return nil, err
+	}
+	d.Obs = montarObs(c, d.Locais, obs[c.ID], nil, rg)
 	if len(d.Locais) > 0 {
 		d.Fim = wms.UnidadeFinal(c, d.Locais)
 	}
@@ -333,6 +339,8 @@ func (m *Modulo) novaForm(q *req) {
 			ct.Editar = n.Unidade
 		case "data_carregamento":
 			ct.Editar = n.Hoje
+		case wms.CampoObservacoes:
+			ct.Rotulo = "Observações da unidade inicial" // cada local tem as suas
 		}
 		n.Campos = append(n.Campos, ct)
 	}
@@ -374,7 +382,7 @@ func (m *Modulo) novaSalvar(q *req) {
 	}
 	// Locais de carregamento da Nova carga (o bloco em branco é ignorado).
 	f := q.r.PostForm
-	us, rs, ps := f["local_unidade"], f["local_romaneio"], f["local_pedidos"]
+	us, rs, ps, os := f["local_unidade"], f["local_romaneio"], f["local_pedidos"], f["local_obs"]
 	var locais []wms.Local
 	for i := range us {
 		l := wms.Local{Unidade: strings.TrimSpace(us[i])}
@@ -384,7 +392,10 @@ func (m *Modulo) novaSalvar(q *req) {
 		if i < len(ps) {
 			l.Pedidos = ps[i]
 		}
-		if l.Unidade == "" && strings.TrimSpace(l.Romaneio) == "" && strings.TrimSpace(l.Pedidos) == "" {
+		if i < len(os) {
+			l.Obs = os[i]
+		}
+		if l.Unidade == "" && strings.TrimSpace(l.Romaneio) == "" && strings.TrimSpace(l.Pedidos) == "" && strings.TrimSpace(l.Obs) == "" {
 			continue
 		}
 		locais = append(locais, l)

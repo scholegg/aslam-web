@@ -167,6 +167,10 @@ func (tx *Tx) Carga(id int64) (*wms.Carga, error) {
 
 // InserirCarga grava uma carga nova e devolve o ID.
 func (tx *Tx) InserirCarga(c *wms.Carga) (int64, error) {
+	// As Observações viram o 1º comentário da unidade inicial (migração
+	// 010): a coluna AE da carga fica vazia.
+	obs := strings.TrimSpace(c.V["observacoes"])
+	c.V["observacoes"] = ""
 	cols := append([]string{"versao", "criado_por", "criado_em", "alterado_por", "alterado_em"}, colunas...)
 	agora := fmtHora(tx.agora)
 	args := []any{1, tx.autor.Login, agora, tx.autor.Login, agora}
@@ -186,6 +190,11 @@ func (tx *Tx) InserirCarga(c *wms.Carga) (int64, error) {
 	c.CriadoPor, c.AlteradoPor = tx.autor.Login, tx.autor.Login
 	c.CriadoEm, c.AlteradoEm = tx.agora, tx.agora
 	tx.marcar("cargas", id)
+	if obs != "" {
+		if _, err := tx.IncluirObservacao(id, c.V["unidade"], obs); err != nil {
+			return 0, err
+		}
+	}
 	return id, nil
 }
 

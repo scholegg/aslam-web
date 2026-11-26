@@ -430,6 +430,72 @@
         form.addEventListener('htmx:afterRequest', () => { inp.value = ''; });
     }
 
+    // ── Balão das observações (ⓘ da coluna Observações) ──
+    // Como o ⓘ do painel principal: abre com o ponteiro sobre o botão, ou com
+    // o foco que chegou a ele pelo Tab; some quando o ponteiro ou o foco saem.
+    // O clique abre a carga (o balão fecha e só volta depois que o ponteiro sai).
+    function initObsTip() {
+        const tip = document.createElement('div');
+        tip.className = 'doc-tip doc-tip-info wms-obs-tip';
+        tip.setAttribute('role', 'tooltip');
+        tip.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(tip);
+        const botao = t => (t && t.closest) ? t.closest('#wmsCorpo [data-obs-tip]') : null;
+        let anc = null, porFoco = false, tab = false, bloq = null;
+        function mostrar(b, foco) {
+            if (b === bloq) return;
+            porFoco = !!foco;
+            if (anc === b) return;
+            const tpl = $('template.wms-obs-tpl', b.closest('td'));
+            if (!tpl) return;
+            anc = b;
+            tip.innerHTML = '';
+            tip.appendChild(tpl.content.cloneNode(true));
+            tip.setAttribute('aria-hidden', 'false');
+            const M = 10;
+            tip.style.visibility = 'hidden';
+            tip.classList.add('show');
+            const r = b.getBoundingClientRect(), s = tip.getBoundingClientRect();
+            let top = r.bottom + 8, left = r.left + r.width / 2 - s.width / 2;
+            if (top + s.height > window.innerHeight - M) top = r.top - s.height - 8;
+            left = Math.max(M, Math.min(left, window.innerWidth - s.width - M));
+            tip.style.top = Math.max(M, top) + 'px';
+            tip.style.left = left + 'px';
+            tip.style.visibility = '';
+        }
+        function esconder() {
+            anc = null;
+            porFoco = false;
+            tip.classList.remove('show');
+            tip.setAttribute('aria-hidden', 'true');
+        }
+        document.addEventListener('keydown', e => { tab = e.key === 'Tab'; }, true);
+        document.addEventListener('pointerdown', () => { tab = false; }, true);
+        document.addEventListener('mouseover', e => { const b = botao(e.target); if (b) mostrar(b, false); });
+        document.addEventListener('mouseout', e => {
+            const b = botao(e.target);
+            if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+            if (b === bloq) bloq = null;
+            esconder();
+        });
+        document.addEventListener('mousemove', e => {
+            if (bloq && !bloq.contains(e.target)) bloq = null;
+            if (anc && !porFoco && !(anc.isConnected && anc.contains(e.target))) esconder();
+        });
+        document.addEventListener('focusin', e => {
+            const b = botao(e.target);
+            if (b && tab) mostrar(b, true);
+            else if (porFoco) esconder();
+        });
+        document.addEventListener('focusout', e => { if (porFoco && e.target === anc) esconder(); });
+        document.addEventListener('click', e => { const b = botao(e.target); if (b) { esconder(); bloq = b; } }, true);
+        window.addEventListener('blur', esconder);
+        document.addEventListener('visibilitychange', esconder);
+        window.addEventListener('resize', esconder);
+        document.addEventListener('scroll', esconder, true);
+        document.addEventListener('htmx:beforeSwap', esconder);
+    }
+
     // ── CTe do frete (DACTE em PDF) ──
     // O botão da coluna Número CTe (ou do painel da carga) abre a escolha dos
     // PDFs, que vão para /wms/cte: o CTe entra nas notas do Faturamento que
@@ -461,7 +527,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        if (page === 'wms') { initTela(); initFaturamento(); initCte(); }
+        if (page === 'wms') { initTela(); initFaturamento(); initCte(); initObsTip(); }
         if (page.indexOf('wms_admin') === 0) {
             const box = document.querySelector('[data-sinal-admin]');
             if (box) iniciarSinal(Number(box.dataset.sinalAdmin) || 45);
