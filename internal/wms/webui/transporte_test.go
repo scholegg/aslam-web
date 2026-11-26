@@ -87,7 +87,7 @@ func TestJanelaTransporte(t *testing.T) {
 			t.Errorf("Nova carga sem o campo %s", k)
 		}
 	}
-	for _, k := range append(append([]string{}, camposTransporte...), "h_chegada") {
+	for _, k := range append(append([]string{}, camposTransporte...), "h_chegada", "numero_ae") {
 		if strings.Contains(b, `name="`+k+`"`) {
 			t.Errorf("Nova carga com o campo %s", k)
 		}
@@ -115,8 +115,12 @@ func TestJanelaTransporte(t *testing.T) {
 	b = port.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String()
 	if !strings.Contains(b, `name="placa_cavalo"`) || !strings.Contains(b, `name="motorista"`) || !strings.Contains(b, `name="contato_motorista"`) ||
 		strings.Contains(b, `name="container"`) ||
-		strings.Contains(b, `name="transportador"`) || strings.Contains(b, `name="numero_ae"`) || !strings.Contains(b, "Número AE") {
+		strings.Contains(b, `name="transportador"`) || !strings.Contains(b, "Container") {
 		t.Error("janela da Portaria: campos editáveis errados")
+	}
+	// O Número AE saiu da janela (26/11/2026), para todos os grupos.
+	if b := adm.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String(); strings.Contains(b, "numero_ae") || strings.Contains(b, "Número AE") {
+		t.Error("janela Transporte com o Número AE")
 	}
 	if b := fat.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String(); strings.Contains(b, "Gravar") || !strings.Contains(b, "não altera os dados do transporte") {
 		t.Error("janela do Faturamento com Gravar, ou sem o aviso")
@@ -199,19 +203,27 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Error("o Faturamento alterou o Contato Motorista")
 	}
 
-	// O administrador grava o Container e o Número AE.
+	// O administrador grava o Container; o Número AE, mesmo enviado, não
+	// entra pela janela.
 	f = url.Values{"container": {"TSTU1234567"}, "ed_container": {""}, "orig_container": {""},
 		"numero_ae": {"38026766"}, "ed_numero_ae": {""}, "orig_numero_ae": {""}}
-	if rec := adm.post("/wms/cargas/1/transporte", f); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), `Container, N\u00famero AE`) {
+	if rec := adm.post("/wms/cargas/1/transporte", f); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), `gravado: Container.`) {
 		t.Errorf("administrador: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	if c := carga(); c.V["container"] != "TSTU1234567" || c.V["numero_ae"] != "38026766" {
+	if c := carga(); c.V["container"] != "TSTU1234567" || c.V["numero_ae"] != "" {
 		t.Errorf("container e AE: %v", c.V)
+	}
+	// Na tabela, o Container fica na coluna Veículo, logo depois da Placa
+	// Carreta (e antes do botão Transporte); a coluna própria saiu.
+	b = adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String()
+	iCar, iCtr, iBtn := strings.Index(b, `value="placa_carreta"`), strings.Index(b, `value="container"`), strings.Index(b, `class="wms-transp"`)
+	if !(iCar > 0 && iCar < iCtr && iCtr < iBtn) || !strings.Contains(b, "Veículo e container</th>") || strings.Contains(b, "<th>Container</th>") {
+		t.Errorf("Container fora do lugar: carreta %d container %d botão %d", iCar, iCtr, iBtn)
 	}
 }
 
-// novaCargaComAE abre a carga pela Nova carga e informa o Número AE pela
-// janela Transporte (desde 24/11/2026 a AE não entra na Nova carga).
+// novaCargaComAE abre a carga pela Nova carga e informa o Número AE no
+// painel da carga (a AE não entra na Nova carga nem na janela Transporte).
 func novaCargaComAE(t *testing.T, c *cliente, v url.Values, ae string) {
 	t.Helper()
 	if v.Get("mercado") == "" {
@@ -224,8 +236,8 @@ func novaCargaComAE(t *testing.T, c *cliente, v url.Values, ae string) {
 	if rec.Code != 200 || json.Unmarshal([]byte(rec.Header().Get("HX-Trigger")), &tr) != nil || tr.Abrir == 0 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	f := url.Values{"numero_ae": {ae}, "ed_numero_ae": {""}, "orig_numero_ae": {""}}
-	if rec := c.post(fmt.Sprintf("/wms/cargas/%d/transporte", tr.Abrir), f); rec.Code != 200 {
-		t.Fatalf("Número AE pela janela Transporte: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	f := url.Values{"campo": {"numero_ae"}, "valor": {ae}, "orig": {""}}
+	if rec := c.post(fmt.Sprintf("/wms/cargas/%d/campo", tr.Abrir), f); rec.Code != 200 {
+		t.Fatalf("Número AE no painel da carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 }

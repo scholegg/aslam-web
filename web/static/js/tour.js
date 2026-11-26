@@ -184,7 +184,7 @@
             { alvo: '.wms-table tbody .wms-local-tag', titulo: 'Locais de carregamento',
                 texto: 'A carga que complementa o carregamento em outra unidade (até 2 locais além do inicial, cada um com romaneio e pedidos) mostra onde termina. No filtro de cada unidade, a linha traz a parte dela. Os locais são incluídos na Nova carga, por quem edita o Romaneio; no painel da carga, são alterados ou removidos.' },
             { alvo: '.wms-table tbody .wms-transp', titulo: 'Transporte',
-                texto: 'Abre a janela do transporte da carga: container, placas, motorista, contato do motorista (ou do gestor imediato, em texto livre), transportador e Número AE, gravados juntos. Também fica no painel da carga. Só aparece para quem altera algum desses dados.' },
+                texto: 'Abre a janela do transporte da carga: container, placas, motorista, contato do motorista (ou do gestor imediato, em texto livre) e transportador, gravados juntos. Na tabela, o Container fica na coluna Veículo, ao lado da Placa Carreta. Também fica no painel da carga. Só aparece para quem altera algum desses dados.' },
             { alvo: '.wms-table tbody .wms-reg', titulo: 'Registrar horário',
                 texto: 'Grava o horário agora. Só aparece para o grupo que aponta aquele horário, na ordem das etapas.' },
             { alvo: '.wms-table tbody [data-faturamento]', titulo: 'Faturamento com as notas fiscais',

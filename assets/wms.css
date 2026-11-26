@@ -93,7 +93,7 @@
     .wms-table tbody td { padding: 5px 6px; }
     .wms-c-data { width: 128px; }
     .wms-c-cli { min-width: 150px; }
-    .wms-c-vei { min-width: 190px; }
+    .wms-c-vei { min-width: 320px; }
     /* Cliente: o(s) cliente(s) digitado(s) na Nova carga, numa linha. */
     .wms-c-cli .wms-l1 { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
     .wms-c-mer { width: 88px; }
@@ -113,6 +113,8 @@
     .wms-in-g { width: 170px; }
     .wms-in-p { width: 96px; }
     .wms-in-mer { width: 84px; }
+    .wms-in-ctr { width: 124px; font-family: var(--font-mono); text-transform: uppercase; }
+    .wms-ro.wms-in-ctr { width: auto; color: #fff; }
     .wms-in-cont { width: 190px; }
     .wms-ro.wms-in-cont { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
     .wms-in-vol { width: 110px; text-align: right; }

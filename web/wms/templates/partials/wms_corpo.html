@@ -80,8 +80,8 @@
     <div class="tscroll">
         <table class="ptable wms-table">
             <thead><tr>
-                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th class="wms-c-mer" title="Mercado interno (MI) ou externo (ME)">MI/ME</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei">Veículo</th>
-                <th>Motorista</th><th title="Contato do motorista ou do gestor imediato">Contato motorista</th><th>Container</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th>Observações</th>
+                <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th class="wms-c-mer" title="Mercado interno (MI) ou externo (ME)">MI/ME</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei" title="Placa Cavalo, Placa Carreta e Container">Veículo e container</th>
+                <th>Motorista</th><th title="Contato do motorista ou do gestor imediato">Contato motorista</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th>Observações</th>
                 {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
                 <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
@@ -89,7 +89,7 @@
             <tbody hx-vals='{"u": "{{$t.E.Unidade}}"}'>
             {{range $t.Linhas}}{{template "wms_linha" (dict "Data" .)}}
             {{else}}
-            <tr><td colspan="26"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Mude a unidade ou limpe a busca.</div></div></td></tr>
+            <tr><td colspan="25"><div class="empty-state">{{$t.Vazio}}<div class="es-sub">Mude a unidade ou limpe a busca.</div></div></td></tr>
             {{end}}
             </tbody>
         </table>
@@ -167,13 +167,13 @@
         <div class="wms-vei">
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_cavalo") "cls" "wms-in-placa" "ph" "cavalo")}}
             {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "placa_carreta") "cls" "wms-in-placa" "ph" "carreta")}}
+            {{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-ctr" "ph" "container")}}
             {{if $l.Transporte}}<button type="button" class="wms-transp" hx-get="/wms/cargas/{{$id}}/transporte" hx-target="#modais" hx-swap="beforeend"
-                title="Transporte da carga {{$id}}: container, placas, motorista e contato, transportador e Número AE" aria-label="Transporte da carga {{$id}}">{{icon "caminhao"}}</button>{{end}}
+                title="Transporte da carga {{$id}}: placas, container, motorista e contato, transportador" aria-label="Transporte da carga {{$id}}">{{icon "caminhao"}}</button>{{end}}
         </div>
     </td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "motorista") "cls" "wms-in-mot" "ph" "motorista")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "contato_motorista") "cls" "wms-in-cont" "ph" "motorista ou gestor")}}</td>
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "container") "cls" "wms-in-m")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "transportador") "cls" "wms-in-g")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "volume_previsto") "cls" "wms-in-vol" "ph" "kg")}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "peso_maximo") "cls" "wms-in-vol" "ph" "kg")}}</td>

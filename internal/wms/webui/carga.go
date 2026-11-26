@@ -59,8 +59,12 @@ type Detalhe struct {
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
 // 24/11/2026: ficam na janela Transporte (botão no painel da carga e na
-// linha), além da edição na linha e no painel.
-var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "transportador", "numero_ae"}
+// linha), além da edição na linha e no painel. O Número AE saiu da janela
+// em 26/11/2026 (continua na linha e no painel da carga, fora da Nova carga).
+var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "transportador"}
+
+// foraDaNovaCarga: o transporte e o Número AE não entram na Nova carga.
+func foraDaNovaCarga(chave string) bool { return chave == "numero_ae" || ehTransporte(chave) }
 
 func ehTransporte(chave string) bool {
 	for _, k := range camposTransporte {
@@ -317,7 +321,7 @@ func (m *Modulo) novaForm(q *req) {
 		n.Unidade = rg.Cfg.UnidadePadrao
 	}
 	for _, cp := range wms.Gravaveis() {
-		if cp.EhHora() || ehTransporte(cp.Chave) {
+		if cp.EhHora() || foraDaNovaCarga(cp.Chave) {
 			continue
 		}
 		ct := campoTela(nil, cp, rg, ativos)
@@ -351,8 +355,8 @@ func (m *Modulo) novaSalvar(q *req) {
 	}
 	valores := map[string]string{}
 	for _, cp := range wms.Gravaveis() {
-		if ehTransporte(cp.Chave) {
-			continue // a Nova carga não traz os dados do transporte (janela Transporte)
+		if foraDaNovaCarga(cp.Chave) {
+			continue // a Nova carga não traz os dados do transporte (janela Transporte) nem a AE
 		}
 		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
 	}
@@ -409,7 +413,7 @@ type TransporteTela struct {
 }
 
 // transporteForm: a janela Transporte (Container, placas, Motorista e o contato,
-// Transportador e Número AE), com o que o grupo pode alterar.
+// Transportador), com o que o grupo pode alterar.
 func (m *Modulo) transporteForm(q *req) {
 	id, ok := idDe(q)
 	if !ok {
@@ -487,8 +491,6 @@ func (m *Modulo) transporteSalvar(q *req) {
 		m.falha(q, err)
 		return
 	}
-	// Número AE novo: a carga com a Saída pode ficar completa (notas com CTe).
-	c = m.concluirSeCompleta(q.r.Context(), q.quem().Autor(), c)
 	msg := "Nada mudou no transporte da carga " + strconv.FormatInt(id, 10) + "."
 	if len(mudaram) > 0 {
 		msg = "Transporte da carga " + strconv.FormatInt(id, 10) + " gravado: " + strings.Join(mudaram, ", ") + "."
