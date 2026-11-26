@@ -275,25 +275,13 @@ func (b *Banco) BackupRotativo(ctx context.Context, dir string, keep int) (strin
 
 // AgendarBackups: um backup por dia, na hora informada (horário local).
 func (b *Banco) AgendarBackups(ctx context.Context, dir string, keep, hora int, logf func(string, ...any)) {
-	go func() {
-		for {
-			agora := domain.Now()
-			prox := time.Date(agora.Year(), agora.Month(), agora.Day(), hora, 5, 0, 0, domain.Loc)
-			if !prox.After(agora) {
-				prox = prox.AddDate(0, 0, 1)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Until(prox)):
-			}
-			if p, err := b.BackupRotativo(ctx, dir, keep); err != nil {
-				logf("backup diário do WMS falhou: %v", err)
-			} else {
-				logf("backup diário do WMS gravado em %s", p)
-			}
+	domain.AgendarDiario(ctx, hora, 5, func() {
+		if p, err := b.BackupRotativo(ctx, dir, keep); err != nil {
+			logf("backup diário do WMS falhou: %v", err)
+		} else {
+			logf("backup diário do WMS gravado em %s", p)
 		}
-	}()
+	})
 }
 
 // Context da transação.

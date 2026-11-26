@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"aslam/internal/domain"
 )
@@ -60,28 +59,16 @@ func rotativo(ctx context.Context, dir, prefixo string, keep int, copiar func(co
 
 // ScheduleBackups faz um backup por dia na hora informada (horário local).
 func (s *Store) ScheduleBackups(ctx context.Context, dir string, keep, hour int, logf func(string, ...any)) {
-	go func() {
-		for {
-			now := domain.Now()
-			next := time.Date(now.Year(), now.Month(), now.Day(), hour, 0, 0, 0, domain.Loc)
-			if !next.After(now) {
-				next = next.AddDate(0, 0, 1)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Until(next)):
-			}
-			if p, err := s.BackupRotativo(ctx, dir, keep); err != nil {
-				logf("backup diário falhou: %v", err)
-			} else {
-				logf("backup diário gravado em %s", p)
-			}
-			if p, err := s.BackupFiscalRotativo(ctx, dir, keep); err != nil {
-				logf("backup diário do banco fiscal falhou: %v", err)
-			} else {
-				logf("backup diário do banco fiscal gravado em %s", p)
-			}
+	domain.AgendarDiario(ctx, hour, 0, func() {
+		if p, err := s.BackupRotativo(ctx, dir, keep); err != nil {
+			logf("backup diário falhou: %v", err)
+		} else {
+			logf("backup diário gravado em %s", p)
 		}
-	}()
+		if p, err := s.BackupFiscalRotativo(ctx, dir, keep); err != nil {
+			logf("backup diário do banco fiscal falhou: %v", err)
+		} else {
+			logf("backup diário do banco fiscal gravado em %s", p)
+		}
+	})
 }
