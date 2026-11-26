@@ -233,6 +233,10 @@ func TestNotasDoFaturamentoECTeImportado(t *testing.T) {
 		!strings.Contains(r.trig, "Nenhum CT-e foi lido") {
 		t.Errorf("PDF sem CT-e: %d %s", r.code, r.trig)
 	}
+	// PDF escaneado (imagem, sem texto): o aviso diz o porquê.
+	if r := fat.enviarCTes(id, map[string][]byte{"scan.pdf": pdfDeLinhas(nil)}); r.code == 200 || !strings.Contains(r.trig, "imagem escaneada") {
+		t.Errorf("PDF escaneado: %d %s", r.code, r.trig)
+	}
 	select {
 	case msg := <-ch:
 		t.Errorf("evento sem mudança: %s", msg)

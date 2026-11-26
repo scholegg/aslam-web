@@ -44,18 +44,19 @@ type ResultadoCTe struct {
 // Completa: todas as notas da carga têm CTe.
 func (r *ResultadoCTe) Completa() bool { return r.Notas > 0 && r.ComCTe == r.Notas }
 
-// citaNota: o CT-e cita a nota do Faturamento (a chave dela, ou o número da
-// mesma unidade emitente; na remessa, também a venda que ela entrega).
-func citaNota(d store.DescargaNF, nfes []string) bool {
-	for _, k := range nfes {
-		if d.Chave != "" && k == d.Chave {
+// citaNota: o CT-e cita a nota do Faturamento (a chave dela, ou o número
+// emitido pela mesma unidade; na remessa, também a venda que ela entrega).
+// Nota de emitente que não é unidade não vale pelo número.
+func citaNota(d store.DescargaNF, notas []danfe.NotaCitada) bool {
+	for _, n := range notas {
+		if d.Chave != "" && n.Chave == d.Chave {
 			return true
 		}
-		num, uni := danfe.NumeroDaChave(k), danfe.UnidadeDaChave(k)
-		if d.Unidade != "" && uni != "" && uni != d.Unidade {
+		uni := n.Unidade()
+		if uni == "" || (d.Unidade != "" && uni != d.Unidade) {
 			continue
 		}
-		if num == d.Numero || (d.NumeroVenda != "" && num == d.NumeroVenda) {
+		if n.Numero == d.Numero || (d.NumeroVenda != "" && n.Numero == d.NumeroVenda) {
 			return true
 		}
 	}
@@ -83,7 +84,7 @@ func ImportarCTesFrete(ctx context.Context, s *store.Store, actor store.Actor, c
 			g := CTeGravado{Numero: c.Numero, Arquivo: c.Arquivo}
 			for i := range ds {
 				d := &ds[i]
-				if !citaNota(*d, c.NFes) {
+				if !citaNota(*d, c.Notas) {
 					continue
 				}
 				g.Notas = append(g.Notas, d.Numero)

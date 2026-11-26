@@ -129,7 +129,7 @@ func (h *Host) ImportarCTesFrete(w http.ResponseWriter, r *http.Request, cargaID
 	}
 	var dactes []*danfe.Dacte
 	var ilegiveis, semCTe []string
-	n := 0
+	n, escaneados := 0, 0
 	for _, fh := range r.MultipartForm.File["arquivos"] {
 		if !strings.EqualFold(filepath.Ext(fh.Filename), ".pdf") {
 			continue
@@ -143,7 +143,12 @@ func (h *Host) ImportarCTesFrete(w http.ResponseWriter, r *http.Request, cargaID
 			var pages []string
 			if pages, err = s.pdf.Pages(r.Context(), data); err == nil {
 				lidos := danfe.LerDactes(nome, pages)
-				if len(lidos) == 0 {
+				switch {
+				case len(lidos) > 0:
+				case danfe.SemTexto(pages):
+					escaneados++
+					semCTe = append(semCTe, nome+" (PDF sem texto, imagem escaneada)")
+				default:
 					semCTe = append(semCTe, nome)
 				}
 				dactes = append(dactes, lidos...)
@@ -156,6 +161,9 @@ func (h *Host) ImportarCTesFrete(w http.ResponseWriter, r *http.Request, cargaID
 		return nil, &userMsg{"Escolha os CTes (DACTEs em PDF)."}
 	}
 	if len(dactes) == 0 {
+		if escaneados == n {
+			return nil, &userMsg{"Nenhum CT-e foi lido: o PDF é uma imagem escaneada, sem texto. Peça à transportadora o PDF original do DACTE."}
+		}
 		return nil, &userMsg{fmt.Sprintf("Nenhum CT-e foi lido nos %d PDF(s): confira se são os DACTEs do frete da carga.", n)}
 	}
 	res, err := ops.ImportarCTesFrete(r.Context(), s.st, actorOf(r), dactes, cargaID)
