@@ -60,7 +60,7 @@ type Detalhe struct {
 // camposTransporte: os dados do transporte, fora da Nova carga desde
 // 24/11/2026: ficam na janela Transporte (botão no painel da carga e na
 // linha), além da edição na linha e no painel.
-var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "transportador", "numero_ae"}
+var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "transportador", "numero_ae"}
 
 func ehTransporte(chave string) bool {
 	for _, k := range camposTransporte {
@@ -77,7 +77,7 @@ var secoesDetalhe = []struct {
 }{
 	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "cliente", "mercado",
 		"container", "transportador", "volume_previsto", "peso_maximo", "observacoes"}},
-	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista"}},
+	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista", "contato_motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas do Faturamento, no bloco próprio
 }
 
@@ -408,7 +408,7 @@ type TransporteTela struct {
 	Aviso      string // somente leitura (manutenção, edição retroativa)
 }
 
-// transporteForm: a janela Transporte (Container, placas, Motorista,
+// transporteForm: a janela Transporte (Container, placas, Motorista e o contato,
 // Transportador e Número AE), com o que o grupo pode alterar.
 func (m *Modulo) transporteForm(q *req) {
 	id, ok := idDe(q)

@@ -128,6 +128,9 @@ var Campos = []Campo{
 	// vir das linhas do painel pela AE.
 	{Chave: "cliente", Coluna: "AH", Rotulo: "Cliente", Tipo: TipoClientes, Secao: SecaoLogistica},
 	{Chave: "mercado", Coluna: "AI", Rotulo: "MI/ME", Tipo: TipoMercado, Secao: SecaoLogistica},
+	// Contato do motorista ou do gestor imediato dele, em texto livre, na
+	// janela Transporte e na linha, logo depois do Motorista (26/11/2026).
+	{Chave: "contato_motorista", Coluna: "AJ", Rotulo: "Contato Motorista", Tipo: TipoObservacao, Secao: SecaoPatio},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {

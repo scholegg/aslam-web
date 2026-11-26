@@ -108,7 +108,8 @@ type Linha struct {
 // colunasLinha: campos que a tabela mostra e edita na própria linha
 // (além dos 12 horários).
 var colunasLinha = []string{"data_carregamento", "placa_cavalo", "placa_carreta", "motorista", "unidade", "romaneio", "pedidos",
-	"container", "transportador", "volume_previsto", "peso_maximo", "observacoes", "data_entrega", "numero_ae", "cliente", "mercado"}
+	"container", "transportador", "volume_previsto", "peso_maximo", "observacoes", "data_entrega", "numero_ae", "cliente", "mercado",
+	"contato_motorista"}
 
 // Tela: o painel do WMS.
 type Tela struct {

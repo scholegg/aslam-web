@@ -156,7 +156,7 @@
                 <button type="submit" class="btn btn-sm">{{icon "lixeira"}}Excluir</button>
             </form>
             {{end}}
-            {{if $d.Transporte}}<button type="button" class="btn" hx-get="/wms/cargas/{{$c.ID}}/transporte" hx-target="#modais" hx-swap="beforeend" title="Container, placas, motorista, transportador e Número AE">{{icon "caminhao"}}Transporte</button>{{end}}
+            {{if $d.Transporte}}<button type="button" class="btn" hx-get="/wms/cargas/{{$c.ID}}/transporte" hx-target="#modais" hx-swap="beforeend" title="Container, placas, motorista e contato, transportador e Número AE">{{icon "caminhao"}}Transporte</button>{{end}}
             <button type="button" class="btn" data-close>Fechar</button>
         </div>
     </div>
@@ -217,7 +217,7 @@
 {{define "wms_transporte"}}{{$t := .Data}}{{$c := $t.C}}
 <div class="overlay" data-modal="wmsTransporte" data-lock role="dialog" aria-modal="true" aria-label="Transporte da carga {{$c.ID}}">
     <form class="panel wms-panel-n" hx-post="/wms/cargas/{{$c.ID}}/transporte" hx-swap="none" hx-sync="this:drop">
-        {{template "modal_head_wms" (dict "title" (print "Transporte · carga " $c.ID) "sub" "Container, placas, motorista, transportador e Número AE")}}
+        {{template "modal_head_wms" (dict "title" (print "Transporte · carga " $c.ID) "sub" "Container, placas, motorista e contato, transportador e Número AE")}}
         {{with $t.Aviso}}<div class="panel-warn">{{.}}</div>{{end}}
         <div class="panel-body wms-campos wms-nova">
             {{range $i, $f := $t.Campos}}

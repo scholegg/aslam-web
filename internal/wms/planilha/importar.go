@@ -46,6 +46,8 @@ var cabecalhos = func() map[string]string {
 	m["MERCADO"] = "mercado"
 	m["MI ME"] = "mercado"
 	m["MI/ME"] = "mercado"
+	m["CONTATO DO MOTORISTA"] = "contato_motorista"
+	m["CONTATO"] = "contato_motorista"
 	return m
 }()
 

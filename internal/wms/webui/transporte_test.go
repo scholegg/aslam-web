@@ -24,7 +24,7 @@ import (
 )
 
 // Nova carga sem os dados do transporte (desde 24/11/2026) e a janela
-// Transporte: Container, placas, Motorista, Transportador e Número AE, pelo
+// Transporte: Container, placas, Motorista e o contato, Transportador e Número AE, pelo
 // botão no painel da carga e na linha, gravados juntos (um campo recusado,
 // nenhum gravado), com as permissões de cada grupo.
 func TestJanelaTransporte(t *testing.T) {
@@ -113,7 +113,8 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Error("janela do administrador sem o Gravar")
 	}
 	b = port.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String()
-	if !strings.Contains(b, `name="placa_cavalo"`) || !strings.Contains(b, `name="motorista"`) || strings.Contains(b, `name="container"`) ||
+	if !strings.Contains(b, `name="placa_cavalo"`) || !strings.Contains(b, `name="motorista"`) || !strings.Contains(b, `name="contato_motorista"`) ||
+		strings.Contains(b, `name="container"`) ||
 		strings.Contains(b, `name="transportador"`) || strings.Contains(b, `name="numero_ae"`) || !strings.Contains(b, "Número AE") {
 		t.Error("janela da Portaria: campos editáveis errados")
 	}
@@ -181,6 +182,23 @@ func TestJanelaTransporte(t *testing.T) {
 	if rec := port.post("/wms/cargas/1/transporte", f); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Header().Get("HX-Trigger"), "alterado por") {
 		t.Errorf("janela desatualizada: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
+	// Contato Motorista (texto livre, do motorista ou do gestor): a Portaria
+	// grava pela janela e na linha; o Faturamento, não.
+	f = url.Values{"contato_motorista": {"Gestor Carlos  (66) 99999-1234"}, "ed_contato_motorista": {""}, "orig_contato_motorista": {""}}
+	if rec := port.post("/wms/cargas/1/transporte", f); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Contato Motorista") {
+		t.Errorf("contato pela Portaria: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if c := carga(); c.V["contato_motorista"] != "Gestor Carlos (66) 99999-1234" {
+		t.Errorf("contato gravado: %q", c.V["contato_motorista"])
+	}
+	if b := port.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); !strings.Contains(b, `name="campo" value="contato_motorista"`) ||
+		!strings.Contains(b, `value="Gestor Carlos (66) 99999-1234"`) || !strings.Contains(b, "Contato motorista</th>") {
+		t.Error("linha sem o Contato Motorista editável")
+	}
+	if rec := fat.post("/wms/cargas/1/campo", url.Values{"campo": {"contato_motorista"}, "valor": {"x"}, "orig": {"Gestor Carlos (66) 99999-1234"}}); rec.Code == 200 {
+		t.Error("o Faturamento alterou o Contato Motorista")
+	}
+
 	// O administrador grava o Container e o Número AE.
 	f = url.Values{"container": {"TSTU1234567"}, "ed_container": {""}, "orig_container": {""},
 		"numero_ae": {"38026766"}, "ed_numero_ae": {""}, "orig_numero_ae": {""}}
