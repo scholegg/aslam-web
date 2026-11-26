@@ -340,7 +340,7 @@ func (m *Modulo) novaForm(q *req) {
 		case "data_carregamento":
 			ct.Editar = n.Hoje
 		case wms.CampoObservacoes:
-			ct.Rotulo = "Observações da unidade inicial" // cada local tem as suas
+			ct.Rotulo = "Observações do Embarque" // da unidade inicial; cada local tem as suas
 		}
 		n.Campos = append(n.Campos, ct)
 	}

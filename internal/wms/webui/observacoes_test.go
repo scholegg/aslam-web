@@ -78,8 +78,13 @@ func TestObservacoesPorFilial(t *testing.T) {
 
 	// Nova carga: a da unidade inicial (o campo Observações) e a de cada local.
 	b := logi.do("GET", "/wms/cargas/nova", nil, "", true).Body.String()
-	if !strings.Contains(b, "Observações da unidade inicial") || !strings.Contains(b, `name="local_obs"`) {
+	if !strings.Contains(b, "Observações do Embarque") || !strings.Contains(b, `name="local_obs"`) {
 		t.Fatal("Nova carga sem as observações por filial")
+	}
+	// MI/ME: obrigatório, com a opção em branco (sem texto) até a escolha.
+	if !strings.Contains(b, `<select name="mercado" class="edit-input" required>
+                    <option value=""></option>`) || strings.Contains(b, "escolha MI") {
+		t.Error("MI/ME da Nova carga sem a opção em branco")
 	}
 	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"26/11/2026"},
 		"observacoes":   {"Sinop: doca 3"},

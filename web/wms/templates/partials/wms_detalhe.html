@@ -190,7 +190,7 @@
                 <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
                 {{if $f.Opcoes}}
                 <select name="{{$f.Chave}}" class="edit-input"{{if or (eq $f.Chave "unidade") (eq $f.Chave "mercado")}} required{{end}}>
-                    {{if eq $f.Chave "mercado"}}<option value="">escolha MI ou ME…</option>{{else if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
+                    {{if eq $f.Chave "mercado"}}<option value=""></option>{{else if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
                     {{range $f.Opcoes}}<option value="{{.}}"{{if eq . $f.Editar}} selected{{end}}>{{.}}</option>{{end}}
                 </select>
                 {{else}}

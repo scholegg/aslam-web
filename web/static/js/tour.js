@@ -173,7 +173,7 @@
             { alvo: '#wmsBusca', destaque: '.tsearch', titulo: 'Buscar',
                 texto: 'Procura por placa, romaneio, cliente, motorista, transportador, NF, AE ou ID. Atalho: [/] leva o cursor para a busca.' },
             { alvo: '#wmsNovaBtn', titulo: 'Nova carga',
-                texto: 'Abre uma carga nova com os dados da carga: unidade, datas, romaneio, pedidos, cliente(s), MI/ME (obrigatório), peso pedido, peso máximo e as observações da unidade inicial e, se a carga complementa o carregamento em outras unidades, os locais de carregamento (botão Incluir local de carregamento). O transporte fica no botão Transporte da carga. Atalho: [Ctrl+Alt+N].' },
+                texto: 'Abre uma carga nova com os dados da carga: unidade, datas, romaneio, pedidos, cliente(s), MI/ME (obrigatório), peso pedido, peso máximo e as Observações do Embarque (as da unidade inicial) e, se a carga complementa o carregamento em outras unidades, os locais de carregamento (botão Incluir local de carregamento). O transporte fica no botão Transporte da carga. Atalho: [Ctrl+Alt+N].' },
             { alvo: '.wms-fluxo', titulo: 'Status do veículo',
                 texto: 'Quantas cargas estão em cada etapa. Clique numa etapa para filtrar a tabela; "Limpar filtro" volta.' },
             { alvo: '.wms-kpis', titulo: 'Indicadores',
