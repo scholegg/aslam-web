@@ -350,16 +350,20 @@
     }
 
     /* A planilha da linha (botão Gerar): o visual do Cálculo da descarga do
-       WMS (cabeçalho verde, corpo branco com grade preta), da largura das
-       colunas, para selecionar e copiar. */
+       WMS (cabeçalho verde, corpo branco com grade preta), para selecionar e
+       copiar. Fonte 10 e texto com quebra de linha em colunas estreitas
+       (27/11/2026): a linha cabe na janela sem rolar para o lado; valores
+       em R$ não quebram. */
     .plan-desc { width: max-content; min-width: min(440px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
     .plan-desc .panel-body { overflow-x: auto; }
     .plan-tab { width: max-content; border-collapse: collapse; background: #fff; color: #000; user-select: text;
-        font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 13px; line-height: 17px; font-variant-numeric: tabular-nums; }
-    .plan-tab th, .plan-tab td { padding: 2px 6px; border: 1px solid #000; white-space: nowrap; }
+        font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 10px; line-height: 13px; font-variant-numeric: tabular-nums; }
+    .plan-tab th, .plan-tab td { padding: 2px 5px; border: 1px solid #000; white-space: normal; max-width: 78px; overflow-wrap: break-word;
+        vertical-align: middle; }
+    .plan-tab .plan-rs { white-space: nowrap; max-width: none; }
     .plan-tab thead th { text-align: center; font-weight: 700; color: #000; background: #5B9BD5; }
     .plan-tab .plan-n { text-align: right; }
-    .plan-tab .plan-rs { min-width: 92px; }
+    .plan-tab .plan-rs { min-width: 70px; }
     .plan-tab .plan-rs .rs { float: left; margin-right: 12px; }
 
     /* seletor de meses e de importação (formato dos chips de mês do dashboard) */
