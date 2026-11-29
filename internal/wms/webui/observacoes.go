@@ -36,13 +36,17 @@ type ObsTela struct {
 
 // montarObs agrupa as observações por filial: a unidade inicial, os locais
 // complementares e, por último, as de unidade que não carrega mais nesta
-// carga (local removido ou trocado). parte: só a filial do local.
+// carga (local removido ou trocado). parte: só a filial do local. Cada
+// unidade vê e escreve só as suas (29/11/2026): com unidade no cadastro (e
+// não administrador), só o grupo dela.
 func montarObs(c *wms.Carga, ls []wms.Local, todas []wms.Observacao, parte *wms.Local, rg *ops.Regras) ObsTela {
 	ini := c.V["unidade"]
-	grupos := []GrupoObs{{Unidade: ini, Rotulo: ini + " · início", Pode: rg.Campo(c, wms.CampoObservacoes).Pode}}
-	podeLocais := rg.PodeLocais(c).Pode
+	vis := rg.UnidadeObservacoes()
+	pode := func(unidade string, d ops.Decisao) bool { return d.Pode && rg.ObservacaoDeOutraUnidade(unidade) == "" }
+	grupos := []GrupoObs{{Unidade: ini, Rotulo: ini + " · início", Pode: pode(ini, rg.Campo(c, wms.CampoObservacoes))}}
+	dl := rg.PodeLocais(c)
 	for _, l := range ls {
-		grupos = append(grupos, GrupoObs{Unidade: l.Unidade, Rotulo: l.Unidade + " · local " + strconv.Itoa(l.Seq), Pode: podeLocais})
+		grupos = append(grupos, GrupoObs{Unidade: l.Unidade, Rotulo: l.Unidade + " · local " + strconv.Itoa(l.Seq), Pode: pode(l.Unidade, dl)})
 	}
 	idx := func(u string) int {
 		for i, g := range grupos {
@@ -62,11 +66,21 @@ func montarObs(c *wms.Carga, ls []wms.Local, todas []wms.Observacao, parte *wms.
 		grupos[k].Itens = append(grupos[k].Itens, o)
 	}
 	t := ObsTela{Unidade: ini, Pode: grupos[0].Pode}
-	if parte != nil {
-		if k := idx(parte.Unidade); k >= 0 {
-			grupos = grupos[k : k+1]
-			t.Unidade, t.Pode = grupos[0].Unidade, grupos[0].Pode
+	so := ""
+	switch {
+	case vis != "":
+		so = vis // a unidade de quem vê (mesmo em Todas e no painel)
+	case parte != nil:
+		so = parte.Unidade // no filtro de um local, só a parte dele
+	}
+	if so != "" {
+		t.Unidade, t.Pode = "", false
+		var ficam []GrupoObs
+		if k := idx(so); k >= 0 && (parte == nil || strings.EqualFold(parte.Unidade, so)) {
+			ficam = grupos[k : k+1]
+			t.Unidade, t.Pode = ficam[0].Unidade, ficam[0].Pode
 		}
+		grupos = ficam
 	}
 	for i := range grupos {
 		t.Total += len(grupos[i].Itens)
@@ -114,4 +128,25 @@ func (m *Modulo) observacaoSalvar(q *req) {
 	}
 	m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true})
 	m.fragmento(q, "wms_detalhe", d)
+}
+
+// semObservacoesDeOutras: o histórico da carga sem as linhas de observação
+// de outras unidades (cada unidade vê só as suas). A linha "Observações"
+// sem unidade é do campo de antes da migração 010: da unidade inicial.
+func semObservacoesDeOutras(ls []banco.LinhaLog, inicial, unidade string) []banco.LinhaLog {
+	cp, _ := wms.CampoPorChave(wms.CampoObservacoes)
+	out := ls[:0:0]
+	for _, l := range ls {
+		if l.Coluna == cp.Coluna && strings.HasPrefix(l.Campo, cp.Rotulo) {
+			de := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(l.Campo, cp.Rotulo), " · "))
+			if de == "" {
+				de = inicial
+			}
+			if !strings.EqualFold(de, unidade) {
+				continue
+			}
+		}
+		out = append(out, l)
+	}
+	return out
 }

@@ -28,6 +28,25 @@ func (r *Regras) PodeConfirmarLocal(c *wms.Carga, l wms.Local) Decisao {
 	return Decisao{Motivo: "A parte de " + l.Unidade + " é preenchida e confirmada pelos usuários de " + l.Unidade + "."}
 }
 
+// UnidadeObservacoes: a unidade cujas observações o perfil vê e escreve
+// (29/11/2026: cada unidade só as suas); vazia, todas: o administrador e
+// quem não tem unidade no cadastro.
+func (r *Regras) UnidadeObservacoes() string {
+	if r.Perfil.EhAdmin() {
+		return ""
+	}
+	return r.Perfil.Unidade
+}
+
+// ObservacaoDeOutraUnidade: a recusa de quem escreve na observação de uma
+// unidade que não é a sua (vazia: pode).
+func (r *Regras) ObservacaoDeOutraUnidade(unidade string) string {
+	if u := r.UnidadeObservacoes(); u != "" && !strings.EqualFold(u, unidade) {
+		return "Cada unidade escreve só as suas observações: as de " + unidade + " são escritas pelos usuários de " + unidade + "."
+	}
+	return ""
+}
+
 // VePendentes: o card de locais pendentes de confirmação aparece para quem
 // inclui e altera as cargas (a permissão do Romaneio).
 func (r *Regras) VePendentes() bool { return r.Campo(nil, "romaneio").Pode }

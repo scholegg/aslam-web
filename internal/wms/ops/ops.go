@@ -461,6 +461,21 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 		if c.Vazio("unidade") {
 			return wms.Errof("Informe a unidade.")
 		}
+		// Cada unidade escreve só as suas observações (a do Embarque é da
+		// unidade inicial; a de cada local, da unidade dele).
+		if !c.Vazio(wms.CampoObservacoes) {
+			if m := r.ObservacaoDeOutraUnidade(c.V["unidade"]); m != "" {
+				return wms.Errof("Observações do Embarque: %s", m)
+			}
+		}
+		for _, l := range locais {
+			if strings.TrimSpace(l.Obs) == "" {
+				continue
+			}
+			if m := r.ObservacaoDeOutraUnidade(strings.TrimSpace(l.Unidade)); m != "" {
+				return wms.Errof("%s", m)
+			}
+		}
 		var ls []wms.Local
 		if len(locais) > 0 {
 			if d := r.Campo(nil, "romaneio"); !d.Pode {

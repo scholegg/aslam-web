@@ -124,7 +124,8 @@
 
             {{$o := $d.Obs}}
             <div class="wms-bloco">
-                <div class="wms-bloco-t">Observações <span>por filial · cada uma fica gravada com quem e quando, mais nova primeiro</span></div>
+                <div class="wms-bloco-t">Observações <span>por filial · cada uma fica gravada com quem e quando, mais nova primeiro · cada unidade vê e escreve só as suas</span></div>
+                {{if not $o.Grupos}}<div class="text-[11.5px] text-ink-faint">Sem observações da sua unidade nesta carga.</div>{{end}}
                 {{range $o.Grupos}}
                 <div class="wms-obs-filial">
                     <div class="wms-obs-grupo">{{.Rotulo}}</div>

@@ -171,6 +171,7 @@
     {{else}}<div class="doc-tip-empty">Sem observações.</div>{{end}}
     {{end}}{{end}}
     {{if and (not $o.Total) (eq (len $o.Grupos) 1)}}<div class="doc-tip-empty">Sem observações nesta carga.</div>{{end}}
+    {{if not $o.Grupos}}<div class="doc-tip-empty">Sem observações da sua unidade nesta carga.</div>{{end}}
     </div>
 </template>
 {{end}}

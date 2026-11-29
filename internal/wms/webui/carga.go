@@ -179,6 +179,9 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 		d.TotalPedido, d.TotalMaximo = pesoTotal(c, d.Locais, wms.CampoPesoPedido), pesoTotal(c, d.Locais, wms.CampoPesoMaximo)
 	}
 	d.Log, err = m.svc.B.Log(ctx, banco.FiltroLog{CargaID: id, Limite: 60})
+	if u := rg.UnidadeObservacoes(); u != "" {
+		d.Log = semObservacoesDeOutras(d.Log, c.V["unidade"], u)
+	}
 	return d, err
 }
 

@@ -50,6 +50,9 @@ func (s *Servico) Comentar(ctx context.Context, q Quem, id int64, unidade, texto
 			}
 			d = r.PodeLocais(c)
 		}
+		if m := r.ObservacaoDeOutraUnidade(unidade); d.Pode && m != "" {
+			d = Decisao{Motivo: m}
+		}
 		if !d.Pode {
 			return &negado{msg: d.Motivo, linha: banco.LinhaLog{CargaID: id, Coluna: cp.Coluna, Campo: campo, Novo: strings.TrimSpace(texto), Detalhe: d.Motivo}}
 		}

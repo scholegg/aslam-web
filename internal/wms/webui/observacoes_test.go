@@ -62,11 +62,13 @@ func TestObservacoesPorFilial(t *testing.T) {
 	adm := entrar("admin", store.PerfilAdmin)
 	logi := entrar("lia", store.PerfilOperador)
 	port := entrar("joao", store.PerfilOperador)
-	for login, grupo := range map[string]string{"lia": wms.GrupoLogistica, "joao": wms.GrupoPortaria} {
-		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {login}, "grupo": {grupo}, "unidade": {"Sinop - MT"}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
-			t.Fatalf("cadastro %s: %d", login, rec.Code)
+	mara := entrar("mara", store.PerfilOperador)
+	for _, u := range []struct{ login, grupo, unidade string }{{"lia", wms.GrupoLogistica, "Sinop - MT"}, {"joao", wms.GrupoPortaria, "Sinop - MT"},
+		{"mara", wms.GrupoLogistica, "Matupá - MT"}} {
+		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {u.login}, "grupo": {u.grupo}, "unidade": {u.unidade}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("cadastro %s: %d", u.login, rec.Code)
 		}
-		nivelWMS(t, st, login, store.Edicao)
+		nivelWMS(t, st, u.login, store.Edicao)
 	}
 	obsDe := func() []wms.Observacao {
 		m, err := wb.ObservacoesDe(ctx, []int64{1})
@@ -89,57 +91,102 @@ func TestObservacoesPorFilial(t *testing.T) {
 		t.Error("MI/ME da Nova carga sem a opção em branco")
 	}
 	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"26/11/2026"},
-		"observacoes":   {"Sinop: doca 3"},
-		"local_unidade": {"Matupá - MT", "Nova Canaã do Norte - MT"}, "local_romaneio": {"RM-2", "RM-3"}, "local_pedidos": {"", ""},
-		"local_obs": {"Matupá: palete misto", ""}}); rec.Code != 200 {
+		"observacoes": {"Sinop: doca 3"}, "local_unidade": {"Matupá - MT", "Nova Canaã do Norte - MT"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	os := obsDe()
-	if len(os) != 2 || os[0].Unidade != "Sinop - MT" || os[0].Texto != "Sinop: doca 3" || os[0].Nome != "Nome lia" ||
-		os[1].Unidade != "Matupá - MT" || os[1].Texto != "Matupá: palete misto" {
-		t.Fatalf("observações da Nova carga: %+v", os)
+	if os := obsDe(); len(os) != 1 || os[0].Unidade != "Sinop - MT" || os[0].Texto != "Sinop: doca 3" || os[0].Nome != "Nome lia" {
+		t.Fatalf("observação da Nova carga: %+v", os)
 	}
 	if c, _ := wb.Carga(ctx, 1); c.V["observacoes"] != "" {
 		t.Errorf("observação gravada no campo da carga: %q", c.V["observacoes"])
 	}
-	// Observação longa demais num local: nada é gravado.
-	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-9"}, "data_carregamento": {"26/11/2026"},
+	// Cada unidade escreve só as suas: Sinop não escreve a de Matupá, nem na
+	// Nova carga; observação longa demais: nada é gravado.
+	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-8"}, "data_carregamento": {"26/11/2026"},
+		"local_unidade": {"Matupá - MT"}, "local_obs": {"de Sinop"}}); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cada unidade escreve s") {
+		t.Errorf("Sinop escreveu a de Matupá na Nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-9"}, "data_carregamento": {"26/11/2026"},
 		"local_unidade": {"Matupá - MT"}, "local_obs": {strings.Repeat("x", 501)}}); rec.Code == 200 ||
 		!strings.Contains(rec.Header().Get("HX-Trigger"), "Local 2 de carregamento") {
 		t.Errorf("observação longa: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-
-	// Na linha (todas as unidades): a mais recente, o ⓘ com as 2 e o balão
-	// com as filiais; a nova grava na unidade inicial.
-	b = logi.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String()
-	if !strings.Contains(b, `<span class="wms-obs-ult">Matupá: palete misto</span>`) || !strings.Contains(b, `data-obs-tip`) || !strings.Contains(b, "<b>2</b>") ||
-		!strings.Contains(b, "Sinop - MT · início") || !strings.Contains(b, "Matupá - MT · local 2") || !strings.Contains(b, "Nova Canaã do Norte - MT · local 3") ||
-		!strings.Contains(b, `name="unidade" value="Sinop - MT"`) || !strings.Contains(b, "Nome lia · 26/11 10:00") {
-		t.Fatalf("linha com as observações:\n%s", b)
+	// Matupá escreve a sua ao confirmar; o administrador, a de Nova Canaã.
+	if rec := mara.post("/wms/cargas/1/locais/2/confirmar", url.Values{"romaneio": {"RM-2"}, "obs": {"Matupá: palete misto"}, "orig_unidade": {"Matupá - MT"}}); rec.Code != 200 {
+		t.Fatalf("confirmar Matupá: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	// No filtro de Matupá (um local), só as de Matupá; a nova grava em Matupá.
-	b = logi.do("GET", "/wms/tabela?u="+url.QueryEscape("Matupá - MT"), nil, "", true).Body.String()
-	if !strings.Contains(b, `name="unidade" value="Matupá - MT"`) || strings.Contains(b, "Sinop: doca 3") || !strings.Contains(b, "Matupá: palete misto") {
-		t.Errorf("linha no filtro de Matupá:\n%s", b)
+	if rec := adm.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Nova Canaã do Norte - MT"}, "texto": {"Canaã: lacre 778"}}); rec.Code != 200 {
+		t.Fatalf("administrador na de Nova Canaã: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
+	if os := obsDe(); len(os) != 3 || os[1].Unidade != "Matupá - MT" || os[2].Unidade != "Nova Canaã do Norte - MT" {
+		t.Fatalf("observações por unidade: %+v", os)
+	}
+
+	// Cada unidade vê só as suas, também em Todas e no painel (e no histórico).
+	tem := func(b string, textos ...string) []bool {
+		var r []bool
+		for _, x := range textos {
+			r = append(r, strings.Contains(b, x))
+		}
+		return r
+	}
+	for _, c := range []struct {
+		quem       string
+		cli        *cliente
+		caminho    string
+		sinop      bool
+		matupa     bool
+		canaa      bool
+		formulario string
+	}{
+		{"Sinop em Todas", logi, "/wms/tabela?u=*", true, false, false, `name="unidade" value="Sinop - MT"`},
+		{"Sinop na sua unidade", logi, "/wms/tabela", true, false, false, `name="unidade" value="Sinop - MT"`},
+		{"Sinop no painel", logi, "/wms/cargas/1", true, false, false, `name="unidade" value="Sinop - MT"`},
+		{"Matupá na sua unidade", mara, "/wms/tabela", false, true, false, `name="unidade" value="Matupá - MT"`},
+		{"Matupá em Todas", mara, "/wms/tabela?u=*", false, true, false, `name="unidade" value="Matupá - MT"`},
+		{"Matupá no painel", mara, "/wms/cargas/1", false, true, false, `name="unidade" value="Matupá - MT"`},
+		{"administrador em Todas", adm, "/wms/tabela?u=*", true, true, true, `name="unidade" value="Sinop - MT"`},
+	} {
+		b := c.cli.do("GET", c.caminho, nil, "", true).Body.String()
+		got := tem(b, "Sinop: doca 3", "Matupá: palete misto", "Canaã: lacre 778")
+		if got[0] != c.sinop || got[1] != c.matupa || got[2] != c.canaa || !strings.Contains(b, c.formulario) {
+			t.Errorf("%s: vê Sinop/Matupá/Canaã = %v, queria %v %v %v (formulário %v)", c.quem, got, c.sinop, c.matupa, c.canaa, strings.Contains(b, c.formulario))
+		}
+	}
+	if b := logi.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); strings.Count(b, `class="wms-obs-filial"`) != 1 || strings.Count(b, `class="wms-obs-form"`) != 1 {
+		t.Error("painel de Sinop com filiais de outras unidades")
+	}
+	if b := adm.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); !strings.Contains(b, "Sinop - MT · início") || !strings.Contains(b, "Matupá - MT · local 2") ||
+		!strings.Contains(b, "Nova Canaã do Norte - MT · local 3") || !strings.Contains(b, "<b>3</b>") {
+		t.Error("balão do administrador sem as filiais")
 	}
 
 	// Comentários novos: somam, não sobrescrevem; cada um vai ao log.
 	domain.Now = func() time.Time { return time.Date(2026, 11, 26, 10, 30, 0, 0, domain.Loc) }
 	rec := logi.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Sinop - MT"}, "texto": {"  Motorista   chega às 14h "}, "origem": {"linha"}})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `<span class="wms-obs-ult">Motorista chega às 14h</span>`) || !strings.Contains(rec.Body.String(), "<b>3</b>") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `<span class="wms-obs-ult">Motorista chega às 14h</span>`) || !strings.Contains(rec.Body.String(), "<b>2</b>") {
 		t.Fatalf("nova observação na linha: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	rec = logi.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Nova Canaã do Norte - MT"}, "texto": {"Canaã: lacre 778"}})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Canaã: lacre 778") || !strings.Contains(rec.Body.String(), "wms-obs-form") {
-		t.Fatalf("nova observação no painel: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
-	}
-	if os := obsDe(); len(os) != 4 || os[0].Texto != "Sinop: doca 3" || os[2].Texto != "Motorista chega às 14h" || os[3].Unidade != "Nova Canaã do Norte - MT" {
+	if os := obsDe(); len(os) != 4 || os[0].Texto != "Sinop: doca 3" || os[3].Texto != "Motorista chega às 14h" {
 		t.Errorf("observações acumuladas: %+v", os)
 	}
-	if l, _ := wb.Log(ctx, banco.FiltroLog{CargaID: 1, Limite: 3}); len(l) == 0 || l[0].Campo != "Observações · Nova Canaã do Norte - MT" || l[0].Novo != "Canaã: lacre 778" {
+	if l, _ := wb.Log(ctx, banco.FiltroLog{CargaID: 1, Limite: 1}); len(l) == 0 || l[0].Campo != "Observações · Sinop - MT" || l[0].Novo != "Motorista chega às 14h" {
 		t.Errorf("log da observação: %+v", l)
 	}
-	// Vazia, de unidade que não carrega na carga, ou pelo campo: recusadas.
+	// Na unidade de outro: recusada e no log; vazia, de unidade que não
+	// carrega na carga, ou pelo campo: recusadas.
+	for _, c := range []struct {
+		cli     *cliente
+		unidade string
+	}{{logi, "Matupá - MT"}, {mara, "Sinop - MT"}} {
+		rec := c.cli.post("/wms/cargas/1/observacoes", url.Values{"unidade": {c.unidade}, "texto": {"de outra unidade"}})
+		if rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cada unidade escreve s") {
+			t.Errorf("escreveu na de %s: %d %s", c.unidade, rec.Code, rec.Header().Get("HX-Trigger"))
+		}
+	}
+	if l, _ := wb.Log(ctx, banco.FiltroLog{CargaID: 1, Limite: 1}); len(l) == 0 || l[0].Resultado != banco.ResNegado {
+		t.Errorf("tentativa na unidade de outro fora do log: %+v", l)
+	}
 	for _, v := range []url.Values{{"texto": {"   "}}, {"unidade": {"Cuiabá - MT"}, "texto": {"x"}}} {
 		if rec := logi.post("/wms/cargas/1/observacoes", v); rec.Code == 200 {
 			t.Errorf("observação aceita: %v", v)
@@ -149,22 +196,15 @@ func TestObservacoesPorFilial(t *testing.T) {
 		!strings.Contains(rec.Header().Get("HX-Trigger"), "n\\u00e3o se alteram") {
 		t.Errorf("observação sobrescrita pelo campo: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	// A Portaria não escreve (nem a da unidade inicial, nem a dos locais).
-	if rec := port.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Matupá - MT"}, "texto": {"x"}}); rec.Code != http.StatusUnprocessableEntity {
+	// A Portaria de Sinop lê as de Sinop, sem gravar.
+	if rec := port.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Sinop - MT"}, "texto": {"x"}}); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("portaria gravou observação: %d", rec.Code)
-	}
-	if l, _ := wb.Log(ctx, banco.FiltroLog{CargaID: 1, Limite: 1}); len(l) == 0 || l[0].Resultado != banco.ResNegado {
-		t.Errorf("tentativa da portaria fora do log: %+v", l)
 	}
 	if len(obsDe()) != 4 {
 		t.Error("observação gravada sem permissão")
 	}
-	// O painel da carga: as filiais, cada uma com as suas e a nova.
-	b = logi.do("GET", "/wms/cargas/1", nil, "", true).Body.String()
-	if strings.Count(b, `class="wms-obs-filial"`) != 3 || strings.Count(b, `class="wms-obs-form"`) != 3 || !strings.Contains(b, "26/11/2026 10:30") {
-		t.Error("painel da carga sem as observações por filial")
-	}
-	if b := port.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); strings.Contains(b, `class="wms-obs-form"`) || !strings.Contains(b, "Canaã: lacre 778") {
-		t.Error("painel da portaria: lê as observações, sem gravar")
+	if b := port.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); strings.Contains(b, `class="wms-obs-form"`) || !strings.Contains(b, "Sinop: doca 3") ||
+		strings.Contains(b, "Canaã: lacre 778") || !strings.Contains(b, "26/11/2026 10:30") {
+		t.Error("painel da portaria: lê as de Sinop, sem gravar e sem as de outras unidades")
 	}
 }
