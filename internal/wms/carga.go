@@ -28,7 +28,24 @@ type Carga struct {
 	// Faturamento com CTe; suspensa desde 26/11/2026). Depois disso só o
 	// administrador edita, em Dados completos.
 	ConcluidaEm time.Time
+	// Transferência e Recebimento (29/11/2026, migração 013): Tipo "R" é o
+	// Recebimento criado na unidade de destino de uma transferência (com
+	// CargaOrigem e UnidadeOrigem); a carga de origem (embarque) guarda a
+	// UnidadeDestino. Fixados na abertura, não se alteram.
+	Tipo           string
+	UnidadeDestino string
+	CargaOrigem    int64
+	UnidadeOrigem  string
 }
+
+// TipoRecebimento: a carga é o Recebimento de uma transferência.
+const TipoRecebimento = "R"
+
+// EhRecebimento: a carga é o Recebimento (aba Recebimentos do destino).
+func (c *Carga) EhRecebimento() bool { return c.Tipo == TipoRecebimento }
+
+// EhTransferencia: a carga (embarque) é uma transferência para outra unidade.
+func (c *Carga) EhTransferencia() bool { return !c.EhRecebimento() && c.UnidadeDestino != "" }
 
 // Concluida: a carga já saiu da tela do WMS.
 func (c *Carga) Concluida() bool { return !c.ConcluidaEm.IsZero() }

@@ -202,6 +202,11 @@
                 aplicar({ st: atual === st.dataset.st ? '' : st.dataset.st, f: '' });
                 return;
             }
+            const aba = e.target.closest('[data-aba]');
+            if (aba) {
+                if (campo('a').value !== aba.dataset.aba) aplicar({ a: aba.dataset.aba, st: '', f: '' });
+                return;
+            }
             const foco = e.target.closest('[data-foco]');
             if (foco) {
                 aplicar({ f: campo('f').value === foco.dataset.foco ? '' : foco.dataset.foco, st: '' });
@@ -305,6 +310,21 @@
                 rem.closest('[data-local]').remove();
                 if (box) numerarLocais(box);
             }
+        });
+
+        // Nova carga: a marca de Transferência mostra a unidade de destino
+        // (obrigatória com a marca).
+        document.addEventListener('change', e => {
+            const flag = e.target.closest && e.target.closest('[data-transf-flag]');
+            if (!flag) return;
+            const box = flag.closest('[data-transf]');
+            const dest = box && $('[data-transf-dest]', box);
+            const sel = dest && $('select', dest);
+            if (!dest || !sel) return;
+            dest.hidden = !flag.checked;
+            sel.disabled = !flag.checked;
+            sel.required = flag.checked;
+            if (flag.checked) sel.focus(); else sel.value = '';
         });
 
         // Local de carregamento gravado ou removido: o mesmo que o Transporte.

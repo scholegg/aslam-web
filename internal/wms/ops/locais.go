@@ -21,7 +21,7 @@ func (r *Regras) PodeLocais(c *wms.Carga) Decisao { return r.Campo(c, "romaneio"
 // carregamento daquela unidade) é preenchida e confirmada pelos usuários da
 // própria unidade que editam o Romaneio, e pelo administrador.
 func (r *Regras) PodeConfirmarLocal(c *wms.Carga, l wms.Local) Decisao {
-	d := r.PodeLocais(c)
+	d := r.podeConfirmarCarga(c)
 	if !d.Pode || r.Perfil.EhAdmin() || strings.EqualFold(r.Perfil.Unidade, l.Unidade) {
 		return d
 	}
@@ -47,9 +47,31 @@ func (r *Regras) ObservacaoDeOutraUnidade(unidade string) string {
 	return ""
 }
 
-// VePendentes: o card de locais pendentes de confirmação aparece para quem
-// inclui e altera as cargas (a permissão do Romaneio).
-func (r *Regras) VePendentes() bool { return r.Campo(nil, "romaneio").Pode }
+// podeConfirmarCarga: a opção Confirmação de carga da matriz (29/11/2026:
+// só o PCP), fora da carga concluída, da manutenção e da edição retroativa.
+func (r *Regras) podeConfirmarCarga(c *wms.Carga) Decisao {
+	switch {
+	case c != nil && c.Concluida():
+		return Decisao{Motivo: "Carga concluída: só o administrador edita, em Administração → Dados completos."}
+	case r.Perfil == nil || !r.Perfil.Ativo:
+		return Decisao{Motivo: "Usuário inativo no WMS."}
+	case r.Perfil.SoLeitura():
+		return Decisao{Motivo: "O grupo Consulta é somente leitura."}
+	case r.EmManutencao():
+		return Decisao{Motivo: "Modo manutenção ativo: somente leitura até o administrador liberar."}
+	case c != nil && !r.Perfil.EhAdmin() && r.Retroativa(c):
+		return Decisao{Motivo: fmt.Sprintf("Carga com mais de %d dia(s): somente leitura (edição retroativa só pelo administrador).", r.Cfg.RetroativaDias)}
+	case !r.Matriz.PodeConfirmarCarga(r.Perfil.Grupo):
+		return Decisao{Motivo: "A confirmação de carga é do PCP (opção Confirmação de carga na matriz de permissões)."}
+	}
+	return Decisao{Pode: true}
+}
+
+// VePendentes: o card de locais pendentes de confirmação aparece só para
+// quem tem a opção Confirmação de carga (o PCP).
+func (r *Regras) VePendentes() bool {
+	return r.Perfil != nil && r.Perfil.Ativo && r.Matriz.PodeConfirmarCarga(r.Perfil.Grupo)
+}
 
 // UnidadePendentes: a unidade cujas pendências o perfil acompanha (a dele;
 // vazia, todas: o administrador e quem não tem unidade).

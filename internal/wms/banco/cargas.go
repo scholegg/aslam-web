@@ -19,7 +19,7 @@ var colunas = func() []string {
 	return out
 }()
 
-var selectCarga = "SELECT id, versao, criado_por, criado_em, alterado_por, alterado_em, concluida_em, " +
+var selectCarga = "SELECT id, versao, criado_por, criado_em, alterado_por, alterado_em, concluida_em, tipo, unidade_destino, carga_origem, unidade_origem, " +
 	strings.Join(colunas, ", ") + " FROM cargas"
 
 type scanner interface{ Scan(dest ...any) error }
@@ -28,7 +28,7 @@ func lerCarga(s scanner) (*wms.Carga, error) {
 	c := wms.NovaCarga()
 	vals := make([]string, len(colunas))
 	var criadoEm, alteradoEm, concluidaEm string
-	dest := []any{&c.ID, &c.Versao, &c.CriadoPor, &criadoEm, &c.AlteradoPor, &alteradoEm, &concluidaEm}
+	dest := []any{&c.ID, &c.Versao, &c.CriadoPor, &criadoEm, &c.AlteradoPor, &alteradoEm, &concluidaEm, &c.Tipo, &c.UnidadeDestino, &c.CargaOrigem, &c.UnidadeOrigem}
 	for i := range vals {
 		dest = append(dest, &vals[i])
 	}
@@ -142,6 +142,16 @@ func (b *Banco) CargasPorAE(ctx context.Context, aes []string) (map[string][]*wm
 	return out, nil
 }
 
+// RecebimentoDe: o Recebimento criado pela transferência da carga (nil:
+// não há).
+func (b *Banco) RecebimentoDe(ctx context.Context, origem int64) (*wms.Carga, error) {
+	c, err := lerCarga(b.r.QueryRowContext(ctx, selectCarga+" WHERE carga_origem = ? AND tipo = ? ORDER BY id LIMIT 1", origem, wms.TipoRecebimento))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return c, err
+}
+
 // Todas: a tabela inteira (exportação).
 func (b *Banco) Todas(ctx context.Context) ([]*wms.Carga, error) {
 	return lerCargas(b.r.QueryContext(ctx, selectCarga+" ORDER BY id"))
@@ -171,9 +181,9 @@ func (tx *Tx) InserirCarga(c *wms.Carga) (int64, error) {
 	// 010): a coluna AE da carga fica vazia.
 	obs := strings.TrimSpace(c.V["observacoes"])
 	c.V["observacoes"] = ""
-	cols := append([]string{"versao", "criado_por", "criado_em", "alterado_por", "alterado_em"}, colunas...)
+	cols := append([]string{"versao", "criado_por", "criado_em", "alterado_por", "alterado_em", "tipo", "unidade_destino", "carga_origem", "unidade_origem"}, colunas...)
 	agora := fmtHora(tx.agora)
-	args := []any{1, tx.autor.Login, agora, tx.autor.Login, agora}
+	args := []any{1, tx.autor.Login, agora, tx.autor.Login, agora, c.Tipo, c.UnidadeDestino, c.CargaOrigem, c.UnidadeOrigem}
 	for _, k := range colunas {
 		args = append(args, c.V[k])
 	}

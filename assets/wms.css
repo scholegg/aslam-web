@@ -159,6 +159,26 @@
         .wms-nova-local-pp { grid-column: 1; } .wms-nova-local-pm { grid-column: 2; }
     }
     /* Total da carga com locais (pesos da unidade inicial e dos locais). */
+    .wms-matriz-extra { border-left: 2px solid var(--color-line-strong); background: color-mix(in srgb, #F59E0B 6%, transparent); }
+    /* Nova carga: Transferência e a unidade de destino. */
+    .wms-nova-transf { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 18px 4px; }
+    .wms-transf-flag { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #fff; cursor: pointer; }
+    .wms-transf-flag input { width: 16px; height: 16px; accent-color: var(--color-accent); }
+    .wms-transf-flag span { font-weight: 400; font-size: 11px; color: var(--color-muted); }
+    .wms-transf-dest { display: flex; align-items: center; gap: 10px; min-width: 260px; }
+    .wms-transf-dest[hidden] { display: none; }
+    .wms-transf-dest .edit-input { min-width: 220px; }
+    .wms-transf-tag { color: #A78BFA !important; }
+    .wms-transf-info { display: flex; align-items: center; gap: 8px; margin: 0 18px; padding: 8px 12px; border-radius: 8px; font-size: 12px; color: #DDD6FE;
+        background: color-mix(in srgb, #A78BFA 12%, transparent); border: 1px solid color-mix(in srgb, #A78BFA 35%, transparent); }
+    .wms-transf-info svg { width: 15px; height: 15px; flex: none; }
+    /* Abas Embarques e Recebimentos. */
+    .wms-abas { display: flex; gap: 6px; flex: none; }
+    .wms-aba { font: inherit; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+        color: var(--color-ink-soft); background: var(--color-panel); border: 1px solid var(--color-line); }
+    .wms-aba:hover { border-color: var(--color-line-strong); color: #fff; }
+    .wms-aba.on { color: #fff; border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 16%, var(--color-panel)); }
+    .wms-aba b { font-variant-numeric: tabular-nums; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); }
     /* Locais pendentes de confirmação (a unidade preenche e confirma). */
     .wms-kpis.com-pend { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .wms-kpi.tone-pend { --tone: #F59E0B; }

@@ -34,6 +34,8 @@
             </div>
             <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
         </div>
+        {{if $c.EhTransferencia}}<div class="wms-transf-info">{{icon "truck"}}Transferência para <b>{{$c.UnidadeDestino}}</b>{{with $d.Recebimento}} · o recebimento é a carga {{.ID}} (aba Recebimentos de {{$c.UnidadeDestino}}){{end}}.</div>{{end}}
+        {{if $c.EhRecebimento}}<div class="wms-transf-info">{{icon "return"}}Recebimento da transferência da carga <b>{{$c.CargaOrigem}}</b>, de <b>{{$c.UnidadeOrigem}}</b>: os horários e os dados daqui são do recebimento.</div>{{end}}
         <div class="panel-warn" data-stale hidden></div>
         {{if $d.Manut}}<div class="panel-warn">Modo manutenção ativo: somente leitura.</div>{{end}}
         {{if and $d.Retro (not $d.Perfil.EhAdmin)}}<div class="panel-warn">Carga mais antiga que o limite de edição retroativa: somente leitura.</div>{{end}}
@@ -205,6 +207,18 @@
                 {{end}}
             </label>
             {{end}}
+        </div>
+        {{/* Transferência (29/11/2026): a carga vai para outra unidade, onde nasce
+             o Recebimento (aba Recebimentos), com os seus próprios horários. */}}
+        <div class="wms-nova-transf" data-transf>
+            <label class="wms-transf-flag"><input type="checkbox" name="transferencia" value="1" data-transf-flag> Transferência <span>a carga vai para outra unidade, que a recebe</span></label>
+            <label class="wms-transf-dest" data-transf-dest hidden>
+                <span class="wms-f-l"><i class="s-logistica"></i>Unidade de destino</span>
+                <select name="unidade_destino" class="edit-input" disabled>
+                    <option value=""></option>
+                    {{range $n.Unidades}}<option value="{{.}}">{{.}}</option>{{end}}
+                </select>
+            </label>
         </div>
         {{if $n.PodeLocais}}
         {{/* Locais de carregamento complementares (até MaxLocais): cada um com

@@ -63,8 +63,8 @@ func TestObservacoesPorFilial(t *testing.T) {
 	logi := entrar("lia", store.PerfilOperador)
 	port := entrar("joao", store.PerfilOperador)
 	mara := entrar("mara", store.PerfilOperador)
-	for _, u := range []struct{ login, grupo, unidade string }{{"lia", wms.GrupoLogistica, "Sinop - MT"}, {"joao", wms.GrupoPortaria, "Sinop - MT"},
-		{"mara", wms.GrupoLogistica, "Matupá - MT"}} {
+	for _, u := range []struct{ login, grupo, unidade string }{{"lia", wms.GrupoPCP, "Sinop - MT"}, {"joao", wms.GrupoPortaria, "Sinop - MT"},
+		{"mara", wms.GrupoPCP, "Matupá - MT"}} {
 		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {u.login}, "grupo": {u.grupo}, "unidade": {u.unidade}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
 			t.Fatalf("cadastro %s: %d", u.login, rec.Code)
 		}

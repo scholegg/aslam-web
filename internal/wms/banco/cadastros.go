@@ -345,7 +345,12 @@ func (tx *Tx) SalvarGrupo(grupo string, campos []string) error {
 	}
 	antes := m.Letras(grupo)
 	novo := map[string]bool{}
+	antesConf := m.PodeConfirmarCarga(grupo)
 	for _, k := range campos {
+		if k == wms.PermConfirmarCarga {
+			novo[k] = true
+			continue
+		}
 		c, ok := wms.CampoPorChave(k)
 		if !ok || !c.Editavel() {
 			return wms.Errof("Campo inválido: %s.", k)
@@ -367,6 +372,10 @@ func (tx *Tx) SalvarGrupo(grupo string, campos []string) error {
 	}
 	m[grupo] = novo
 	depois := m.Letras(grupo)
+	if conf := m.PodeConfirmarCarga(grupo); conf != antesConf {
+		marca := map[bool]string{true: " + Confirmação de carga", false: ""}
+		antes, depois = antes+marca[antesConf], depois+marca[conf]
+	}
 	if antes == depois {
 		return nil
 	}

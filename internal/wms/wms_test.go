@@ -224,8 +224,13 @@ func TestMatrizPadrao(t *testing.T) {
 			t.Errorf("%s/%s: quer %v", c.grupo, c.chave, c.pode)
 		}
 	}
-	if m.Letras(GrupoLogistica) != "B, C, D, E, F, J, U" || !m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) {
+	// Desde 29/11/2026 o PCP abre as cargas e preenche a identificação delas;
+	// a Logística fica com container, transportador e liberação.
+	if m.Letras(GrupoLogistica) != "F, J, U" || m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) || !m.PodeCriar(GrupoPCP) || !m.PodeCriar(GrupoAdmin) {
 		t.Errorf("logística: %s", m.Letras(GrupoLogistica))
+	}
+	if m.Letras(GrupoPCP) != "B, C, D, E, AD, AE, AG, AH, AI" || m.PodeConfirmarCarga(GrupoPCP) {
+		t.Errorf("PCP: %s (a Confirmação de carga vem do banco, não das letras)", m.Letras(GrupoPCP))
 	}
 }
 

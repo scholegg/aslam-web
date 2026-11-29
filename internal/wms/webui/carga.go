@@ -60,6 +60,8 @@ type Detalhe struct {
 	TotalPedido, TotalMaximo string
 	// Confirmar: os locais pendentes que o perfil confirma (por seq).
 	Confirmar map[int]bool
+	// Recebimento: o da transferência desta carga (no destino), se houver.
+	Recebimento *wms.Carga
 }
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
@@ -163,6 +165,11 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 	}
 	d.Locais, d.MaxLocais = locais[c.ID], wms.MaxLocais
 	d.PodeLocais = rg.PodeLocais(c).Pode
+	if c.EhTransferencia() {
+		if d.Recebimento, err = m.svc.B.RecebimentoDe(ctx, c.ID); err != nil {
+			return nil, err
+		}
+	}
 	d.Confirmar = map[int]bool{}
 	for _, l := range d.Locais {
 		if l.Pendente() && rg.PodeConfirmarLocal(c, l).Pode {
@@ -421,7 +428,16 @@ func (m *Modulo) novaSalvar(q *req) {
 		}
 		locais = append(locais, l)
 	}
-	c, err := m.svc.CriarComLocais(q.r.Context(), q.quem(), valores, locais)
+	// Transferência (29/11/2026): com a marca, a unidade de destino é
+	// obrigatória; o Recebimento nasce nela.
+	destino := ""
+	if f.Get("transferencia") != "" {
+		if destino = strings.TrimSpace(f.Get("unidade_destino")); destino == "" {
+			m.falha(q, wms.Errof("Transferência: escolha a unidade de destino."))
+			return
+		}
+	}
+	c, err := m.svc.CriarComLocais(q.r.Context(), q.quem(), valores, locais, destino)
 	if err != nil {
 		m.falha(q, err)
 		return
@@ -430,6 +446,9 @@ func (m *Modulo) novaSalvar(q *req) {
 	msg := "Carga " + strconv.FormatInt(c.ID, 10) + " aberta."
 	if len(locais) > 0 {
 		msg = "Carga " + strconv.FormatInt(c.ID, 10) + " aberta, com " + strconv.Itoa(len(locais)) + " local(is) de carregamento além do inicial."
+	}
+	if c.UnidadeDestino != "" {
+		msg += " Transferência: o recebimento já aparece em " + c.UnidadeDestino + " (aba Recebimentos)."
 	}
 	q.w.Header().Set("HX-Reswap", "none")
 	m.aviso(q, msg, "success", map[string]any{"wms-recarregar": true, "modal-fechar": "wmsNova", "wms-carga-nova": c.ID})

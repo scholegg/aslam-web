@@ -140,8 +140,8 @@ func (r *Regras) PodeCriar() Decisao {
 		return Decisao{Motivo: "Seu grupo não abre cargas."}
 	case r.EmManutencao():
 		return Decisao{Motivo: "Modo manutenção ativo: somente leitura."}
-	case !r.Matriz.PodeCriar(r.Perfil.Grupo) && r.Cfg.BloquearForaGrupo:
-		return Decisao{Motivo: "Só quem preenche a identificação da carga (Logística) abre carga nova."}
+	case !r.Matriz.PodeCriar(r.Perfil.Grupo):
+		return Decisao{Motivo: "Só o PCP abre carga nova."}
 	}
 	return Decisao{Pode: true}
 }
@@ -414,13 +414,23 @@ func (s *Servico) Apontar(ctx context.Context, q Quem, id int64, chave string) (
 // Criar abre uma carga nova. Só os campos liberados ao grupo são aceitos;
 // Unidade e Data Carregamento vêm preenchidas por padrão.
 func (s *Servico) Criar(ctx context.Context, q Quem, valores map[string]string) (*wms.Carga, error) {
-	return s.CriarComLocais(ctx, q, valores, nil)
+	return s.CriarComLocais(ctx, q, valores, nil, "")
 }
+
+// camposDoRecebimento: o que o Recebimento de uma transferência copia da
+// carga de origem na abertura (o transporte, os horários, a AE e as
+// observações são dele mesmo).
+var camposDoRecebimento = []string{"data_carregamento", "data_entrega", "romaneio", wms.CampoPedidos, "cliente", "mercado",
+	wms.CampoPesoPedido, wms.CampoPesoMaximo}
 
 // CriarComLocais abre a carga com os locais de carregamento complementares
 // (a Nova carga, desde 26/11/2026), tudo na mesma transação: um local
 // recusado e nada é gravado.
-func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string]string, locais []wms.Local) (*wms.Carga, error) {
+//
+// destino (29/11/2026): com a carga marcada como transferência, a unidade de
+// destino, onde nasce o Recebimento (tipo R) com os dados da carga e os
+// seus próprios horários e campos.
+func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string]string, locais []wms.Local, destino string) (*wms.Carga, error) {
 	var out *wms.Carga
 	err := s.escrever(ctx, q, func(tx *banco.Tx) error {
 		r, err := regrasTx(tx, q.Perfil)
@@ -461,6 +471,15 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 		if c.Vazio("unidade") {
 			return wms.Errof("Informe a unidade.")
 		}
+		if destino = strings.TrimSpace(destino); destino != "" {
+			cu, _ := wms.CampoPorChave("unidade")
+			if c.UnidadeDestino, err = wms.Normalizar(cu, destino, vc); err != nil {
+				return wms.Errof("Transferência: %s", err.Error())
+			}
+			if strings.EqualFold(c.UnidadeDestino, c.V["unidade"]) {
+				return wms.Errof("Transferência: a unidade de destino é a própria unidade da carga (%s).", c.V["unidade"])
+			}
+		}
 		// Cada unidade escreve só as suas observações (a do Embarque é da
 		// unidade inicial; a de cada local, da unidade dele).
 		if !c.Vazio(wms.CampoObservacoes) {
@@ -493,6 +512,11 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 		if err := tx.Registrar(banco.LinhaLog{CargaID: id, Campo: "Carga", Novo: resumo(c), Resultado: banco.ResCriada}); err != nil {
 			return err
 		}
+		if c.UnidadeDestino != "" {
+			if err := criarRecebimento(tx, c); err != nil {
+				return err
+			}
+		}
 		if len(ls) == 0 {
 			return nil
 		}
@@ -514,6 +538,29 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 		return nil
 	})
 	return out, err
+}
+
+// criarRecebimento: o Recebimento da transferência na unidade de destino,
+// com os dados da carga de origem (camposDoRecebimento).
+func criarRecebimento(tx *banco.Tx, c *wms.Carga) error {
+	rc := wms.NovaCarga()
+	rc.Tipo, rc.CargaOrigem, rc.UnidadeOrigem = wms.TipoRecebimento, c.ID, c.V["unidade"]
+	rc.V["unidade"] = c.UnidadeDestino
+	for _, k := range camposDoRecebimento {
+		if v := c.V[k]; v != "" {
+			rc.V[k] = v
+		}
+	}
+	rid, err := tx.InserirCarga(rc)
+	if err != nil {
+		return err
+	}
+	if err := tx.Registrar(banco.LinhaLog{CargaID: rid, Campo: "Recebimento", Novo: fmt.Sprintf("transferência da carga %d de %s", c.ID, c.V["unidade"]),
+		Resultado: banco.ResCriada}); err != nil {
+		return err
+	}
+	return tx.Registrar(banco.LinhaLog{CargaID: c.ID, Campo: "Transferência", Anterior: "—",
+		Novo: fmt.Sprintf("para %s · recebimento carga %d", c.UnidadeDestino, rid), Resultado: banco.ResAutorizado})
 }
 
 // Excluir apaga a carga (só administrador); o log dela continua.

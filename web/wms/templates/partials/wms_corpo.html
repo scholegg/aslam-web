@@ -1,6 +1,7 @@
 {{/* Corpo da tela do WMS: manutenção, fluxo por status, indicadores e
      tabela. É o que /wms/tabela devolve a cada filtro ou evento. */}}
 {{define "wms_corpo"}}{{$t := .Data}}
+{{template "wms_abas" (dict "Data" $t "Oob" false)}}
 <div id="wmsResumo" class="wms-indicadores">{{template "wms_resumo" .}}</div>
 {{template "wms_tabela_card" .}}
 {{end}}
@@ -12,6 +13,16 @@
 <span id="wmsTotal" class="pill tone-accent" hx-swap-oob="true">{{$t.Total}}</span>
 <span id="wmsAgora" class="text-[10.5px] text-ink-faint" hx-swap-oob="true">atualizado às {{$t.Agora}}</span>
 <span id="wmsRelogio" hidden data-agora="{{$t.AgoraMs}}" data-meta="{{$t.Metas.Permanencia}}" hx-swap-oob="true"></span>
+{{template "wms_abas" (dict "Data" $t "Oob" true)}}
+{{end}}
+
+{{/* Abas (29/11/2026): Embarques (as cargas da unidade) e Recebimentos (as
+     transferências que chegam a ela, com os seus próprios horários). */}}
+{{define "wms_abas"}}{{$t := .Data}}
+<nav id="wmsAbas" class="wms-abas" aria-label="Embarques e recebimentos"{{if .Oob}} hx-swap-oob="true"{{end}}>
+    <button type="button" class="wms-aba{{if ne $t.E.Aba "receb"}} on{{end}}" data-aba="" title="Cargas a embarcar na unidade">{{icon "truck"}}Embarques <b>{{$t.NEmbarques}}</b></button>
+    <button type="button" class="wms-aba{{if eq $t.E.Aba "receb"}} on{{end}}" data-aba="receb" title="Transferências que chegam à unidade: o recebimento, com os seus próprios horários">{{icon "return"}}Recebimentos <b>{{$t.NRecebimentos}}</b></button>
+</nav>
 {{end}}
 
 {{define "wms_resumo"}}{{$t := .Data}}{{$ind := $t.Ind}}
@@ -248,7 +259,9 @@
     </td>
     {{end}}
     <td class="td-num text-right">{{if $l.Perm}}<span class="wms-perm{{if $l.PermAlta}} alta{{end}}">{{$l.Perm}}</span>{{else if $l.PermAgora}}<span class="wms-perm agora{{if $l.PermAlta}} alta{{end}}" title="No pátio: horas desde a chegada" data-chegada="{{$l.ChegadaMs}}">{{$l.PermAgora}}</span>{{else}}<span class="text-ink-faint">—</span>{{end}}</td>
-    <td>{{with $l.Parte}}<span class="wms-ro wms-in-m">{{.Unidade}}</span><span class="wms-l2 wms-local-tag">local {{.Seq}}</span>{{else}}{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "unidade") "cls" "wms-in-m")}}{{if $l.Fim}}<span class="wms-l2 wms-local-tag">fim {{$l.Fim}}</span>{{end}}{{end}}</td>
+    <td>{{with $l.Parte}}<span class="wms-ro wms-in-m">{{.Unidade}}</span><span class="wms-l2 wms-local-tag">local {{.Seq}}</span>{{else}}{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "unidade") "cls" "wms-in-m")}}{{if $l.Fim}}<span class="wms-l2 wms-local-tag">fim {{$l.Fim}}</span>{{end}}{{end}}
+        {{if $c.EhTransferencia}}<span class="wms-l2 wms-transf-tag" title="Transferência: o recebimento está na aba Recebimentos de {{$c.UnidadeDestino}}">transferência → {{$c.UnidadeDestino}}</span>{{end}}
+        {{if $c.EhRecebimento}}<span class="wms-l2 wms-transf-tag" title="Recebimento da transferência da carga {{$c.CargaOrigem}}">recebimento · de {{$c.UnidadeOrigem}} (carga {{$c.CargaOrigem}})</span>{{end}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_entrega") "cls" "wms-in-data")}}</td>
     <td>{{template "wms_notas_cel" $l.Notas}}</td>
     <td>{{template "wms_cte_cel" (dict "id" $id "n" $l.Notas)}}</td>

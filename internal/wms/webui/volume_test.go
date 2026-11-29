@@ -57,7 +57,7 @@ func TestVolumeEObservacoesNaLinha(t *testing.T) {
 	adm := entrar("admin", store.PerfilAdmin)
 	logi := entrar("lia", store.PerfilOperador)
 	port := entrar("joao", store.PerfilOperador)
-	for login, grupo := range map[string]string{"lia": wms.GrupoLogistica, "joao": wms.GrupoPortaria} {
+	for login, grupo := range map[string]string{"lia": wms.GrupoPCP, "joao": wms.GrupoPortaria} {
 		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {login}, "grupo": {grupo}, "unidade": {"Sinop - MT"}}); rec.Code != http.StatusSeeOther {
 			t.Fatalf("cadastro %s: %d", login, rec.Code)
 		}

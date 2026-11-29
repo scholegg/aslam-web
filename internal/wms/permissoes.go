@@ -8,6 +8,7 @@ import (
 // Grupos de acesso (_LISTAS, coluna GRUPOS).
 const (
 	GrupoAdmin       = "ADMIN"
+	GrupoPCP         = "PCP"
 	GrupoLogistica   = "LOGISTICA"
 	GrupoPortaria    = "PORTARIA"
 	GrupoBalanca     = "BALANCA"
@@ -18,11 +19,12 @@ const (
 )
 
 // Grupos na ordem da planilha.
-var Grupos = []string{GrupoAdmin, GrupoLogistica, GrupoPortaria, GrupoBalanca, GrupoExpedicao, GrupoFaturamento, GrupoQualidade, GrupoConsulta}
+var Grupos = []string{GrupoAdmin, GrupoPCP, GrupoLogistica, GrupoPortaria, GrupoBalanca, GrupoExpedicao, GrupoFaturamento, GrupoQualidade, GrupoConsulta}
 
 // GrupoNome: rótulo do grupo nas telas.
 var GrupoNome = map[string]string{
 	GrupoAdmin:       "Administrador",
+	GrupoPCP:         "PCP (abre e confirma cargas)",
 	GrupoLogistica:   "Logística",
 	GrupoPortaria:    "Portaria",
 	GrupoBalanca:     "Balança",
@@ -32,7 +34,7 @@ var GrupoNome = map[string]string{
 	GrupoConsulta:    "Consulta",
 }
 
-// GrupoValido: um dos 8 grupos.
+// GrupoValido: um dos grupos.
 func GrupoValido(g string) bool {
 	_, ok := GrupoNome[g]
 	return ok
@@ -41,7 +43,8 @@ func GrupoValido(g string) bool {
 // MatrizPadrao: _PERMISSOES da planilha (letras das colunas liberadas).
 // ADMIN = * (tudo, inclusive corrigir horário já carimbado); CONSULTA = nada.
 var MatrizPadrao = map[string]string{
-	GrupoLogistica:   "B,C,D,E,F,J,U",
+	GrupoPCP:         "B,C,D,E,AD,AE,AG,AH,AI",
+	GrupoLogistica:   "F,J,U",
 	GrupoPortaria:    "G,H,I,K,V",
 	GrupoBalanca:     "L,O",
 	GrupoExpedicao:   "M,N",
@@ -49,6 +52,11 @@ var MatrizPadrao = map[string]string{
 	GrupoQualidade:   "Q,R,S,T,Z",
 	GrupoConsulta:    "",
 }
+
+// PermConfirmarCarga: a opção "Confirmação de carga" da matriz (não é uma
+// coluna da planilha): o botão Confirmar da parte de um local de
+// carregamento e o card de pendentes de confirmação (29/11/2026: o PCP).
+const PermConfirmarCarga = "confirmar_carga"
 
 // Matriz: grupo → campos (chaves) que ele pode preencher.
 type Matriz map[string]map[string]bool
@@ -104,7 +112,12 @@ func (m Matriz) CamposDo(grupo string) []string {
 
 // PodeCriar: só quem preenche a identificação da carga (Unidade) abre uma
 // carga nova — Logística e Administrador, na matriz padrão.
-func (m Matriz) PodeCriar(grupo string) bool { return m.Pode(grupo, "unidade") }
+func (m Matriz) PodeCriar(grupo string) bool { return grupo == GrupoAdmin || grupo == GrupoPCP }
+
+// PodeConfirmarCarga: a opção Confirmação de carga (o ADMIN sempre).
+func (m Matriz) PodeConfirmarCarga(grupo string) bool {
+	return grupo == GrupoAdmin || m[grupo][PermConfirmarCarga]
+}
 
 // Perfil é o usuário do Aslam visto pelo WMS (_PERMISSOES, cadastro de
 // usuários): grupo, unidade e se está ativo no WMS.

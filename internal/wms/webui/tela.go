@@ -22,9 +22,14 @@ type Estado struct {
 	Unidade string // "*" = todas
 	Status  int    // 0 = todos
 	Foco    string // patio, meta, doc, pend (locais pendentes de confirmação)
+	Aba     string // "" Embarques; "receb" Recebimentos (transferências que chegam)
 	Q       string
 	Pagina  int
 }
+
+// AbaRecebimentos: a aba das transferências que chegam à unidade (os
+// Recebimentos); a outra é a dos Embarques (29/11/2026).
+const AbaRecebimentos = "receb"
 
 // Query: o estado como parâmetros de URL.
 func (e Estado) Query() string {
@@ -36,6 +41,9 @@ func (e Estado) Query() string {
 	if e.Foco != "" {
 		v.Set("f", e.Foco)
 	}
+	if e.Aba != "" {
+		v.Set("a", e.Aba)
+	}
 	if e.Q != "" {
 		v.Set("q", e.Q)
 	}
@@ -45,6 +53,9 @@ func (e Estado) Query() string {
 func lerEstado(r *http.Request, p *wms.Perfil) Estado {
 	q := r.URL.Query()
 	e := Estado{Unidade: q.Get("u"), Foco: q.Get("f"), Q: strings.TrimSpace(q.Get("q"))}
+	if q.Get("a") == AbaRecebimentos {
+		e.Aba = AbaRecebimentos
+	}
 	if !q.Has("u") {
 		e.Unidade = p.Unidade
 	}
@@ -152,10 +163,12 @@ type Tela struct {
 	AgoraMs    int64 // relógio do servidor, para a tela contar a permanência
 	Vazio      string
 	Horas      []wms.Campo // cabeçalho das 12 colunas de horário
-	// Locais pendentes de confirmação (card), para quem inclui e altera as
-	// cargas: os da unidade do perfil (o administrador vê todos).
+	// Locais pendentes de confirmação (card), para quem tem a Confirmação de
+	// carga (o PCP): os da unidade do perfil (o administrador vê todos).
 	VePend    bool
 	Pendentes int
+	// Abas: quantas cargas em andamento em cada uma (na unidade do filtro).
+	NEmbarques, NRecebimentos int
 }
 
 // pendenteParaFoco: a carga tem local esperando a confirmação da unidade do
@@ -238,9 +251,23 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 		unidade = ""
 	}
 	// Só as cargas em andamento: com a Saída registrada, a carga sai da tela.
-	cargas, err := m.svc.B.EmAndamento(ctx, unidade)
+	todas, err := m.svc.B.EmAndamento(ctx, unidade)
 	if err != nil {
 		return nil, err
+	}
+	// Abas: os Embarques (as cargas da unidade) e os Recebimentos (as
+	// transferências que chegam a ela); indicadores e tabela são da aba.
+	var cargas, recebimentos []*wms.Carga
+	for _, c := range todas {
+		if c.EhRecebimento() {
+			recebimentos = append(recebimentos, c)
+		} else {
+			cargas = append(cargas, c)
+		}
+	}
+	nEmb, nRec := len(cargas), len(recebimentos)
+	if e.Aba == AbaRecebimentos {
+		cargas = recebimentos
 	}
 	ativos, err := m.svc.B.Ativos(ctx)
 	if err != nil {
@@ -250,6 +277,7 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04"), AgoraMs: rg.Agora.UnixMilli()}
 	t.PodeCriar = rg.PodeCriar().Pode
+	t.NEmbarques, t.NRecebimentos = nEmb, nRec
 	if t.VePend = rg.VePendentes(); t.VePend {
 		if t.Pendentes, err = m.svc.B.PendentesDe(ctx, rg.UnidadePendentes()); err != nil {
 			return nil, err

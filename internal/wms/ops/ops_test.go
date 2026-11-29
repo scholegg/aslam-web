@@ -47,19 +47,24 @@ func TestFluxoDePermissoes(t *testing.T) {
 	s, relogio := preparar(t)
 	ctx := context.Background()
 	logi, port, bal, adm := quem("ana", wms.GrupoLogistica), quem("joao", wms.GrupoPortaria), quem("maria", wms.GrupoBalanca), quem("admin", wms.GrupoAdmin)
+	pcp := quem("paula", wms.GrupoPCP)
 
-	// Só quem preenche a Unidade (Logística) abre carga; Portaria não.
+	// Só o PCP (e o administrador) abre carga (29/11/2026); Portaria e
+	// Logística não.
 	if _, err := s.Criar(ctx, port, map[string]string{"romaneio": "RM-1"}); err == nil {
 		t.Fatal("portaria abriu carga")
 	}
 	if l := ultimoLog(t, s); l.Resultado != banco.ResNegado || l.Usuario != "joao" {
 		t.Errorf("tentativa negada não foi para o log: %+v", l)
 	}
-	c, err := s.Criar(ctx, logi, map[string]string{"romaneio": "rm-2026-0001", "transportador": "Translog", "placa_cavalo": "ABC1234"})
-	if err == nil {
-		t.Fatal("logística preencheu placa (coluna G é da Portaria)")
+	if _, err := s.Criar(ctx, logi, map[string]string{"romaneio": "RM-1"}); err == nil || !strings.Contains(err.Error(), "PCP") {
+		t.Fatalf("logística abriu carga: %v", err)
 	}
-	c, err = s.Criar(ctx, logi, map[string]string{"romaneio": "rm-2026-0001", "transportador": "Translog"})
+	c, err := s.Criar(ctx, pcp, map[string]string{"romaneio": "rm-2026-0001", "placa_cavalo": "ABC1234"})
+	if err == nil {
+		t.Fatal("PCP preencheu placa (coluna G é da Portaria)")
+	}
+	c, err = s.Criar(ctx, pcp, map[string]string{"romaneio": "rm-2026-0001"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,8 +154,8 @@ func TestFluxoDePermissoes(t *testing.T) {
 func TestBloqueioForaDoGrupoEManutencao(t *testing.T) {
 	s, _ := preparar(t)
 	ctx := context.Background()
-	logi, bal, adm := quem("ana", wms.GrupoLogistica), quem("maria", wms.GrupoBalanca), quem("admin", wms.GrupoAdmin)
-	c, err := s.Criar(ctx, logi, map[string]string{"romaneio": "RM-2"})
+	pcp, bal, adm := quem("ana", wms.GrupoPCP), quem("maria", wms.GrupoBalanca), quem("admin", wms.GrupoAdmin)
+	c, err := s.Criar(ctx, pcp, map[string]string{"romaneio": "RM-2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,8 +207,8 @@ func TestBloqueioForaDoGrupoEManutencao(t *testing.T) {
 func TestEdicaoRetroativa(t *testing.T) {
 	s, _ := preparar(t)
 	ctx := context.Background()
-	logi, port, adm := quem("ana", wms.GrupoLogistica), quem("joao", wms.GrupoPortaria), quem("admin", wms.GrupoAdmin)
-	c, err := s.Criar(ctx, logi, map[string]string{"data_carregamento": "17/10/2026"})
+	pcp, port, adm := quem("ana", wms.GrupoPCP), quem("joao", wms.GrupoPortaria), quem("admin", wms.GrupoAdmin)
+	c, err := s.Criar(ctx, pcp, map[string]string{"data_carregamento": "17/10/2026"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +230,7 @@ func TestEdicaoRetroativa(t *testing.T) {
 	if _, err := s.Apontar(ctx, port, c.ID, "h_saida"); err != nil {
 		t.Errorf("saída de carga antiga pela portaria: %v", err)
 	}
-	d, err := s.Criar(ctx, logi, map[string]string{"data_carregamento": "18/10/2026"})
+	d, err := s.Criar(ctx, pcp, map[string]string{"data_carregamento": "18/10/2026"})
 	if err != nil {
 		t.Fatal(err)
 	}
