@@ -9,6 +9,7 @@ import (
 const (
 	GrupoAdmin       = "ADMIN"
 	GrupoPCP         = "PCP"
+	GrupoMesa        = "MESA"
 	GrupoLogistica   = "LOGISTICA"
 	GrupoPortaria    = "PORTARIA"
 	GrupoBalanca     = "BALANCA"
@@ -19,12 +20,13 @@ const (
 )
 
 // Grupos na ordem da planilha.
-var Grupos = []string{GrupoAdmin, GrupoPCP, GrupoLogistica, GrupoPortaria, GrupoBalanca, GrupoExpedicao, GrupoFaturamento, GrupoQualidade, GrupoConsulta}
+var Grupos = []string{GrupoAdmin, GrupoPCP, GrupoMesa, GrupoLogistica, GrupoPortaria, GrupoBalanca, GrupoExpedicao, GrupoFaturamento, GrupoQualidade, GrupoConsulta}
 
 // GrupoNome: rótulo do grupo nas telas.
 var GrupoNome = map[string]string{
 	GrupoAdmin:       "Administrador",
 	GrupoPCP:         "PCP (abre e confirma cargas)",
+	GrupoMesa:        "Mesa de Contratação (transporte)",
 	GrupoLogistica:   "Logística",
 	GrupoPortaria:    "Portaria",
 	GrupoBalanca:     "Balança",
@@ -44,8 +46,9 @@ func GrupoValido(g string) bool {
 // ADMIN = * (tudo, inclusive corrigir horário já carimbado); CONSULTA = nada.
 var MatrizPadrao = map[string]string{
 	GrupoPCP:         "B,C,D,E,AD,AE,AG,AH,AI",
-	GrupoLogistica:   "F,J,U",
-	GrupoPortaria:    "G,H,I,K,V",
+	GrupoMesa:        "F,G,H,I,J,AJ",
+	GrupoLogistica:   "U",
+	GrupoPortaria:    "K,V",
 	GrupoBalanca:     "L,O",
 	GrupoExpedicao:   "M,N",
 	GrupoFaturamento: "P",

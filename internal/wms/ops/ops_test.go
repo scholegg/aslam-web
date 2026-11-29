@@ -47,7 +47,7 @@ func TestFluxoDePermissoes(t *testing.T) {
 	s, relogio := preparar(t)
 	ctx := context.Background()
 	logi, port, bal, adm := quem("ana", wms.GrupoLogistica), quem("joao", wms.GrupoPortaria), quem("maria", wms.GrupoBalanca), quem("admin", wms.GrupoAdmin)
-	pcp := quem("paula", wms.GrupoPCP)
+	pcp, mesa := quem("paula", wms.GrupoPCP), quem("marta", wms.GrupoMesa)
 
 	// Só o PCP (e o administrador) abre carga (29/11/2026); Portaria e
 	// Logística não.
@@ -62,7 +62,7 @@ func TestFluxoDePermissoes(t *testing.T) {
 	}
 	c, err := s.Criar(ctx, pcp, map[string]string{"romaneio": "rm-2026-0001", "placa_cavalo": "ABC1234"})
 	if err == nil {
-		t.Fatal("PCP preencheu placa (coluna G é da Portaria)")
+		t.Fatal("PCP preencheu placa (coluna G é da Mesa de Contratação)")
 	}
 	c, err = s.Criar(ctx, pcp, map[string]string{"romaneio": "rm-2026-0001"})
 	if err != nil {
@@ -107,11 +107,14 @@ func TestFluxoDePermissoes(t *testing.T) {
 	}
 
 	// Placa normalizada; conflito quando a tela estava desatualizada.
-	c, err = s.Alterar(ctx, port, c.ID, "placa_cavalo", "qab-1c23", "")
+	if _, err := s.Alterar(ctx, port, c.ID, "placa_cavalo", "qab-1c23", ""); err == nil {
+		t.Error("portaria preencheu a placa (é da Mesa de Contratação)")
+	}
+	c, err = s.Alterar(ctx, mesa, c.ID, "placa_cavalo", "qab-1c23", "")
 	if err != nil || c.V["placa_cavalo"] != "QAB1C23" {
 		t.Fatalf("placa: %v %+v", err, c.V)
 	}
-	if _, err := s.Alterar(ctx, port, c.ID, "placa_cavalo", "QAB1C24", ""); err == nil || !strings.Contains(err.Error(), "alterado por") {
+	if _, err := s.Alterar(ctx, mesa, c.ID, "placa_cavalo", "QAB1C24", ""); err == nil || !strings.Contains(err.Error(), "alterado por") {
 		t.Errorf("conflito não detectado: %v", err)
 	}
 
@@ -208,12 +211,13 @@ func TestEdicaoRetroativa(t *testing.T) {
 	s, _ := preparar(t)
 	ctx := context.Background()
 	pcp, port, adm := quem("ana", wms.GrupoPCP), quem("joao", wms.GrupoPortaria), quem("admin", wms.GrupoAdmin)
+	mesa := quem("marta", wms.GrupoMesa)
 	c, err := s.Criar(ctx, pcp, map[string]string{"data_carregamento": "17/10/2026"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Limite padrão: 2 dias. 17/10 é mais antiga que 18/10.
-	if _, err := s.Alterar(ctx, port, c.ID, "placa_cavalo", "ABC1234", ""); err == nil || !strings.Contains(err.Error(), "retroativa") {
+	if _, err := s.Alterar(ctx, mesa, c.ID, "placa_cavalo", "ABC1234", ""); err == nil || !strings.Contains(err.Error(), "retroativa") {
 		t.Errorf("retroativa: %v", err)
 	}
 	if _, err := s.Alterar(ctx, adm, c.ID, "placa_cavalo", "ABC1234", ""); err != nil {
@@ -234,7 +238,42 @@ func TestEdicaoRetroativa(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Alterar(ctx, port, d.ID, "placa_cavalo", "ABC1234", ""); err != nil {
+	if _, err := s.Alterar(ctx, mesa, d.ID, "placa_cavalo", "ABC1234", ""); err != nil {
 		t.Errorf("dentro do limite: %v", err)
+	}
+}
+
+// A transferência sai só da unidade inicial (29/11/2026): nem na abertura
+// nem depois ela ganha locais de carregamento complementares; a Mesa de
+// Contratação preenche o transporte, mas não abre carga.
+func TestTransferenciaSemLocais(t *testing.T) {
+	s, _ := preparar(t)
+	ctx := context.Background()
+	pcp, mesa := quem("paula", wms.GrupoPCP), quem("marta", wms.GrupoMesa)
+	v := map[string]string{"romaneio": "RM-T", "unidade": "Sinop - MT"}
+	local := []wms.Local{{Unidade: "Matupá - MT"}}
+	if _, err := s.CriarComLocais(ctx, pcp, v, local, "Nova Canaã do Norte - MT"); err == nil || !strings.Contains(err.Error(), "locais de carregamento complementares") {
+		t.Fatalf("transferência com local: %v", err)
+	}
+	if _, err := s.CriarComLocais(ctx, mesa, v, nil, ""); err == nil {
+		t.Fatal("a Mesa abriu carga")
+	}
+	c, err := s.CriarComLocais(ctx, pcp, v, nil, "Nova Canaã do Norte - MT")
+	if err != nil || !c.EhTransferencia() {
+		t.Fatalf("transferência: %v %+v", err, c)
+	}
+	if _, _, err := s.GravarLocal(ctx, pcp, c.ID, 0, local[0], wms.Local{}); err == nil || !strings.Contains(err.Error(), "transferência") {
+		t.Errorf("local incluído na transferência: %v", err)
+	}
+	for _, k := range []string{"placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "container", "transportador"} {
+		if _, err := s.Alterar(ctx, quem("joao", wms.GrupoPortaria), c.ID, k, "X", ""); err == nil || !strings.Contains(err.Error(), "não é do grupo") {
+			t.Errorf("portaria alterou %s", k)
+		}
+		if _, err := s.Alterar(ctx, quem("ana", wms.GrupoLogistica), c.ID, k, "X", ""); err == nil || !strings.Contains(err.Error(), "não é do grupo") {
+			t.Errorf("logística alterou %s", k)
+		}
+	}
+	if _, err := s.Alterar(ctx, mesa, c.ID, "contato_motorista", "Gestor (66) 99999-0000", ""); err != nil {
+		t.Errorf("mesa no contato: %v", err)
 	}
 }

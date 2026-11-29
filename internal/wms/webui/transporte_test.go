@@ -65,7 +65,7 @@ func TestJanelaTransporte(t *testing.T) {
 	adm := entrar("admin", store.PerfilAdmin)
 	port := entrar("joao", store.PerfilOperador)
 	fat := entrar("ana", store.PerfilOperador)
-	for _, u := range []struct{ login, grupo string }{{"joao", wms.GrupoPortaria}, {"ana", wms.GrupoFaturamento}} {
+	for _, u := range []struct{ login, grupo string }{{"joao", wms.GrupoMesa}, {"ana", wms.GrupoFaturamento}} {
 		if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {u.login}, "grupo": {u.grupo}, "unidade": {"Sinop - MT"}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
 			t.Fatalf("cadastro de %s: %d", u.login, rec.Code)
 		}
@@ -101,8 +101,8 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Errorf("nova carga gravou o transporte: %v", c.V)
 	}
 
-	// A janela: o administrador altera os seis; a Portaria, as placas e o
-	// Motorista (o resto só para leitura); o Faturamento, nenhum.
+	// A janela: o administrador e a Mesa de Contratação (desde 29/11/2026,
+	// a única com o transporte) alteram os seis; o Faturamento, nenhum.
 	b = adm.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String()
 	for _, k := range camposTransporte {
 		if !strings.Contains(b, `name="`+k+`"`) || !strings.Contains(b, `name="orig_`+k+`"`) {
@@ -113,10 +113,10 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Error("janela do administrador sem o Gravar")
 	}
 	b = port.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String()
-	if !strings.Contains(b, `name="placa_cavalo"`) || !strings.Contains(b, `name="motorista"`) || !strings.Contains(b, `name="contato_motorista"`) ||
-		strings.Contains(b, `name="container"`) ||
-		strings.Contains(b, `name="transportador"`) || !strings.Contains(b, "Container") {
-		t.Error("janela da Portaria: campos editáveis errados")
+	for _, k := range camposTransporte {
+		if !strings.Contains(b, `name="`+k+`"`) {
+			t.Errorf("janela da Mesa sem o campo %s", k)
+		}
 	}
 	// O Número AE saiu da janela (26/11/2026), para todos os grupos.
 	if b := adm.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String(); strings.Contains(b, "numero_ae") || strings.Contains(b, "Número AE") {
@@ -137,7 +137,7 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Error("botão Transporte para quem não altera o transporte")
 	}
 
-	// A Portaria grava as duas placas juntas (o Motorista, sem mudar, fica de fora).
+	// A Mesa grava as duas placas juntas (o Motorista, sem mudar, fica de fora).
 	vazio := url.Values{"orig_placa_cavalo": {""}, "ed_placa_cavalo": {""}, "orig_placa_carreta": {""}, "ed_placa_carreta": {""},
 		"orig_motorista": {""}, "ed_motorista": {""}, "motorista": {""}}
 	f := url.Values{}
@@ -163,11 +163,11 @@ func TestJanelaTransporte(t *testing.T) {
 		t.Errorf("sem mudança: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 
-	// Um campo recusado, nenhum gravado: a Portaria não altera o Container.
+	// Quem não é da Mesa não grava o transporte: nada é gravado.
 	f = url.Values{"placa_cavalo": {"RTE2F45"}, "ed_placa_cavalo": {"QAB1C23"}, "orig_placa_cavalo": {"QAB1C23"},
 		"container": {"TSTU1234567"}, "ed_container": {""}, "orig_container": {""}}
-	if rec := port.post("/wms/cargas/1/transporte", f); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Header().Get("HX-Trigger"), "Container") {
-		t.Errorf("container pela Portaria: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	if rec := fat.post("/wms/cargas/1/transporte", f); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Header().Get("HX-Trigger"), "grupo FATURAMENTO") {
+		t.Errorf("transporte pelo Faturamento: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	if c := carga(); c.V["placa_cavalo"] != "QAB1C23" || c.V["container"] != "" {
 		t.Errorf("gravação parcial com um campo negado: %v", c.V)
@@ -186,11 +186,11 @@ func TestJanelaTransporte(t *testing.T) {
 	if rec := port.post("/wms/cargas/1/transporte", f); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Header().Get("HX-Trigger"), "alterado por") {
 		t.Errorf("janela desatualizada: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	// Contato Motorista (texto livre, do motorista ou do gestor): a Portaria
+	// Contato Motorista (texto livre, do motorista ou do gestor): a Mesa
 	// grava pela janela e na linha; o Faturamento, não.
 	f = url.Values{"contato_motorista": {"Gestor Carlos  (66) 99999-1234"}, "ed_contato_motorista": {""}, "orig_contato_motorista": {""}}
 	if rec := port.post("/wms/cargas/1/transporte", f); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Contato Motorista") {
-		t.Errorf("contato pela Portaria: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+		t.Errorf("contato pela Mesa: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	if c := carga(); c.V["contato_motorista"] != "Gestor Carlos (66) 99999-1234" {
 		t.Errorf("contato gravado: %q", c.V["contato_motorista"])

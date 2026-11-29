@@ -107,6 +107,7 @@ func TestTelasEPermissoes(t *testing.T) {
 	}
 	adm := entrar("admin", store.PerfilAdmin)
 	port := entrar("joao", store.PerfilOperador)
+	mesa := entrar("marta", store.PerfilOperador)
 	semCadastro := entrar("maria", store.PerfilOperador)
 
 	// Sem cadastro no WMS, o operador do Aslam não entra (e não vê o menu).
@@ -126,6 +127,10 @@ func TestTelasEPermissoes(t *testing.T) {
 		t.Fatalf("cadastro: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	nivelWMS(t, st, "joao", store.Edicao)
+	if rec := adm.post("/wms/admin/usuarios", url.Values{"login": {"marta"}, "grupo": {wms.GrupoMesa}, "unidade": {"Sinop - MT"}, "ativo": {"1"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("cadastro da Mesa: %d", rec.Code)
+	}
+	nivelWMS(t, st, "marta", store.Edicao)
 	// Portaria não entra na administração.
 	if rec := port.do("GET", "/wms/admin/usuarios", nil, "", false); rec.Code != http.StatusForbidden {
 		t.Errorf("portaria na administração: %d", rec.Code)
@@ -185,14 +190,17 @@ func TestTelasEPermissoes(t *testing.T) {
 	if b := adm.do("GET", "/wms/admin/log?res=NEGADO", nil, "", false).Body.String(); !strings.Contains(b, "joao") {
 		t.Error("tentativa negada fora do log")
 	}
-	// Campo pelo painel: placa da Portaria.
-	rec = port.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_cavalo"}, "valor": {"qab-1c23"}, "orig": {""}})
+	// Campo pelo painel: a placa é da Mesa de Contratação (a Portaria não).
+	if rec := port.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_cavalo"}, "valor": {"qab-1c23"}, "orig": {""}}); rec.Code == 200 {
+		t.Error("portaria preencheu a placa")
+	}
+	rec = mesa.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_cavalo"}, "valor": {"qab-1c23"}, "orig": {""}})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "QAB1C23") {
 		t.Errorf("campo: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 
 	// Na linha, a resposta é a linha atualizada (o botão some, a hora fica).
-	rec = port.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_carreta"}, "valor": {"abc1234"}, "orig": {""}, "origem": {"linha"}})
+	rec = mesa.post("/wms/cargas/1/campo", url.Values{"campo": {"placa_carreta"}, "valor": {"abc1234"}, "orig": {""}, "origem": {"linha"}})
 	if rec.Code != 200 || !strings.HasPrefix(strings.TrimSpace(rec.Body.String()), `<tr data-id="1"`) || !strings.Contains(rec.Body.String(), `value="ABC1234"`) ||
 		strings.Contains(rec.Body.String(), `aria-label="Romaneio"`) || strings.Contains(rec.Body.String(), `data-apontar-form="H Chegada"`) {
 		t.Errorf("campo na linha: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

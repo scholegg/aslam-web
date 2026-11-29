@@ -479,6 +479,11 @@ func (s *Servico) CriarComLocais(ctx context.Context, q Quem, valores map[string
 			if strings.EqualFold(c.UnidadeDestino, c.V["unidade"]) {
 				return wms.Errof("Transferência: a unidade de destino é a própria unidade da carga (%s).", c.V["unidade"])
 			}
+			// A transferência sai de um só local (29/11/2026): sem locais
+			// de carregamento complementares.
+			if len(locais) > 0 {
+				return wms.Errof("Transferência: a carga sai só da unidade inicial; tire os locais de carregamento complementares.")
+			}
 		}
 		// Cada unidade escreve só as suas observações (a do Embarque é da
 		// unidade inicial; a de cada local, da unidade dele).

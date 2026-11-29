@@ -142,7 +142,16 @@ func TestPCPTransferenciaERecebimentos(t *testing.T) {
 	if rec := pcpSinop.post("/wms/cargas", nova); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "pr\\u00f3pria unidade") {
 		t.Errorf("transferência para a própria unidade: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
+	// A transferência sai só da unidade inicial: sem locais complementares
+	// (a Nova carga some com o botão; o servidor recusa os que vierem).
 	nova.Set("unidade_destino", "Matupá - MT")
+	comLocal := url.Values{"local_unidade": {"Nova Canaã do Norte - MT"}}
+	for k, x := range nova {
+		comLocal[k] = x
+	}
+	if rec := pcpSinop.post("/wms/cargas", comLocal); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "locais de carregamento complementares") {
+		t.Errorf("transferência com local: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
 	rec := pcpSinop.post("/wms/cargas", nova)
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "aba Recebimentos") {
 		t.Fatalf("transferência: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

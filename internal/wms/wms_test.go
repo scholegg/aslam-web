@@ -213,7 +213,8 @@ func TestMatrizPadrao(t *testing.T) {
 		grupo, chave string
 		pode         bool
 	}{
-		{GrupoPortaria, "h_chegada", true}, {GrupoPortaria, "h_saida", true}, {GrupoPortaria, "placa_cavalo", true},
+		{GrupoPortaria, "h_chegada", true}, {GrupoPortaria, "h_saida", true}, {GrupoPortaria, "placa_cavalo", false}, {GrupoMesa, "placa_cavalo", true},
+		{GrupoMesa, "container", true}, {GrupoMesa, "contato_motorista", true}, {GrupoLogistica, "transportador", false},
 		{GrupoPortaria, "h_peso_entrada", false}, {GrupoBalanca, "h_peso_entrada", true}, {GrupoBalanca, "h_peso_saida", true},
 		{GrupoExpedicao, "h_fim_embarque", true}, {GrupoFaturamento, "nota_fiscal", false}, {GrupoFaturamento, "h_faturamento", true}, {GrupoFaturamento, "h_csn", false},
 		{GrupoQualidade, "numero_ae", true}, {GrupoLogistica, "h_liberacao_viagem", true}, {GrupoLogistica, "h_saida", false},
@@ -226,7 +227,7 @@ func TestMatrizPadrao(t *testing.T) {
 	}
 	// Desde 29/11/2026 o PCP abre as cargas e preenche a identificação delas;
 	// a Logística fica com container, transportador e liberação.
-	if m.Letras(GrupoLogistica) != "F, J, U" || m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) || !m.PodeCriar(GrupoPCP) || !m.PodeCriar(GrupoAdmin) {
+	if m.Letras(GrupoLogistica) != "U" || m.Letras(GrupoMesa) != "F, G, H, I, J, AJ" || m.PodeCriar(GrupoMesa) || m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) || !m.PodeCriar(GrupoPCP) || !m.PodeCriar(GrupoAdmin) {
 		t.Errorf("logística: %s", m.Letras(GrupoLogistica))
 	}
 	if m.Letras(GrupoPCP) != "B, C, D, E, AD, AE, AG, AH, AI" || m.PodeConfirmarCarga(GrupoPCP) {

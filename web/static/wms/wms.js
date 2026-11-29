@@ -21,16 +21,15 @@
 
     function toast(msg, tipo) { if (window.showToast) window.showToast(msg, tipo); }
 
-    // Confirmações dos formulários htmx do WMS (apontar e excluir): o
-    // evento htmx:confirm segura a requisição até a resposta do usuário.
+    // Confirmações dos formulários htmx do WMS (excluir carga, remover
+    // local): o evento htmx:confirm segura a requisição até a resposta do
+    // usuário. Os botões de horário (Registrar) gravam direto, sem pergunta
+    // (29/11/2026).
     document.addEventListener('htmx:confirm', e => {
         const elt = e.detail.elt;
         if (!elt || !elt.closest) return;
-        const ap = elt.closest('[data-apontar-form]');
         const cf = elt.closest('[data-wms-confirm]');
-        let pergunta = '';
-        if (ap) pergunta = 'Apontar ' + ap.dataset.apontarForm + ' agora? A hora gravada é a do servidor e só o administrador corrige.';
-        else if (cf) pergunta = cf.dataset.wmsConfirm;
+        const pergunta = cf ? cf.dataset.wmsConfirm : '';
         if (!pergunta) return;
         e.preventDefault();
         if (window.confirm(pergunta)) e.detail.issueRequest(true);
@@ -313,7 +312,9 @@
         });
 
         // Nova carga: a marca de Transferência mostra a unidade de destino
-        // (obrigatória com a marca).
+        // (obrigatória com a marca) e some com os locais de carregamento
+        // complementares (a transferência sai só da unidade inicial): os já
+        // incluídos são tirados.
         document.addEventListener('change', e => {
             const flag = e.target.closest && e.target.closest('[data-transf-flag]');
             if (!flag) return;
@@ -325,6 +326,13 @@
             sel.disabled = !flag.checked;
             sel.required = flag.checked;
             if (flag.checked) sel.focus(); else sel.value = '';
+            const form = flag.closest('form');
+            const locais = form && $('[data-locais]', form);
+            if (locais) {
+                if (flag.checked) $$('[data-local]', locais).forEach(el => el.remove());
+                locais.hidden = flag.checked;
+                numerarLocais(locais);
+            }
         });
 
         // Local de carregamento gravado ou removido: o mesmo que o Transporte.

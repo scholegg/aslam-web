@@ -113,6 +113,8 @@ func (s *Servico) GravarLocal(ctx context.Context, q Quem, id int64, seq int, l,
 			if i = indiceLocal(atuais, seq); i < 0 || !mesmoLocal(atuais[i], orig) {
 				return conflitoLocal(c, seq)
 			}
+		} else if c.EhTransferencia() {
+			return wms.Errof("A carga %d é uma transferência: sai só da unidade inicial (%s), sem locais de carregamento complementares.", id, c.V["unidade"])
 		} else if len(atuais) >= wms.MaxLocais {
 			return wms.Errof("A carga %d já tem %d locais de carregamento além do inicial (%s).", id, wms.MaxLocais, c.V["unidade"])
 		}
