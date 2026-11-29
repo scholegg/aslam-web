@@ -201,7 +201,9 @@
                 aplicar({ st: atual === st.dataset.st ? '' : st.dataset.st, f: '' });
                 return;
             }
-            const aba = e.target.closest('[data-aba]');
+            // Só os botões das abas: o <html> também tem data-aba (a aba do
+            // navegador, do tempo real) e pegaria todo clique no corpo.
+            const aba = e.target.closest('.wms-aba[data-aba]');
             if (aba) {
                 if (campo('a').value !== aba.dataset.aba) aplicar({ a: aba.dataset.aba, st: '', f: '' });
                 return;
