@@ -17,6 +17,30 @@ import (
 // PodeLocais: a decisão de incluir ou alterar locais nesta carga (a do Romaneio).
 func (r *Regras) PodeLocais(c *wms.Carga) Decisao { return r.Campo(c, "romaneio") }
 
+// PodeConfirmarLocal: a parte de um local complementar (os dados de
+// carregamento daquela unidade) é preenchida e confirmada pelos usuários da
+// própria unidade que editam o Romaneio, e pelo administrador.
+func (r *Regras) PodeConfirmarLocal(c *wms.Carga, l wms.Local) Decisao {
+	d := r.PodeLocais(c)
+	if !d.Pode || r.Perfil.EhAdmin() || strings.EqualFold(r.Perfil.Unidade, l.Unidade) {
+		return d
+	}
+	return Decisao{Motivo: "A parte de " + l.Unidade + " é preenchida e confirmada pelos usuários de " + l.Unidade + "."}
+}
+
+// VePendentes: o card de locais pendentes de confirmação aparece para quem
+// inclui e altera as cargas (a permissão do Romaneio).
+func (r *Regras) VePendentes() bool { return r.Campo(nil, "romaneio").Pode }
+
+// UnidadePendentes: a unidade cujas pendências o perfil acompanha (a dele;
+// vazia, todas: o administrador e quem não tem unidade).
+func (r *Regras) UnidadePendentes() string {
+	if r.Perfil.EhAdmin() {
+		return ""
+	}
+	return r.Perfil.Unidade
+}
+
 // GravarLocal inclui (seq 0) ou altera (seq 2 ou 3) um local complementar.
 // orig: o local como a tela mostrava (para a alteração; conflito se mudou).
 // Devolve a carga e os locais como ficaram.
@@ -68,6 +92,11 @@ func (s *Servico) GravarLocal(ctx context.Context, q Quem, id int64, seq int, l,
 			}
 			anterior = atuais[i].Texto()
 			novo.Seq = seq
+			// A confirmação vale para a mesma unidade; trocada a unidade, a
+			// nova unidade confirma a sua parte.
+			if strings.EqualFold(atuais[i].Unidade, novo.Unidade) {
+				novo.ConfirmadoEm, novo.ConfirmadoPor = atuais[i].ConfirmadoEm, atuais[i].ConfirmadoPor
+			}
 			atuais[i] = novo
 		} else {
 			novo.Seq = len(atuais) + 2
@@ -79,6 +108,63 @@ func (s *Servico) GravarLocal(ctx context.Context, q Quem, id int64, seq int, l,
 		}
 		out, ls = c, atuais
 		return tx.Registrar(banco.LinhaLog{CargaID: id, Campo: campo, Anterior: anterior, Novo: novo.Texto(), Resultado: resultado(d)})
+	})
+	return out, ls, err
+}
+
+// ConfirmarLocal: a unidade de um local complementar preenche os dados de
+// carregamento da sua parte (romaneio, pedidos, pesos e, se houver, a
+// observação) e confirma. Só pendente; orig é o local como a janela viu.
+func (s *Servico) ConfirmarLocal(ctx context.Context, q Quem, id int64, seq int, dados, orig wms.Local) (*wms.Carga, []wms.Local, error) {
+	var out *wms.Carga
+	var ls []wms.Local
+	err := s.escrever(ctx, q, func(tx *banco.Tx) error {
+		c, atuais, _, err := s.lerLocais(tx, q, id)
+		if err != nil {
+			return err
+		}
+		campo := fmt.Sprintf("Local %d de carregamento", seq)
+		i := indiceLocal(atuais, seq)
+		if i < 0 || !mesmoLocal(atuais[i], orig) {
+			return conflitoLocal(c, seq)
+		}
+		l := atuais[i]
+		if !l.Pendente() {
+			return wms.Errof("A parte de %s já foi confirmada por %s em %s.", l.Unidade, l.ConfirmadoPor, l.ConfirmadoEm.Format("02/01 15:04"))
+		}
+		r, err := regrasTx(tx, q.Perfil)
+		if err != nil {
+			return err
+		}
+		d := r.PodeConfirmarLocal(c, l)
+		if !d.Pode {
+			return &negado{msg: d.Motivo, linha: banco.LinhaLog{CargaID: id, Campo: campo, Novo: "confirmar " + l.Unidade, Detalhe: d.Motivo}}
+		}
+		vc, err := validacao(tx, s, c)
+		if err != nil {
+			return err
+		}
+		dados.Unidade = l.Unidade
+		novo, err := normalizarLocal(dados, vc)
+		if err != nil {
+			return err
+		}
+		novo.Seq, novo.ConfirmadoEm, novo.ConfirmadoPor = l.Seq, tx.Agora(), q.Perfil.Nome
+		if novo.ConfirmadoPor == "" {
+			novo.ConfirmadoPor = q.Perfil.Login
+		}
+		atuais[i] = novo
+		if err := tx.GravarLocais(c, atuais); err != nil {
+			return err
+		}
+		if novo.Obs != "" {
+			if _, err := tx.IncluirObservacao(id, novo.Unidade, novo.Obs); err != nil {
+				return err
+			}
+		}
+		out, ls = c, atuais
+		return tx.Registrar(banco.LinhaLog{CargaID: id, Campo: campo, Anterior: "pendente de confirmação",
+			Novo: "confirmado · " + novo.Texto(), Resultado: resultado(d), Detalhe: "confirmação da unidade"})
 	})
 	return out, ls, err
 }

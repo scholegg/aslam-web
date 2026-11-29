@@ -108,10 +108,12 @@
                             <td class="text-right td-num">{{orDash (exibir "volume_previsto" (index $c.V "volume_previsto"))}}</td><td class="text-right td-num">{{orDash (exibir "peso_maximo" (index $c.V "peso_maximo"))}}</td>
                             <td class="text-ink-faint text-[11px]">nos campos da carga</td></tr>
                         {{range $i, $l := $d.Locais}}
-                        <tr><td class="font-mono">{{$l.Seq}}{{if eq (len $d.Locais) (add $i 1)}} <span class="text-ink-faint">· fim</span>{{end}}</td><td>{{$l.Unidade}}</td>
+                        <tr{{if $l.Pendente}} class="wms-pend"{{end}}><td class="font-mono">{{$l.Seq}}{{if eq (len $d.Locais) (add $i 1)}} <span class="text-ink-faint">· fim</span>{{end}}</td>
+                            <td>{{$l.Unidade}}{{if $l.Pendente}} <span class="wms-pend-tag" title="Esperando os dados de carregamento e a confirmação de {{$l.Unidade}}">pendente</span>{{else}}<div class="text-[10.5px] text-ink-faint" title="Confirmado em {{$l.ConfirmadoEm.Format "02/01/2006 15:04"}}">confirmado · {{$l.ConfirmadoPor}}</div>{{end}}</td>
                             <td class="font-mono">{{orDash $l.Romaneio}}</td><td class="font-mono">{{orDash $l.Pedidos}}</td>
                             <td class="text-right td-num">{{orDash (exibir "volume_previsto" $l.PesoPedido)}}</td><td class="text-right td-num">{{orDash (exibir "peso_maximo" $l.PesoMaximo)}}</td>
-                            <td>{{if $d.PodeLocais}}<button type="button" class="btn btn-sm" hx-get="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}" hx-target="#modais" hx-swap="beforeend">{{icon "editar"}}Alterar</button>{{end}}</td></tr>
+                            <td class="whitespace-nowrap">{{if index $d.Confirmar $l.Seq}}<button type="button" class="btn btn-sm btn-accent" hx-get="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}/confirmar" hx-target="#modais" hx-swap="beforeend">{{icon "ok"}}Confirmar</button>{{end}}
+                                {{if $d.PodeLocais}}<button type="button" class="btn btn-sm" hx-get="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}" hx-target="#modais" hx-swap="beforeend">{{icon "editar"}}Alterar</button>{{end}}</td></tr>
                         {{end}}
                     </tbody>
                     {{if $d.Locais}}<tfoot><tr class="wms-locais-total"><td colspan="4">Total da carga</td>
@@ -207,7 +209,7 @@
         {{/* Locais de carregamento complementares (até MaxLocais): cada um com
              unidade, romaneio e pedidos; o 1º é a Unidade acima. */}}
         <div class="wms-nova-locais" data-locais data-max="{{$n.MaxLocais}}">
-            <div class="wms-bloco-t">Locais de carregamento <span>o 1º é a Unidade acima; inclua até {{$n.MaxLocais}} se a carga complementa em outras unidades</span></div>
+            <div class="wms-bloco-t">Locais de carregamento <span>o 1º é a Unidade acima; inclua até {{$n.MaxLocais}} unidades que completam a carga: cada uma preenche os seus dados de carregamento e confirma</span></div>
             <template data-local-modelo>
                 <div class="wms-nova-local" data-local>
                     <span class="wms-nova-local-n" data-local-n>Local 2</span>
@@ -215,12 +217,8 @@
                         <option value="">unidade…</option>
                         {{range $n.Unidades}}<option value="{{.}}">{{.}}</option>{{end}}
                     </select>
-                    <input name="local_romaneio" class="edit-input" placeholder="romaneio" aria-label="Romaneio do local" autocomplete="off">
-                    <input name="local_pedidos" class="edit-input" placeholder="pedidos: 51001, 51002" aria-label="Pedidos do local" autocomplete="off">
+                    <span class="wms-nova-local-pend" title="Os usuários da unidade preenchem romaneio, pedidos, pesos e observações e confirmam">dados de carregamento: a unidade preenche e confirma</span>
                     <button type="button" class="icon-btn sm" data-local-remover title="Tirar este local" aria-label="Tirar este local">{{icon "x"}}</button>
-                    <input name="local_peso_pedido" class="edit-input wms-nova-local-pp" placeholder="peso pedido (kg)" inputmode="decimal" aria-label="Peso pedido do local" autocomplete="off">
-                    <input name="local_peso_maximo" class="edit-input wms-nova-local-pm" placeholder="peso máximo (kg)" inputmode="decimal" aria-label="Peso máximo do local" autocomplete="off">
-                    <input name="local_obs" class="edit-input wms-nova-local-obs" placeholder="observações deste local" maxlength="500" aria-label="Observações do local" autocomplete="off">
                 </div>
             </template>
             <div data-locais-lista></div>
@@ -319,6 +317,46 @@
             {{end}}
             <button type="button" class="btn" data-close>Cancelar</button>
             <button type="submit" form="wmsLocalForm" class="btn btn-accent">{{icon "gravar"}}Gravar</button>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{/* Confirmação da parte de um local: os usuários da unidade preenchem os
+     mesmos dados de carregamento da unidade inicial e confirmam. */}}
+{{define "wms_local_confirmar"}}{{$t := .Data}}{{$c := $t.C}}{{$l := $t.L}}
+<div class="overlay" data-modal="wmsLocalConfirmar" data-lock role="dialog" aria-modal="true" aria-label="Confirmar a parte de {{$l.Unidade}}">
+    <div class="panel wms-panel-n">
+        {{template "modal_head_wms" (dict "title" (print "Confirmar " $l.Unidade " · carga " $c.ID) "sub" (print "Local " $l.Seq " de carregamento; início em " (index $c.V "unidade") ". Preencha os dados de carregamento desta unidade e confirme."))}}
+        <form id="wmsLocalConfirmarForm" hx-post="/wms/cargas/{{$c.ID}}/locais/{{$l.Seq}}/confirmar" hx-swap="none" hx-sync="this:drop">
+            <input type="hidden" name="orig_unidade" value="{{$l.Unidade}}"><input type="hidden" name="orig_romaneio" value="{{$l.Romaneio}}"><input type="hidden" name="orig_pedidos" value="{{$l.Pedidos}}">
+            <input type="hidden" name="orig_peso_pedido" value="{{$l.PesoPedido}}"><input type="hidden" name="orig_peso_maximo" value="{{$l.PesoMaximo}}">
+            <div class="panel-body wms-campos wms-nova">
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Romaneio</span>
+                    <input name="romaneio" class="edit-input" value="{{$l.Romaneio}}" autocomplete="off" autofocus>
+                </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Pedidos <span class="text-ink-faint normal-case tracking-normal">separados por vírgula</span></span>
+                    <input name="pedidos" class="edit-input" value="{{$l.Pedidos}}" placeholder="51001, 51002" autocomplete="off">
+                </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Peso Pedido <span class="text-ink-faint normal-case tracking-normal">kg</span></span>
+                    <input name="peso_pedido" class="edit-input" value="{{exibir "volume_previsto" $l.PesoPedido}}" inputmode="decimal" autocomplete="off">
+                </label>
+                <label class="wms-f">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Peso Máximo <span class="text-ink-faint normal-case tracking-normal">kg</span></span>
+                    <input name="peso_maximo" class="edit-input" value="{{exibir "peso_maximo" $l.PesoMaximo}}" inputmode="decimal" autocomplete="off">
+                </label>
+                <label class="wms-f wms-f-largo">
+                    <span class="wms-f-l"><i class="s-logistica"></i>Observações de {{$l.Unidade}}</span>
+                    <input name="obs" class="edit-input" maxlength="500" placeholder="opcional: vira a 1ª observação desta unidade" autocomplete="off">
+                </label>
+            </div>
+        </form>
+        <div class="panel-actions">
+            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="submit" form="wmsLocalConfirmarForm" class="btn btn-accent">{{icon "ok"}}Confirmar</button>
         </div>
     </div>
 </div>

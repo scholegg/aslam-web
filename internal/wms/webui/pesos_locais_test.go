@@ -72,8 +72,10 @@ func TestPesosDosLocais(t *testing.T) {
 		return m[1]
 	}
 
-	if b := adm.do("GET", "/wms/cargas/nova", nil, "", true).Body.String(); !strings.Contains(b, `name="local_peso_pedido"`) || !strings.Contains(b, `name="local_peso_maximo"`) {
-		t.Fatal("Nova carga sem os pesos dos locais")
+	// Desde 29/11/2026 a Nova carga só indica a unidade dos locais: os pesos
+	// vêm na confirmação da unidade (o servidor aceita os que vierem).
+	if b := adm.do("GET", "/wms/cargas/nova", nil, "", true).Body.String(); strings.Contains(b, `name="local_peso_pedido"`) {
+		t.Fatal("Nova carga com os pesos dos locais")
 	}
 	base := url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"26/11/2026"},
 		"volume_previsto": {"20.000"}, "peso_maximo": {"22.000"},

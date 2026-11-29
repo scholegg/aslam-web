@@ -150,6 +150,7 @@
     [data-locais-lista]:empty { display: none; }
     .wms-nova-local { display: grid; grid-template-columns: 58px minmax(150px, 1fr) minmax(110px, .8fr) minmax(150px, 1.2fr) 30px; gap: 6px; align-items: center; width: 100%; }
     .wms-nova-local-n { font-size: 11px; font-weight: 700; color: var(--s-logistica, #60A5FA); }
+    .wms-nova-local-pend { grid-column: 3 / 5; font-size: 11px; color: var(--color-muted); font-style: italic; }
     .wms-nova-local-pp { grid-column: 2; }
     .wms-nova-local-pm { grid-column: 3; }
     .wms-nova-local-obs { grid-column: 2 / 5; }
@@ -158,6 +159,18 @@
         .wms-nova-local-pp { grid-column: 1; } .wms-nova-local-pm { grid-column: 2; }
     }
     /* Total da carga com locais (pesos da unidade inicial e dos locais). */
+    /* Locais pendentes de confirmação (a unidade preenche e confirma). */
+    .wms-kpis.com-pend { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .wms-kpi.tone-pend { --tone: #F59E0B; }
+    .wms-kpi.tone-pend.tem .wms-kpi-v { color: #F59E0B; }
+    .wms-pend-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #F59E0B;
+        border: 1px dashed color-mix(in srgb, #F59E0B 65%, transparent); white-space: nowrap; }
+    .wms-pend-txt { color: #F59E0B; font-weight: 700; }
+    tr.wms-pend > td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
+    .wms-confirmar { font: inherit; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 6px; font-size: 11px; font-weight: 700;
+        color: #111; background: #F59E0B; white-space: nowrap; }
+    .wms-confirmar svg { width: 12px; height: 12px; }
+    .wms-confirmar:hover { filter: brightness(1.1); }
     .wms-tot { display: block; text-align: right; font-size: 10.5px; color: var(--s-logistica, #60A5FA); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .wms-locais-total td { font-weight: 700; color: #fff; border-top: 1px solid var(--color-line-strong); }
     /* Observações por filial: a mais recente na linha, todas no balão (ⓘ) e no painel. */
@@ -271,6 +284,7 @@
         .wms-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         .wms-kpi { grid-column: span 2; }
         .wms-kpi:nth-child(n+4) { grid-column: span 3; }
+        .wms-kpis.com-pend .wms-kpi, .wms-kpis.com-pend .wms-kpi:nth-child(n+4) { grid-column: span 2; }
     }
     @media (max-width: 900px) {
         .wms { overflow: auto; }
@@ -281,8 +295,8 @@
     }
     @media (max-width: 640px) {
         .wms-fluxo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .wms-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .wms-kpi, .wms-kpi:nth-child(n+4) { grid-column: auto; }
+        .wms-kpis, .wms-kpis.com-pend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wms-kpi, .wms-kpi:nth-child(n+4), .wms-kpis.com-pend .wms-kpi { grid-column: auto; }
         .wms-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
 }

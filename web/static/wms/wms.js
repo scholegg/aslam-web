@@ -134,6 +134,23 @@
         }
         const atualizarResumoLogo = debounce(atualizarResumo, 300);
 
+        // Locais pendentes de confirmação: o card (só para quem confirma)
+        // aumentou com a tela aberta (carga nova com esta unidade, aberta por
+        // outra pessoa): avisa na hora.
+        let pendAntes = null;
+        function conferirPendentes() {
+            const el = $('[data-pend-n]');
+            if (!el) { pendAntes = null; return; }
+            const n = Number(el.dataset.pendN) || 0;
+            if (pendAntes !== null && n > pendAntes) {
+                toast(n - pendAntes === 1 ? 'Nova carga com local pendente de confirmação: veja o card Pendentes de confirmação.'
+                    : (n - pendAntes) + ' novas cargas com local pendente de confirmação: veja o card Pendentes de confirmação.', 'warning');
+            }
+            pendAntes = n;
+        }
+        conferirPendentes();
+        document.body.addEventListener('htmx:afterSwap', conferirPendentes);
+
         // Permanência no pátio contada na própria tela, pelo relógio do
         // servidor, sem recarregar a tabela.
         let difRelogio = 0;

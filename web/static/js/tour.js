@@ -181,6 +181,8 @@
             { alvo: '.wms-legenda', titulo: 'Cores dos horários', texto: 'A cor de cada coluna de horário indica o setor que o aponta.' },
             { alvo: '.wms-table tbody .wms-cli', titulo: 'Cliente',
                 texto: 'O(s) cliente(s) digitado(s) na Nova carga, ao lado do MI/ME (mercado interno ou externo). Clique para abrir a carga, com as notas, os locais de carregamento e o histórico de alterações.' },
+            { alvo: '.wms-kpi.tone-pend', titulo: 'Pendentes de confirmação',
+                texto: 'Na Nova carga, quem abre a carga só indica as unidades que completam o carregamento. A parte de cada unidade fica pendente até os usuários dela preencherem romaneio, pedidos, pesos e observações e confirmarem (botão Confirmar na linha ou no painel da carga). O card conta as pendentes da sua unidade (o administrador vê todas) e filtra a tabela com um clique; com a tela aberta, uma carga nova pendente avisa na hora. Só aparece para quem inclui e altera as cargas.' },
             { alvo: '.wms-table tbody .wms-local-tag', titulo: 'Locais de carregamento',
                 texto: 'A carga que complementa o carregamento em outra unidade (até 2 locais além do inicial, cada um com romaneio, pedidos, peso pedido e peso máximo) mostra onde termina; nas colunas de peso, o total da carga fica embaixo do peso da unidade inicial. No filtro de cada unidade, a linha traz a parte dela. Os locais são incluídos na Nova carga, por quem edita o Romaneio; no painel da carga, são alterados ou removidos.' },
             { alvo: '.wms-table tbody [data-obs-tip]', titulo: 'Observações',

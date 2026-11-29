@@ -21,7 +21,7 @@ const porPagina = 40
 type Estado struct {
 	Unidade string // "*" = todas
 	Status  int    // 0 = todos
-	Foco    string // patio, meta, doc
+	Foco    string // patio, meta, doc, pend (locais pendentes de confirmação)
 	Q       string
 	Pagina  int
 }
@@ -56,7 +56,7 @@ func lerEstado(r *http.Request, p *wms.Perfil) Estado {
 		e.Status = 0
 	}
 	switch e.Foco {
-	case "patio", "meta", "doc":
+	case "patio", "meta", "doc", "pend":
 	default:
 		e.Foco = ""
 	}
@@ -107,6 +107,10 @@ type Linha struct {
 	// Pesos da carga toda (a unidade inicial e os locais), para a carga
 	// com locais: "48.500,5"; vazio sem nenhum peso.
 	TotalPedido, TotalMaximo string
+	// Locais pendentes de confirmação da unidade; ParteConfirmar: a parte
+	// da unidade do filtro está pendente e o perfil a confirma.
+	NPendentes     int
+	ParteConfirmar bool
 }
 
 // pesoTotal: o peso da carga toda, no formato da tela; vazio quando
@@ -148,6 +152,25 @@ type Tela struct {
 	AgoraMs    int64 // relógio do servidor, para a tela contar a permanência
 	Vazio      string
 	Horas      []wms.Campo // cabeçalho das 12 colunas de horário
+	// Locais pendentes de confirmação (card), para quem inclui e altera as
+	// cargas: os da unidade do perfil (o administrador vê todos).
+	VePend    bool
+	Pendentes int
+}
+
+// pendenteParaFoco: a carga tem local esperando a confirmação da unidade do
+// filtro (em Todas, da unidade do perfil; o administrador, de qualquer uma).
+func pendenteParaFoco(ls []wms.Local, unidadeTela string, rg *ops.Regras) bool {
+	alvo := unidadeTela
+	if alvo == "" || alvo == "*" {
+		alvo = rg.UnidadePendentes()
+	}
+	for _, l := range ls {
+		if l.Pendente() && (alvo == "" || strings.EqualFold(l.Unidade, alvo)) {
+			return true
+		}
+	}
+	return false
 }
 
 // passaFiltro: a carga atende aos filtros de status, foco e busca da tela
@@ -169,6 +192,10 @@ func passaFiltro(c *wms.Carga, ls []wms.Local, e Estado, busca string, rg *ops.R
 		}
 	case "doc":
 		if st.Codigo < 8 || st.Codigo > 10 {
+			return false
+		}
+	case "pend":
+		if !pendenteParaFoco(ls, e.Unidade, rg) {
 			return false
 		}
 	}
@@ -223,6 +250,11 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04"), AgoraMs: rg.Agora.UnixMilli()}
 	t.PodeCriar = rg.PodeCriar().Pode
+	if t.VePend = rg.VePendentes(); t.VePend {
+		if t.Pendentes, err = m.svc.B.PendentesDe(ctx, rg.UnidadePendentes()); err != nil {
+			return nil, err
+		}
+	}
 	t.Horas = wms.HorasNaTela()
 	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
 
@@ -294,6 +326,14 @@ func montarLinha(c *wms.Carga, rg *ops.Regras, ativos map[string][]string, porCa
 		}
 	}
 	l.Obs = montarObs(c, ls, obs, l.Parte, rg)
+	for _, x := range ls {
+		if x.Pendente() {
+			l.NPendentes++
+		}
+	}
+	if l.Parte != nil && l.Parte.Pendente() {
+		l.ParteConfirmar = rg.PodeConfirmarLocal(c, *l.Parte).Pode
+	}
 	for _, k := range colunasLinha {
 		cp, _ := wms.CampoPorChave(k)
 		l.Campos[k] = campoTela(c, cp, rg, ativos)

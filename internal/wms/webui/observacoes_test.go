@@ -78,8 +78,10 @@ func TestObservacoesPorFilial(t *testing.T) {
 
 	// Nova carga: a da unidade inicial (o campo Observações) e a de cada local.
 	b := logi.do("GET", "/wms/cargas/nova", nil, "", true).Body.String()
-	if !strings.Contains(b, "Observações do Embarque") || !strings.Contains(b, `name="local_obs"`) {
-		t.Fatal("Nova carga sem as observações por filial")
+	// A dos locais vem na confirmação da unidade (desde 29/11/2026); o
+	// servidor aceita a que vier na Nova carga.
+	if !strings.Contains(b, "Observações do Embarque") || strings.Contains(b, `name="local_obs"`) {
+		t.Fatal("Nova carga: Observações do Embarque, sem as dos locais")
 	}
 	// MI/ME: obrigatório, com a opção em branco (sem texto) até a escolha.
 	if !strings.Contains(b, `<select name="mercado" class="edit-input" required>

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"aslam/internal/domain"
 	"aslam/internal/wms"
 )
 
@@ -19,15 +20,17 @@ func lerLocais(rows *sql.Rows, err error) (map[int64][]wms.Local, error) {
 	for rows.Next() {
 		var id int64
 		var l wms.Local
-		if err := rows.Scan(&id, &l.Seq, &l.Unidade, &l.Romaneio, &l.Pedidos, &l.PesoPedido, &l.PesoMaximo); err != nil {
+		var conf string
+		if err := rows.Scan(&id, &l.Seq, &l.Unidade, &l.Romaneio, &l.Pedidos, &l.PesoPedido, &l.PesoMaximo, &conf, &l.ConfirmadoPor); err != nil {
 			return nil, err
 		}
+		l.ConfirmadoEm, _ = domain.ParseDBTime(conf)
 		out[id] = append(out[id], l)
 	}
 	return out, rows.Err()
 }
 
-const selectLocais = "SELECT carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo FROM locais"
+const selectLocais = "SELECT carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo, confirmado_em, confirmado_por FROM locais"
 
 // LocaisDe: os locais complementares de cada carga, em ordem.
 func (b *Banco) LocaisDe(ctx context.Context, ids []int64) (map[int64][]wms.Local, error) {
@@ -51,6 +54,15 @@ func (b *Banco) LocaisDe(ctx context.Context, ids []int64) (map[int64][]wms.Loca
 	return out, nil
 }
 
+// PendentesDe: quantos locais de cargas em andamento esperam a confirmação
+// da unidade (vazia: de todas as unidades).
+func (b *Banco) PendentesDe(ctx context.Context, unidade string) (int, error) {
+	var n int
+	err := b.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM locais l JOIN cargas c ON c.id = l.carga_id
+		WHERE c.concluida_em = '' AND l.confirmado_em = '' AND (? = '' OR l.unidade = ?)`, unidade, unidade).Scan(&n)
+	return n, err
+}
+
 // Locais: os locais complementares da carga, dentro da transação.
 func (tx *Tx) Locais(id int64) ([]wms.Local, error) {
 	m, err := lerLocais(tx.QueryContext(tx.ctx, selectLocais+" WHERE carga_id = ? ORDER BY seq", id))
@@ -71,8 +83,12 @@ func (tx *Tx) GravarLocais(c *wms.Carga, ls []wms.Local) error {
 		return err
 	}
 	for i, l := range ls {
-		if _, err := tx.ExecContext(tx.ctx, "INSERT INTO locais (carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			c.ID, i+2, l.Unidade, l.Romaneio, l.Pedidos, l.PesoPedido, l.PesoMaximo); err != nil {
+		conf := ""
+		if !l.ConfirmadoEm.IsZero() {
+			conf = fmtHora(l.ConfirmadoEm)
+		}
+		if _, err := tx.ExecContext(tx.ctx, "INSERT INTO locais (carga_id, seq, unidade, romaneio, pedidos, peso_pedido, peso_maximo, confirmado_em, confirmado_por) "+
+			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", c.ID, i+2, l.Unidade, l.Romaneio, l.Pedidos, l.PesoPedido, l.PesoMaximo, conf, l.ConfirmadoPor); err != nil {
 			return err
 		}
 	}

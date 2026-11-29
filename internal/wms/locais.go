@@ -51,6 +51,9 @@ func (l Local) Texto() string {
 	return t
 }
 
+// Pendente: a unidade do local ainda não preencheu e confirmou a sua parte.
+func (l Local) Pendente() bool { return l.ConfirmadoEm.IsZero() }
+
 // Pesos da carga (AD e AG): os da unidade inicial; cada local tem os seus.
 const (
 	CampoPesoPedido = "volume_previsto"
@@ -90,6 +93,10 @@ type Local struct {
 	// Pesos do local (kg, valor canônico), como os da carga (migração 011).
 	PesoPedido string
 	PesoMaximo string
+	// Confirmação da parte do local pelos usuários da unidade (migração
+	// 012): zero enquanto pendente.
+	ConfirmadoEm  time.Time
+	ConfirmadoPor string
 	// Obs: a 1ª observação do local, digitada na Nova carga; vira um
 	// comentário (Observacao), não fica na tabela locais.
 	Obs string

@@ -34,7 +34,7 @@
     {{end}}
 </section>
 
-<section class="wms-kpis" aria-label="Indicadores das cargas em andamento">
+<section class="wms-kpis{{if $t.VePend}} com-pend{{end}}" aria-label="Indicadores das cargas em andamento">
     <button type="button" class="wms-kpi tone-info{{if eq $t.E.Foco "patio"}} on{{end}}" data-foco="patio" title="Chegaram e ainda não saíram">
         <span class="lbl">No pátio agora</span>
         <span class="wms-kpi-v">{{$ind.NoPatio}}</span>
@@ -60,6 +60,15 @@
         <span class="wms-kpi-v">{{$ind.EmDocumento}}</span>
         <span class="wms-kpi-s">aguardando documentação ou liberação</span>
     </button>
+    {{if $t.VePend}}
+    {{/* Locais pendentes de confirmação: só para quem inclui e altera as cargas. */}}
+    <button type="button" class="wms-kpi tone-pend{{if $t.Pendentes}} tem{{end}}{{if eq $t.E.Foco "pend"}} on{{end}}" data-foco="pend" data-pend-n="{{$t.Pendentes}}"
+        title="Cargas com local de carregamento {{with $t.Perfil.Unidade}}em {{.}} {{end}}esperando os dados de carregamento e a confirmação da unidade">
+        <span class="lbl">Pendentes de confirmação</span>
+        <span class="wms-kpi-v">{{$t.Pendentes}}</span>
+        <span class="wms-kpi-s">{{if and $t.Perfil.Unidade (not $t.Perfil.EhAdmin)}}parte de {{$t.Perfil.Unidade}} a confirmar{{else}}locais de carregamento a confirmar{{end}}</span>
+    </button>
+    {{end}}
 </section>
 {{end}}
 
@@ -168,7 +177,7 @@
 
 {{/* Uma linha da tabela (também é a resposta de cada gravação feita nela). */}}
 {{define "wms_linha"}}{{$l := .Data}}{{$c := $l.C}}{{$id := $c.ID}}
-<tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
+<tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}{{with $l.Parte}}{{if .Pendente}} wms-pend{{end}}{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
     <td class="wms-c-data td-num">{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_carregamento") "cls" "wms-in-data")}}{{if $l.Retro}}<span class="wms-lock" title="Somente leitura (edição retroativa)">{{icon "eye"}}</span>{{end}}</td>
     <td><span class="wms-st t-{{$l.St.Tom}}"><b>{{$l.St.Cod}}</b>{{$l.St.Descricao}}</span></td>
     {{/* Cliente: o(s) cliente(s) digitado(s) na Nova carga (AH); abre a carga. */}}
@@ -183,10 +192,12 @@
          linha mostra a parte dela (romaneio e pedidos do local); senão, os
          do 1º local (a carga), com o aviso dos locais complementares. */}}
     {{with $l.Parte}}
-    <td><span class="wms-ro wms-in-m">{{orDash .Romaneio}}</span><span class="wms-l2 wms-local-tag" title="Local {{.Seq}} de carregamento desta carga; o 1º é {{index $c.V "unidade"}}">local {{.Seq}} · início {{index $c.V "unidade"}}</span></td>
+    <td>{{if .Pendente}}{{if $l.ParteConfirmar}}<button type="button" class="wms-confirmar" hx-get="/wms/cargas/{{$id}}/locais/{{.Seq}}/confirmar" hx-target="#modais" hx-swap="beforeend"
+            title="Preencher os dados de carregamento de {{.Unidade}} e confirmar">{{icon "ok"}}Confirmar</button>{{else}}<span class="wms-pend-tag" title="Esperando os dados de carregamento e a confirmação de {{.Unidade}}">pendente</span>{{end}}
+        {{else}}<span class="wms-ro wms-in-m">{{orDash .Romaneio}}</span>{{end}}<span class="wms-l2 wms-local-tag" title="Local {{.Seq}} de carregamento desta carga; o 1º é {{index $c.V "unidade"}}">local {{.Seq}} · início {{index $c.V "unidade"}}{{if .Pendente}} · pendente de confirmação{{end}}</span></td>
     <td><span class="wms-ro wms-in-m" title="Pedidos do local {{.Seq}}">{{orDash .Pedidos}}</span></td>
     {{else}}
-    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}{{if $l.NLocais}}<span class="wms-l2 wms-local-tag" title="Locais de carregamento: abra a carga para ver">+{{$l.NLocais}} local(is) · fim {{$l.Fim}}</span>{{end}}</td>
+    <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "romaneio") "cls" "wms-in-m")}}{{if $l.NLocais}}<span class="wms-l2 wms-local-tag" title="Locais de carregamento: abra a carga para ver">+{{$l.NLocais}} local(is) · fim {{$l.Fim}}{{with $l.NPendentes}} · <b class="wms-pend-txt">{{.}} pendente(s)</b>{{end}}</span>{{end}}</td>
     <td>{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "pedidos") "cls" "wms-in-m" "ph" "pedidos")}}</td>
     {{end}}
     <td class="wms-c-vei">

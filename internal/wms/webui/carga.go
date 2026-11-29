@@ -58,6 +58,8 @@ type Detalhe struct {
 	Fim         string  // unidade onde o carregamento termina (com locais complementares)
 	// Pesos da carga toda (a unidade inicial e os locais), com locais.
 	TotalPedido, TotalMaximo string
+	// Confirmar: os locais pendentes que o perfil confirma (por seq).
+	Confirmar map[int]bool
 }
 
 // camposTransporte: os dados do transporte, fora da Nova carga desde
@@ -161,6 +163,12 @@ func (m *Modulo) montarDetalhe(q *req, id int64) (*Detalhe, error) {
 	}
 	d.Locais, d.MaxLocais = locais[c.ID], wms.MaxLocais
 	d.PodeLocais = rg.PodeLocais(c).Pode
+	d.Confirmar = map[int]bool{}
+	for _, l := range d.Locais {
+		if l.Pendente() && rg.PodeConfirmarLocal(c, l).Pode {
+			d.Confirmar[l.Seq] = true
+		}
+	}
 	obs, err := m.svc.B.ObservacoesDe(ctx, []int64{c.ID})
 	if err != nil {
 		return nil, err

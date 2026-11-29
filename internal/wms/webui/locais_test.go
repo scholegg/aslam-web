@@ -170,7 +170,9 @@ func TestLocaisDeCarregamento(t *testing.T) {
 	// O filtro de Matupá traz a carga com a parte de Matupá; o de Sinop, a
 	// carga inteira (o 1º local), com o fim; Cuiabá não traz.
 	b = port.do("GET", "/wms/tabela?u="+url.QueryEscape("Matupá - MT"), nil, "", true).Body.String()
-	if !strings.Contains(b, `data-id="1"`) || !strings.Contains(b, ">RM-2<") || !strings.Contains(b, ">52001, 52002<") || !strings.Contains(b, "local 2 · início Sinop - MT") ||
+	// (a parte de Matupá espera a confirmação da unidade: o romaneio só
+	// aparece depois de confirmada).
+	if !strings.Contains(b, `data-id="1"`) || !strings.Contains(b, ">52001, 52002<") || !strings.Contains(b, "local 2 · início Sinop - MT · pendente de confirmação") ||
 		strings.Contains(b, `value="RM-1"`) {
 		t.Error("filtro de Matupá sem a parte de Matupá")
 	}
