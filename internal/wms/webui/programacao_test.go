@@ -135,6 +135,24 @@ func TestProgramacaoImpressa(t *testing.T) {
 	if rec := pcp.post("/wms/cargas/1/observacoes", url.Values{"unidade": {"Sinop - MT"}, "texto": {"Ag CTe e DCPOA"}}); rec.Code != 200 {
 		t.Fatalf("observação: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
+	// Carga MI (a 1): o container não se aplica — inativo na janela
+	// Transporte, na linha e no painel; "Não aplicável" na folha.
+	b = mesa.do("GET", "/wms/cargas/1/transporte", nil, "", true).Body.String()
+	if strings.Contains(b, `name="container"`) || !strings.Contains(b, `class="edit-input wms-na" disabled placeholder="Não aplicável"`) {
+		t.Error("janela Transporte da carga MI com o container ativo")
+	}
+	if b := mesa.do("GET", "/wms/cargas/1", nil, "", true).Body.String(); !strings.Contains(b, `placeholder="Não aplicável"`) {
+		t.Error("painel da carga MI sem o container inativo")
+	}
+	if b := mesa.do("GET", "/wms/tabela?u=*", nil, "", true).Body.String(); !strings.Contains(b, `wms-in-ctr na"`) {
+		t.Error("linha da carga MI sem o container inativo")
+	}
+	if rec := mesa.post("/wms/cargas/1/campo", url.Values{"campo": {"container"}, "valor": {"TSTU1234567"}, "orig": {""}}); rec.Code == 200 {
+		t.Error("container gravado na carga MI")
+	}
+	if rec := mesa.post("/wms/cargas/2/campo", url.Values{"campo": {"container"}, "valor": {"TSTU1234567"}, "orig": {""}}); rec.Code != 200 {
+		t.Errorf("container na carga ME: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
+	}
 	// Pesos de referência (lista), na ordem em que foram incluídos.
 	for _, v := range []string{"CARRETA: 50.925", "MÉXICO: 27.000 LÍQUIDO"} {
 		if rec := adm.post("/wms/admin/listas", url.Values{"lista": {"pesos_referencia"}, "valor": {v}}); rec.Code != http.StatusSeeOther {
@@ -152,7 +170,7 @@ func TestProgramacaoImpressa(t *testing.T) {
 	}
 	txt := textoPDF(t, rec.Body.Bytes())
 	for _, s := range []string{"PROGRAMAÇÃO DE CARREGAMENTOS UNIDADE SINOP 30/11/2026", "CARREGAMENTO CARNE COM OSSO", "CARREGAMENTO CAIXARIA",
-		"CARREGAMENTOS SEM TIPO", "CARRETA", "EGITO", "DCPOA", "INICIA EM SINOP E FINALIZA EM MATUPÁ", "27.000 LÍQUIDO", "Emitido em 30/11/2026 10:00 por Nome paula"} {
+		"CARREGAMENTOS SEM TIPO", "CARRETA", "EGITO", "DCPOA", "APLICÁVEL", "TSTU1234567", "INICIA EM SINOP E FINALIZA EM MATUPÁ", "27.000 LÍQUIDO", "Emitido em 30/11/2026 10:00 por Nome paula"} {
 		if !strings.Contains(txt, s) {
 			t.Errorf("folha sem %q", s)
 		}

@@ -138,7 +138,7 @@
     {{end}}
 </form>
 {{else}}
-<span class="wms-ro{{with .cls}} {{.}}{{end}}" title="{{$f.Rotulo}}{{if eq $f.Tipo 10}}{{with $f.Valor}}: {{.}}{{end}}{{end}}{{with $f.Motivo}} · {{.}}{{end}}">{{if $f.Valor}}{{$f.Valor}}{{else}}<span class="text-ink-faint">—</span>{{end}}</span>
+<span class="wms-ro{{with .cls}} {{.}}{{end}}{{if $f.NaoAplica}} na{{end}}" title="{{$f.Rotulo}}{{if eq $f.Tipo 10}}{{with $f.Valor}}: {{.}}{{end}}{{end}}{{with $f.Motivo}} · {{.}}{{end}}">{{if $f.Valor}}{{$f.Valor}}{{else}}<span class="text-ink-faint">—</span>{{end}}</span>
 {{end}}
 {{end}}
 

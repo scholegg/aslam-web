@@ -44,6 +44,15 @@ const TipoRecebimento = "R"
 // EhRecebimento: a carga é o Recebimento (aba Recebimentos do destino).
 func (c *Carga) EhRecebimento() bool { return c.Tipo == TipoRecebimento }
 
+// NaoAplicavel: o texto do campo que não se aplica à carga.
+const NaoAplicavel = "Não aplicável"
+
+// ContainerNaoSeAplica: a carga MI (mercado interno, marcada na Nova carga)
+// não leva container (30/11/2026): o campo fica inativo na janela
+// Transporte, na linha e no painel, e "Não aplicável" na programação
+// impressa. A ME e a carga sem MI/ME seguem com o container.
+func (c *Carga) ContainerNaoSeAplica() bool { return c != nil && c.V["mercado"] == "MI" }
+
 // EhTransferencia: a carga (embarque) é uma transferência para outra unidade.
 func (c *Carga) EhTransferencia() bool { return !c.EhRecebimento() && c.UnidadeDestino != "" }
 

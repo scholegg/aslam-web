@@ -199,6 +199,9 @@ func linhaFolha(c *wms.Carga, parte *wms.Local, ot ObsTela, primeira *wms.Observ
 	if d := c.Data("data_carregamento"); d != nil {
 		l.Data = d.Format("02/01")
 	}
+	if c.ContainerNaoSeAplica() {
+		l.Container = strings.ToUpper(wms.NaoAplicavel) // carga MI: sem container
+	}
 	if parte != nil && parte.Romaneio != "" {
 		l.Romaneio = strings.ToUpper(parte.Romaneio)
 	}

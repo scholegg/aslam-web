@@ -18,6 +18,8 @@
         {{end}}
         <button type="submit" class="btn btn-sm" title="Gravar {{$f.Rotulo}}">{{icon "ok"}}</button>
     </form>
+    {{else if $f.NaoAplica}}
+    <input class="edit-input wms-na" disabled placeholder="{{$f.Valor}}" title="{{$f.Motivo}}" aria-label="{{$f.Rotulo}}: {{$f.Valor}}">
     {{else}}
     <div class="wms-f-v" title="{{$f.Motivo}}">{{orDash $f.Valor}}</div>
     {{end}}
@@ -272,6 +274,8 @@
                 {{else}}
                 <input name="{{$f.Chave}}" class="edit-input" type="{{$f.Input}}" value="{{$f.Editar}}"{{if eq $f.Tipo 2}} maxlength="8" style="text-transform:uppercase"{{end}}{{if eq $f.Tipo 5}} inputmode="numeric"{{end}} autocomplete="off">
                 {{end}}
+                {{else if $f.NaoAplica}}
+                <input class="edit-input wms-na" disabled placeholder="{{$f.Valor}}" title="{{$f.Motivo}}" aria-label="{{$f.Rotulo}}: {{$f.Valor}}">
                 {{else}}
                 <span class="wms-f-v" title="{{$f.Motivo}}">{{orDash $f.Valor}}</span>
                 {{end}}

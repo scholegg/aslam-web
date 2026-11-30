@@ -277,3 +277,45 @@ func TestTransferenciaSemLocais(t *testing.T) {
 		t.Errorf("mesa no contato: %v", err)
 	}
 }
+
+// Carga MI não leva container (30/11/2026): o campo não se aplica (para
+// todos os grupos, inclusive o administrador); a carga que passa a MI perde
+// o container na mesma gravação, com o número anterior no log; de volta a
+// ME, o container volta a ser preenchido.
+func TestContainerCargaMI(t *testing.T) {
+	s, _ := preparar(t)
+	ctx := context.Background()
+	pcp, mesa, adm := quem("paula", wms.GrupoPCP), quem("marta", wms.GrupoMesa), quem("admin", wms.GrupoAdmin)
+	c, err := s.CriarComLocais(ctx, pcp, map[string]string{"romaneio": "RM-1", "mercado": "ME", "tipo_carregamento": "Caixaria"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err = s.Alterar(ctx, mesa, c.ID, "container", "tstu1234567", ""); err != nil || c.V["container"] != "TSTU1234567" {
+		t.Fatalf("container na ME: %v %v", err, c)
+	}
+	if c, err = s.Alterar(ctx, pcp, c.ID, "mercado", "MI", "ME"); err != nil {
+		t.Fatal(err)
+	}
+	if c.V["container"] != "" {
+		t.Errorf("a carga passou a MI e manteve o container %q", c.V["container"])
+	}
+	ls, _ := s.B.Log(ctx, banco.FiltroLog{CargaID: c.ID, Limite: 2})
+	if len(ls) < 2 || ls[0].Campo != "Container" || ls[0].Anterior != "TSTU1234567" || !strings.Contains(ls[0].Detalhe, "não se aplica") || ls[1].Campo != "MI/ME" {
+		t.Errorf("log da limpeza: %+v", ls)
+	}
+	for _, q := range []Quem{mesa, adm} {
+		r, _ := s.Regras(ctx, q.Perfil)
+		if d := r.Campo(c, "container"); d.Pode || !d.NaoAplica {
+			t.Errorf("%s: container da carga MI %+v", q.Perfil.Grupo, d)
+		}
+		if _, err := s.Alterar(ctx, q, c.ID, "container", "TSTU7654321", ""); err == nil || !strings.Contains(err.Error(), "Não se aplica") {
+			t.Errorf("%s gravou container na carga MI: %v", q.Perfil.Grupo, err)
+		}
+	}
+	if c, err = s.Alterar(ctx, pcp, c.ID, "mercado", "ME", "MI"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Alterar(ctx, mesa, c.ID, "container", "TSTU7654321", ""); err != nil {
+		t.Errorf("container de volta na ME: %v", err)
+	}
+}

@@ -119,6 +119,9 @@
     .wms-in-obs { width: 240px; }
     .wms-in-hora { width: 130px; }
     .wms-ro { display: inline-block; font-size: 11.5px; color: var(--color-ink-soft); padding: 0 2px; }
+    /* Campo que não se aplica à carga (container da carga MI): inativo. */
+    .wms-ro.na, .wms-ro.wms-in-ctr.na { color: var(--color-ink-faint); font-style: italic; }
+    .edit-input.wms-na { opacity: .55; cursor: not-allowed; font-style: italic; }
     .wms-ro.wms-in-placa { width: auto; font-family: var(--font-mono); color: #fff; }
     .wms-ro.wms-in-mot { display: block; width: auto; }
     .wms-ro.wms-in-obs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }

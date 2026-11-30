@@ -91,6 +91,7 @@ type Decisao struct {
 	Motivo    string // por que não pode (dica na tela e log)
 	Carimbo   bool   // horário vazio: o botão é "apontar agora"
 	Correcao  bool   // horário preenchido e o perfil é ADMIN: pode corrigir
+	NaoAplica bool   // o campo não se aplica a esta carga (container da carga MI)
 }
 
 // Campo decide se o perfil pode preencher o campo nesta carga.
@@ -99,6 +100,8 @@ func (r *Regras) Campo(c *wms.Carga, chave string) Decisao {
 	switch {
 	case !ok || !cp.Editavel():
 		return Decisao{Motivo: "Campo calculado: não é digitado."}
+	case chave == "container" && c.ContainerNaoSeAplica():
+		return Decisao{NaoAplica: true, Motivo: "Não se aplica: carga MI (mercado interno) não leva container."}
 	case c != nil && c.Concluida():
 		return Decisao{Motivo: "Carga concluída (Saída e CTe de todas as notas): só o administrador edita, em Administração → Dados completos."}
 	case r.Perfil == nil || !r.Perfil.Ativo:
@@ -268,6 +271,7 @@ func (s *Servico) Alterar(ctx context.Context, q Quem, id int64, chave, bruto, o
 				return err
 			}
 		}
+		limpo := limparContainer(depois)
 		if err := tx.AtualizarCarga(c, depois); err != nil {
 			return err
 		}
@@ -280,10 +284,29 @@ func (s *Servico) Alterar(ctx context.Context, q Quem, id int64, chave, bruto, o
 			detalhe = "correção de horário já carimbado"
 		}
 		out = depois
-		return tx.Registrar(banco.LinhaLog{CargaID: id, Coluna: cp.Coluna, Campo: cp.Rotulo,
-			Anterior: wms.Exibir(cp, c.V[chave]), Novo: wms.Exibir(cp, novo), Resultado: res, Detalhe: detalhe})
+		if err := tx.Registrar(banco.LinhaLog{CargaID: id, Coluna: cp.Coluna, Campo: cp.Rotulo,
+			Anterior: wms.Exibir(cp, c.V[chave]), Novo: wms.Exibir(cp, novo), Resultado: res, Detalhe: detalhe}); err != nil {
+			return err
+		}
+		if limpo != nil {
+			return tx.Registrar(*limpo)
+		}
+		return nil
 	})
 	return out, err
+}
+
+// limparContainer: a carga que passa a MI perde o container (não se
+// aplica), na mesma gravação; a linha do log guarda o número anterior.
+func limparContainer(depois *wms.Carga) *banco.LinhaLog {
+	if !depois.ContainerNaoSeAplica() || depois.Vazio("container") {
+		return nil
+	}
+	cp, _ := wms.CampoPorChave("container")
+	ant := depois.V["container"]
+	depois.V["container"] = ""
+	return &banco.LinhaLog{CargaID: depois.ID, Coluna: cp.Coluna, Campo: cp.Rotulo, Anterior: wms.Exibir(cp, ant), Novo: "",
+		Resultado: banco.ResAutorizado, Detalhe: "não se aplica: a carga passou a MI"}
 }
 
 // Mudanca: um campo de uma janela com vários campos (a janela Transporte).
@@ -353,6 +376,10 @@ func (s *Servico) AlterarVarios(ctx context.Context, q Quem, id int64, ms []Muda
 		if len(logs) == 0 {
 			out = c
 			return nil
+		}
+		if limpo := limparContainer(depois); limpo != nil {
+			logs = append(logs, *limpo)
+			mudaram = append(mudaram, limpo.Campo)
 		}
 		if err := tx.AtualizarCarga(c, depois); err != nil {
 			return err

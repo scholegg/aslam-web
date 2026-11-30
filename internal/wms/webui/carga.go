@@ -23,6 +23,9 @@ type CampoTela struct {
 	Correcao bool     // horário preenchido: o administrador corrige à mão
 	Opcoes   []string // listas
 	Input    string   // text, date
+	// NaoAplica: o campo não se aplica a esta carga (o container da carga MI):
+	// inativo, com "Não aplicável" (30/11/2026).
+	NaoAplica bool
 }
 
 // SecaoTela: grupo de campos do painel.
@@ -99,7 +102,10 @@ func campoTela(c *wms.Carga, cp wms.Campo, rg *ops.Regras, ativos map[string][]s
 	}
 	d := rg.Campo(c, cp.Chave)
 	ct := CampoTela{Campo: cp, Valor: wms.Exibir(cp, v), Orig: v, Editar: wms.ParaEditar(cp, v), Pode: d.Pode, Motivo: d.Motivo,
-		Carimbo: d.Carimbo, Correcao: d.Correcao, Input: "text"}
+		Carimbo: d.Carimbo, Correcao: d.Correcao, Input: "text", NaoAplica: d.NaoAplica}
+	if d.NaoAplica {
+		ct.Valor, ct.Editar = wms.NaoAplicavel, ""
+	}
 	if cp.Tipo == wms.TipoLista {
 		ct.Opcoes = ativos[cp.Lista]
 	}
