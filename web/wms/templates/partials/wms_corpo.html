@@ -34,17 +34,6 @@
 </div>
 {{end}}
 
-<section class="wms-fluxo" aria-label="Status do veículo">
-    {{range $ind.PorStatus}}
-    <button type="button" class="wms-etapa t-{{.Tom}}{{if eq $t.E.Status .Codigo}} on{{end}}{{if not .Qtde}} zero{{end}}" data-st="{{.Codigo}}"
-            title="{{pad2 .Codigo}} - {{.Descricao}}: {{.Qtde}} carga(s). Clique para filtrar.">
-        <span class="wms-etapa-cod">{{pad2 .Codigo}}</span>
-        <span class="wms-etapa-q">{{.Qtde}}</span>
-        <span class="wms-etapa-d">{{.Descricao}}</span>
-    </button>
-    {{end}}
-</section>
-
 <section class="wms-kpis{{if $t.VePend}} com-pend{{end}}" aria-label="Indicadores das cargas em andamento">
     <button type="button" class="wms-kpi tone-info{{if eq $t.E.Foco "patio"}} on{{end}}" data-foco="patio" title="Chegaram e ainda não saíram">
         <span class="lbl">No pátio agora</span>
@@ -66,7 +55,7 @@
         <span class="wms-kpi-v">{{$ind.AcimaMeta}}</span>
         <span class="wms-kpi-s">meta {{horas $t.Metas.Permanencia}} h de permanência</span>
     </button>
-    <button type="button" class="wms-kpi tone-warn{{if eq $t.E.Foco "doc"}} on{{end}}" data-foco="doc" title="Status 08, 09 e 10">
+    <button type="button" class="wms-kpi tone-warn{{if eq $t.E.Foco "doc"}} on{{end}}" data-foco="doc" title="Aguardando documentação, documentação em andamento ou aguardando liberação">
         <span class="lbl">Documentação / SIF</span>
         <span class="wms-kpi-v">{{$ind.EmDocumento}}</span>
         <span class="wms-kpi-s">aguardando documentação ou liberação</span>
@@ -78,6 +67,16 @@
         <span class="lbl">Pendentes de confirmação</span>
         <span class="wms-kpi-v">{{$t.Pendentes}}</span>
         <span class="wms-kpi-s">{{if and $t.Perfil.Unidade (not $t.Perfil.EhAdmin)}}parte de {{$t.Perfil.Unidade}} a confirmar{{else}}locais de carregamento a confirmar{{end}}</span>
+    </button>
+    {{end}}
+</section>
+
+<section class="wms-fluxo" aria-label="Status do veículo">
+    {{range $ind.PorStatus}}
+    <button type="button" class="wms-etapa t-{{.Tom}}{{if eq $t.E.Status .Codigo}} on{{end}}{{if not .Qtde}} zero{{end}}" data-st="{{.Codigo}}"
+            title="{{.Descricao}}: {{.Qtde}} carga(s). Clique para filtrar.">
+        <span class="wms-etapa-q">{{.Qtde}}</span>
+        <span class="wms-etapa-d">{{.Descricao}}</span>
     </button>
     {{end}}
 </section>
@@ -102,7 +101,7 @@
             <thead><tr>
                 <th class="wms-c-data">Data</th><th>Status do veículo</th><th class="wms-c-cli">Cliente</th><th class="wms-c-mer" title="Mercado interno (MI) ou externo (ME)">MI/ME</th><th>Romaneio</th><th>Pedidos</th><th class="wms-c-vei" title="Placa Cavalo, Placa Carreta e Container">Veículo e container</th>
                 <th>Motorista</th><th title="Contato do motorista ou do gestor imediato">Contato motorista</th><th>Transportador</th><th class="text-right">Peso pedido (kg)</th><th class="text-right">Peso máximo (kg)</th><th class="wms-c-obs" title="Por filial: a mais recente na linha; o ⓘ mostra todas">Observações</th>
-                {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Curto}}</th>{{end}}
+                {{range $t.Horas}}<th class="wms-th-h s-{{.Secao}}" title="{{.Rotulo}}">{{.Curto}}</th>{{end}}
                 <th class="text-right !min-w-0">Perm. (h)</th>
                 <th>Unidade</th><th>Data entrega</th><th>Nota fiscal</th><th>Número CTe</th><th>Número AE</th>
             </tr></thead>
@@ -191,7 +190,7 @@
 {{define "wms_linha"}}{{$l := .Data}}{{$c := $l.C}}{{$id := $c.ID}}
 <tr data-id="{{$id}}" class="{{if $l.PermAlta}}row-alert{{end}}{{if $l.Fora}} wms-fora{{end}}{{with $l.Parte}}{{if .Pendente}} wms-pend{{end}}{{end}}"{{if $l.Fora}} title="Alterada agora: não atende mais aos filtros da tela e sai na próxima atualização da lista"{{end}}>
     <td class="wms-c-data td-num">{{template "wms_cel" (dict "id" $id "f" (index $l.Campos "data_carregamento") "cls" "wms-in-data")}}{{if $l.Retro}}<span class="wms-lock" title="Somente leitura (edição retroativa)">{{icon "eye"}}</span>{{end}}</td>
-    <td><span class="wms-st t-{{$l.St.Tom}}"><b>{{$l.St.Cod}}</b>{{$l.St.Descricao}}</span></td>
+    <td><span class="wms-st t-{{$l.St.Tom}}">{{$l.St.Descricao}}</span></td>
     {{/* Cliente: o(s) cliente(s) digitado(s) na Nova carga (AH); abre a carga. */}}
     <td class="wms-c-cli">
         <button type="button" class="wms-cli" data-abrir="{{$id}}" title="Abrir a carga {{$id}}: histórico{{if $l.Alterado}} · última alteração {{$l.Alterado}}{{end}}">

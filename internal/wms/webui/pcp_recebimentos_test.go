@@ -202,6 +202,22 @@ func TestPCPTransferenciaERecebimentos(t *testing.T) {
 	if b := portMat.do("GET", "/wms/cargas/"+itoa64(receb.ID), nil, "", true).Body.String(); !strings.Contains(b, "Recebimento da transferência da carga <b>2</b>") {
 		t.Error("painel do recebimento sem a origem")
 	}
+
+	// Sem os códigos do status nem as letras das colunas (30/11/2026): os
+	// cards, a linha e o painel mostram só o texto; os indicadores vêm antes
+	// dos cards das etapas.
+	b = pcpSinop.do("GET", "/wms?u=*", nil, "", false).Body.String()
+	if strings.Contains(b, "wms-etapa-cod") || strings.Contains(b, "<b>02</b>") || strings.Contains(b, "<b>03</b>") {
+		t.Error("código do status na tela do WMS")
+	}
+	if k, f := strings.Index(b, `class="wms-kpis`), strings.Index(b, `class="wms-fluxo"`); k < 0 || f < 0 || k > f {
+		t.Errorf("indicadores depois das etapas (%d, %d)", k, f)
+	}
+	for _, u := range []string{"/wms/cargas/2", "/wms/cargas/nova", "/wms/cargas/2/transporte"} {
+		if b := pcpSinop.do("GET", u, nil, "", true).Body.String(); strings.Contains(b, "wms-col") {
+			t.Errorf("%s com a letra da coluna", u)
+		}
+	}
 }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }

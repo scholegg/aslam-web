@@ -2,7 +2,7 @@
      gravação devolve o painel inteiro de novo (hx-swap outerHTML). */}}
 {{define "wms_campo"}}{{$id := .id}}{{$f := .f}}{{$csrf := .csrf}}
 <div class="wms-f{{if not $f.Pode}} lock{{end}}">
-    <div class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></div>
+    <div class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}}</div>
     {{if $f.Pode}}
     <form class="wms-f-form" hx-post="/wms/cargas/{{$id}}/campo" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop">
         <input type="hidden" name="campo" value="{{$f.Chave}}">
@@ -29,7 +29,7 @@
     <div class="panel wms-panel">
         <div class="panel-head">
             <div class="min-w-0">
-                <div class="panel-title flex items-center gap-2.5 flex-wrap">Carga {{$c.ID}} <span class="wms-st t-{{$d.St.Tom}}"><b>{{$d.St.Cod}}</b>{{$d.St.Descricao}}</span></div>
+                <div class="panel-title flex items-center gap-2.5 flex-wrap">Carga {{$c.ID}} <span class="wms-st t-{{$d.St.Tom}}">{{$d.St.Descricao}}</span></div>
                 <div class="panel-sub">{{index $c.V "unidade"}}{{with $d.Fim}} → {{.}}{{end}} · carregamento {{exibir "data_carregamento" (index $c.V "data_carregamento")}}{{with index $c.V "romaneio"}} · {{.}}{{end}}{{if $d.Criado}} · aberta por {{$d.Criado}}{{end}}</div>
             </div>
             <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
@@ -57,7 +57,7 @@
                 {{range $d.Horas}}
                     <div class="wms-ap{{if .Orig}} feito{{end}}">
                         <i class="s-{{.Secao}}"></i>
-                        <span class="wms-ap-l" title="{{.Rotulo}} (coluna {{.Coluna}})">{{.Rotulo}}</span>
+                        <span class="wms-ap-l">{{.Rotulo}}</span>
                         <span class="wms-ap-a">
                         {{if and .Pode .Correcao}}
                             <form class="wms-f-form" hx-post="/wms/cargas/{{$c.ID}}/campo" hx-target="closest .overlay" hx-swap="outerHTML" hx-sync="this:drop" title="Correção do administrador (vazio apaga)">
@@ -166,7 +166,7 @@
                     <li class="r-{{if eq .Resultado "NEGADO"}}neg{{else if eq .Resultado "AUTORIZADO FORA DO GRUPO"}}fora{{else}}ok{{end}}">
                         <span class="wms-hist-t">{{.Em.Format "02/01 15:04"}}</span>
                         <span><b>{{.Usuario}}</b>{{with .Grupo}} <span class="text-ink-faint">({{.}})</span>{{end}} ·
-                        {{if .Coluna}}<span class="wms-col">{{.Coluna}}</span> {{end}}{{.Campo}}:
+                        {{.Campo}}:
                         {{if .Anterior}}<s>{{.Anterior}}</s> → {{end}}{{orDash .Novo}}
                         {{if ne .Resultado "AUTORIZADO"}}<em class="wms-res">{{.Resultado}}</em>{{end}}{{with .Detalhe}} <span class="text-ink-faint">· {{.}}</span>{{end}}</span>
                     </li>
@@ -196,7 +196,7 @@
         <div class="panel-body wms-campos wms-nova">
             {{range $i, $f := $n.Campos}}
             <label class="wms-f">
-                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
+                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}}</span>
                 {{if $f.Opcoes}}
                 <select name="{{$f.Chave}}" class="edit-input"{{if or (eq $f.Chave "unidade") (eq $f.Chave "mercado")}} required{{end}}>
                     {{if eq $f.Chave "mercado"}}<option value=""></option>{{else if ne $f.Chave "unidade"}}<option value="">—</option>{{end}}
@@ -259,7 +259,7 @@
         <div class="panel-body wms-campos wms-nova">
             {{range $i, $f := $t.Campos}}
             <label class="wms-f{{if not $f.Pode}} lock{{end}}">
-                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}} <span class="wms-col">{{$f.Coluna}}</span></span>
+                <span class="wms-f-l"><i class="s-{{$f.Secao}}"></i>{{$f.Rotulo}}</span>
                 {{if $f.Pode}}
                 <input type="hidden" name="orig_{{$f.Chave}}" value="{{$f.Orig}}">
                 <input type="hidden" name="ed_{{$f.Chave}}" value="{{$f.Editar}}">
