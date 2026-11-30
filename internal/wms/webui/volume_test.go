@@ -72,7 +72,7 @@ func TestVolumeEObservacoesNaLinha(t *testing.T) {
 		strings.Index(b, `name="peso_maximo"`) < strings.Index(b, `name="volume_previsto"`) || strings.Index(b, `name="peso_maximo"`) > strings.Index(b, `name="observacoes"`) {
 		t.Error("nova carga: Peso Pedido e Peso Máximo fora do lugar")
 	}
-	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "data_carregamento": {"22/10/2026"}, "volume_previsto": {"24.500,5"},
+	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "data_carregamento": {"22/10/2026"}, "volume_previsto": {"24.500,5"},
 		"peso_maximo": {"30.000 kg"}, "observacoes": {"Descarga às 8h"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}

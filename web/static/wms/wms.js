@@ -179,6 +179,15 @@
             recarregar();
         }
 
+        // Imprimir (30/11/2026): a programação de carregamentos em PDF, com
+        // as cargas da tela (o estado do formulário, sem a página).
+        const imp = $('#wmsImprimir');
+        if (imp) imp.addEventListener('click', () => {
+            const ps = new URLSearchParams(new FormData(form));
+            ps.delete('p');
+            window.open('/wms/imprimir?' + ps.toString(), '_blank', 'noopener');
+        });
+
         // Unidade
         form.addEventListener('change', e => {
             if (e.target.name === 'u') aplicar({});

@@ -1,14 +1,14 @@
 {{define "content"}}{{$v := .Data.Dados}}
 {{template "wms_admin_frame_ini"}}
     {{template "wms_admin_top" .}}
-    <p class="text-[11.5px] text-ink-faint">Origem das validações das colunas Unidade, Transportador e Motorista. Desativar um item tira ele das opções sem mexer nas cargas antigas. Lista vazia aceita texto livre.</p>
+    <p class="text-[11.5px] text-ink-faint">Origem das validações das colunas Unidade, Transportador, Motorista, Tipo de Carregamento e Tipo de Veículo; os tipos de carregamento são também as seções da programação impressa, e os pesos de referência vão no rodapé dela (as duas na folha na ordem em que foram incluídas). Desativar um item tira ele das opções sem mexer nas cargas antigas. Lista vazia aceita texto livre.</p>
     <div class="grid grid-cols-1 min-[1000px]:grid-cols-3 gap-4">
     {{range $l := $v.Ordem}}{{$itens := index $v.Listas $l}}
         <section class="card-plain p-5">
             <h2 class="text-[15px] font-semibold mb-3">{{listaNome $l}} <span class="pill tone-muted">{{len $itens}}</span></h2>
             <form method="post" action="/wms/admin/listas" class="flex gap-2 mb-3">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="lista" value="{{$l}}">
-                <input name="valor" class="edit-input !py-1.5" placeholder="Incluir em {{listaNome $l}}…" required maxlength="120" autocomplete="off">
+                <input name="valor" class="edit-input !py-1.5" placeholder="{{if eq $l "pesos_referencia"}}NOME: PESO (ex.: CARRETA: 50.925){{else}}Incluir em {{listaNome $l}}…{{end}}" required maxlength="120" autocomplete="off">
                 <button type="submit" class="btn btn-sm btn-accent">{{icon "mais"}}</button>
             </form>
             <ul class="wms-lista">
@@ -21,7 +21,7 @@
                     </form>
                 </li>
             {{else}}
-                <li class="text-ink-faint">Nenhum item: o campo aceita texto livre.</li>
+                <li class="text-ink-faint">{{if eq $l "pesos_referencia"}}Nenhum peso: a folha sai sem a tabela de pesos.{{else}}Nenhum item: o campo aceita texto livre.{{end}}</li>
             {{end}}
             </ul>
         </section>

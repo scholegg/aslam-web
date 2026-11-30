@@ -64,17 +64,33 @@ const (
 	ListaUnidades        = "unidades"
 	ListaTransportadores = "transportadores"
 	ListaMotoristas      = "motoristas"
+	// Impressão da programação de carregamentos (30/11/2026): os tipos de
+	// carregamento (as seções da folha), os tipos de veículo e os pesos de
+	// referência do rodapé ("NOME: PESO", só para a folha).
+	ListaTiposCarregamento = "tipos_carregamento"
+	ListaTiposVeiculo      = "tipos_veiculo"
+	ListaPesosReferencia   = "pesos_referencia"
 )
 
 // ListasNomes: rótulo de cada lista.
 var ListasNomes = map[string]string{
-	ListaUnidades:        "Unidades",
-	ListaTransportadores: "Transportadores",
-	ListaMotoristas:      "Motoristas",
+	ListaUnidades:          "Unidades",
+	ListaTransportadores:   "Transportadores",
+	ListaMotoristas:        "Motoristas",
+	ListaTiposCarregamento: "Tipos de carregamento",
+	ListaTiposVeiculo:      "Tipos de veículo",
+	ListaPesosReferencia:   "Pesos de referência (impressão)",
 }
 
 // ListasOrdem: ordem das listas na administração.
-var ListasOrdem = []string{ListaUnidades, ListaTransportadores, ListaMotoristas}
+var ListasOrdem = []string{ListaUnidades, ListaTransportadores, ListaMotoristas, ListaTiposCarregamento, ListaTiposVeiculo, ListaPesosReferencia}
+
+// Campos da programação de carregamentos (30/11/2026).
+const (
+	CampoTipoCarregamento = "tipo_carregamento"
+	CampoTipoVeiculo      = "tipo_veiculo"
+	CampoDestino          = "destino"
+)
 
 // Campos: as 29 colunas A:AC da planilha, na ordem dela, e as que vieram
 // depois (AD, AE). NÃO reordenar: a exportação .xlsx e a matriz de
@@ -131,6 +147,12 @@ var Campos = []Campo{
 	// Contato do motorista ou do gestor imediato dele, em texto livre, na
 	// janela Transporte e na linha, logo depois do Motorista (26/11/2026).
 	{Chave: "contato_motorista", Coluna: "AJ", Rotulo: "Contato Motorista", Tipo: TipoObservacao, Secao: SecaoPatio},
+	// Programação de carregamentos (a folha impressa, 30/11/2026): o tipo de
+	// carregamento (a seção da folha, obrigatório na Nova carga) e o destino,
+	// pelo PCP; o tipo de veículo, pela Mesa de Contratação (janela Transporte).
+	{Chave: CampoTipoCarregamento, Coluna: "AK", Rotulo: "Tipo de Carregamento", Tipo: TipoLista, Secao: SecaoLogistica, Lista: ListaTiposCarregamento},
+	{Chave: CampoTipoVeiculo, Coluna: "AL", Rotulo: "Tipo de Veículo", Tipo: TipoLista, Secao: SecaoPatio, Lista: ListaTiposVeiculo},
+	{Chave: CampoDestino, Coluna: "AM", Rotulo: "Cidade/País Destino", Tipo: TipoClientes, Secao: SecaoLogistica},
 }
 
 var porChave, porColuna = func() (map[string]Campo, map[string]Campo) {

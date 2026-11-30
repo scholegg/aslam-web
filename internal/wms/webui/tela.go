@@ -238,8 +238,19 @@ func idsDe(cs []*wms.Carga) []int64 {
 
 func (m *Modulo) montarTela(q *req) (*Tela, error) { return m.montar(q, true) }
 
-// montar monta a tela; sem linhas, só os indicadores (recarga do resumo).
-func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
+// recorte: as cargas da tela, com os filtros dela (unidade, aba, etapa,
+// foco e busca), sem a paginação; a tela e a impressão usam o mesmo.
+type recorte struct {
+	E          Estado
+	Rg         *ops.Regras
+	Ativos     map[string][]string
+	Aba        []*wms.Carga // as cargas em andamento da aba (os indicadores)
+	Filtradas  []*wms.Carga
+	Locais     map[int64][]wms.Local
+	NEmb, NRec int
+}
+
+func (m *Modulo) recortar(q *req) (*recorte, error) {
 	ctx := q.r.Context()
 	rg, err := m.svc.Regras(ctx, q.p)
 	if err != nil {
@@ -265,39 +276,47 @@ func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
 			cargas = append(cargas, c)
 		}
 	}
-	nEmb, nRec := len(cargas), len(recebimentos)
+	r := &recorte{E: e, Rg: rg, NEmb: len(cargas), NRec: len(recebimentos)}
 	if e.Aba == AbaRecebimentos {
 		cargas = recebimentos
 	}
-	ativos, err := m.svc.B.Ativos(ctx)
+	r.Aba = cargas
+	if r.Ativos, err = m.svc.B.Ativos(ctx); err != nil {
+		return nil, err
+	}
+	if r.Locais, err = m.svc.B.LocaisDe(ctx, idsDe(cargas)); err != nil {
+		return nil, err
+	}
+	// Filtros que não mudam os indicadores: foco, status e busca.
+	busca := wms.NormalizarBusca(e.Q)
+	for _, c := range cargas {
+		if passaFiltro(c, r.Locais[c.ID], e, busca, rg) {
+			r.Filtradas = append(r.Filtradas, c)
+		}
+	}
+	return r, nil
+}
+
+// montar monta a tela; sem linhas, só os indicadores (recarga do resumo).
+func (m *Modulo) montar(q *req, comLinhas bool) (*Tela, error) {
+	ctx := q.r.Context()
+	r, err := m.recortar(q)
 	if err != nil {
 		return nil, err
 	}
+	e, rg, ativos, locais, filtradas := r.E, r.Rg, r.Ativos, r.Locais, r.Filtradas
 	t := &Tela{E: e, Query: e.Query(), Perfil: q.p, Metas: rg.Cfg.Metas, Unidades: ativos[wms.ListaUnidades],
 		Manut: rg.Cfg.Manutencao, ManutAtiva: rg.Cfg.Manutencao.Vigente(rg.Agora), Intervalo: rg.Cfg.IntervaloVerificacao,
 		Agora: rg.Agora.Format("15:04"), AgoraMs: rg.Agora.UnixMilli()}
 	t.PodeCriar = rg.PodeCriar().Pode
-	t.NEmbarques, t.NRecebimentos = nEmb, nRec
+	t.NEmbarques, t.NRecebimentos = r.NEmb, r.NRec
 	if t.VePend = rg.VePendentes(); t.VePend {
 		if t.Pendentes, err = m.svc.B.PendentesDe(ctx, rg.UnidadePendentes()); err != nil {
 			return nil, err
 		}
 	}
 	t.Horas = wms.HorasNaTela()
-	t.Ind = wms.Calcular(cargas, rg.Cfg.Metas, rg.Agora)
-
-	locais, err := m.svc.B.LocaisDe(ctx, idsDe(cargas))
-	if err != nil {
-		return nil, err
-	}
-	// Filtros que não mudam os indicadores: foco, status e busca.
-	busca := wms.NormalizarBusca(e.Q)
-	var filtradas []*wms.Carga
-	for _, c := range cargas {
-		if passaFiltro(c, locais[c.ID], e, busca, rg) {
-			filtradas = append(filtradas, c)
-		}
-	}
+	t.Ind = wms.Calcular(r.Aba, rg.Cfg.Metas, rg.Agora)
 	t.Total = len(filtradas)
 	if !comLinhas {
 		return t, nil

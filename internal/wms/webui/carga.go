@@ -68,7 +68,7 @@ type Detalhe struct {
 // 24/11/2026: ficam na janela Transporte (botão no painel da carga e na
 // linha), além da edição na linha e no painel. O Número AE saiu da janela
 // em 26/11/2026 (continua na linha e no painel da carga, fora da Nova carga).
-var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "transportador"}
+var camposTransporte = []string{"container", "placa_cavalo", "placa_carreta", "motorista", "contato_motorista", "transportador", wms.CampoTipoVeiculo}
 
 // foraDaNovaCarga: o transporte e o Número AE não entram na Nova carga.
 func foraDaNovaCarga(chave string) bool { return chave == "numero_ae" || ehTransporte(chave) }
@@ -86,9 +86,9 @@ var secoesDetalhe = []struct {
 	titulo string
 	chaves []string
 }{
-	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "cliente", "mercado",
-		"container", "transportador", "volume_previsto", "peso_maximo"}}, // Observações: bloco próprio, por filial
-	{"Veículo", []string{"placa_cavalo", "placa_carreta", "motorista", "contato_motorista"}},
+	{"Identificação da carga", []string{"unidade", "data_carregamento", "data_entrega", "romaneio", "pedidos", "cliente", wms.CampoDestino, "mercado",
+		wms.CampoTipoCarregamento, "container", "transportador", "volume_previsto", "peso_maximo"}}, // Observações: bloco próprio, por filial
+	{"Veículo", []string{wms.CampoTipoVeiculo, "placa_cavalo", "placa_carreta", "motorista", "contato_motorista"}},
 	{"Fiscal e sanitário", []string{"numero_ae"}}, // X e Y: as notas do Faturamento, no bloco próprio
 }
 
@@ -369,7 +369,9 @@ func (m *Modulo) novaForm(q *req) {
 	// depois deles; Peso Máximo (AG), do Peso Pedido.
 	n.Campos = depoisDe(n.Campos, wms.CampoPedidos, "romaneio")
 	n.Campos = depoisDe(n.Campos, "cliente", wms.CampoPedidos)
-	n.Campos = depoisDe(n.Campos, "mercado", "cliente")
+	n.Campos = depoisDe(n.Campos, wms.CampoDestino, "cliente")
+	n.Campos = depoisDe(n.Campos, "mercado", wms.CampoDestino)
+	n.Campos = depoisDe(n.Campos, wms.CampoTipoCarregamento, "mercado")
 	n.Campos = depoisDe(n.Campos, "peso_maximo", "volume_previsto")
 	// Locais de carregamento complementares, incluídos já na Nova carga.
 	n.PodeLocais, n.Unidades, n.MaxLocais = rg.Campo(nil, "romaneio").Pode, ativos[wms.ListaUnidades], wms.MaxLocais
@@ -389,15 +391,22 @@ func (m *Modulo) novaSalvar(q *req) {
 		}
 		valores[cp.Chave] = q.r.PostForm.Get(cp.Chave)
 	}
-	// MI/ME: obrigatório na Nova carga para quem pode preenchê-lo.
-	if strings.TrimSpace(valores["mercado"]) == "" {
+	// MI/ME e o Tipo de carregamento (a seção da programação impressa,
+	// 30/11/2026): obrigatórios na Nova carga para quem pode preenchê-los.
+	for _, ob := range []struct{ chave, msg string }{
+		{"mercado", "MI/ME: escolha MI (mercado interno) ou ME (mercado externo) para abrir a carga."},
+		{wms.CampoTipoCarregamento, "Tipo de Carregamento: escolha o tipo (carne com osso, caixaria...) para abrir a carga."},
+	} {
+		if strings.TrimSpace(valores[ob.chave]) != "" {
+			continue
+		}
 		rg, err := m.svc.Regras(q.r.Context(), q.p)
 		if err != nil {
 			m.falha(q, err)
 			return
 		}
-		if rg.Campo(nil, "mercado").Pode {
-			m.falha(q, wms.Errof("MI/ME: escolha MI (mercado interno) ou ME (mercado externo) para abrir a carga."))
+		if rg.Campo(nil, ob.chave).Pode {
+			m.falha(q, wms.Errof("%s", ob.msg))
 			return
 		}
 	}

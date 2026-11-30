@@ -21,6 +21,7 @@ var icons = map[string]string{
 	"user":       `<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>`,
 	"logout":     `<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>`,
 	"download":   `<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>`,
+	"imprimir":   `<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>`,
 	"upload":     `<path d="M12 21V9M7 14l5-5 5 5M4 4h16"/>`,
 	"copiar":     `<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>`,
 	"lixeira":    `<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>`,

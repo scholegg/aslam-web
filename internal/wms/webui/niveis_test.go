@@ -104,7 +104,7 @@ func TestNiveisDoWMS(t *testing.T) {
 	}
 	adm := entrar("admin")
 	// Carregamento hoje: carga com mais de 2 dias é só leitura para quem não administra.
-	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "data_carregamento": {domain.Now().Format("02/01/2006")}}); rec.Code != 200 {
+	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "data_carregamento": {domain.Now().Format("02/01/2006")}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d", rec.Code)
 	}
 	apontar := func(c *cliente) int {

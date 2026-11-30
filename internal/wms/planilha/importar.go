@@ -48,6 +48,11 @@ var cabecalhos = func() map[string]string {
 	m["MI/ME"] = "mercado"
 	m["CONTATO DO MOTORISTA"] = "contato_motorista"
 	m["CONTATO"] = "contato_motorista"
+	// Títulos da planilha de programação de carregamentos (30/11/2026).
+	for t, k := range map[string]string{"Tipo Caminhão": "tipo_veiculo", "Tipo Veículo": "tipo_veiculo", "Destino": "destino",
+		"Tipo Carregamento": "tipo_carregamento"} {
+		m[domain.NormalizeHeader(t)] = k
+	}
 	return m
 }()
 

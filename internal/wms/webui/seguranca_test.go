@@ -65,7 +65,7 @@ func TestWMSAbusos(t *testing.T) {
 		t.Fatalf("cadastro: %d", rec.Code)
 	}
 	nivelWMS(t, st, "joao", store.Edicao)
-	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}); rec.Code != 200 {
+	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "data_carregamento": {"20/10/2026"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d", rec.Code)
 	}
 

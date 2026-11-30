@@ -45,8 +45,8 @@ func GrupoValido(g string) bool {
 // MatrizPadrao: _PERMISSOES da planilha (letras das colunas liberadas).
 // ADMIN = * (tudo, inclusive corrigir horário já carimbado); CONSULTA = nada.
 var MatrizPadrao = map[string]string{
-	GrupoPCP:         "B,C,D,E,AD,AE,AG,AH,AI",
-	GrupoMesa:        "F,G,H,I,J,AJ",
+	GrupoPCP:         "B,C,D,E,AD,AE,AG,AH,AI,AK,AM",
+	GrupoMesa:        "F,G,H,I,J,AJ,AL",
 	GrupoLogistica:   "U",
 	GrupoPortaria:    "K,V",
 	GrupoBalanca:     "L,O",

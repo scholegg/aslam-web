@@ -83,7 +83,7 @@ func TestConfirmacaoDosLocais(t *testing.T) {
 		!strings.Contains(b, "a unidade preenche e confirma") {
 		t.Fatal("Nova carga: só a unidade dos locais")
 	}
-	if rec := sinop.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"29/11/2026"},
+	if rec := sinop.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"29/11/2026"},
 		"local_unidade": {"Matupá - MT"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}

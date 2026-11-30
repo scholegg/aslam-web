@@ -421,7 +421,7 @@ func (s *Servico) Criar(ctx context.Context, q Quem, valores map[string]string) 
 // carga de origem na abertura (o transporte, os horários, a AE e as
 // observações são dele mesmo).
 var camposDoRecebimento = []string{"data_carregamento", "data_entrega", "romaneio", wms.CampoPedidos, "cliente", "mercado",
-	wms.CampoPesoPedido, wms.CampoPesoMaximo}
+	wms.CampoPesoPedido, wms.CampoPesoMaximo, wms.CampoTipoCarregamento, wms.CampoDestino}
 
 // CriarComLocais abre a carga com os locais de carregamento complementares
 // (a Nova carga, desde 26/11/2026), tudo na mesma transação: um local

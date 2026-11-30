@@ -90,7 +90,7 @@ func TestObservacoesPorFilial(t *testing.T) {
                     <option value=""></option>`) || strings.Contains(b, "escolha MI") {
 		t.Error("MI/ME da Nova carga sem a opção em branco")
 	}
-	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"26/11/2026"},
+	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"26/11/2026"},
 		"observacoes": {"Sinop: doca 3"}, "local_unidade": {"Matupá - MT", "Nova Canaã do Norte - MT"}}); rec.Code != 200 {
 		t.Fatalf("nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
@@ -102,11 +102,11 @@ func TestObservacoesPorFilial(t *testing.T) {
 	}
 	// Cada unidade escreve só as suas: Sinop não escreve a de Matupá, nem na
 	// Nova carga; observação longa demais: nada é gravado.
-	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-8"}, "data_carregamento": {"26/11/2026"},
+	if rec := logi.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-8"}, "data_carregamento": {"26/11/2026"},
 		"local_unidade": {"Matupá - MT"}, "local_obs": {"de Sinop"}}); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Cada unidade escreve s") {
 		t.Errorf("Sinop escreveu a de Matupá na Nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
-	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-9"}, "data_carregamento": {"26/11/2026"},
+	if rec := adm.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-9"}, "data_carregamento": {"26/11/2026"},
 		"local_unidade": {"Matupá - MT"}, "local_obs": {strings.Repeat("x", 501)}}); rec.Code == 200 ||
 		!strings.Contains(rec.Header().Get("HX-Trigger"), "Local 2 de carregamento") {
 		t.Errorf("observação longa: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

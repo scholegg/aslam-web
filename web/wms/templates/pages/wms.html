@@ -35,6 +35,7 @@
             </span>
         </label>
         <div class="flex items-center gap-[7px] ml-auto">
+            <button type="button" class="btn btn-sm" id="wmsImprimir" title="Programação de carregamentos em PDF (folha A4 deitada), com as cargas da tela: unidade, aba, filtros e busca">{{icon "imprimir"}}Imprimir</button>
             {{if $t.PodeCriar}}<button type="button" class="btn btn-accent btn-sm" hx-get="/wms/cargas/nova" hx-target="#modais" hx-swap="beforeend" title="Abrir uma carga nova (Ctrl+Alt+N)" id="wmsNovaBtn">{{icon "mais"}}Nova carga</button>{{end}}
         </div>
     </form>

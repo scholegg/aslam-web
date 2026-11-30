@@ -139,7 +139,7 @@ func TestNotasDoFaturamentoECTeImportado(t *testing.T) {
 		t.Fatalf("Nova carga sem MI/ME: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	if rec := adm.post("/wms/cargas", url.Values{"unidade": {"Sinop - MT"}, "data_carregamento": {"26/11/2026"}, "cliente": {"Frigo A, Mercado B"},
-		"mercado": {"me"}}); rec.Code != 200 {
+		"mercado": {"me"}, "tipo_carregamento": {"Carne com osso"}}); rec.Code != 200 {
 		t.Fatalf("Nova carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	cargas, _ := wb.EmAndamento(ctx, "")

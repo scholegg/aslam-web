@@ -76,7 +76,7 @@ func TestPCPTransferenciaERecebimentos(t *testing.T) {
 	if b := logMat.do("GET", "/wms", nil, "", false).Body.String(); strings.Contains(b, `id="wmsNovaBtn"`) {
 		t.Error("botão Nova carga para a Logística")
 	}
-	if rec := logMat.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Matupá - MT"}}); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "PCP") {
+	if rec := logMat.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Matupá - MT"}}); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "PCP") {
 		t.Errorf("Logística abriu carga: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	// A matriz: a identificação da carga e a Confirmação de carga no PCP.
@@ -95,7 +95,7 @@ func TestPCPTransferenciaERecebimentos(t *testing.T) {
 	}
 
 	// Carga com local em Matupá: o Confirmar e o card só para o PCP de Matupá.
-	if rec := pcpSinop.post("/wms/cargas", url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"29/11/2026"},
+	if rec := pcpSinop.post("/wms/cargas", url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "data_carregamento": {"29/11/2026"},
 		"local_unidade": {"Matupá - MT"}}); rec.Code != 200 {
 		t.Fatalf("carga com local: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
@@ -133,7 +133,7 @@ func TestPCPTransferenciaERecebimentos(t *testing.T) {
 	if !strings.Contains(b, `name="transferencia"`) || !strings.Contains(b, `name="unidade_destino"`) {
 		t.Fatal("Nova carga sem a Transferência")
 	}
-	nova := url.Values{"mercado": {"MI"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-T"}, "pedidos": {"53001"}, "data_carregamento": {"29/11/2026"},
+	nova := url.Values{"mercado": {"MI"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-T"}, "pedidos": {"53001"}, "data_carregamento": {"29/11/2026"},
 		"volume_previsto": {"20.000"}, "observacoes": {"Sinop: obs da origem"}, "transferencia": {"1"}}
 	if rec := pcpSinop.post("/wms/cargas", nova); rec.Code == 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "unidade de destino") {
 		t.Errorf("transferência sem destino: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))

@@ -98,7 +98,7 @@ func TestLocaisDeCarregamento(t *testing.T) {
 	}
 	nova := func(c *cliente, us, rs, ps []string) (int, string) {
 		t.Helper()
-		v := url.Values{"mercado": {"ME"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "pedidos": {"51001 51002;51001"}, "data_carregamento": {"24/11/2026"},
+		v := url.Values{"mercado": {"ME"}, "tipo_carregamento": {"Carne com osso"}, "unidade": {"Sinop - MT"}, "romaneio": {"RM-1"}, "pedidos": {"51001 51002;51001"}, "data_carregamento": {"24/11/2026"},
 			"local_unidade": us, "local_romaneio": rs, "local_pedidos": ps}
 		rec := c.post("/wms/cargas", v)
 		return rec.Code, rec.Header().Get("HX-Trigger")

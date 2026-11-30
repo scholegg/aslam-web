@@ -17,8 +17,8 @@ func hora(d, hm string) string {
 }
 
 func TestCatalogo(t *testing.T) {
-	if len(Campos) != 36 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AJ" {
-		t.Fatalf("catálogo A:AJ: %d campos", len(Campos))
+	if len(Campos) != 39 || Campos[0].Coluna != "A" || Campos[28].Coluna != "AC" || Campos[len(Campos)-1].Coluna != "AM" {
+		t.Fatalf("catálogo A:AM: %d campos", len(Campos))
 	}
 	if len(Horas()) != 12 || Horas()[0].Chave != "h_chegada" || Horas()[11].Chave != "h_saida" {
 		t.Errorf("12 carimbos K..V: %v", Horas())
@@ -227,10 +227,10 @@ func TestMatrizPadrao(t *testing.T) {
 	}
 	// Desde 29/11/2026 o PCP abre as cargas e preenche a identificação delas;
 	// a Logística fica com container, transportador e liberação.
-	if m.Letras(GrupoLogistica) != "U" || m.Letras(GrupoMesa) != "F, G, H, I, J, AJ" || m.PodeCriar(GrupoMesa) || m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) || !m.PodeCriar(GrupoPCP) || !m.PodeCriar(GrupoAdmin) {
+	if m.Letras(GrupoLogistica) != "U" || m.Letras(GrupoMesa) != "F, G, H, I, J, AJ, AL" || m.PodeCriar(GrupoMesa) || m.PodeCriar(GrupoLogistica) || m.PodeCriar(GrupoPortaria) || !m.PodeCriar(GrupoPCP) || !m.PodeCriar(GrupoAdmin) {
 		t.Errorf("logística: %s", m.Letras(GrupoLogistica))
 	}
-	if m.Letras(GrupoPCP) != "B, C, D, E, AD, AE, AG, AH, AI" || m.PodeConfirmarCarga(GrupoPCP) {
+	if m.Letras(GrupoPCP) != "B, C, D, E, AD, AE, AG, AH, AI, AK, AM" || m.PodeConfirmarCarga(GrupoPCP) {
 		t.Errorf("PCP: %s (a Confirmação de carga vem do banco, não das letras)", m.Letras(GrupoPCP))
 	}
 }
