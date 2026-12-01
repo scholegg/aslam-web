@@ -240,6 +240,28 @@
         }
     });
 
+    // Copiar um texto da página (o código de convite em Administração →
+    // Usuários). Sem a área de transferência, o texto fica selecionado.
+    document.addEventListener('click', e => {
+        const btn = e.target.closest && e.target.closest('[data-copiar-texto]');
+        if (!btn) return;
+        const el = $(btn.dataset.copiarTexto);
+        if (!el) return;
+        const naMao = () => {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            showToast('O código está selecionado: use Ctrl+C para copiar.', 'warning');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(el.textContent.trim()).then(() => showToast('Código copiado.', 'success'), naMao);
+        } else {
+            naMao();
+        }
+    });
+
     // Diária gerada (botão Gerar): a linha fica verde na lista, sem recarregar.
     document.addEventListener('diaria-gerada', e => {
         const id = String(e.detail && (e.detail.value != null ? e.detail.value : e.detail));

@@ -4,6 +4,16 @@
     {{template "admin_top" .}}
     {{if $v.Ok}}<div class="alert-ok">{{$v.Ok}}</div>{{end}}
     {{if $v.Erro}}<div class="alert-err" role="alert">{{$v.Erro}}</div>{{end}}
+    {{with $v.Convite}}
+    <section class="card-plain p-5" role="status">
+        <h2 class="text-[15px] font-semibold">Código de convite de {{.Nome}} <span class="font-mono text-[12px] font-normal text-ink-faint">{{.Login}}</span></h2>
+        <div class="flex items-center gap-3 flex-wrap my-3">
+            <code id="conviteCodigo" class="font-mono text-[24px] font-semibold tracking-[0.14em] select-all">{{.Codigo}}</code>
+            <button type="button" class="btn btn-sm" data-copiar-texto="#conviteCodigo">Copiar código</button>
+        </div>
+        <p class="text-[12px] text-ink-faint">Vale até as {{.Expira.Format "15:04"}} de {{.Expira.Format "02/01"}} (30 minutos) e uma única vez. Passe o código só para o próprio usuário (pessoalmente, por telefone ou mensagem direta). Na tela de entrada, ele clica em "cadastre a sua senha", digita o login, o código e a senha nova duas vezes. O código não aparece de novo: se vencer ou se perder, gere outro abrindo o usuário na lista abaixo.</p>
+    </section>
+    {{end}}
 
     {{if $v.Gerir}}
     <section class="card-plain p-5">
@@ -12,14 +22,14 @@
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <label class="flex flex-col gap-1.5"><span class="filter-label">Login</span><input name="login" class="edit-input" required autocomplete="off"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Nome</span><input name="nome" class="edit-input" required autocomplete="off"></label>
-            <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial (opcional)</span><input name="senha" type="password" class="edit-input" minlength="8" placeholder="vazio: cadastra no 1º acesso" autocomplete="new-password"></label>
+            <label class="flex flex-col gap-1.5"><span class="filter-label">Senha inicial (opcional)</span><input name="senha" type="password" class="edit-input" minlength="8" placeholder="vazio: gera código de convite" autocomplete="new-password"></label>
             <label class="flex flex-col gap-1.5"><span class="filter-label">Modelo de acesso</span>
                 <select name="perfil" class="edit-input">{{range $v.Modelos}}<option value="{{.Key}}">{{.Nome}}</option>{{end}}</select></label>
             <label class="check pb-3"><input type="checkbox" name="trocar" value="1" checked><span>Trocar no 1º acesso</span></label>
             <button type="submit" class="btn btn-accent">Criar</button>
         </form>
         <p class="text-[11px] text-ink-faint mt-3">O modelo preenche a grade de acessos do novo usuário; depois, ajuste tela a tela abrindo o usuário na lista abaixo. Operador edita e importa no painel e abre os relatórios. Administrador libera todas as telas, menos o Controle de Escoltas e a Conferência da Averbação, que são liberados usuário a usuário na grade. Consulta vê o Painel, o Mapa de Entregas (com todos os itens), os Relatórios e o WMS sem gravar nada: os atalhos abrem as janelas só para leitura. Visualização só abre o Mapa de Entregas; Visualização + Relatórios abre o mapa e os relatórios.</p>
-        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o usuário cria a própria senha no primeiro acesso: digita o login na tela de entrada e cadastra a senha duas vezes. Quem tem alguma seção da Administração liberada sempre é cadastrado com senha (pode ser provisória, marcando a troca no primeiro acesso).</p>
+        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o sistema gera um código de convite, que vale 30 minutos e uma única vez, para o usuário cadastrar a própria senha: na tela de entrada, ele clica em "cadastre a sua senha" e digita o login, o código e a senha nova duas vezes. Sem o código, ninguém cadastra a senha de outra pessoa. Quem esqueceu a senha recebe um código novo (Gerar código de convite, abrindo o usuário na lista; a senha atual continua valendo até o código ser usado) ou uma senha provisória (Redefinir senha).</p>
     </section>
     {{end}}
 
@@ -35,7 +45,7 @@
                 <span class="pill tone-muted">{{.PerfilNome}}</span>
                 {{if not .Ativo}}<span class="pill tone-crit">inativo</span>{{end}}
                 {{if eq .ID $v.Eu}}<span class="pill tone-accent">você</span>{{end}}
-                <span class="ml-auto text-[11.5px] text-ink-faint">{{if .UltimoLogin}}último acesso {{dateHM .UltimoLogin}}{{else}}nunca acessou{{end}}{{if .SemSenha}} · <span class="text-alert">sem senha: cadastra no 1º acesso</span>{{else if .TrocarSenha}} · <span class="text-alert">troca de senha pendente</span>{{end}}</span>
+                <span class="ml-auto text-[11.5px] text-ink-faint">{{if .UltimoLogin}}último acesso {{dateHM .UltimoLogin}}{{else}}nunca acessou{{end}}{{if .SemSenha}} · <span class="text-alert">sem senha: {{if .ConvitePendente}}código de convite até as {{.ConviteExpira.Format "15:04"}}{{else}}gere o código de convite{{end}}</span>{{else if .ConvitePendente}} · <span class="text-alert">código de convite até as {{.ConviteExpira.Format "15:04"}}</span>{{else if .TrocarSenha}} · <span class="text-alert">troca de senha pendente</span>{{end}}</span>
             </summary>
             <div class="user-acc-body">
             {{if $v.Gerir}}
@@ -72,6 +82,12 @@
                         <input name="senha" type="password" class="edit-input !py-1.5 w-[190px]" minlength="8" placeholder="nova senha" required autocomplete="new-password">
                         <button type="submit" class="btn btn-sm">Redefinir senha</button>
                     </form>
+                    {{if and (ne .ID $v.Eu) .Ativo}}
+                    <form method="post" action="/admin/usuarios/{{.ID}}/convite">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <button type="submit" class="btn btn-sm" title="Gera um código, que vale 30 minutos e uma única vez, para o usuário cadastrar a senha dele na tela de entrada. O código anterior deixa de valer; a senha atual continua valendo até o código ser usado.">{{icon "chave"}}Gerar código de convite</button>
+                    </form>
+                    {{end}}
                     {{if ne .ID $v.Eu}}
                     <form method="post" action="/admin/usuarios/{{.ID}}/excluir" class="ml-auto" data-confirm="Excluir o usuário {{.Login}} ({{.Nome}})? Ele perde o acesso na hora e o cadastro dele no WMS também é apagado. O histórico (auditoria) continua com o nome dele. Esta ação não pode ser desfeita.">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">

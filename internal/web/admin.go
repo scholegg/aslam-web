@@ -27,6 +27,15 @@ type usuariosView struct {
 	Abrir   int64 // o usuário que volta aberto (o que acabou de ser alterado)
 	Erro    string
 	Ok      string
+	// Convite: o código de convite que acabou de ser gerado. Aparece só
+	// nesta resposta (sem redirecionar: não passa por cookie nem URL).
+	Convite *conviteView
+}
+
+type conviteView struct {
+	ID          int64
+	Nome, Login string
+	store.Convite
 }
 
 // modeloView: um modelo (perfil antigo) e a grade que ele preenche.
@@ -35,6 +44,10 @@ type modeloView struct {
 }
 
 func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok string) {
+	s.renderUsuariosConvite(w, r, erro, ok, nil)
+}
+
+func (s *Server) renderUsuariosConvite(w http.ResponseWriter, r *http.Request, erro, ok string, c *conviteView) {
 	users, err := s.st.Users(r.Context())
 	if err != nil {
 		s.fail(w, r, err, http.StatusInternalServerError)
@@ -42,13 +55,16 @@ func (s *Server) renderUsuarios(w http.ResponseWriter, r *http.Request, erro, ok
 	}
 	u := userOf(r)
 	v := usuariosView{Users: users, Telas: store.Telas, Grupos: store.GruposTelas, Gerir: u.Pode("admin_usuarios", store.AcessoTotal),
-		Eu: u.ID, Erro: erro, Ok: ok}
+		Eu: u.ID, Erro: erro, Ok: ok, Convite: c}
 	// Depois de gravar (?u=) ou de um erro no formulário dele, o usuário
 	// volta aberto.
 	if id, err := pathID(r); err == nil {
 		v.Abrir = id
 	} else if id, err := strconv.ParseInt(r.URL.Query().Get("u"), 10, 64); err == nil {
 		v.Abrir = id
+	}
+	if c != nil {
+		v.Abrir = c.ID
 	}
 	for _, k := range store.ModelosOrdem {
 		v.Modelos = append(v.Modelos, modeloView{Key: k, Nome: store.NomeModelo(k), Grade: store.FormatAcessos(store.Modelos[k])})
@@ -61,18 +77,55 @@ func (s *Server) handleUsuarios(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
-	_, err := s.st.CreateUser(r.Context(), actorOf(r), r.FormValue("login"), r.FormValue("nome"),
+	u, err := s.st.CreateUser(r.Context(), actorOf(r), r.FormValue("login"), r.FormValue("nome"),
 		r.FormValue("senha"), r.FormValue("perfil"), r.FormValue("trocar") != "")
 	if err != nil {
 		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
 	}
-	ok := "Usuário criado."
-	if r.FormValue("senha") == "" {
-		ok = "Usuário criado sem senha: ele cadastra a senha no primeiro acesso."
+	if !u.SemSenha {
+		s.avisar(w, "Usuário criado.", "")
+		http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
+		return
 	}
-	s.avisar(w, ok, "")
-	http.Redirect(w, r, "/admin/usuarios", http.StatusSeeOther)
+	// Sem senha: o código de convite sai junto, para o gestor passar ao
+	// usuário.
+	s.mostrarConvite(w, r, u, "Usuário criado sem senha.")
+}
+
+// handleUsuarioConvite gera um código de convite novo para o usuário
+// cadastrar a senha (primeiro acesso ou senha esquecida).
+func (s *Server) handleUsuarioConvite(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if id == userOf(r).ID {
+		s.renderUsuarios(w, r, "Para trocar a sua própria senha, use Trocar senha no menu do usuário.", "")
+		return
+	}
+	u, err := s.st.UserByID(r.Context(), id)
+	if err != nil {
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
+		return
+	}
+	s.mostrarConvite(w, r, u, "")
+}
+
+// mostrarConvite gera o código de convite e mostra a tela de usuários com
+// ele (uma vez só: no banco fica o hash).
+func (s *Server) mostrarConvite(w http.ResponseWriter, r *http.Request, u *store.User, ok string) {
+	c, err := s.st.GerarConvite(r.Context(), actorOf(r), u.ID)
+	if err != nil {
+		erro := s.textoErro(r, err)
+		if ok != "" {
+			erro = ok + " O código de convite não foi gerado: " + erro + " Gere o código abrindo o usuário na lista."
+		}
+		s.renderUsuarios(w, r, erro, "")
+		return
+	}
+	s.renderUsuariosConvite(w, r, "", ok, &conviteView{ID: u.ID, Nome: u.Nome, Login: u.Login, Convite: *c})
 }
 
 func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {

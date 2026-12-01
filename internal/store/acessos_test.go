@@ -96,10 +96,11 @@ func TestGradeDeAcessos(t *testing.T) {
 		}
 	}
 
-	// Sem senha, nada da Administração.
+	// Sem senha, a Administração pode ser liberada (desde 01/12/2026): a
+	// senha só é cadastrada com o código de convite.
 	caio, _ := s.CreateUser(ctx, ator, "caio", "Caio", "", PerfilOperador, false)
-	if err := s.UpdateUser(ctx, ator, caio.ID, "Caio", PerfilOperador, true, map[string]int{"painel": 3, "admin_auditoria": 1}); err == nil {
-		t.Error("Administração liberada para quem não tem senha")
+	if err := s.UpdateUser(ctx, ator, caio.ID, "Caio", PerfilOperador, true, map[string]int{"painel": 3, "admin_auditoria": 1}); err != nil {
+		t.Errorf("Administração para quem ainda não tem senha: %v", err)
 	}
 
 	// Ana é a única gestora: não perde Usuários, não é desativada nem excluída.
@@ -326,6 +327,9 @@ func semColunasNovas() []string {
 		"ALTER TABLE viagens DROP COLUMN diaria_inicio_dias", // 017
 		"ALTER TABLE viagens DROP COLUMN diaria_valor_hora",
 		"ALTER TABLE viagens DROP COLUMN diaria_horas",
+		"ALTER TABLE usuarios DROP COLUMN convite_hash", // 019
+		"ALTER TABLE usuarios DROP COLUMN convite_expira",
+		"ALTER TABLE usuarios DROP COLUMN convite_erros",
 	}
 }
 

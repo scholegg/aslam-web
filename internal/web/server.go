@@ -173,6 +173,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/usuarios", s.tela("admin_usuarios", total, s.handleUsuarioCriar))
 	mux.HandleFunc("POST /admin/usuarios/{id}", s.tela("admin_usuarios", total, s.handleUsuarioAlterar))
 	mux.HandleFunc("POST /admin/usuarios/{id}/senha", s.tela("admin_usuarios", total, s.handleUsuarioSenha))
+	mux.HandleFunc("POST /admin/usuarios/{id}/convite", s.tela("admin_usuarios", total, s.handleUsuarioConvite))
 	mux.HandleFunc("POST /admin/usuarios/{id}/excluir", s.tela("admin_usuarios", total, s.handleUsuarioExcluir))
 	mux.HandleFunc("GET /admin/parametros", s.tela("admin_parametros", ver, s.handleParametros))
 	mux.HandleFunc("POST /admin/parametros", s.tela("admin_parametros", total, s.handleParametroCriar))

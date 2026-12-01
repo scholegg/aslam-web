@@ -3,6 +3,7 @@
 //	aslam serve                         sobe o site
 //	aslam usuario criar -login -nome -perfil
 //	aslam usuario senha -login
+//	aslam usuario convite -login
 //	aslam importar-planilha -arquivo -ano [-modo] [-simular]
 //	aslam backup -destino arquivo.db
 //	aslam wms backup -destino arquivo.db
@@ -92,6 +93,7 @@ Uso:
   aslam serve [flags]                       sobe o servidor web
   aslam usuario criar -login L -nome N -perfil admin|operador|consulta|visualizacao|visualizacao_relatorios [-sem-senha]
   aslam usuario senha -login L              redefine a senha
+  aslam usuario convite -login L            gera um código de convite (30 minutos, uso único) para o usuário cadastrar a senha
   aslam importar-planilha -arquivo X.xlsx [-ano 2026] [-modo recusar|substituir|acrescentar] [-simular]
   aslam backup -destino arquivo.db          cópia consistente do banco (e do banco fiscal, em arquivo-fiscal.db)
   aslam wms backup -destino arquivo.db      cópia consistente do banco do WMS
@@ -322,14 +324,14 @@ func readPassword(prompt string, confirm bool) (string, error) {
 func cmdUsuario(args []string) error {
 	if len(args) == 0 {
 		usage()
-		return errors.New("informe criar ou senha")
+		return errors.New("informe criar, senha ou convite")
 	}
 	fs := flag.NewFlagSet("usuario", flag.ExitOnError)
 	dbPath := fs.String("db", env("ASLAM_DB", "dados/aslam.db"), "arquivo do banco")
 	login := fs.String("login", "", "login")
 	nome := fs.String("nome", "", "nome completo")
 	perfil := fs.String("perfil", store.PerfilOperador, "modelo de acesso (preenche a grade): admin, operador, consulta, visualizacao ou visualizacao_relatorios")
-	semSenha := fs.Bool("sem-senha", false, "criar sem senha: o usuário cadastra a dele no primeiro acesso")
+	semSenha := fs.Bool("sem-senha", false, "criar sem senha: o usuário cadastra a dele com o código de convite, que sai na tela")
 	fs.Parse(args[1:])
 	if *login == "" {
 		return errors.New("informe -login")
@@ -353,18 +355,19 @@ func cmdUsuario(args []string) error {
 				return err
 			}
 			if senha == "" {
-				return errors.New("informe a senha (ou use -sem-senha para o usuário cadastrar no primeiro acesso)")
+				return errors.New("informe a senha (ou use -sem-senha para o usuário cadastrar a dele com um código de convite)")
 			}
 		}
 		u, err := st.CreateUser(ctx, actor, *login, *nome, senha, *perfil, false)
 		if err != nil {
 			return err
 		}
-		if u.SemSenha {
-			fmt.Printf("Usuário %q criado sem senha (perfil %s): ele cadastra a senha no primeiro acesso.\n", u.Login, u.Perfil)
-		} else {
+		if !u.SemSenha {
 			fmt.Printf("Usuário %q criado (perfil %s).\n", u.Login, u.Perfil)
+			break
 		}
+		fmt.Printf("Usuário %q criado sem senha (perfil %s).\n", u.Login, u.Perfil)
+		return imprimirConvite(ctx, st, actor, u)
 	case "senha":
 		u, err := st.UserByLogin(ctx, *login)
 		if err != nil {
@@ -378,9 +381,27 @@ func cmdUsuario(args []string) error {
 			return err
 		}
 		fmt.Printf("Senha de %q redefinida; as sessões abertas foram encerradas.\n", u.Login)
+	case "convite":
+		u, err := st.UserByLogin(ctx, *login)
+		if err != nil {
+			return fmt.Errorf("usuário %q não encontrado", *login)
+		}
+		return imprimirConvite(ctx, st, actor, u)
 	default:
 		return fmt.Errorf("subcomando desconhecido: %s", args[0])
 	}
+	return nil
+}
+
+// imprimirConvite gera o código de convite do usuário e o mostra (uma vez
+// só: no banco fica o hash).
+func imprimirConvite(ctx context.Context, st *store.Store, actor store.Actor, u *store.User) error {
+	c, err := st.GerarConvite(ctx, actor, u.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Código de convite de %q: %s\nVale até %s, uma única vez. Na tela de entrada, o usuário clica em \"cadastre a sua senha\" e digita o login, o código e a senha nova.\n",
+		u.Login, c.Codigo, c.Expira.Format("02/01/2006 15:04"))
 	return nil
 }
 

@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -442,32 +444,57 @@ func TestClientIDValidado(t *testing.T) {
 	}
 }
 
-// Administrador sempre tem senha: não nasce sem ela, um usuário sem senha
-// não vira administrador, e um cadastro antigo de administrador sem senha não
-// passa pelo primeiro acesso (quem soubesse o login tomaria a conta).
-func TestAdministradorSempreComSenha(t *testing.T) {
+// Código de convite (01/12/2026): criado sem senha, o usuário (também o
+// administrador) só cadastra a senha com o código, que aparece uma vez na
+// tela do gestor, sem passar por cookie nem URL. Só quem tem acesso total a
+// Usuários gera código, e não para si mesmo.
+func TestCodigoDeConvite(t *testing.T) {
 	a := novoAmbiente(t, Config{})
-	a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
-	ctx := context.Background()
-	ator := store.Actor{Nome: "t"}
-	if _, err := a.st.CreateUser(ctx, ator, "chefe", "Chefe", "", store.PerfilAdmin, false); err == nil {
-		t.Error("administrador criado sem senha")
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	codigoNaTela := func(rec *httptest.ResponseRecorder) string {
+		m := regexp.MustCompile(`id="conviteCodigo"[^>]*>([A-Z0-9]{5}-[A-Z0-9]{5})<`).FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			return ""
+		}
+		return m[1]
 	}
-	pend, err := a.st.CreateUser(ctx, ator, "novo", "Novo", "", store.PerfilOperador, false)
-	if err != nil {
-		t.Fatal(err)
+	rec := a.req(&adm, "POST", "/admin/usuarios", "login=chefe&nome=Chefe&perfil=admin&senha=", nil)
+	cod := codigoNaTela(rec)
+	if rec.Code != 200 || cod == "" || !strings.Contains(rec.Body.String(), "Usuário criado sem senha.") {
+		t.Fatalf("administrador criado sem senha, com o código na tela: %d", rec.Code)
 	}
-	if err := a.st.UpdateUser(ctx, ator, pend.ID, "Novo", store.PerfilOperador, true, map[string]int{"painel": 3, "admin_auditoria": 1}); err == nil {
-		t.Error("usuário sem senha promovido a administrador")
+	for _, c := range rec.Result().Cookies() {
+		if strings.Contains(c.Value, strings.ReplaceAll(cod, "-", "")) || strings.Contains(c.Value, cod) {
+			t.Error("o código não pode ir em cookie")
+		}
 	}
-	// Pela tela: o administrador vê a recusa, com a mensagem do store.
-	adm := a.usuario("admin2", "senha-de-teste-1", store.PerfilAdmin)
-	if rec := a.req(&adm, "POST", "/admin/usuarios", "login=chefe&nome=Chefe&perfil=admin&senha=", nil); !strings.Contains(rec.Body.String(), "precisa ser cadastrado com senha") {
-		t.Errorf("tela de usuários: %d", rec.Code)
+	if rec := a.req(nil, "POST", "/entrar", "login=chefe&senha=", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("só o login não entra: %d", rec.Code)
 	}
-	// Operador sem senha continua cadastrando a própria no primeiro acesso.
-	if rec := a.req(nil, "POST", "/primeiro-acesso", "login=novo&senha=senha-boa-123&confirmacao=senha-boa-123", nil); rec.Code != http.StatusSeeOther {
-		t.Errorf("primeiro acesso do operador: %d", rec.Code)
+	if rec := a.req(nil, "POST", "/primeiro-acesso", "login=chefe&codigo="+cod+"&senha=senha-do-chefe-1&confirmacao=senha-do-chefe-1", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("cadastro da senha do administrador com o código: %d", rec.Code)
+	}
+	chefe, err := a.st.UserByLogin(context.Background(), "chefe")
+	if err != nil || chefe.SemSenha || !chefe.IsAdmin() {
+		t.Fatalf("administrador com senha: %v %+v", err, chefe)
+	}
+	// Senha esquecida: o gestor gera um código novo pelo botão.
+	path := "/admin/usuarios/" + strconv.FormatInt(chefe.ID, 10) + "/convite"
+	rec = a.req(&adm, "POST", path, "", nil)
+	if cod2 := codigoNaTela(rec); rec.Code != 200 || cod2 == "" || cod2 == cod {
+		t.Errorf("código novo pelo botão: %d %q", rec.Code, cod2)
+	}
+	if rec := a.req(&op, "POST", path, "", nil); rec.Code != http.StatusForbidden || codigoNaTela(rec) != "" {
+		t.Errorf("operador gerando código: %d", rec.Code)
+	}
+	if rec := a.req(&adm, "POST", "/admin/usuarios/"+strconv.FormatInt(adm.u.ID, 10)+"/convite", "", nil); codigoNaTela(rec) != "" || !strings.Contains(rec.Body.String(), "Trocar senha") {
+		t.Errorf("código para si mesmo: %d", rec.Code)
+	}
+	// A lista mostra o convite pendente (sem o código).
+	rec = a.req(&adm, "GET", "/admin/usuarios", "", nil)
+	if !strings.Contains(rec.Body.String(), "código de convite até as") || codigoNaTela(rec) != "" {
+		t.Errorf("lista de usuários com o convite pendente: %d", rec.Code)
 	}
 }
 

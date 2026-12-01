@@ -64,6 +64,7 @@ var icons = map[string]string{
 	"averbacao":      `<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M14 3l5 5v3"/><path d="M17.5 13.5l3.5 1.4v2.6c0 2-1.5 3.4-3.5 4-2-.6-3.5-2-3.5-4v-2.6z"/><path d="M8.5 12h3.5M8.5 15.5h2.5"/>`,
 	"carimbo":        `<path d="M9 3h6l-1 7h3a2 2 0 012 2v3H5v-3a2 2 0 012-2h3z"/><path d="M5 19h14"/>`,
 	"mapa":           `<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>`,
+	"chave":          `<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M14.5 8.5l2 2"/>`,
 }
 
 func iconSVG(name string) template.HTML {

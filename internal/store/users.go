@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"aslam/internal/domain"
@@ -45,9 +48,11 @@ type User struct {
 	Perfil      string
 	Ativo       bool
 	TrocarSenha bool
-	SemSenha    bool // cadastrado sem senha: cria a própria no primeiro acesso
-	UltimoLogin *time.Time
-	CriadoEm    time.Time
+	SemSenha    bool // cadastrado sem senha: cria a própria com o código de convite
+	// ConviteExpira: até quando vale o código de convite pendente (nil: nenhum).
+	ConviteExpira *time.Time
+	UltimoLogin   *time.Time
+	CriadoEm      time.Time
 	// Acessos: nível em cada tela (store.Telas). Perfil é só o modelo que
 	// preencheu a grade.
 	Acessos map[string]int
@@ -73,12 +78,9 @@ type Session struct {
 // ErrCredenciais: login ou senha incorretos (mensagem única, sem dizer qual).
 var ErrCredenciais = errors.New("usuário ou senha incorretos")
 
-// ErrSemSenha: o usuário existe e está ativo, mas ainda não cadastrou senha.
-var ErrSemSenha = errors.New("usuário sem senha cadastrada")
-
-// ErrSenhaJaCadastrada: o cadastro de primeiro acesso chegou depois de a
-// senha já ter sido criada (outra aba ou outra pessoa).
-var ErrSenhaJaCadastrada = errors.New("a senha deste usuário já foi cadastrada")
+// ErrConvite: login ou código de convite que não confere, vencido ou já
+// usado (mensagem única, sem dizer qual nem se o login existe).
+var ErrConvite = errors.New("usuário ou código de convite inválido, vencido ou já usado")
 
 // MinSenha é o tamanho mínimo da senha.
 const MinSenha = 8
@@ -115,17 +117,22 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos, apresentacoes"
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos, apresentacoes, convite_expira"
 
 func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	u := &User{}
-	var ultimo sql.NullString
+	var ultimo, convite sql.NullString
 	var criado, acessos string
-	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos, &u.Apresentacoes}, extra...)
+	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos, &u.Apresentacoes, &convite}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
 	u.Acessos = ParseAcessos(acessos)
+	if convite.Valid {
+		if t, ok := domain.ParseDBTime(convite.String); ok {
+			u.ConviteExpira = &t
+		}
+	}
 	if ultimo.Valid {
 		if t, ok := domain.ParseDBTime(ultimo.String); ok {
 			u.UltimoLogin = &t
@@ -170,7 +177,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 }
 
 // CreateUser cadastra um usuário. Com a senha vazia, ele fica sem senha e
-// cria a própria no primeiro acesso.
+// cria a própria com o código de convite (GerarConvite).
 func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha, perfil string, trocarSenha bool) (*User, error) {
 	login = strings.TrimSpace(login)
 	nome = strings.TrimSpace(nome)
@@ -180,13 +187,10 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 	if !PerfilValido(perfil) {
 		return nil, msgErro("perfil inválido")
 	}
-	// Quem tem Administração sempre nasce com senha (pode ser provisória):
-	// sem ela, quem soubesse o login criaria a senha no primeiro acesso e
-	// entraria na Administração.
+	// Sem senha, ninguém entra só com o login: a senha é cadastrada com o
+	// código de convite (desde 01/12/2026; antes, quem tinha Administração
+	// era sempre cadastrado com senha).
 	grade := gradeDoModelo(perfil)
-	if senha == "" && temAdministracao(grade) {
-		return nil, msgErro("usuário com acesso à Administração precisa ser cadastrado com senha (pode ser provisória, com troca no primeiro acesso)")
-	}
 	var hash sql.NullString
 	if senha != "" {
 		if err := ValidatePassword(senha); err != nil {
@@ -215,7 +219,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 		id, _ = res.LastInsertId()
 		depois := login + " (modelo " + NomeModelo(perfil) + ": " + DescreverAcessos(grade) + ")"
 		if !hash.Valid {
-			depois += " sem senha: cadastra no primeiro acesso"
+			depois += " sem senha: cadastra com o código de convite"
 		}
 		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "criar", Depois: depois})
 	})
@@ -226,8 +230,7 @@ func (s *Store) CreateUser(ctx context.Context, actor Actor, login, nome, senha,
 }
 
 // UpdateUser altera nome, modelo, situação e a grade de acessos. Impede
-// que o último usuário com acesso total a Usuários perca esse acesso e que
-// alguém sem senha receba a Administração.
+// que o último usuário com acesso total a Usuários perca esse acesso.
 func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, perfil string, ativo bool, acessos map[string]int) error {
 	if !PerfilValido(perfil) {
 		return msgErro("modelo inválido")
@@ -266,9 +269,6 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 					grade[k] = n
 				}
 			}
-		}
-		if temAdministracao(grade) && antesSemSenha {
-			return msgErro("cadastre uma senha para este usuário antes de liberar a Administração")
 		}
 		// Quem ainda não cadastrou a senha não conta: deixá-lo como o único
 		// gestor faria o sistema depender de um primeiro acesso.
@@ -436,23 +436,14 @@ func (s *Store) SetPassword(ctx context.Context, actor Actor, id int64, senha st
 	})
 }
 
-// Authenticate confere login e senha. Um usuário ativo que ainda não tem
-// senha volta com ErrSemSenha (e o próprio usuário), para a tela de cadastro.
+// Authenticate confere login e senha. Quem ainda não tem senha não entra
+// (a mesma recusa da senha errada): cadastra a senha com o código de convite.
 func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, error) {
 	var hash sql.NullString
 	u, err := scanUser(s.r.QueryRowContext(ctx, "SELECT "+userCols+", senha_hash FROM usuarios WHERE login = ?", strings.TrimSpace(login)), &hash)
-	if err != nil {
+	if err != nil || !hash.Valid {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
 		return nil, ErrCredenciais
-	}
-	if !hash.Valid {
-		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
-		// Quem tem Administração nunca cadastra a senha pelo primeiro acesso
-		// (cadastro antigo sem senha): um gestor redefine a senha dele.
-		if !u.Ativo || u.TemAdministracao() {
-			return nil, ErrCredenciais
-		}
-		return u, ErrSemSenha
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash.String), []byte(senha)) != nil || !u.Ativo {
 		return nil, ErrCredenciais
@@ -460,32 +451,170 @@ func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, e
 	return u, nil
 }
 
-// SetFirstPassword grava a senha que o próprio usuário escolheu no primeiro
-// acesso. Só vale enquanto ele está ativo e sem senha: se a senha já foi
-// criada nesse meio-tempo, devolve ErrSenhaJaCadastrada e não altera nada.
-func (s *Store) SetFirstPassword(ctx context.Context, id int64, senha string) error {
+// ── Código de convite (01/12/2026) ──
+//
+// O usuário só cadastra a própria senha (primeiro acesso ou senha
+// esquecida) com o código que o gestor de usuários gera para ele: antes,
+// quem soubesse o login de um usuário sem senha cadastrava a senha e
+// tomava a conta. O código vale ConviteValidade e uma única vez; no banco
+// fica só o hash. Com ConviteMaxErros códigos errados para o usuário, o
+// código é cancelado.
+
+const (
+	ConviteValidade = 30 * time.Minute
+	ConviteMaxErros = 10
+	// conviteLetras: sem 0/O, 1/I/L e U/V, que se confundem ao ditar ou ler.
+	conviteLetras  = "23456789ABCDEFGHJKMNPQRSTWXYZ"
+	conviteTamanho = 10 // ~48 bits
+)
+
+// Convite: o código gerado (só aparece uma vez, para o gestor passar ao
+// usuário) e até quando ele vale.
+type Convite struct {
+	Codigo string // formatado: XXXXX-XXXXX
+	Expira time.Time
+}
+
+// ConvitePendente: há um código de convite valendo para o usuário.
+func (u *User) ConvitePendente() bool {
+	return u != nil && u.ConviteExpira != nil && u.ConviteExpira.After(domain.Now())
+}
+
+// NormalizarConvite tira espaços e hífens e põe em maiúsculas o código
+// digitado.
+func NormalizarConvite(c string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(c) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func novoCodigoConvite() string {
+	n := len(conviteLetras)
+	limite := 256 - 256%n // sem viés: descarta os bytes acima do último múltiplo
+	out := make([]byte, 0, conviteTamanho)
+	buf := make([]byte, 32)
+	for len(out) < conviteTamanho {
+		if _, err := rand.Read(buf); err != nil {
+			panic(err)
+		}
+		for _, b := range buf {
+			if int(b) < limite && len(out) < conviteTamanho {
+				out = append(out, conviteLetras[int(b)%n])
+			}
+		}
+	}
+	return string(out)
+}
+
+// GerarConvite cria o código de convite do usuário (o anterior deixa de
+// valer). A senha atual, se houver, continua valendo até o código ser usado.
+func (s *Store) GerarConvite(ctx context.Context, actor Actor, id int64) (*Convite, error) {
+	codigo := novoCodigoConvite()
+	var c *Convite
+	err := s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var nome string
+		var ativo bool
+		if err := tx.QueryRowContext(ctx, "SELECT nome, ativo FROM usuarios WHERE id = ?", id).Scan(&nome, &ativo); err != nil {
+			return ErrNotFound
+		}
+		if !ativo {
+			return msgErro("ative o usuário antes de gerar o código de convite")
+		}
+		expira := tx.now.Add(ConviteValidade)
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET convite_hash = ?, convite_expira = ?, convite_erros = 0, atualizado_em = ? WHERE id = ?",
+			tokenHash(codigo), fmtTime(expira), fmtTime(tx.now), id); err != nil {
+			return err
+		}
+		c = &Convite{Codigo: codigo[:5] + "-" + codigo[5:], Expira: expira.In(domain.Loc)}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "convite", Detalhe: nome,
+			Depois: "código de convite gerado (vale até " + c.Expira.Format("02/01 15:04") + ")"})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// UsarConvite confere login e código de convite e grava a senha que o
+// próprio usuário escolheu: o código deixa de valer e as sessões abertas do
+// usuário são encerradas. Login ou código que não confere, vencido ou já
+// usado: ErrConvite, sem dizer qual. O bcrypt só roda com o código certo.
+func (s *Store) UsarConvite(ctx context.Context, login, codigo, senha string) (*User, error) {
 	if err := ValidatePassword(senha); err != nil {
-		return err
+		return nil, err
+	}
+	var id int64
+	var ativo bool
+	var hash, expira sql.NullString
+	var erros int
+	if err := s.r.QueryRowContext(ctx, "SELECT id, ativo, convite_hash, convite_expira, convite_erros FROM usuarios WHERE login = ?",
+		strings.TrimSpace(login)).Scan(&id, &ativo, &hash, &expira, &erros); err != nil {
+		return nil, ErrConvite
+	}
+	vence, ok := domain.ParseDBTime(expira.String)
+	if !ativo || !hash.Valid || !ok || !vence.After(domain.Now()) {
+		return nil, ErrConvite
+	}
+	if subtle.ConstantTimeCompare([]byte(tokenHash(NormalizarConvite(codigo))), []byte(hash.String)) != 1 {
+		s.erroConvite(ctx, id, hash.String)
+		return nil, ErrConvite
 	}
 	h, err := hashPassword(senha)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	u, err := s.UserByID(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.Write(ctx, u.Actor(), func(tx *Tx) error {
+	err = s.Write(ctx, u.Actor(), func(tx *Tx) error {
 		tx.SetKind("usuarios")
-		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND senha_hash IS NULL AND acessos NOT LIKE '%admin!_%' ESCAPE '!'",
-			h, fmtTime(tx.now), id)
+		// O código é conferido de novo na gravação: dois envios ao mesmo
+		// tempo não usam o mesmo código duas vezes.
+		res, err := tx.ExecContext(ctx, `UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, convite_hash = NULL, convite_expira = NULL,
+			convite_erros = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND convite_hash = ?`, h, fmtTime(tx.now), id, hash.String)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrSenhaJaCadastrada
+			return ErrConvite
 		}
-		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "senha", Detalhe: "senha cadastrada pelo próprio usuário no primeiro acesso"})
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessoes WHERE usuario_id = ?", id); err != nil {
+			return err
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "senha", Detalhe: "senha cadastrada pelo próprio usuário com o código de convite"})
+	})
+	if err != nil {
+		return nil, err
+	}
+	u.SemSenha, u.TrocarSenha, u.ConviteExpira = false, false, nil
+	return u, nil
+}
+
+// erroConvite conta um código errado para o usuário; no limite, cancela o
+// código (com auditoria).
+func (s *Store) erroConvite(ctx context.Context, id int64, hash string) {
+	_ = s.Write(ctx, Actor{Nome: "sistema"}, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var erros int
+		var nome string
+		if err := tx.QueryRowContext(ctx, "UPDATE usuarios SET convite_erros = convite_erros + 1 WHERE id = ? AND convite_hash = ? RETURNING convite_erros, nome",
+			id, hash).Scan(&erros, &nome); err != nil {
+			return nil // outro código no meio-tempo: nada a contar
+		}
+		if erros < ConviteMaxErros {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET convite_hash = NULL, convite_expira = NULL WHERE id = ?", id); err != nil {
+			return err
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "convite", Detalhe: nome,
+			Depois: "código de convite cancelado depois de " + strconv.Itoa(ConviteMaxErros) + " códigos errados"})
 	})
 }
 

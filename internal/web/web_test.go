@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -197,7 +198,9 @@ func TestPagesRender(t *testing.T) {
 	}
 }
 
-// Primeiro acesso: o usuário cadastrado sem senha digita o login e cria a senha.
+// Primeiro acesso (01/12/2026): o usuário cadastrado sem senha cria a dele
+// com o login e o código de convite; só o login não basta, e nada na tela
+// diz se o login existe nem mostra o nome do usuário.
 func TestPrimeiroAcesso(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
@@ -205,7 +208,8 @@ func TestPrimeiroAcesso(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, "joao", "João <b>X</b>", "", store.PerfilOperador, false); err != nil {
+	u, err := st.CreateUser(ctx, store.Actor{Nome: "t"}, "joao", "João Xavier", "", store.PerfilOperador, false)
+	if err != nil {
 		t.Fatal(err)
 	}
 	srv, err := New(Config{Addr: ":0"}, st, webassets.FS, log.New(io.Discard, "", 0))
@@ -221,32 +225,52 @@ func TestPrimeiroAcesso(t *testing.T) {
 		return rec
 	}
 
+	// Só o login: recusa igual à da senha errada, sem o nome nem o cadastro.
 	rec := post("/entrar", "login=joao&senha=")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Cadastre sua senha") || !strings.Contains(rec.Body.String(), `name="confirmacao"`) {
-		t.Fatalf("login sem senha deveria abrir o cadastro: %d", rec.Code)
+	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "Cadastre sua senha") || strings.Contains(rec.Body.String(), "Xavier") {
+		t.Fatalf("login sem senha não pode abrir o cadastro: %d", rec.Code)
 	}
-	if strings.Contains(rec.Body.String(), "<b>X</b>") {
-		t.Error("nome do usuário não foi escapado")
+	req := httptest.NewRequest("GET", "/primeiro-acesso", nil)
+	get := httptest.NewRecorder()
+	h.ServeHTTP(get, req)
+	if get.Code != 200 || !strings.Contains(get.Body.String(), `name="codigo"`) || !strings.Contains(get.Body.String(), `name="login"`) {
+		t.Fatalf("tela do cadastro com código: %d", get.Code)
 	}
-	rec = post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-124")
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "As senhas não conferem") {
-		t.Errorf("senhas diferentes: %d", rec.Code)
+	if rec := post("/primeiro-acesso", "login=joao&codigo=&senha=senha-boa-123&confirmacao=senha-boa-123"); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("sem código: %d", rec.Code)
+	}
+	c, err := st.GerarConvite(ctx, store.Actor{Nome: "t"}, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cod := url.QueryEscape(c.Codigo)
+	rec = post("/primeiro-acesso", "login=joao&codigo="+cod+"&senha=senha-boa-123&confirmacao=senha-boa-124")
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "As senhas não conferem") || !strings.Contains(rec.Body.String(), c.Codigo) {
+		t.Errorf("senhas diferentes (o código continua no formulário): %d", rec.Code)
 	}
 	// Página de erro precisa sair como HTML (cabeçalho como foi enviado):
 	// sem Content-Type, com nosniff, o navegador mostraria o código-fonte.
 	if ct := rec.Result().Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("erro do primeiro acesso sem Content-Type HTML: %q", ct)
 	}
-	if rec := post("/primeiro-acesso", "login=joao&senha=curta&confirmacao=curta"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pelo menos 8") {
+	if rec := post("/primeiro-acesso", "login=joao&codigo="+cod+"&senha=curta&confirmacao=curta"); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pelo menos 8") {
 		t.Errorf("senha curta: %d", rec.Code)
 	}
-	rec = post("/primeiro-acesso", "login=joao&senha=senha-boa-123&confirmacao=senha-boa-123&volta=/relatorios")
+	// Código errado e login inexistente: a mesma resposta.
+	errado := post("/primeiro-acesso", "login=joao&codigo=ABCDE-FGHJK&senha=senha-boa-123&confirmacao=senha-boa-123")
+	ninguem := post("/primeiro-acesso", "login=ninguem&codigo="+cod+"&senha=senha-boa-123&confirmacao=senha-boa-123")
+	for nome, rec := range map[string]*httptest.ResponseRecorder{"código errado": errado, "login inexistente": ninguem} {
+		if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "código de convite inválido") || strings.Contains(rec.Body.String(), "Xavier") {
+			t.Errorf("%s: %d", nome, rec.Code)
+		}
+	}
+	rec = post("/primeiro-acesso", "login=joao&codigo="+cod+"&senha=senha-boa-123&confirmacao=senha-boa-123&volta=/relatorios")
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/relatorios" || !strings.Contains(rec.Header().Get("Set-Cookie"), sessionCookie+"=") {
 		t.Fatalf("cadastro: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	// Depois do cadastro, ninguém refaz a senha pelo primeiro acesso, e ela vale no login.
-	if rec := post("/primeiro-acesso", "login=joao&senha=outra-senha-1&confirmacao=outra-senha-1"); rec.Code != http.StatusConflict {
-		t.Errorf("segundo cadastro: %d", rec.Code)
+	// O código vale uma vez só, e a senha nova vale no login.
+	if rec := post("/primeiro-acesso", "login=joao&codigo="+cod+"&senha=outra-senha-1&confirmacao=outra-senha-1"); rec.Code != http.StatusUnauthorized {
+		t.Errorf("segundo uso do código: %d", rec.Code)
 	}
 	if rec := post("/entrar", "login=joao&senha=senha-boa-123"); rec.Code != http.StatusSeeOther {
 		t.Errorf("login com a senha nova: %d", rec.Code)
@@ -257,7 +281,14 @@ func TestPrimeiroAcesso(t *testing.T) {
 	if rec := post("/entrar", "login=joao&senha=errada"); rec.Code != http.StatusUnauthorized || !strings.HasPrefix(rec.Result().Header.Get("Content-Type"), "text/html") {
 		t.Errorf("login recusado: %d %q", rec.Code, rec.Result().Header.Get("Content-Type"))
 	}
-	if rec := post("/primeiro-acesso", "login=ninguem&senha=senha-boa-123&confirmacao=senha-boa-123"); rec.Code != http.StatusConflict {
-		t.Errorf("login inexistente: %d", rec.Code)
+	// Tentativas seguidas do mesmo IP e login param no limite.
+	bloqueou := false
+	for i := 0; i < loginMaxFails+1; i++ {
+		if rec := post("/primeiro-acesso", "login=maria&codigo=ABCDE-FGHJK&senha=senha-boa-123&confirmacao=senha-boa-123"); rec.Code == http.StatusTooManyRequests {
+			bloqueou = true
+		}
+	}
+	if !bloqueou {
+		t.Error("tentativas de código sem limite")
 	}
 }

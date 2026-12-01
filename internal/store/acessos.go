@@ -254,8 +254,7 @@ func (u *User) GradeTexto() string {
 // Pode: o usuário tem pelo menos este nível na tela.
 func (u *User) Pode(tela string, nivel int) bool { return u.Nivel(tela) >= nivel && nivel > 0 }
 
-// TemAdministracao: alguma seção da Administração liberada (exige senha:
-// sem ela, quem soubesse o login a criaria no primeiro acesso).
+// TemAdministracao: alguma seção da Administração liberada.
 func (u *User) TemAdministracao() bool { return u != nil && temAdministracao(u.Acessos) }
 
 // IsAdmin: gerencia usuários (acesso total a Usuários).

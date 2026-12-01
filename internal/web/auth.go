@@ -355,13 +355,6 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.st.Authenticate(r.Context(), login, senha)
-	if errors.Is(err, store.ErrSemSenha) {
-		// Cadastrado sem senha: a próxima tela pede a senha nova duas vezes.
-		// Conta no limite do IP, para ninguém varrer logins pendentes.
-		s.limiter.fail(s.clientIP(r) + "|*")
-		s.page(w, r, "primeiro_acesso", "Cadastrar senha", primeiroAcessoPage{Login: u.Login, Nome: u.Nome, Volta: volta})
-		return
-	}
 	if err != nil {
 		s.limiter.fail(key)
 		s.limiter.fail(s.clientIP(r) + "|*")
@@ -395,58 +388,66 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	http.Redirect(w, r, volta, http.StatusSeeOther)
 }
 
-// ── Primeiro acesso: usuário cadastrado sem senha cria a própria ──
+// ── Cadastro da senha com o código de convite ──
+//
+// Primeiro acesso ou senha esquecida: o usuário digita o login, o código de
+// convite que o gestor de usuários gerou para ele e a senha nova (duas
+// vezes). Antes de 01/12/2026, bastava o login de um usuário sem senha (e a
+// tela mostrava o nome dele). Nada aqui diz se o login existe.
 
 type primeiroAcessoPage struct {
-	Login, Nome, Volta, Erro string
+	Login, Codigo, Volta, Erro string
 }
 
-// O cadastro sempre começa pelo login (que identifica o usuário).
 func (s *Server) handlePrimeiroAcessoPage(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/entrar", http.StatusSeeOther)
+	if sess, _ := s.loadSession(r); sess != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	s.page(w, r, "primeiro_acesso", "Cadastrar senha", primeiroAcessoPage{Volta: safeReturn(r.URL.Query().Get("volta"))})
 }
 
 func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	login := strings.TrimSpace(r.FormValue("login"))
+	codigo := truncar(strings.TrimSpace(r.FormValue("codigo")), 40)
 	senha, conf := r.FormValue("senha"), r.FormValue("confirmacao")
-	volta := safeReturn(r.FormValue("volta"))
+	p := primeiroAcessoPage{Login: login, Codigo: codigo, Volta: safeReturn(r.FormValue("volta"))}
+	responder := func(status int, msg string) {
+		p.Erro = msg
+		s.pageStatus(w, r, status, "primeiro_acesso", "Cadastrar senha", p)
+	}
 	ipKey := s.clientIP(r) + "|*"
-	voltaLogin := func(status int, msg string) {
-		s.pageStatus(w, r, status, "login", "Entrar", loginPage{Login: login, Volta: volta, Erro: msg})
-	}
-	if s.limiter.blocked(ipKey, loginMaxFailsIP) {
-		voltaLogin(http.StatusTooManyRequests, "Muitas tentativas. Aguarde 15 minutos e tente de novo.")
+	key := s.clientIP(r) + "|" + strings.ToLower(truncar(login, 100))
+	if s.limiter.blocked(key, loginMaxFails) || s.limiter.blocked(ipKey, loginMaxFailsIP) {
+		responder(http.StatusTooManyRequests, "Muitas tentativas. Aguarde 15 minutos e tente de novo.")
 		return
 	}
-	u, err := s.st.UserByLogin(r.Context(), login)
-	if err != nil || !u.Ativo || !u.SemSenha || u.TemAdministracao() {
-		s.limiter.fail(ipKey)
-		voltaLogin(http.StatusConflict, "Não há cadastro de senha pendente para este usuário. Entre com login e senha.")
-		return
-	}
-	p := primeiroAcessoPage{Login: u.Login, Nome: u.Nome, Volta: volta}
 	switch {
+	case login == "" || codigo == "":
+		responder(http.StatusUnprocessableEntity, "Informe o usuário e o código de convite.")
+		return
 	case senha != conf:
-		p.Erro = "As senhas não conferem."
+		responder(http.StatusUnprocessableEntity, "As senhas não conferem.")
+		return
 	case store.ValidatePassword(senha) != nil:
-		p.Erro = frase(store.ValidatePassword(senha).Error()) + "."
-	}
-	if p.Erro == "" {
-		err = s.st.SetFirstPassword(r.Context(), u.ID, senha)
-		if errors.Is(err, store.ErrSenhaJaCadastrada) {
-			voltaLogin(http.StatusConflict, "A senha deste usuário já foi cadastrada. Entre com ela.")
-			return
-		}
-		if err != nil {
-			s.fail(w, r, err, http.StatusInternalServerError)
-			return
-		}
-		u.SemSenha, u.TrocarSenha = false, false
-		s.startSession(w, r, u, volta)
+		responder(http.StatusUnprocessableEntity, frase(store.ValidatePassword(senha).Error())+".")
 		return
 	}
-	s.pageStatus(w, r, http.StatusUnprocessableEntity, "primeiro_acesso", "Cadastrar senha", p)
+	u, err := s.st.UsarConvite(r.Context(), login, codigo, senha)
+	if errors.Is(err, store.ErrConvite) {
+		s.limiter.fail(key)
+		s.limiter.fail(ipKey)
+		p.Codigo = ""
+		responder(http.StatusUnauthorized, frase(err.Error())+". Confira o que foi digitado ou peça um código novo ao administrador.")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
+		return
+	}
+	s.limiter.reset(key)
+	s.startSession(w, r, u, p.Volta)
 }
 
 // truncar corta s em até n bytes sem partir um caractere.

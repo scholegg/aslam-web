@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,39 +74,151 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 		t.Error("CreateUser aceitou perfil inválido")
 	}
 
-	// Usuário sem senha: o login o identifica, e a senha é dele no primeiro acesso.
+	// Usuário sem senha: só o login não basta para entrar nem para
+	// cadastrar a senha (01/12/2026); a senha é cadastrada com o código de
+	// convite.
 	u, err := s.CreateUser(ctx, Actor{Nome: "t"}, "beto", "Beto", "", PerfilOperador, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !u.SemSenha || u.TrocarSenha {
-		t.Errorf("criado sem senha: SemSenha=%v TrocarSenha=%v", u.SemSenha, u.TrocarSenha)
+	if !u.SemSenha || u.TrocarSenha || u.ConvitePendente() {
+		t.Errorf("criado sem senha: SemSenha=%v TrocarSenha=%v convite=%v", u.SemSenha, u.TrocarSenha, u.ConviteExpira)
 	}
-	if got, err := s.Authenticate(ctx, "beto", "qualquer"); !errors.Is(err, ErrSemSenha) || got == nil || got.ID != u.ID {
+	if got, err := s.Authenticate(ctx, "beto", ""); !errors.Is(err, ErrCredenciais) || got != nil {
 		t.Errorf("Authenticate sem senha: %v %v", got, err)
 	}
-	if err := s.SetFirstPassword(ctx, u.ID, "curta"); err == nil {
-		t.Error("senha curta deveria ser recusada")
+	if _, err := s.UsarConvite(ctx, "beto", "", "senha-nova-do-beto"); !errors.Is(err, ErrConvite) {
+		t.Errorf("sem código gerado: %v", err)
 	}
-	if err := s.SetFirstPassword(ctx, u.ID, "senha-nova-do-beto"); err != nil {
+	if _, err := s.UsarConvite(ctx, "beto", "ABCDE-FGHJK", "senha-nova-do-beto"); !errors.Is(err, ErrConvite) {
+		t.Errorf("código inventado: %v", err)
+	}
+	c, err := s.GerarConvite(ctx, Actor{Nome: "t"}, u.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetFirstPassword(ctx, u.ID, "outra-senha-qualquer"); !errors.Is(err, ErrSenhaJaCadastrada) {
-		t.Errorf("segundo cadastro: %v", err)
+	if len(c.Codigo) != 11 || c.Codigo[5] != '-' || strings.ContainsAny(c.Codigo, "01OILUV") || c.Codigo != strings.ToUpper(c.Codigo) {
+		t.Errorf("formato do código: %q", c.Codigo)
+	}
+	if d := c.Expira.Sub(domain.Now()); d < 29*time.Minute || d > 31*time.Minute {
+		t.Errorf("validade do código: %v", d)
+	}
+	if u2, _ := s.UserByID(ctx, u.ID); !u2.ConvitePendente() {
+		t.Error("o convite deveria aparecer pendente na lista")
+	}
+	var guardado string
+	if err := s.r.QueryRowContext(ctx, "SELECT convite_hash FROM usuarios WHERE id = ?", u.ID).Scan(&guardado); err != nil ||
+		guardado != tokenHash(NormalizarConvite(c.Codigo)) || strings.Contains(guardado, NormalizarConvite(c.Codigo)) {
+		t.Errorf("no banco fica só o hash do código: %q %v", guardado, err)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c.Codigo, "curta"); err == nil || errors.Is(err, ErrConvite) {
+		t.Errorf("senha curta deveria ser recusada pela política: %v", err)
+	}
+	if _, err := s.UsarConvite(ctx, "vera", c.Codigo, "senha-nova-do-beto"); !errors.Is(err, ErrConvite) {
+		t.Errorf("o código do Beto não vale para outro login: %v", err)
+	}
+	// Digitado em minúsculas, com espaço no lugar do hífen: vale.
+	got, err := s.UsarConvite(ctx, " beto ", strings.ToLower(strings.Replace(c.Codigo, "-", " ", 1)), "senha-nova-do-beto")
+	if err != nil || got.ID != u.ID || got.SemSenha || got.TrocarSenha {
+		t.Fatalf("cadastro com o código: %v %+v", err, got)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c.Codigo, "outra-senha-qualquer"); !errors.Is(err, ErrConvite) {
+		t.Errorf("o código vale uma vez só: %v", err)
 	}
 	if _, err := s.Authenticate(ctx, "beto", "senha-nova-do-beto"); err != nil {
 		t.Errorf("login com a senha cadastrada: %v", err)
 	}
 
-	// Inativo sem senha não chega ao cadastro.
-	c, _ := s.CreateUser(ctx, Actor{Nome: "t"}, "caio", "Caio", "", PerfilOperador, false)
-	if err := s.UpdateUser(ctx, Actor{Nome: "t"}, c.ID, "Caio", PerfilOperador, false, Modelos[PerfilOperador]); err != nil {
+	// Senha esquecida: com um código novo, a senha atual continua valendo
+	// até o código ser usado; usado, ela cai junto com as sessões abertas.
+	tok, err := s.CreateSession(ctx, got, time.Hour, "", "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Authenticate(ctx, "caio", ""); !errors.Is(err, ErrCredenciais) {
-		t.Errorf("inativo sem senha: %v", err)
+	c2, err := s.GerarConvite(ctx, Actor{Nome: "t"}, u.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := s.SetFirstPassword(ctx, c.ID, "senha-do-caio-1"); !errors.Is(err, ErrSenhaJaCadastrada) {
+	if _, err := s.Authenticate(ctx, "beto", "senha-nova-do-beto"); err != nil {
+		t.Errorf("senha atual antes de usar o código: %v", err)
+	}
+	c3, err := s.GerarConvite(ctx, Actor{Nome: "t"}, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c2.Codigo, "senha-trocada-do-beto"); !errors.Is(err, ErrConvite) {
+		t.Errorf("o código anterior deixa de valer quando outro é gerado: %v", err)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c3.Codigo, "senha-trocada-do-beto"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Authenticate(ctx, "beto", "senha-nova-do-beto"); !errors.Is(err, ErrCredenciais) {
+		t.Errorf("a senha antiga deveria cair: %v", err)
+	}
+	if _, err := s.SessionByToken(ctx, tok); err == nil {
+		t.Error("as sessões abertas deveriam cair com a senha nova")
+	}
+
+	// Vencido (30 minutos): não vale.
+	c4, _ := s.GerarConvite(ctx, Actor{Nome: "t"}, u.ID)
+	if _, err := s.w.ExecContext(ctx, "UPDATE usuarios SET convite_expira = ? WHERE id = ?", fmtTime(domain.Now().Add(-time.Second)), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c4.Codigo, "senha-vencida-do-beto"); !errors.Is(err, ErrConvite) {
+		t.Errorf("código vencido: %v", err)
+	}
+	if u2, _ := s.UserByID(ctx, u.ID); u2.ConvitePendente() {
+		t.Error("código vencido não fica pendente na lista")
+	}
+
+	// Códigos errados: no limite, o código é cancelado (o certo deixa de valer).
+	c5, _ := s.GerarConvite(ctx, Actor{Nome: "t"}, u.ID)
+	for i := 1; i < ConviteMaxErros; i++ {
+		_, _ = s.UsarConvite(ctx, "beto", "ERRAD-OOOOO", "senha-do-invasor-1")
+	}
+	if u2, _ := s.UserByID(ctx, u.ID); !u2.ConvitePendente() {
+		t.Fatalf("antes do limite o código continua valendo")
+	}
+	_, _ = s.UsarConvite(ctx, "beto", "ERRAD-OOOOO", "senha-do-invasor-1")
+	if _, err := s.UsarConvite(ctx, "beto", c5.Codigo, "senha-do-beto-de-novo"); !errors.Is(err, ErrConvite) {
+		t.Errorf("depois de %d códigos errados o código é cancelado: %v", ConviteMaxErros, err)
+	}
+	var n int
+	_ = s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM auditoria WHERE campo = 'convite' AND depois LIKE '%cancelado%'").Scan(&n)
+	if n != 1 {
+		t.Errorf("cancelamento na auditoria: %d", n)
+	}
+
+	// Inativo: não recebe código nem usa o que já tinha.
+	cu, _ := s.CreateUser(ctx, Actor{Nome: "t"}, "caio", "Caio", "", PerfilOperador, false)
+	cc, err := s.GerarConvite(ctx, Actor{Nome: "t"}, cu.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateUser(ctx, Actor{Nome: "t"}, cu.ID, "Caio", PerfilOperador, false, Modelos[PerfilOperador]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UsarConvite(ctx, "caio", cc.Codigo, "senha-do-caio-1"); !errors.Is(err, ErrConvite) {
 		t.Errorf("inativo não pode cadastrar: %v", err)
+	}
+	if _, err := s.GerarConvite(ctx, Actor{Nome: "t"}, cu.ID); err == nil || !strings.Contains(err.Error(), "ative o usuário") {
+		t.Errorf("código para inativo: %v", err)
+	}
+
+	// Administrador também pode nascer sem senha: o código protege o
+	// cadastro dela (antes, era sempre cadastrado com senha).
+	adm, err := s.CreateUser(ctx, Actor{Nome: "t"}, "chefe", "Chefe", "", PerfilAdmin, false)
+	if err != nil {
+		t.Fatalf("administrador sem senha: %v", err)
+	}
+	if _, err := s.Authenticate(ctx, "chefe", ""); !errors.Is(err, ErrCredenciais) {
+		t.Errorf("administrador sem senha não entra só com o login: %v", err)
+	}
+	if err := s.UpdateUser(ctx, Actor{Nome: "t"}, cu.ID, "Caio", PerfilOperador, true, map[string]int{"painel": 3, "admin_auditoria": 1}); err != nil {
+		t.Errorf("usuário sem senha com Administração: %v", err)
+	}
+	ca, _ := s.GerarConvite(ctx, Actor{Nome: "t"}, adm.ID)
+	if a, err := s.UsarConvite(ctx, "chefe", ca.Codigo, "senha-do-chefe-1"); err != nil || !a.IsAdmin() {
+		t.Errorf("administrador com o código: %v", err)
 	}
 }

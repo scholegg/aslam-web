@@ -283,7 +283,7 @@
         admin_usuarios: [
             boasVindas('admin_usuarios', 'Usuários', 'O cadastro dos usuários e o que cada um acessa em cada tela.'),
             { alvo: 'form[action="/admin/usuarios"]', titulo: 'Novo usuário',
-                texto: 'Login, nome, senha inicial (opcional: sem ela, o usuário cria a própria senha no primeiro acesso) e o modelo de acesso, que preenche a grade.' },
+                texto: 'Login, nome, senha inicial e o modelo de acesso, que preenche a grade. Sem senha inicial, aparece um código de convite (vale 30 minutos e uma única vez) para o usuário cadastrar a própria senha na tela de entrada.' },
             { alvo: 'details.user-acc > summary', titulo: 'Usuários',
                 texto: 'Um por linha, com o modelo ("ajustado" quando a grade foi mudada), a situação e o último acesso. Clique para abrir.' },
             { alvo: 'details.user-acc .acesso-grade', titulo: 'Grade de acessos', antes: abrirUsuarioCom,
@@ -294,6 +294,8 @@
                 texto: 'Escolher um modelo preenche a grade de uma vez; depois ajuste tela a tela e clique em "Salvar acessos".' },
             { alvo: 'details.user-acc form[action$="/senha"]', titulo: 'Redefinir senha', antes: abrirUsuarioCom,
                 texto: 'Grava uma senha provisória: o usuário troca no próximo acesso.' },
+            { alvo: 'details.user-acc form[action$="/convite"]', titulo: 'Código de convite', antes: abrirUsuarioCom,
+                texto: 'Para o primeiro acesso ou a senha esquecida: gera um código que vale 30 minutos e uma única vez. O usuário cadastra a senha nova na tela de entrada, em "cadastre a sua senha", com o login e o código. O código anterior deixa de valer; a senha atual vale até o código ser usado.' },
             { alvo: 'details.user-acc form[action$="/excluir"]', titulo: 'Excluir usuário', antes: abrirUsuarioCom,
                 texto: 'Remove o usuário (pede confirmação). As sessões dele caem na hora, o cadastro do WMS é apagado e a auditoria continua com o nome. Ninguém exclui o próprio usuário.' },
             passoFim,
