@@ -142,6 +142,10 @@ func Ler(r io.Reader, nome string) (*Arquivo, error) {
 // percorrer chama fn com cada linha de cada aba, em .xlsx ou .xls (as
 // células com o valor bruto: número sem formato). fn devolve false para
 // pular o resto da aba.
+// maxDescompactado: o teto do conteúdo de um .xlsx depois de descompactar,
+// como nas outras importações de planilha.
+const maxDescompactado = 200 << 20
+
 func percorrer(e Entrada, fn func(aba string, i int, l []string) bool) error {
 	if xls.EhXLS(e.Dados) {
 		err := xls.Percorrer(e.Dados, fn)
@@ -157,9 +161,11 @@ func percorrer(e Entrada, fn func(aba string, i int, l []string) bool) error {
 		}
 		return erro("Não foi possível ler o arquivo %s: envie a planilha .xlsx ou .xls.", e.Nome)
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(e.Dados))
+	// Teto do conteúdo descompactado (01/12/2026): um .xlsx pequeno pode
+	// virar GBs de XML ("bomba zip") e esgotar a memória do servidor.
+	f, err := excelize.OpenReader(bytes.NewReader(e.Dados), excelize.Options{UnzipSizeLimit: maxDescompactado})
 	if err != nil {
-		return erro("Não foi possível abrir o arquivo %s: envie a planilha .xlsx ou .xls.", e.Nome)
+		return erro("Não foi possível abrir o arquivo %s: envie a planilha .xlsx ou .xls (até %d MB de conteúdo).", e.Nome, maxDescompactado>>20)
 	}
 	defer f.Close()
 	for _, aba := range f.GetSheetList() {

@@ -1,6 +1,7 @@
 package averbacao
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/zlib"
 	"errors"
@@ -405,5 +406,48 @@ func TestConferenciaComATM(t *testing.T) {
 	vazia.Write(&vb)
 	if _, err := LerArquivos([]Entrada{{"APURAÇÃO.xlsx", erp.Bytes()}, {"outra.xlsx", vb.Bytes()}}); !errors.As(err, &e) || !strings.Contains(e.Msg, "outra.xlsx") {
 		t.Errorf("arquivo desconhecido: %v", err)
+	}
+}
+
+// Bomba zip (01/12/2026): um .xlsx pequeno cujo conteúdo descompactado passa
+// do teto é recusado antes de ser lido, sem esgotar a memória.
+func TestPlanilhaBombaZip(t *testing.T) {
+	f := excelize.NewFile()
+	var base bytes.Buffer
+	if err := f.Write(&base); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(base.Bytes()), int64(base.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bomba bytes.Buffer
+	zw := zip.NewWriter(&bomba)
+	for _, arq := range zr.File {
+		w, err := zw.Create(arq.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, _ := arq.Open()
+		io.Copy(w, r)
+		r.Close()
+	}
+	w, err := zw.Create("xl/media/bomba.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeros := make([]byte, 1<<20)
+	for i := 0; i < (maxDescompactado>>20)+10; i++ {
+		w.Write(zeros)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if bomba.Len() > 2<<20 {
+		t.Fatalf("arquivo de teste grande demais: %d bytes", bomba.Len())
+	}
+	_, err = Ler(bytes.NewReader(bomba.Bytes()), "bomba.xlsx")
+	if err == nil || !strings.Contains(err.Error(), "até 200 MB de conteúdo") {
+		t.Errorf("bomba zip: %v", err)
 	}
 }
