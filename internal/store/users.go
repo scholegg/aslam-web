@@ -51,8 +51,11 @@ type User struct {
 	SemSenha    bool // cadastrado sem senha: cria a própria com o código de convite
 	// ConviteExpira: até quando vale o código de convite pendente (nil: nenhum).
 	ConviteExpira *time.Time
-	UltimoLogin   *time.Time
-	CriadoEm      time.Time
+	// BloqueadoAte: até quando o login fica bloqueado por senhas erradas
+	// (nil: nunca foi; vencido: já liberou).
+	BloqueadoAte *time.Time
+	UltimoLogin  *time.Time
+	CriadoEm     time.Time
 	// Acessos: nível em cada tela (store.Telas). Perfil é só o modelo que
 	// preencheu a grade.
 	Acessos map[string]int
@@ -117,13 +120,13 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos, apresentacoes, convite_expira"
+const userCols = "id, login, nome, perfil, ativo, trocar_senha, senha_hash IS NULL, ultimo_login, criado_em, acessos, apresentacoes, convite_expira, bloqueado_ate"
 
 func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	u := &User{}
-	var ultimo, convite sql.NullString
+	var ultimo, convite, bloqueado sql.NullString
 	var criado, acessos string
-	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos, &u.Apresentacoes, &convite}, extra...)
+	dest := append([]any{&u.ID, &u.Login, &u.Nome, &u.Perfil, &u.Ativo, &u.TrocarSenha, &u.SemSenha, &ultimo, &criado, &acessos, &u.Apresentacoes, &convite, &bloqueado}, extra...)
 	if err := sc.Scan(dest...); err != nil {
 		return nil, err
 	}
@@ -131,6 +134,11 @@ func scanUser(sc rowScanner, extra ...any) (*User, error) {
 	if convite.Valid {
 		if t, ok := domain.ParseDBTime(convite.String); ok {
 			u.ConviteExpira = &t
+		}
+	}
+	if bloqueado.Valid {
+		if t, ok := domain.ParseDBTime(bloqueado.String); ok {
+			u.BloqueadoAte = &t
 		}
 	}
 	if ultimo.Valid {
@@ -421,7 +429,8 @@ func (s *Store) SetPassword(ctx context.Context, actor Actor, id int64, senha st
 	}
 	return s.Write(ctx, actor, func(tx *Tx) error {
 		tx.SetKind("usuarios")
-		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = ?, atualizado_em = ? WHERE id = ?",
+		// Senha nova libera o login bloqueado por senhas erradas.
+		res, err := tx.ExecContext(ctx, "UPDATE usuarios SET senha_hash = ?, trocar_senha = ?, login_erros = 0, login_erro_em = NULL, bloqueado_ate = NULL, atualizado_em = ? WHERE id = ?",
 			h, trocarNoProximo, fmtTime(tx.now), id)
 		if err != nil {
 			return err
@@ -449,6 +458,135 @@ func (s *Store) Authenticate(ctx context.Context, login, senha string) (*User, e
 		return nil, ErrCredenciais
 	}
 	return u, nil
+}
+
+// ── Bloqueio do login por senhas erradas (01/12/2026) ──
+//
+// LoginMaxErros senhas erradas seguidas para o mesmo usuário (em até
+// LoginBloqueio entre uma e outra), de qualquer IP, bloqueiam o login dele
+// por LoginBloqueio. A contagem fica no banco (antes, só na memória do
+// servidor e por IP: reiniciar zerava, e vários IPs testavam senhas à
+// vontade). Cada senha errada e cada bloqueio vão para a auditoria, com o
+// IP. Senha nova (do gestor, da troca ou do código de convite) e o botão
+// Liberar login do gestor desfazem o bloqueio.
+
+const (
+	LoginMaxErros = 5
+	LoginBloqueio = 15 * time.Minute
+)
+
+// LoginBloqueado: o login do usuário está bloqueado até Ate.
+type LoginBloqueado struct{ Ate time.Time }
+
+func (e *LoginBloqueado) Error() string {
+	return "login bloqueado até " + e.Ate.In(domain.Loc).Format("15:04")
+}
+
+// Bloqueado: o login está bloqueado agora por senhas erradas.
+func (u *User) Bloqueado() bool {
+	return u != nil && u.BloqueadoAte != nil && u.BloqueadoAte.After(domain.Now())
+}
+
+// Entrar confere login e senha na tela de entrada, com o bloqueio por
+// senhas erradas: ErrCredenciais (login inexistente, inativo, sem senha ou
+// senha errada) ou *LoginBloqueado (login bloqueado, também na senha errada
+// que bloqueia). ip vai para a auditoria.
+func (s *Store) Entrar(ctx context.Context, login, senha, ip string) (*User, error) {
+	var hash sql.NullString
+	u, err := scanUser(s.r.QueryRowContext(ctx, "SELECT "+userCols+", senha_hash FROM usuarios WHERE login = ?", strings.TrimSpace(login)), &hash)
+	if err != nil || !hash.Valid || !u.Ativo {
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(senha))
+		return nil, ErrCredenciais
+	}
+	agora := domain.Now()
+	// A tentativa é contada antes de conferir a senha: muitas ao mesmo
+	// tempo não passam do limite (só as LoginMaxErros primeiras chegam ao
+	// bcrypt). Bloqueado, não conta nem confere.
+	var erros int
+	err = s.w.QueryRowContext(ctx, `UPDATE usuarios SET
+		login_erros = CASE WHEN login_erro_em IS NULL OR login_erro_em < ? THEN 1 ELSE login_erros + 1 END,
+		login_erro_em = ?
+		WHERE id = ? AND (bloqueado_ate IS NULL OR bloqueado_ate <= ?) RETURNING login_erros`,
+		fmtTime(agora.Add(-LoginBloqueio)), fmtTime(agora), u.ID, fmtTime(agora)).Scan(&erros)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, s.bloqueioAtual(ctx, u.ID, agora)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if erros > LoginMaxErros {
+		// Chegou junto com as que esgotaram o limite: bloqueia sem conferir.
+		if _, err := s.w.ExecContext(ctx, "UPDATE usuarios SET bloqueado_ate = ? WHERE id = ? AND (bloqueado_ate IS NULL OR bloqueado_ate <= ?)",
+			fmtTime(agora.Add(LoginBloqueio)), u.ID, fmtTime(agora)); err != nil {
+			return nil, err
+		}
+		return nil, s.bloqueioAtual(ctx, u.ID, agora)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash.String), []byte(senha)) == nil {
+		if _, err := s.w.ExecContext(ctx, "UPDATE usuarios SET login_erros = 0, login_erro_em = NULL, bloqueado_ate = NULL WHERE id = ?", u.ID); err != nil {
+			return nil, err
+		}
+		u.BloqueadoAte = nil
+		return u, nil
+	}
+	var bloqueio *LoginBloqueado
+	err = s.Write(ctx, Actor{Nome: "sistema"}, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		if err := tx.Audit(AuditEntry{Acao: "usuario", Campo: "login", Detalhe: u.Nome,
+			Depois: "senha errada (" + strconv.Itoa(erros) + " de " + strconv.Itoa(LoginMaxErros) + "), IP " + ip}); err != nil {
+			return err
+		}
+		if erros < LoginMaxErros {
+			return nil
+		}
+		ate := agora.Add(LoginBloqueio)
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET bloqueado_ate = ? WHERE id = ?", fmtTime(ate), u.ID); err != nil {
+			return err
+		}
+		bloqueio = &LoginBloqueado{Ate: ate}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "login", Detalhe: u.Nome,
+			Depois: "login bloqueado até " + ate.In(domain.Loc).Format("02/01 15:04") + " depois de " + strconv.Itoa(LoginMaxErros) + " senhas erradas seguidas"})
+	})
+	if err != nil {
+		return nil, err
+	}
+	if bloqueio != nil {
+		return nil, bloqueio
+	}
+	return nil, ErrCredenciais
+}
+
+// bloqueioAtual: o bloqueio gravado do usuário (para a mensagem).
+func (s *Store) bloqueioAtual(ctx context.Context, id int64, agora time.Time) error {
+	var ate sql.NullString
+	if err := s.w.QueryRowContext(ctx, "SELECT bloqueado_ate FROM usuarios WHERE id = ?", id).Scan(&ate); err != nil {
+		return err
+	}
+	t, ok := domain.ParseDBTime(ate.String)
+	if !ok {
+		t = agora.Add(LoginBloqueio)
+	}
+	return &LoginBloqueado{Ate: t}
+}
+
+// LiberarLogin desfaz o bloqueio por senhas erradas (botão Liberar login do
+// gestor de usuários), com auditoria. Sem bloqueio, não grava nada.
+func (s *Store) LiberarLogin(ctx context.Context, actor Actor, id int64) error {
+	return s.Write(ctx, actor, func(tx *Tx) error {
+		tx.SetKind("usuarios")
+		var nome string
+		var ate sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT nome, bloqueado_ate FROM usuarios WHERE id = ?", id).Scan(&nome, &ate); err != nil {
+			return ErrNotFound
+		}
+		if t, ok := domain.ParseDBTime(ate.String); !ok || !t.After(tx.now) {
+			return msgErro("o login de %s não está bloqueado", nome)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE usuarios SET login_erros = 0, login_erro_em = NULL, bloqueado_ate = NULL WHERE id = ?", id); err != nil {
+			return err
+		}
+		return tx.Audit(AuditEntry{Acao: "usuario", Campo: "login", Detalhe: nome, Antes: "bloqueado por senhas erradas", Depois: "login liberado"})
+	})
 }
 
 // ── Código de convite (01/12/2026) ──
@@ -577,7 +715,8 @@ func (s *Store) UsarConvite(ctx context.Context, login, codigo, senha string) (*
 		// O código é conferido de novo na gravação: dois envios ao mesmo
 		// tempo não usam o mesmo código duas vezes.
 		res, err := tx.ExecContext(ctx, `UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, convite_hash = NULL, convite_expira = NULL,
-			convite_erros = 0, atualizado_em = ? WHERE id = ? AND ativo = 1 AND convite_hash = ?`, h, fmtTime(tx.now), id, hash.String)
+			convite_erros = 0, login_erros = 0, login_erro_em = NULL, bloqueado_ate = NULL, atualizado_em = ?
+			WHERE id = ? AND ativo = 1 AND convite_hash = ?`, h, fmtTime(tx.now), id, hash.String)
 		if err != nil {
 			return err
 		}
@@ -592,7 +731,7 @@ func (s *Store) UsarConvite(ctx context.Context, login, codigo, senha string) (*
 	if err != nil {
 		return nil, err
 	}
-	u.SemSenha, u.TrocarSenha, u.ConviteExpira = false, false, nil
+	u.SemSenha, u.TrocarSenha, u.ConviteExpira, u.BloqueadoAte = false, false, nil, nil
 	return u, nil
 }
 

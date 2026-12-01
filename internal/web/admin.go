@@ -93,6 +93,24 @@ func (s *Server) handleUsuarioCriar(w http.ResponseWriter, r *http.Request) {
 	s.mostrarConvite(w, r, u, "Usuário criado sem senha.")
 }
 
+// handleUsuarioLiberar desfaz o bloqueio do login por senhas erradas.
+func (s *Server) handleUsuarioLiberar(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err, http.StatusNotFound)
+		return
+	}
+	if err := s.st.LiberarLogin(r.Context(), actorOf(r), id); err != nil {
+		s.renderUsuarios(w, r, s.textoErro(r, err), "")
+		return
+	}
+	if u, err := s.st.UserByID(r.Context(), id); err == nil {
+		s.limiter.liberarLogin(u.Login)
+	}
+	s.avisar(w, "Login liberado: o usuário já pode entrar.", "")
+	http.Redirect(w, r, "/admin/usuarios?u="+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
 // handleUsuarioConvite gera um código de convite novo para o usuário
 // cadastrar a senha (primeiro acesso ou senha esquecida).
 func (s *Server) handleUsuarioConvite(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +143,7 @@ func (s *Server) mostrarConvite(w http.ResponseWriter, r *http.Request, u *store
 		s.renderUsuarios(w, r, erro, "")
 		return
 	}
+	s.limiter.liberarLogin(u.Login) // o código vale já, mesmo depois de tentativas erradas
 	s.renderUsuariosConvite(w, r, "", ok, &conviteView{ID: u.ID, Nome: u.Nome, Login: u.Login, Convite: *c})
 }
 
@@ -214,6 +233,9 @@ func (s *Server) handleUsuarioSenha(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.SetPassword(r.Context(), actorOf(r), id, r.FormValue("senha"), true, ""); err != nil {
 		s.renderUsuarios(w, r, s.textoErro(r, err), "")
 		return
+	}
+	if u, err := s.st.UserByID(r.Context(), id); err == nil {
+		s.limiter.liberarLogin(u.Login) // a senha redefinida também libera o login
 	}
 	s.avisar(w, "Senha redefinida. O usuário vai trocá-la no próximo acesso.", "")
 	http.Redirect(w, r, "/admin/usuarios?u="+strconv.FormatInt(id, 10), http.StatusSeeOther)

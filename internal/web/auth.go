@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"aslam/internal/domain"
 	"aslam/internal/store"
 )
 
@@ -234,7 +235,7 @@ func newLoginLimiter() *loginLimiter { return &loginLimiter{m: map[string][]time
 
 const (
 	loginWindow     = 15 * time.Minute
-	loginMaxFails   = 8  // por login + IP
+	loginMaxFails   = 5  // por login + IP (o mesmo número do bloqueio do usuário no banco)
 	loginMaxFailsIP = 40 // por IP (vários usuários atrás do mesmo NAT)
 )
 
@@ -272,6 +273,21 @@ func (l *loginLimiter) fail(key string) {
 			}
 		}
 	}
+}
+
+// liberarLogin apaga as falhas do login em todos os IPs (login + IP e o
+// cadastro com o código de convite): quando o gestor libera o login, gera
+// um código ou redefine a senha, o limite da memória não segura o usuário
+// depois do bloqueio do banco já desfeito.
+func (l *loginLimiter) liberarLogin(login string) {
+	suf := "|" + strings.ToLower(truncar(strings.TrimSpace(login), 100))
+	l.mu.Lock()
+	for k := range l.m {
+		if strings.HasSuffix(k, suf) {
+			delete(l.m, k)
+		}
+	}
+	l.mu.Unlock()
 }
 
 func (l *loginLimiter) reset(key string) {
@@ -354,12 +370,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.pageStatus(w, r, http.StatusTooManyRequests, "login", "Entrar", p)
 		return
 	}
-	u, err := s.st.Authenticate(r.Context(), login, senha)
-	if err != nil {
+	u, err := s.st.Entrar(r.Context(), login, senha, s.clientIP(r))
+	var bloq *store.LoginBloqueado
+	if errors.As(err, &bloq) {
+		// Senhas erradas demais para o usuário (de qualquer IP): bloqueio
+		// gravado no banco, que o gestor de usuários pode liberar antes.
+		s.limiter.fail(key)
+		s.limiter.fail(s.clientIP(r) + "|*")
+		p.Erro = "Muitas senhas erradas para este usuário: o login está bloqueado até as " + bloq.Ate.In(domain.Loc).Format("15:04") +
+			". Aguarde ou peça ao administrador para liberar."
+		s.pageStatus(w, r, http.StatusTooManyRequests, "login", "Entrar", p)
+		return
+	}
+	if errors.Is(err, store.ErrCredenciais) {
 		s.limiter.fail(key)
 		s.limiter.fail(s.clientIP(r) + "|*")
 		p.Erro = store.ErrCredenciais.Error()
 		s.pageStatus(w, r, http.StatusUnauthorized, "login", "Entrar", p)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
 	s.limiter.reset(key)
@@ -418,7 +449,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 		s.pageStatus(w, r, status, "primeiro_acesso", "Cadastrar senha", p)
 	}
 	ipKey := s.clientIP(r) + "|*"
-	key := s.clientIP(r) + "|" + strings.ToLower(truncar(login, 100))
+	key := "convite|" + s.clientIP(r) + "|" + strings.ToLower(truncar(login, 100))
 	if s.limiter.blocked(key, loginMaxFails) || s.limiter.blocked(ipKey, loginMaxFailsIP) {
 		responder(http.StatusTooManyRequests, "Muitas tentativas. Aguarde 15 minutos e tente de novo.")
 		return
@@ -446,7 +477,7 @@ func (s *Server) handlePrimeiroAcesso(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, http.StatusInternalServerError)
 		return
 	}
-	s.limiter.reset(key)
+	s.limiter.liberarLogin(login) // a senha nova vale já, também neste IP
 	s.startSession(w, r, u, p.Volta)
 }
 

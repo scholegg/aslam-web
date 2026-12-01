@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,5 +222,143 @@ func TestMigracaoSenhaOpcional(t *testing.T) {
 	ca, _ := s.GerarConvite(ctx, Actor{Nome: "t"}, adm.ID)
 	if a, err := s.UsarConvite(ctx, "chefe", ca.Codigo, "senha-do-chefe-1"); err != nil || !a.IsAdmin() {
 		t.Errorf("administrador com o código: %v", err)
+	}
+}
+
+// Bloqueio do login (01/12/2026): 5 senhas erradas seguidas bloqueiam o
+// usuário por 15 minutos, de qualquer IP, gravado no banco (reiniciar não
+// zera); cada senha errada e o bloqueio vão para a auditoria.
+func TestBloqueioDoLogin(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "b.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ator := Actor{Nome: "t"}
+	u, err := s.CreateUser(ctx, ator, "beto", "Beto", "senha-do-beto-1", PerfilOperador, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditoria := func(trecho string) int {
+		var n int
+		_ = s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM auditoria WHERE campo = 'login' AND depois LIKE ?", "%"+trecho+"%").Scan(&n)
+		return n
+	}
+	erra := func(n int) error {
+		var err error
+		for i := 0; i < n; i++ {
+			_, err = s.Entrar(ctx, "beto", "errada-123", "10.0.0."+strconv.Itoa(i))
+		}
+		return err
+	}
+	// Login inexistente: recusa comum, nada gravado.
+	if _, err := s.Entrar(ctx, "ninguem", "x", "10.0.0.9"); !errors.Is(err, ErrCredenciais) || auditoria("") != 0 {
+		t.Errorf("login inexistente: %v", err)
+	}
+	if err := erra(LoginMaxErros - 1); !errors.Is(err, ErrCredenciais) {
+		t.Fatalf("antes do limite: %v", err)
+	}
+	// A senha certa zera a contagem.
+	if _, err := s.Entrar(ctx, "beto", "senha-do-beto-1", "10.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := erra(LoginMaxErros - 1); !errors.Is(err, ErrCredenciais) {
+		t.Fatalf("a senha certa deveria zerar a contagem: %v", err)
+	}
+	var bloq *LoginBloqueado
+	if err := erra(1); !errors.As(err, &bloq) {
+		t.Fatalf("a %dª senha errada bloqueia: %v", LoginMaxErros, err)
+	}
+	if d := bloq.Ate.Sub(domain.Now()); d < 14*time.Minute || d > 16*time.Minute {
+		t.Errorf("bloqueio de 15 minutos: %v", d)
+	}
+	if _, err := s.Entrar(ctx, "beto", "senha-do-beto-1", "10.0.0.1"); !errors.As(err, &bloq) {
+		t.Errorf("bloqueado, nem a senha certa entra: %v", err)
+	}
+	if n := auditoria("senha errada"); n != 2*LoginMaxErros-1 {
+		t.Errorf("senhas erradas na auditoria: %d", n)
+	}
+	if auditoria("IP 10.0.0.0") == 0 || auditoria("login bloqueado até") != 1 {
+		t.Error("auditoria sem o IP ou sem o bloqueio")
+	}
+	if b, _ := s.UserByID(ctx, u.ID); !b.Bloqueado() {
+		t.Error("a lista deveria mostrar o bloqueio")
+	}
+	// Reiniciar o servidor não libera.
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Entrar(ctx, "beto", "senha-do-beto-1", "10.0.0.1"); !errors.As(err, &bloq) {
+		t.Errorf("depois de reabrir o banco: %v", err)
+	}
+	// O gestor libera; a contagem recomeça.
+	if err := s.LiberarLogin(ctx, ator, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LiberarLogin(ctx, ator, u.ID); err == nil {
+		t.Error("liberar quem não está bloqueado")
+	}
+	if auditoria("login liberado") != 1 {
+		t.Error("liberação na auditoria")
+	}
+	if err := erra(LoginMaxErros - 1); !errors.Is(err, ErrCredenciais) {
+		t.Errorf("depois de liberar, a contagem recomeça: %v", err)
+	}
+	// Erros com mais de 15 minutos entre um e outro não se somam.
+	if _, err := s.w.ExecContext(ctx, "UPDATE usuarios SET login_erro_em = ? WHERE id = ?", fmtTime(domain.Now().Add(-16*time.Minute)), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := erra(1); !errors.Is(err, ErrCredenciais) {
+		t.Errorf("erro antigo não conta: %v", err)
+	}
+	// O bloqueio vence sozinho em 15 minutos.
+	erra(LoginMaxErros)
+	if _, err := s.w.ExecContext(ctx, "UPDATE usuarios SET bloqueado_ate = ?, login_erro_em = ? WHERE id = ?",
+		fmtTime(domain.Now().Add(-time.Second)), fmtTime(domain.Now().Add(-15*time.Minute-time.Second)), u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Entrar(ctx, "beto", "senha-do-beto-1", "10.0.0.1"); err != nil {
+		t.Errorf("bloqueio vencido: %v", err)
+	}
+	// Senha nova (do gestor) também libera.
+	erra(LoginMaxErros)
+	if err := s.SetPassword(ctx, ator, u.ID, "senha-nova-do-beto", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Entrar(ctx, "beto", "senha-nova-do-beto", "10.0.0.1"); err != nil {
+		t.Errorf("senha redefinida libera o login: %v", err)
+	}
+	// E o código de convite.
+	erra(LoginMaxErros)
+	c, err := s.GerarConvite(ctx, ator, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UsarConvite(ctx, "beto", c.Codigo, "senha-do-convite-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Entrar(ctx, "beto", "senha-do-convite-1", "10.0.0.1"); err != nil {
+		t.Errorf("senha do código de convite libera o login: %v", err)
+	}
+
+	// Muitas tentativas ao mesmo tempo: só as 5 primeiras são conferidas.
+	antes := auditoria("senha errada")
+	var wg sync.WaitGroup
+	for i := 0; i < 30; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = s.Entrar(ctx, "beto", "errada-123", "10.0.0.50")
+		}()
+	}
+	wg.Wait()
+	if n := auditoria("senha errada") - antes; n != LoginMaxErros {
+		t.Errorf("senhas conferidas em paralelo: %d (esperado %d)", n, LoginMaxErros)
+	}
+	if _, err := s.Entrar(ctx, "beto", "senha-do-convite-1", "10.0.0.1"); !errors.As(err, &bloq) {
+		t.Errorf("depois das tentativas em paralelo: %v", err)
 	}
 }

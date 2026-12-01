@@ -702,3 +702,74 @@ func TestExportarSoAdministrador(t *testing.T) {
 		t.Errorf("administrador exportando: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }
+
+// Bloqueio do login (01/12/2026): 5 senhas erradas seguidas bloqueiam o
+// usuário, também para quem tenta de outro IP; o gestor de usuários vê o
+// bloqueio na lista e libera pelo botão (só ele).
+func TestBloqueioDoLogin(t *testing.T) {
+	a := novoAmbiente(t, Config{})
+	adm := a.usuario("admin", "senha-de-teste-1", store.PerfilAdmin)
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	entrar := func(ip, senha string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/entrar", strings.NewReader("login=op&senha="+senha))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = ip + ":40000"
+		rec := httptest.NewRecorder()
+		a.srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	for i := 1; i < store.LoginMaxErros; i++ {
+		if rec := entrar("10.0.0."+strconv.Itoa(i), "errada-123"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("senha errada %d: %d", i, rec.Code)
+		}
+	}
+	rec := entrar("10.0.0.50", "errada-123")
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "o login está bloqueado até as") {
+		t.Fatalf("a %dª senha errada bloqueia: %d", store.LoginMaxErros, rec.Code)
+	}
+	if rec := entrar("10.0.0.99", "senha-de-teste-1"); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("de outro IP, com a senha certa, continua bloqueado: %d", rec.Code)
+	}
+	rec = a.req(&adm, "GET", "/admin/usuarios", "", nil)
+	if !strings.Contains(rec.Body.String(), "login bloqueado até") || !strings.Contains(rec.Body.String(), `/liberar"`) {
+		t.Error("a lista de usuários deveria mostrar o bloqueio e o botão Liberar login")
+	}
+	path := "/admin/usuarios/" + strconv.FormatInt(op.u.ID, 10) + "/liberar"
+	if rec := a.req(&op, "POST", path, "", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("quem não é gestor liberando: %d", rec.Code)
+	}
+	if rec := a.req(&adm, "POST", path, "", nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("liberar login: %d", rec.Code)
+	}
+	// Do mesmo computador que errou (o limite da memória por login + IP
+	// também é zerado ao liberar).
+	if rec := entrar("10.0.0.50", "senha-de-teste-1"); rec.Code != http.StatusSeeOther {
+		t.Errorf("depois de liberado, entra do mesmo IP: %d", rec.Code)
+	}
+
+	// Senha esquecida: bloqueado depois de 5 erros, recebe um código de
+	// convite e cadastra a senha nova do mesmo computador.
+	for i := 0; i < store.LoginMaxErros; i++ {
+		entrar("10.0.0.50", "errada-123")
+	}
+	rec = a.req(&adm, "POST", "/admin/usuarios/"+strconv.FormatInt(op.u.ID, 10)+"/convite", "", nil)
+	m := regexp.MustCompile(`id="conviteCodigo"[^>]*>([A-Z0-9]{5}-[A-Z0-9]{5})<`).FindStringSubmatch(rec.Body.String())
+	if m == nil {
+		t.Fatalf("código de convite: %d", rec.Code)
+	}
+	req := httptest.NewRequest("POST", "/primeiro-acesso", strings.NewReader("login=op&codigo="+m[1]+"&senha=senha-nova-do-op&confirmacao=senha-nova-do-op"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.RemoteAddr = "10.0.0.50:40000"
+	cad := httptest.NewRecorder()
+	a.srv.Handler().ServeHTTP(cad, req)
+	if cad.Code != http.StatusSeeOther {
+		t.Errorf("bloqueado, cadastra a senha com o código de convite: %d", cad.Code)
+	}
+	if rec := entrar("10.0.0.50", "senha-nova-do-op"); rec.Code != http.StatusSeeOther {
+		t.Errorf("entra com a senha nova do mesmo IP: %d", rec.Code)
+	}
+	rec = a.req(&adm, "GET", "/admin/auditoria", "", nil)
+	if !strings.Contains(rec.Body.String(), "IP 10.0.0.1") || !strings.Contains(rec.Body.String(), "login liberado") {
+		t.Error("a auditoria deveria ter as senhas erradas (com o IP) e a liberação")
+	}
+}

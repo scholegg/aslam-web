@@ -294,6 +294,8 @@
                 texto: 'Escolher um modelo preenche a grade de uma vez; depois ajuste tela a tela e clique em "Salvar acessos".' },
             { alvo: 'details.user-acc form[action$="/senha"]', titulo: 'Redefinir senha', antes: abrirUsuarioCom,
                 texto: 'Grava uma senha provisória: o usuário troca no próximo acesso.' },
+            { alvo: 'details.user-acc form[action$="/liberar"]', titulo: 'Liberar login', antes: abrirUsuarioCom,
+                texto: '5 senhas erradas seguidas bloqueiam o login do usuário por 15 minutos, de qualquer computador. Liberar deixa ele entrar já. Cada senha errada e cada bloqueio ficam na Auditoria, com o IP.' },
             { alvo: 'details.user-acc form[action$="/convite"]', titulo: 'Código de convite', antes: abrirUsuarioCom,
                 texto: 'Para o primeiro acesso ou a senha esquecida: gera um código que vale 30 minutos e uma única vez. O usuário cadastra a senha nova na tela de entrada, em "cadastre a sua senha", com o login e o código. O código anterior deixa de valer; a senha atual vale até o código ser usado.' },
             { alvo: 'details.user-acc form[action$="/excluir"]', titulo: 'Excluir usuário', antes: abrirUsuarioCom,

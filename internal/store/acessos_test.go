@@ -330,6 +330,9 @@ func semColunasNovas() []string {
 		"ALTER TABLE usuarios DROP COLUMN convite_hash", // 019
 		"ALTER TABLE usuarios DROP COLUMN convite_expira",
 		"ALTER TABLE usuarios DROP COLUMN convite_erros",
+		"ALTER TABLE usuarios DROP COLUMN login_erros", // 020
+		"ALTER TABLE usuarios DROP COLUMN login_erro_em",
+		"ALTER TABLE usuarios DROP COLUMN bloqueado_ate",
 	}
 }
 

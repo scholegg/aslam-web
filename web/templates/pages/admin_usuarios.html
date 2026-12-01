@@ -44,6 +44,7 @@
                 <span class="font-medium">{{.Nome}}</span>
                 <span class="pill tone-muted">{{.PerfilNome}}</span>
                 {{if not .Ativo}}<span class="pill tone-crit">inativo</span>{{end}}
+                {{if .Bloqueado}}<span class="pill tone-crit" title="Senhas erradas demais: o login fica bloqueado até esse horário (Liberar login, abrindo o usuário, libera antes)">login bloqueado até {{.BloqueadoAte.Format "15:04"}}</span>{{end}}
                 {{if eq .ID $v.Eu}}<span class="pill tone-accent">você</span>{{end}}
                 <span class="ml-auto text-[11.5px] text-ink-faint">{{if .UltimoLogin}}último acesso {{dateHM .UltimoLogin}}{{else}}nunca acessou{{end}}{{if .SemSenha}} · <span class="text-alert">sem senha: {{if .ConvitePendente}}código de convite até as {{.ConviteExpira.Format "15:04"}}{{else}}gere o código de convite{{end}}</span>{{else if .ConvitePendente}} · <span class="text-alert">código de convite até as {{.ConviteExpira.Format "15:04"}}</span>{{else if .TrocarSenha}} · <span class="text-alert">troca de senha pendente</span>{{end}}</span>
             </summary>
@@ -82,6 +83,12 @@
                         <input name="senha" type="password" class="edit-input !py-1.5 w-[190px]" minlength="8" placeholder="nova senha" required autocomplete="new-password">
                         <button type="submit" class="btn btn-sm">Redefinir senha</button>
                     </form>
+                    {{if .Bloqueado}}
+                    <form method="post" action="/admin/usuarios/{{.ID}}/liberar">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                        <button type="submit" class="btn btn-sm" title="O login está bloqueado por senhas erradas até as {{.BloqueadoAte.Format "15:04"}}. Liberar deixa o usuário entrar já, com a contagem zerada.">Liberar login</button>
+                    </form>
+                    {{end}}
                     {{if and (ne .ID $v.Eu) .Ativo}}
                     <form method="post" action="/admin/usuarios/{{.ID}}/convite">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">
