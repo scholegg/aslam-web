@@ -152,10 +152,15 @@ var Modelos = map[string]map[string]int{
 	PerfilOperador:               {"painel": 3, "relatorios": 1},
 	PerfilVisualizacao:           {"mapa": 1},
 	PerfilVisualizacaoRelatorios: {"mapa": 1, "relatorios": 1},
+	// Consulta: só visualização no painel (os atalhos abrem as janelas só
+	// para leitura), no mapa com todos os itens, nos relatórios e no WMS.
+	PerfilConsulta: {"painel": 1, "mapa": 1, "relatorios": 1, "wms": 1,
+		"mapa_mi": 1, "mapa_me": 1, "mapa_km_percorrido": 1, "mapa_km_calculado": 1, "mapa_km_restante": 1, "mapa_velocidade": 1,
+		"mapa_inicio": 1, "mapa_patio": 1, "mapa_paradas": 1, "mapa_chegadas": 1, "mapa_relatorio": 1},
 }
 
 // ModelosOrdem: os modelos na ordem do seletor.
-var ModelosOrdem = []string{PerfilOperador, PerfilAdmin, PerfilVisualizacao, PerfilVisualizacaoRelatorios}
+var ModelosOrdem = []string{PerfilOperador, PerfilAdmin, PerfilConsulta, PerfilVisualizacao, PerfilVisualizacaoRelatorios}
 
 // NomeModelo: o nome do modelo nas telas.
 func NomeModelo(p string) string {
@@ -166,6 +171,8 @@ func NomeModelo(p string) string {
 		return "Visualização"
 	case PerfilVisualizacaoRelatorios:
 		return "Visualização + Relatórios"
+	case PerfilConsulta:
+		return "Consulta"
 	}
 	return "Operador"
 }
@@ -279,7 +286,7 @@ func (u *User) PrimeiraAdministracao() string {
 // (os itens do mapa não contam: não estão na grade).
 func (u *User) PerfilNome() string {
 	nome := strings.ToLower(NomeModelo(u.Perfil))
-	if FormatAcessos(daGrade(u.Acessos)) != FormatAcessos(Modelos[u.Perfil]) {
+	if FormatAcessos(daGrade(u.Acessos)) != FormatAcessos(daGrade(Modelos[u.Perfil])) {
 		nome += " (ajustado)"
 	}
 	return nome

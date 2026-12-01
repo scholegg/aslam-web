@@ -23,12 +23,15 @@ const (
 	PerfilOperador               = "operador"
 	PerfilVisualizacao           = "visualizacao"            // só o Mapa de Entregas
 	PerfilVisualizacaoRelatorios = "visualizacao_relatorios" // mapa e relatórios
+	// Consulta (01/12/2026): vê o painel, o mapa (com todos os itens), os
+	// relatórios e o WMS e usa os atalhos, sem gravar nada.
+	PerfilConsulta = "consulta"
 )
 
-// PerfilValido: um dos quatro perfis.
+// PerfilValido: um dos perfis (modelos de acesso).
 func PerfilValido(p string) bool {
 	switch p {
-	case PerfilAdmin, PerfilOperador, PerfilVisualizacao, PerfilVisualizacaoRelatorios:
+	case PerfilAdmin, PerfilOperador, PerfilVisualizacao, PerfilVisualizacaoRelatorios, PerfilConsulta:
 		return true
 	}
 	return false
@@ -250,10 +253,18 @@ func (s *Store) UpdateUser(ctx context.Context, actor Actor, id int64, nome, per
 		}
 		antes := ParseAcessos(antesAcessos)
 		// Os itens do mapa não estão na grade: ficam como estavam (o painel
-		// de administração do mapa é que os muda).
+		// de administração do mapa é que os muda). Quem passa a um modelo que
+		// traz itens do mapa (a Consulta: todos) ganha os itens dele.
 		for k, n := range antes {
 			if telaPorKey[k].Grupo == GrupoMapa {
 				grade[k] = n
+			}
+		}
+		if perfil != antesPerfil {
+			for k, n := range Modelos[perfil] {
+				if telaPorKey[k].Grupo == GrupoMapa {
+					grade[k] = n
+				}
 			}
 		}
 		if temAdministracao(grade) && antesSemSenha {

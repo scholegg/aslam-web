@@ -17,12 +17,12 @@
         <div class="panel-body">
             <div class="field">
                 <div class="field-label">Observações</div>
-                <textarea name="observacoes" class="edit-input" rows="6" autofocus placeholder="Digite as observações deste documento.">{{$t.Observacoes}}</textarea>
+                <textarea name="observacoes" class="edit-input" rows="6" autofocus placeholder="Digite as observações deste documento."{{if not (.User.Pode "painel" 2)}} readonly{{end}}>{{$t.Observacoes}}</textarea>
             </div>
             {{template "orig" $m.Orig}}
         </div>
         <div class="panel-actions">
-            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="button" class="btn" data-close>{{if .User.Pode "painel" 2}}Cancelar{{else}}Fechar{{end}}</button>
             {{if .User.Pode "painel" 2}}<button type="submit" class="btn btn-accent">Alterar</button>{{end}}
         </div>
     </form>
@@ -37,15 +37,15 @@
         <div class="panel-body">
             <div class="field">
                 <div class="field-label">Observações</div>
-                <textarea name="obsDevolucao" class="edit-input" rows="5" autofocus placeholder="Descreva a devolução...">{{$t.ObsDevolucao}}</textarea>
+                <textarea name="obsDevolucao" class="edit-input" rows="5" autofocus placeholder="Descreva a devolução..."{{if not (.User.Pode "painel" 2)}} readonly{{end}}>{{$t.ObsDevolucao}}</textarea>
             </div>
-            <label class="check"><input type="checkbox" name="caso1" value="1"{{if ge $m.Caso 1}} checked{{end}}><span>Devolução informada</span></label>
-            <label class="check"><input type="checkbox" name="caso2" value="1"{{if ge $m.Caso 2}} checked{{end}}><span>Devolução revendida</span></label>
-            <label class="check"><input type="checkbox" name="caso3" value="1"{{if ge $m.Caso 3}} checked{{end}}><span>Devolução entregue</span></label>
+            <label class="check"><input type="checkbox" name="caso1" value="1"{{if ge $m.Caso 1}} checked{{end}}{{if not (.User.Pode "painel" 2)}} disabled{{end}}><span>Devolução informada</span></label>
+            <label class="check"><input type="checkbox" name="caso2" value="1"{{if ge $m.Caso 2}} checked{{end}}{{if not (.User.Pode "painel" 2)}} disabled{{end}}><span>Devolução revendida</span></label>
+            <label class="check"><input type="checkbox" name="caso3" value="1"{{if ge $m.Caso 3}} checked{{end}}{{if not (.User.Pode "painel" 2)}} disabled{{end}}><span>Devolução entregue</span></label>
             {{template "orig" $m.Orig}}
         </div>
         <div class="panel-actions">
-            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="button" class="btn" data-close>{{if .User.Pode "painel" 2}}Cancelar{{else}}Fechar{{end}}</button>
             {{if .User.Pode "painel" 2}}<button type="submit" class="btn btn-accent">Salvar</button>{{end}}
         </div>
     </form>
@@ -60,11 +60,11 @@
         <div class="panel-body">
             <div class="field">
                 <div class="field-label">Valor da descarga</div>
-                <input name="valor" class="edit-input money-input" type="text" inputmode="decimal" placeholder="Ex: 150,00" autocomplete="off" autofocus data-select value="{{$m.ValorInput}}" data-enter-submit>
+                <input name="valor" class="edit-input money-input" type="text" inputmode="decimal" placeholder="Ex: 150,00" autocomplete="off" autofocus data-select value="{{$m.ValorInput}}" data-enter-submit{{if not (.User.Pode "painel" 2)}} readonly{{end}}>
             </div>
             <div class="field">
                 <div class="field-label">Motivo da descarga</div>
-                <select name="motivo" class="edit-input">
+                <select name="motivo" class="edit-input"{{if not (.User.Pode "painel" 2)}} disabled{{end}}>
                     <option value="">Selecione o motivo...</option>
                     {{range $m.Motivos}}<option value="{{.}}"{{if eq . $t.MotivoDescarga}} selected{{end}}>{{.}}</option>{{end}}
                     {{if $m.MotivoLeg}}<option value="{{$t.MotivoDescarga}}" selected>{{$t.MotivoDescarga}}</option>{{end}}
@@ -73,7 +73,7 @@
             {{template "orig" $m.Orig}}
         </div>
         <div class="panel-actions">
-            <button type="button" class="btn" data-close>Cancelar</button>
+            <button type="button" class="btn" data-close>{{if .User.Pode "painel" 2}}Cancelar{{else}}Fechar{{end}}</button>
             {{if .User.Pode "painel" 2}}
             <button type="submit" class="btn btn-accent" name="modo" value="save"{{if $m.HasValue}} disabled{{end}}>Salvar</button>
             <button type="submit" class="btn btn-accent" name="modo" value="update"{{if not $m.HasValue}} disabled{{end}}>Alterar</button>

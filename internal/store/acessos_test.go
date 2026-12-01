@@ -26,7 +26,8 @@ func TestMigracaoAcessos(t *testing.T) {
 	}
 	hash, _ := hashPassword("senha-de-teste-1")
 	now := fmtTime(domain.Now())
-	for _, p := range ModelosOrdem {
+	antigos := []string{PerfilOperador, PerfilAdmin, PerfilVisualizacao, PerfilVisualizacaoRelatorios} // os da 007 (a Consulta veio na 018)
+	for _, p := range antigos {
 		if _, err := raw.Exec(`INSERT INTO usuarios (login, nome, senha_hash, perfil, ativo, trocar_senha, criado_em, atualizado_em)
 			VALUES (?, ?, ?, ?, 1, 0, ?, ?)`, p, p, hash, p, now, now); err != nil {
 			t.Fatal(err)
@@ -39,7 +40,7 @@ func TestMigracaoAcessos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	for _, p := range ModelosOrdem {
+	for _, p := range antigos {
 		u, err := s.UserByLogin(context.Background(), p)
 		if err != nil {
 			t.Fatal(err)
@@ -325,5 +326,42 @@ func semColunasNovas() []string {
 		"ALTER TABLE viagens DROP COLUMN diaria_inicio_dias", // 017
 		"ALTER TABLE viagens DROP COLUMN diaria_valor_hora",
 		"ALTER TABLE viagens DROP COLUMN diaria_horas",
+	}
+}
+
+// Consulta (01/12/2026): o modelo vê o painel, o mapa com todos os itens,
+// os relatórios e o WMS, sem gravar; quem passa a ele ganha os itens do
+// mapa; o nome não fica "ajustado" por causa dos itens do mapa.
+func TestModeloConsulta(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "aslam.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a := Actor{Nome: "t"}
+	u, err := s.CreateUser(ctx, a, "leitor", "Leitor", "senha-de-teste-1", PerfilConsulta, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tela := range []string{"painel", "mapa", "relatorios", "wms", "mapa_mi", "mapa_me", "mapa_km_percorrido", "mapa_paradas", "mapa_chegadas", "mapa_relatorio"} {
+		if u.Nivel(tela) != Visualizacao {
+			t.Errorf("%s: nível %d", tela, u.Nivel(tela))
+		}
+	}
+	if u.Pode("painel", Edicao) || u.Pode("wms", Edicao) || u.TemAdministracao() || u.Pode("escoltas", Visualizacao) || u.PerfilNome() != "consulta" {
+		t.Errorf("consulta: %q (%s)", FormatAcessos(u.Acessos), u.PerfilNome())
+	}
+	// Um operador passado a Consulta pela grade ganha os itens do mapa.
+	op, err := s.CreateUser(ctx, a, "operador1", "Operador", "senha-de-teste-1", PerfilOperador, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateUser(ctx, a, op.ID, "Operador", PerfilConsulta, true, daGrade(Modelos[PerfilConsulta])); err != nil {
+		t.Fatal(err)
+	}
+	op, _ = s.UserByLogin(ctx, "operador1")
+	if !op.Pode("mapa_km_restante", Visualizacao) || !op.Pode("mapa_chegadas", Visualizacao) || op.Pode("painel", Edicao) || op.PerfilNome() != "consulta" {
+		t.Errorf("operador passado a consulta: %q (%s)", FormatAcessos(op.Acessos), op.PerfilNome())
 	}
 }
