@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Aslam Web — Documentação técnica</title>
+<!--
+  Fonte da documentação técnica em PDF. Gere o PDF com
+      node docs/tecnica/gerar-pdf.js
+  O gerador preenche a versão, a data, o sumário (com as páginas), a lista de
+  rotas HTTP e a lista de migrações (lidas do código). Os prints ficam em
+  img/ e saem de uma instância de TESTE (capturar-prints.js), nunca da
+  produção. Nada de senha, token ou chave neste arquivo: só os nomes das
+  variáveis.
+-->
+<style>
+@page {
+  size: A4;
+  margin: 18mm 17mm 20mm 17mm;
+  @bottom-left { content: "Aslam Web · Documentação técnica"; font: 500 7.5pt "Inter", "Segoe UI", Arial, sans-serif; color: #8b97a8; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 600 7.5pt "Inter", "Segoe UI", Arial, sans-serif; color: #8b97a8; }
+}
+@page capa { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+
+:root {
+  --acento: #d3111a;
+  --acento-2: #8e0a11;
+  --tinta: #1a2230;
+  --tinta-2: #4a5566;
+  --tinta-3: #7b8696;
+  --linha: #dfe4ea;
+  --fundo-2: #f4f6f9;
+  --escuro: #0a0e14;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Inter", "Segoe UI", Arial, sans-serif; font-size: 9.4pt; line-height: 1.5; color: var(--tinta); background: #fff; }
+code, .mono { font-family: "DejaVu Sans Mono", "Space Mono", Consolas, monospace; font-size: 0.86em; }
+code { background: var(--fundo-2); border: 1px solid #e8ecf1; border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+pre { font-family: "DejaVu Sans Mono", Consolas, monospace; font-size: 7.6pt; line-height: 1.45; background: var(--escuro); color: #dbe3ec; border-radius: 6px; padding: 9px 11px; margin: 8px 0 12px; white-space: pre-wrap; break-inside: avoid; }
+pre .c { color: #8b97a8; }
+a { color: inherit; text-decoration: none; }
+p { margin: 0 0 7px; }
+ul, ol { margin: 0 0 8px; padding-left: 17px; }
+li { margin-bottom: 3px; }
+strong { font-weight: 650; }
+
+/* Capa */
+.capa { page: capa; width: 210mm; height: 297mm; background: var(--escuro); color: #fff; position: relative; overflow: hidden; break-after: page; }
+.capa::before { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(ellipse 70% 45% at 85% 8%, rgba(211,17,26,.38), transparent 70%),
+  radial-gradient(ellipse 60% 40% at 5% 100%, rgba(142,10,17,.35), transparent 70%); }
+.capa .grade { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 14mm 14mm; }
+.capa .conteudo { position: absolute; left: 22mm; right: 22mm; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+.capa .logo { width: 17mm; height: 17mm; border-radius: 5mm; background: linear-gradient(135deg, var(--acento), var(--acento-2)); display: grid; place-items: center; margin-bottom: 14mm; }
+.capa .tag { font-size: 9pt; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #f2878c; margin-bottom: 4mm; }
+.capa h1 { font-size: 40pt; line-height: 1.05; margin: 0 0 5mm; letter-spacing: -.02em; font-weight: 700; }
+.capa .sub { font-size: 13pt; color: #c6d0dc; max-width: 140mm; line-height: 1.4; }
+.capa .meta { position: absolute; left: 22mm; right: 22mm; bottom: 20mm; display: flex; justify-content: space-between; font-size: 8.5pt; color: #8b97a8; border-top: 1px solid rgba(255,255,255,.12); padding-top: 5mm; }
+.capa .meta b { color: #fff; font-weight: 600; }
+
+/* Sumário */
+.sumario { break-after: page; }
+.sumario h2 { border: 0; margin-bottom: 1mm; }
+.toc { list-style: none; padding: 0; margin: 0; }
+.toc li { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 1.2px 0; line-height: 1.3; }
+.toc li.n1 { font-weight: 650; padding-top: 4.5px; font-size: 9.6pt; }
+.toc li.n2 { padding-left: 22px; color: var(--tinta-2); font-size: 8.5pt; }
+.toc .num { width: 22px; flex: none; color: var(--acento); font-variant-numeric: tabular-nums; }
+.toc li.n2 .num { width: 30px; color: var(--tinta-3); }
+.toc .pontos { flex: 1; border-bottom: 1px dotted #c3cad3; transform: translateY(-3px); }
+.toc .pg { font-variant-numeric: tabular-nums; width: 18px; text-align: right; }
+
+/* Capítulos */
+section.cap { break-before: page; }
+section.cap:first-of-type { break-before: auto; }
+h2 { font-size: 18pt; line-height: 1.2; margin: 0 0 4mm; letter-spacing: -.015em; font-weight: 700; display: flex; align-items: baseline; gap: 9px; padding-bottom: 3mm; border-bottom: 2px solid var(--tinta); }
+h2 .n { color: var(--acento); font-size: 13pt; font-variant-numeric: tabular-nums; }
+h3 { font-size: 11.5pt; margin: 6mm 0 2mm; font-weight: 680; break-after: avoid; display: flex; gap: 7px; }
+h3 .n { color: var(--tinta-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+h4 { font-size: 9.6pt; margin: 4mm 0 1.5mm; font-weight: 680; break-after: avoid; color: var(--tinta); }
+.lead { font-size: 10.4pt; color: var(--tinta-2); margin-bottom: 4mm; }
+
+table { width: 100%; border-collapse: collapse; margin: 3px 0 10px; font-size: 8.3pt; line-height: 1.4; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; font-weight: 650; font-size: 7.3pt; letter-spacing: .05em; text-transform: uppercase; color: var(--tinta-3); border-bottom: 1.5px solid var(--tinta); padding: 4px 6px 4px 0; }
+td { border-bottom: 1px solid var(--linha); padding: 4px 6px 4px 0; vertical-align: top; }
+td:first-child { font-weight: 560; }
+table.compacta { font-size: 7.6pt; }
+table.compacta td { padding: 2.5px 6px 2.5px 0; }
+td.mono, td .mono { white-space: nowrap; }
+
+figure { margin: 4mm 0 5mm; break-inside: avoid; }
+figure img { width: 100%; display: block; border-radius: 6px; border: 1px solid #c9d0d9; }
+figure.media img { width: 78%; margin: 0 auto; }
+figure.pequena img { width: 58%; margin: 0 auto; }
+figcaption { font-size: 7.8pt; color: var(--tinta-3); margin-top: 2mm; text-align: center; }
+figcaption b { color: var(--tinta-2); }
+
+.nota { border-left: 3px solid var(--acento); background: #fdf3f3; padding: 6px 10px; border-radius: 0 5px 5px 0; margin: 6px 0 10px; font-size: 8.7pt; break-inside: avoid; }
+.nota.cinza { border-left-color: var(--tinta-3); background: var(--fundo-2); }
+.nota b:first-child { color: var(--acento-2); }
+.nota.cinza b:first-child { color: var(--tinta); }
+
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.duas > div { min-width: 0; }
+.cartoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 3mm 0 5mm; }
+.cartao { border: 1px solid var(--linha); border-radius: 6px; padding: 7px 9px; break-inside: avoid; }
+.cartao .t { font-weight: 650; font-size: 9pt; margin-bottom: 2px; }
+.cartao .d { font-size: 7.9pt; color: var(--tinta-2); line-height: 1.4; }
+.cartao .r { font-size: 7.4pt; color: var(--acento); font-family: "DejaVu Sans Mono", monospace; margin-top: 3px; }
+
+.diagrama { margin: 3mm 0 5mm; break-inside: avoid; }
+.diagrama svg { width: 100%; height: auto; display: block; }
+.marca-pg { position: absolute; font-size: 2px; color: #fff; line-height: 0; }
+</style>
+</head>
+<body>
+
+<!-- ───────────────────────── CAPA ───────────────────────── -->
+<div class="capa">
+  <div class="grade"></div>
+  <div class="conteudo">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+    </div>
+    <div class="tag">Documentação técnica</div>
+    <h1>Aslam Web</h1>
+    <div class="sub">Controle de Viagens, Mapa de Entregas, WMS de Expedição, Controle de Escoltas, Conferência da Averbação e Administração.</div>
+  </div>
+  <div class="meta">
+    <div>Versão do sistema <b>{{VERSAO}}</b> · {{DATA}}</div>
+    <div>Uso interno · prints de uma instância de teste com dados fictícios</div>
+  </div>
+</div>
+
+<!-- ───────────────────────── SUMÁRIO ───────────────────────── -->
+<div class="sumario">
+  <h2>Sumário</h2>
+  <ul class="toc" id="toc"></ul>
+</div>
+
+<!-- ───────────────────────── 1. VISÃO GERAL ───────────────────────── -->
+<section class="cap" id="visao-geral">
+<h2><span class="n">1</span>Visão geral</h2>
+<p class="lead">O Aslam Web é a reescrita do painel Aslam (um add-in VSTO do Excel com WebView2) como sistema web. Um único executável em Go serve as telas, grava nos bancos SQLite e roda as tarefas agendadas: as consultas à OpenTech, a sincronização do painel e os backups diários.</p>
+<figure>
+  <img src="img/10-painel.jpg" alt="">
+  <figcaption><b>Figura 1.</b> Painel de Controle de Viagens: indicadores do mês, busca e a tabela das viagens.</figcaption>
+</figure>
+
+<h3 id="modulos"><span class="n">1.1</span>Módulos</h3>
+<div class="cartoes">
+  <div class="cartao"><div class="t">Painel de Controle de Viagens</div><div class="d">As notas de cada viagem (AE), mês a mês, nas 44 colunas da planilha antiga (A:AR), com indicadores, alertas e as janelas de edição.</div><div class="r">/</div></div>
+  <div class="cartao"><div class="t">Mapa de Entregas</div><div class="d">Os caminhões no mapa do Brasil, com a posição, o km e as notificações vindas da OpenTech; Relatório de Km em PDF.</div><div class="r">/mapa</div></div>
+  <div class="cartao"><div class="t">Relatórios</div><div class="d">Painel analítico das viagens: situação, evolução, distribuição por estado, desempenho por transportadora e custos.</div><div class="r">/relatorios</div></div>
+  <div class="cartao"><div class="t">WMS de Expedição</div><div class="d">A planilha de expedição virada tela: cada carga passa por 12 apontamentos, da chegada à saída, com matriz de permissões por grupo.</div><div class="r">/wms</div></div>
+  <div class="cartao"><div class="t">Controle de Escoltas</div><div class="d">As escoltas das entregas no Rio de Janeiro, com situação, nº SLC e os documentos da viagem.</div><div class="r">/escoltas</div></div>
+  <div class="cartao"><div class="t">Conferência da Averbação</div><div class="d">Confere o faturamento das categorias com o averbado no seguro de transporte, sem gravar nada, e gera o PDF.</div><div class="r">/averbacao</div></div>
+</div>
+<p>A <strong>Administração</strong> (<code>/admin/...</code>) reúne Usuários, Acessos, Parâmetros, Auditoria, Dados completos, Dados Fiscais, Clientes, Importar planilha e Backup. O WMS tem a sua própria administração (<code>/wms/admin</code>).</p>
+
+<h3 id="tecnologia"><span class="n">1.2</span>Tecnologia</h3>
+<table>
+<thead><tr><th style="width:24%">Camada</th><th>Escolha</th></tr></thead>
+<tbody>
+<tr><td>Servidor</td><td>Go 1.26 (toolchain fixada em <code>go.mod</code>), <code>net/http</code> com o roteador da biblioteca padrão (padrões com método e curinga, como <code>POST /viagens/{id}/datas</code>).</td></tr>
+<tr><td>Telas</td><td>Páginas renderizadas no servidor com <code>html/template</code>; o htmx 2 troca fragmentos sem recarregar a página. Um <code>app.js</code> em JavaScript puro cuida de atalhos, janelas, filtros e do tempo real.</td></tr>
+<tr><td>Estilo</td><td>Tailwind CSS v4 (executável standalone em <code>tools/</code>), da entrada <code>assets/app.css</code> para <code>web/static/css/app.css</code>. Os módulos têm CSS próprio (<code>assets/wms.css</code>, <code>escoltas.css</code>, <code>averbacao.css</code>, <code>clientes.css</code>).</td></tr>
+<tr><td>Banco</td><td>SQLite em modo WAL pelo <code>modernc.org/sqlite</code> (Go puro, sem CGO). Seis arquivos: o principal, o fiscal e um por módulo (capítulo 3).</td></tr>
+<tr><td>Tempo real</td><td>Server-Sent Events: uma alteração aparece nas outras telas abertas em menos de 1 s.</td></tr>
+<tr><td>PDF</td><td>Leitura das DANFEs e DACTEs com o PDFium compilado em WebAssembly (<code>go-pdfium</code> sobre o <code>wazero</code>); geração dos relatórios com <code>internal/relpdf</code>, sem dependências.</td></tr>
+<tr><td>Planilhas</td><td>Leitura e geração de .xlsx com o <code>excelize</code>; leitura de .xls (BIFF5 e BIFF8, o formato do relatório do ATM) com <code>internal/xls</code>.</td></tr>
+<tr><td>Integração</td><td>OpenTech (rastreamento) por SOAP, em <code>internal/opentech</code>: só métodos de consulta.</td></tr>
+<tr><td>Implantação</td><td>Um executável estático com tudo embutido (<code>go:embed</code>: templates, CSS, JavaScript, fontes, migrações e o PDFium). Em produção: Fly.io, região São Paulo (<code>gru</code>), com o Litestream copiando cada gravação para o Tigris.</td></tr>
+</tbody>
+</table>
+
+</section>
+
+<!-- ───────────────────────── 2. ARQUITETURA ───────────────────────── -->
+<section class="cap" id="arquitetura">
+<h2><span class="n">2</span>Arquitetura</h2>
+
+<h3 id="implantacao-visao"><span class="n">2.1</span>Visão de implantação</h3>
+<p>Uma única máquina no Fly.io roda o Litestream, que sobe o Aslam como processo filho. Os seis bancos ficam no volume <code>/data</code>; cada gravação vai para o bucket do Tigris em segundos. Não há segundo servidor: o SQLite tem um só escritor.</p>
+<div class="diagrama">
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a5566"/></marker>
+  </defs>
+  <!-- Navegador -->
+  <rect x="10" y="40" width="150" height="110" rx="10" fill="#f4f6f9" stroke="#c3cad3"/>
+  <text x="85" y="64" text-anchor="middle" font-size="12" font-weight="700" fill="#1a2230">Navegador</text>
+  <text x="85" y="84" text-anchor="middle" font-size="9.5" fill="#4a5566">páginas + htmx</text>
+  <text x="85" y="100" text-anchor="middle" font-size="9.5" fill="#4a5566">app.js (CSP estrita)</text>
+  <text x="85" y="116" text-anchor="middle" font-size="9.5" fill="#4a5566">tempo real (SSE)</text>
+  <text x="85" y="134" text-anchor="middle" font-size="8.5" fill="#7b8696">Aslam e WMS</text>
+  <!-- Proxy do Fly -->
+  <rect x="205" y="55" width="110" height="80" rx="10" fill="#fff" stroke="#c3cad3"/>
+  <text x="260" y="85" text-anchor="middle" font-size="11" font-weight="700" fill="#1a2230">Fly Proxy</text>
+  <text x="260" y="103" text-anchor="middle" font-size="9" fill="#4a5566">HTTPS, health</text>
+  <text x="260" y="117" text-anchor="middle" font-size="9" fill="#4a5566">check /healthz</text>
+  <line x1="160" y1="95" x2="203" y2="95" stroke="#4a5566" stroke-width="1.4" marker-end="url(#seta)" marker-start="url(#seta)"/>
+  <!-- Máquina -->
+  <rect x="355" y="12" width="250" height="250" rx="12" fill="#fff" stroke="#d3111a" stroke-width="1.6"/>
+  <text x="370" y="32" font-size="10" font-weight="700" fill="#d3111a">Máquina Fly (gru) · shared-cpu-1x · 768 MB</text>
+  <rect x="372" y="44" width="216" height="40" rx="7" fill="#f4f6f9" stroke="#dfe4ea"/>
+  <text x="480" y="61" text-anchor="middle" font-size="10" font-weight="650" fill="#1a2230">entrypoint.sh → litestream replicate</text>
+  <text x="480" y="76" text-anchor="middle" font-size="8.8" fill="#4a5566">-restore-if-db-not-exists -exec "aslam serve"</text>
+  <rect x="372" y="94" width="216" height="72" rx="7" fill="#0a0e14"/>
+  <text x="480" y="113" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">aslam serve (:8080)</text>
+  <text x="480" y="130" text-anchor="middle" font-size="8.8" fill="#c6d0dc">telas, gravações, SSE</text>
+  <text x="480" y="144" text-anchor="middle" font-size="8.8" fill="#c6d0dc">rastreio e sincronização (agenda)</text>
+  <text x="480" y="158" text-anchor="middle" font-size="8.8" fill="#c6d0dc">backup diário (VACUUM INTO)</text>
+  <line x1="315" y1="95" x2="370" y2="122" stroke="#4a5566" stroke-width="1.4" marker-end="url(#seta)"/>
+  <!-- Volume -->
+  <rect x="372" y="178" width="216" height="72" rx="7" fill="#fdf3f3" stroke="#f0c4c6"/>
+  <text x="480" y="196" text-anchor="middle" font-size="10" font-weight="700" fill="#8e0a11">volume /data (1 GB)</text>
+  <text x="480" y="212" text-anchor="middle" font-size="8.6" fill="#4a5566">aslam.db · fiscal.db · wms.db</text>
+  <text x="480" y="226" text-anchor="middle" font-size="8.6" fill="#4a5566">escoltas.db · clientes.db · rastreio.db</text>
+  <text x="480" y="240" text-anchor="middle" font-size="8.6" fill="#7b8696">backups/ (cópias diárias)</text>
+  <line x1="480" y1="166" x2="480" y2="176" stroke="#4a5566" stroke-width="1.4" marker-end="url(#seta)"/>
+  <!-- Tigris -->
+  <rect x="640" y="178" width="112" height="72" rx="10" fill="#f4f6f9" stroke="#c3cad3"/>
+  <text x="696" y="203" text-anchor="middle" font-size="11" font-weight="700" fill="#1a2230">Tigris (S3)</text>
+  <text x="696" y="221" text-anchor="middle" font-size="8.8" fill="#4a5566">réplica contínua</text>
+  <text x="696" y="235" text-anchor="middle" font-size="8.8" fill="#4a5566">snapshots 7 dias</text>
+  <line x1="590" y1="214" x2="638" y2="214" stroke="#4a5566" stroke-width="1.4" marker-end="url(#seta)"/>
+  <!-- OpenTech -->
+  <rect x="640" y="40" width="112" height="80" rx="10" fill="#f4f6f9" stroke="#c3cad3"/>
+  <text x="696" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="#1a2230">OpenTech</text>
+  <text x="696" y="84" text-anchor="middle" font-size="8.8" fill="#4a5566">SOAP (ws2)</text>
+  <text x="696" y="98" text-anchor="middle" font-size="8.8" fill="#4a5566">só consultas</text>
+  <line x1="590" y1="125" x2="638" y2="90" stroke="#4a5566" stroke-width="1.4" marker-end="url(#seta)"/>
+  <!-- Snapshots do volume -->
+  <text x="480" y="285" text-anchor="middle" font-size="9" fill="#7b8696">O Fly tira um snapshot diário do volume (14 dias).</text>
+  <text x="85" y="185" text-anchor="middle" font-size="9" fill="#7b8696">Cada aba aberta mantém</text>
+  <text x="85" y="198" text-anchor="middle" font-size="9" fill="#7b8696">uma conexão de tempo real.</text>
+</svg>
+</div>
+
+<h3 id="requisicao"><span class="n">2.2</span>Caminho de uma requisição</h3>
+<p>O roteador (<code>internal/web/server.go</code>) fica atrás de quatro camadas, nesta ordem:</p>
+<ol>
+<li><strong>recoverer</strong>: um pânico vira resposta 500 com um código curto, e o log guarda a pilha com o mesmo código.</li>
+<li><strong>securityHeaders</strong>: CSP estrita, <code>nosniff</code>, <code>X-Frame-Options: DENY</code>, <code>Referrer-Policy</code>, <code>Permissions-Policy</code>, <code>Cross-Origin-Opener-Policy</code> e, com cookie seguro, HSTS (seção 5.6).</li>
+<li><strong>originCheck</strong>: recusa todo método que não seja GET ou HEAD vindo de outra origem (pelo <code>Sec-Fetch-Site</code> e pelo <code>Origin</code>). É a defesa do login e do primeiro acesso, que ainda não têm sessão.</li>
+<li><strong>gzip</strong>: compacta as respostas de texto; o tempo real, as fontes, as planilhas e os downloads binários passam direto.</li>
+</ol>
+<p>Cada rota declara a tela e o nível que exige: <code>s.tela("painel", editar, handler)</code>. O invólucro carrega a sessão pelo cookie, confere o token CSRF nas gravações, limita o corpo do POST (1 MB num formulário; arquivo só nas rotas registradas para upload, até <code>ASLAM_UPLOAD_MB</code>) e confere o nível do usuário naquela tela. As rotas só de sessão usam <code>s.logado</code>; o login, o primeiro acesso, o <code>/healthz</code> e os arquivos estáticos são públicos. A lista completa está no Apêndice A.</p>
+
+<h3 id="codigo"><span class="n">2.3</span>Estrutura do código</h3>
+<table class="compacta">
+<thead><tr><th style="width:30%">Pasta</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td class="mono">cmd/aslam</td><td>O executável: o servidor (<code>serve</code>) e os comandos de administração (capítulo 7).</td></tr>
+<tr><td class="mono">internal/domain</td><td>Mapa das 44 colunas (A:AR), regras de status, fórmulas, semanas ISO e formatação pt-BR.</td></tr>
+<tr><td class="mono">internal/store</td><td>SQLite do banco principal e do fiscal: migrações, usuários, sessões, convite, bloqueio do login, acessos, auditoria, parâmetros e backup.</td></tr>
+<tr><td class="mono">internal/ops</td><td>Edição, calculadora, regras de gravação das notas (<code>ImportarNotas</code>) e importação de DANFE.</td></tr>
+<tr><td class="mono">internal/sincronia</td><td>Painel pela OpenTech: notas novas e atualizadas a cada consulta do rastreio.</td></tr>
+<tr><td class="mono">internal/opentech</td><td>Cliente SOAP da OpenTech (métodos de consulta).</td></tr>
+<tr><td class="mono">internal/rastreio</td><td>Agenda das consultas, km das AEs, posições e o banco <code>rastreio.db</code>.</td></tr>
+<tr><td class="mono">internal/danfe</td><td>Texto do PDF (PDFium em WebAssembly) e o parser da DANFE.</td></tr>
+<tr><td class="mono">internal/planilha</td><td>Importação da pasta de trabalho antiga (ou parecida) e exportação .xlsx.</td></tr>
+<tr><td class="mono">internal/relpdf</td><td>Gerador de PDF sem dependências (Relatório de Km, averbação, programação do WMS).</td></tr>
+<tr><td class="mono">internal/xls</td><td>Leitor de .xls (BIFF5 e BIFF8).</td></tr>
+<tr><td class="mono">internal/web</td><td>HTTP, sessão, CSRF, tempo real, painel, mapa, relatórios, administração e o ponto de extensão dos módulos.</td></tr>
+<tr><td class="mono">internal/wms/…</td><td>WMS de Expedição: domínio, <code>banco</code>, <code>ops</code>, <code>planilha</code>, <code>impressao</code> e <code>webui</code>.</td></tr>
+<tr><td class="mono">internal/escoltas/…</td><td>Controle de Escoltas: banco, migrações e <code>webui</code>.</td></tr>
+<tr><td class="mono">internal/clientes</td><td>Cadastro de clientes (banco <code>clientes.db</code>).</td></tr>
+<tr><td class="mono">internal/averbacao/…</td><td>Conferência da Averbação: regra das categorias, leitura dos relatórios e <code>webui</code>.</td></tr>
+<tr><td class="mono">web/</td><td>Templates, <code>app.js</code>, htmx, fontes e o CSS gerado (embutidos pelo <code>web/embed.go</code>).</td></tr>
+<tr><td class="mono">assets/</td><td>Entradas do Tailwind (o <code>make css</code> gera o CSS final).</td></tr>
+<tr><td class="mono">deploy/</td><td>Fly.io (<code>fly/</code>, <code>FLY.md</code>) e VPS (systemd, Caddy, variáveis, Litestream).</td></tr>
+<tr><td class="mono">docs/</td><td>Notas técnicas (API da OpenTech, colunas escondidas do WMS) e esta documentação (<code>docs/tecnica/</code>).</td></tr>
+</tbody>
+</table>
+
+<h3 id="modulos-plugaveis"><span class="n">2.4</span>Módulos</h3>
+<p>O WMS, o Controle de Escoltas e a Conferência da Averbação entram pelo ponto de extensão <code>internal/web/modulo.go</code>: cada módulo registra as próprias rotas, o item do menu e as rotas que aceitam arquivo, atrás dos mesmos middlewares, da mesma sessão e da mesma grade de acessos. O código e o banco de cada módulo ficam separados do painel.</p>
+
+<h3 id="tempo-real"><span class="n">2.5</span>Tempo real</h3>
+<p>Toda gravação no banco principal publica um evento num hub em memória (<code>st.Subscribe(hub.Publish)</code>); cada aba aberta escuta <code>GET /eventos</code> (Server-Sent Events) e recarrega só o que mudou. Cada aba tem um identificador (cabeçalho <code>X-Client-Id</code> nas gravações e parâmetro <code>aba</code> no <code>/eventos</code>): o evento diz à aba que foi ela quem alterou, sem mandar às outras o identificador de quem alterou. O WMS tem canal próprio (<code>GET /wms/eventos</code>), só com o que muda nas cargas. O servidor aceita até 1.000 conexões de tempo real; o <code>fly.toml</code> deixa o proxy aceitar 1.000 requisições simultâneas (limite rígido 1.100).</p>
+
+<h3 id="segundo-plano"><span class="n">2.6</span>Tarefas em segundo plano</h3>
+<ul>
+<li><strong>Consulta à OpenTech</strong> (<code>internal/rastreio</code>): de 40 em 40 minutos, das 05:00 às 19:00 de Brasília, e às 23:00, em horários fixos. Cada consulta sincroniza o painel primeiro (<code>internal/sincronia</code>) e depois lê as posições e o km do Mapa de Entregas. A consulta que falha roda de novo 5 minutos depois, até duas vezes. Só roda com as credenciais da OpenTech no ambiente; os administradores podem pausá-la (seção 4.2).</li>
+<li><strong>Backup diário</strong>: às <code>ASLAM_BACKUP_HOUR</code> (padrão 02:00), uma cópia consistente de cada banco com <code>VACUUM INTO</code>, guardando <code>ASLAM_BACKUP_KEEP</code> cópias.</li>
+<li><strong>Encerramento</strong>: no <code>SIGINT</code> o servidor termina as requisições e faz um checkpoint <code>PASSIVE</code> do WAL (o Litestream mantém uma leitura aberta; um <code>TRUNCATE</code> esperaria por ela).</li>
+</ul>
+</section>
+
+<!-- ───────────────────────── 3. BANCOS ───────────────────────── -->
+<section class="cap" id="bancos">
+<h2><span class="n">3</span>Bancos de dados</h2>
+<p class="lead">Seis arquivos SQLite, cada um com as próprias migrações, réplica no Litestream e backup diário. O banco fiscal é anexado (ATTACH) às conexões do principal: a mesma transação grava nos dois.</p>
+
+<table>
+<thead><tr><th style="width:15%">Arquivo</th><th style="width:20%">Variável</th><th>Conteúdo</th><th style="width:27%">Tabelas</th></tr></thead>
+<tbody>
+<tr><td class="mono">aslam.db</td><td class="mono">ASLAM_DB</td><td>Viagens do painel (uma linha por nota, 44 colunas), usuários, sessões, auditoria, parâmetros com vigência, competências e notificações.</td><td class="mono" style="white-space:normal">viagens, usuarios, sessoes, auditoria, parametros, competencias, calculos_descarga, notificacoes_vistas, banco_fiscal</td></tr>
+<tr><td class="mono">fiscal.db</td><td class="mono">ASLAM_FISCAL_DB</td><td>Peso, autorização, unidade emitente e CTe de cada NF; descarga e CTes por entrega. Anexado ao <code>aslam.db</code>: restaure os dois para o mesmo momento.</td><td class="mono" style="white-space:normal">notas, entregas, descargas</td></tr>
+<tr><td class="mono">wms.db</td><td class="mono">ASLAM_WMS_DB</td><td>Cargas do WMS, locais de carregamento, observações por filial, listas, permissões por grupo, usuários do WMS e o log.</td><td class="mono" style="white-space:normal">cargas, locais, observacoes, listas, permissoes, usuarios, config, log</td></tr>
+<tr><td class="mono">escoltas.db</td><td class="mono">ASLAM_ESCOLTAS_DB</td><td>Escoltas do RJ, documentos entregues, histórico e as viagens do painel que já geraram escolta.</td><td class="mono" style="white-space:normal">escoltas, documentos_entregues, historico, viagens_painel</td></tr>
+<tr><td class="mono">clientes.db</td><td class="mono">ASLAM_CLIENTES_DB</td><td>CNPJs de venda com vendedor, representante e descarga por tonelada, e o histórico.</td><td class="mono" style="white-space:normal">clientes, historico</td></tr>
+<tr><td class="mono">rastreio.db</td><td class="mono">ASLAM_RASTREIO_DB</td><td>Consultas à OpenTech, leituras de km e posição por AE, situações, AEs em andamento, locais, relatórios de km e o estado da pausa.</td><td class="mono" style="white-space:normal">consultas, leituras, viagens, situacoes, andamento, locais, relatorios, relatorio_concluidas, pausa</td></tr>
+</tbody>
+</table>
+
+<h3 id="sqlite"><span class="n">3.1</span>Configuração do SQLite</h3>
+<div class="duas">
+<div>
+<ul>
+<li><code>journal_mode(WAL)</code> e <code>synchronous(NORMAL)</code>: leitores e um escritor ao mesmo tempo.</li>
+<li><code>busy_timeout(10000)</code>, <code>foreign_keys(ON)</code>, <code>temp_store(MEMORY)</code>, cache de 32 MB e <code>mmap</code> de 256 MB.</li>
+</ul>
+</div>
+<div>
+<ul>
+<li><strong>Um escritor</strong>: um pool de uma conexão com <code>_txlock=immediate</code> (a transação reserva a escrita logo no início).</li>
+<li><strong>Leitores</strong>: um pool separado, <code>query_only(ON)</code>, com uma conexão por CPU (no mínimo 4).</li>
+</ul>
+</div>
+</div>
+<p>O painel guarda em cache as linhas de cada competência (mês); a gravação invalida só a competência alterada.</p>
+
+<h3 id="migracoes"><span class="n">3.2</span>Migrações</h3>
+<p>Cada banco tem uma pasta de arquivos <code>NNN_nome.sql</code> embutidos no executável. Na subida, o banco compara o <code>PRAGMA user_version</code> com os arquivos e aplica os que faltam, cada um numa transação que também grava o novo <code>user_version</code>. Uma migração publicada nunca é editada: a correção vem num arquivo novo. A lista atual está no Apêndice B.</p>
+<div class="nota"><b>Antes de publicar uma migração nova</b>, faça o backup manual dos bancos na máquina (<code>aslam backup</code> e os <code>backup</code> de cada módulo). As migrações rodam sozinhas na subida e não têm volta automática.</div>
+</section>
+
+<!-- ───────────────────────── 4. MÓDULOS ───────────────────────── -->
+<section class="cap" id="funcional">
+<h2><span class="n">4</span>Módulos em detalhe</h2>
+
+<h3 id="painel"><span class="n">4.1</span>Painel de Controle de Viagens</h3>
+<p>Cada linha é uma nota de uma viagem (AE), na competência (mês) da Previsão de Início. As colunas são as 44 da planilha antiga (A:AR), mapeadas em <code>internal/domain</code>, com as mesmas regras de status e fórmulas. O painel mostra os indicadores do mês (entregue, em viagem, aguardando descarga, possível atraso, em atraso, devoluções e alertas de 48 h), a busca e a tabela paginada.</p>
+<table class="compacta">
+<thead><tr><th style="width:30%">Recurso</th><th>Como funciona</th></tr></thead>
+<tbody>
+<tr><td>Janela de edição da linha</td><td><strong>Ctrl+Alt+E</strong> (<code>GET/POST /viagens/{id}/dados</code>): os campos de Dados completos por assunto e as notas fiscais da linha (peso, autorização e CTe do frete).</td></tr>
+<tr><td>Mapa da viagem</td><td><strong>Ctrl+Alt+Q</strong> (<code>GET /viagens/{id}/mapa</code>): o caminhão da linha no mapa, com o balão aberto.</td></tr>
+<tr><td>Diárias</td><td><strong>Ctrl+Alt+H</strong>: franquia, início e valor da diária por linha (migração 017), sobre os parâmetros gerais.</td></tr>
+<tr><td>Datas, informações, devolução, descarga, calculadora</td><td>Janelas próprias em <code>/viagens/{id}/…</code>: Visualização abre, Edição grava.</td></tr>
+<tr><td>Importar DANFE</td><td><code>POST /importar/danfe</code> (acesso total): os PDFs são lidos pelo PDFium em WebAssembly, um lote por vez; grava peso, autorização e unidade emitente no banco fiscal.</td></tr>
+<tr><td>Notificações (sino)</td><td>As consultas à OpenTech dos últimos 5 dias que incluíram ou atualizaram registros; o "visto" vale por pessoa (<code>notificacoes_vistas</code>).</td></tr>
+</tbody>
+</table>
+
+<h3 id="sincronia"><span class="n">4.2</span>Sincronização com a OpenTech</h3>
+<p>As notas do painel vêm da OpenTech (<code>internal/sincronia</code>), a cada consulta do rastreio e antes das posições. Os métodos e as colunas do portal estão em <code>docs/opentech-api.md</code>.</p>
+<ul>
+<li><strong>Período:</strong> AEs com previsão de início do 1º dia do mês anterior até 60 dias à frente, em andamento, aguardando início e concluídas; as canceladas ficam de fora (<code>sgrRelRelacaoAutorizacaoEmbarqueV2</code>). Situação e previsão das notas vêm do <code>sgrRelColetaEntregaListaEntregas</code>; a distância restante, do <code>sgrRetornaDocumentosReferenciaTempo</code>.</li>
+<li><strong>Nota nova</strong> é detalhada no <code>sgrRetornaAEV3</code> (até 150 AEs por consulta) e entra com todos os campos. <strong>Chegada e saída</strong> vêm do <code>sgrRelColetaseEntregas</code>, uma chamada por placa, só para as notas que já chegaram ao cliente.</li>
+<li><strong>O que foi feito à mão fica:</strong> a coluna alterada por um usuário (pela auditoria) não é sobrescrita; a nota excluída à mão não volta; a nota entregue não volta a outra situação.</li>
+<li><strong>AE cancelada</strong> na OpenTech sai do painel (auditoria <code>cancelada_opentech</code>).</li>
+<li><strong>Pausa:</strong> os administradores pausam e retomam as consultas em Dados completos, Dados Fiscais ou na janela da linha (<code>/admin/opentech/pausa</code>). O estado fica no <code>rastreio.db</code> e vale depois de um reinício; o horário perdido roda ao retomar.</li>
+</ul>
+<div class="nota cinza"><b>Somente leitura.</b> O Aslam só chama métodos de consulta da OpenTech. As credenciais ficam em secrets do Fly (capítulo 6), nunca no código nem no git.</div>
+
+<h3 id="mapa"><span class="n">4.3</span>Mapa de Entregas e rastreio</h3>
+<p>O mapa (<code>/mapa</code>) mostra os caminhões das viagens em andamento na última posição da OpenTech (ou na cidade de origem), com indicadores por situação, busca por AE e o filtro por estado. O balão de cada caminhão mostra só o que a pessoa tem liberado na Administração do Mapa (<code>/mapa/admin</code>): km percorrido, km calculado no dia, km restante, velocidade, início da viagem, AEs paradas, pátio e notificações de chegada.</p>
+<figure>
+  <img src="img/11-mapa.jpg" alt="">
+  <figcaption><b>Figura 2.</b> Mapa de Entregas com os indicadores, as AEs sem atualização de posição e os caminhões por estado.</figcaption>
+</figure>
+<p>Em cada consulta, para cada AE em andamento: o detalhe (<code>sgrRetornaAEV3</code>, com o km percorrido), a última posição do cavalo (<code>sgrRetornaUltimaPosicaoVeiculo</code>), o histórico da viagem desde o último ponto (<code>sgrRelHistViagem</code>) e, para todas numa chamada, o km restante. As leituras ficam no <code>rastreio.db</code>. O <strong>Relatório de Km</strong> (<code>POST /mapa/relatorio-km</code>) gera um PDF A4 deitado com as AEs da última consulta.</p>
+
+<h3 id="relatorios"><span class="n">4.4</span>Relatórios</h3>
+<p>O painel analítico (<code>/relatorios</code>) calcula, no servidor, os indicadores do período escolhido: situação das viagens, evolução no período, distribuição por estado de destino, desempenho por transportadora e custos de diárias e descarga. Os gráficos são SVG e HTML gerados no servidor (a CSP não permite script inline).</p>
+<figure>
+  <img src="img/12-relatorios.jpg" alt="">
+  <figcaption><b>Figura 3.</b> Painel analítico de viagens.</figcaption>
+</figure>
+
+<h3 id="wms"><span class="n">4.5</span>WMS de Expedição</h3>
+<p>A planilha <code>WMS_Frigorifico_Estrutura.xlsx</code> virada tela, com banco e código separados (<code>internal/wms</code>, <code>wms.db</code>). Cada carga é um veículo ou carregamento e passa por 12 apontamentos, da chegada à saída. O botão <strong>Apontar</strong> carimba a hora do servidor e o usuário: ninguém digita horário.</p>
+<figure>
+  <img src="img/20-wms.jpg" alt="">
+  <figcaption><b>Figura 4.</b> WMS de Expedição: indicadores, cards das etapas e as cargas em andamento.</figcaption>
+</figure>
+<ul>
+<li><strong>Grupos:</strong> PCP (abre e confirma carga), Mesa de Contratação (transporte), Logística (liberação), Portaria, Balança, Expedição, Faturamento, Qualidade, Consulta e ADMIN. A matriz de permissões (<code>/wms/admin/permissoes</code>) diz que coluna cada grupo edita; a tentativa negada é recusada antes de gravar e vai para o log como NEGADO.</li>
+<li><strong>Concorrência:</strong> um campo alterado por outra pessoa enquanto a tela estava aberta é recusado, com aviso.</li>
+<li><strong>Locais de carregamento:</strong> até duas unidades adicionais, cada uma com romaneio, pedidos e pesos, pendentes até a unidade confirmar.</li>
+<li><strong>Notas e CTe:</strong> o Faturamento importa as DANFEs da carga (descarga calculada pelo R$/t do cliente); o CTe vem do DACTE em PDF, pelas chaves de acesso de 44 dígitos.</li>
+<li><strong>Programação impressa:</strong> <code>GET /wms/imprimir</code> devolve o PDF A4 deitado no modelo da planilha da unidade (<code>internal/wms/impressao</code>).</li>
+<li><strong>Modo manutenção</strong> e <strong>edição retroativa</strong> limitada, como na planilha; o log nunca é editado.</li>
+</ul>
+<figure>
+  <img src="img/23-wms-permissoes.jpg" alt="">
+  <figcaption><b>Figura 5.</b> Matriz de permissões por grupo na Administração do WMS.</figcaption>
+</figure>
+
+<h3 id="escoltas"><span class="n">4.6</span>Controle de Escoltas</h3>
+<p>As escoltas das entregas no Rio de Janeiro, mês a mês (<code>escoltas.db</code>). A cada abertura da tela, as viagens do painel com entrega no RJ entram sozinhas como "Em trânsito", com o próximo nº SLC; cada viagem entra uma vez (<code>viagens_painel</code>). As situações são Em trânsito, No cliente, No estacionamento, Finalizada, Reservada e Cancelada; com todos os documentos entregues, a escolta fica Finalizada. Visualização consulta, Edição muda a situação e os campos, Acesso total também reserva nº SLC.</p>
+<figure>
+  <img src="img/21-escoltas.jpg" alt="">
+  <figcaption><b>Figura 6.</b> Controle de Escoltas do mês.</figcaption>
+</figure>
+
+<h3 id="averbacao"><span class="n">4.7</span>Conferência da Averbação</h3>
+<p>Sem banco de dados: confere se o faturado nas categorias foi averbado no seguro de transporte. Recebe a apuração das notas de saída do ERP (.xlsx) e os relatórios do ATM (.xls, Excel 95), confere nota a nota e por dia, e gera o relatório na tela e em PDF. Os dados lidos vão e voltam na página assinados com HMAC (a chave vive só na memória do servidor), para recalcular e gerar o PDF sem gravar nada; somem ao sair da tela. A regra das categorias fica em <code>internal/averbacao/regra.go</code>.</p>
+<figure class="media">
+  <img src="img/22-averbacao.jpg" alt="">
+  <figcaption><b>Figura 7.</b> Conferência da Averbação, antes do envio dos relatórios.</figcaption>
+</figure>
+
+<h3 id="administracao"><span class="n">4.8</span>Administração</h3>
+<table class="compacta">
+<thead><tr><th style="width:22%">Tela</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td>Usuários</td><td>Cria, altera e exclui usuários; modelo de acesso e grade por tela; redefine senha, gera código de convite e libera o login bloqueado (capítulo 5).</td></tr>
+<tr><td>Acessos</td><td>Quem está online, quem entrou hoje, o último acesso e a última atualização feita por cada usuário.</td></tr>
+<tr><td>Parâmetros</td><td>Valores com vigência (valor da diária, franquia de permanência, alerta de permanência): cada valor vale a partir de uma data, e as linhas usam o vigente na data delas.</td></tr>
+<tr><td>Auditoria</td><td>Histórico de alterações, logins, convites e bloqueios, com antes e depois. Nunca é editado.</td></tr>
+<tr><td>Dados completos</td><td>As 44 colunas de todas as linhas do mês, com AutoFiltro, edição em lote (Gravar/Descartar), inclusão, duplicação e exclusão de linhas, e a exportação .xlsx.</td></tr>
+<tr><td>Dados Fiscais</td><td>Notas e entregas do banco fiscal por mês: peso, autorização, unidade emitente, CTe e descarga.</td></tr>
+<tr><td>Clientes</td><td>Cadastro dos CNPJs de venda a partir das DANFEs, com vendedor, representante e descarga por tonelada.</td></tr>
+<tr><td>Importar planilha</td><td>Migração da pasta de trabalho antiga, com simulação antes de gravar.</td></tr>
+<tr><td>Backup</td><td>Baixa uma cópia consistente do banco principal e do fiscal.</td></tr>
+</tbody>
+</table>
+<figure>
+  <img src="img/31-dados-completos.jpg" alt="">
+  <figcaption><b>Figura 8.</b> Dados completos: as 44 colunas do mês, com filtro em cada coluna.</figcaption>
+</figure>
+<figure>
+  <img src="img/32-dados-fiscais.jpg" alt="">
+  <figcaption><b>Figura 9.</b> Dados Fiscais: as notas do mês no banco fiscal.</figcaption>
+</figure>
+<figure>
+  <img src="img/34-auditoria.jpg" alt="">
+  <figcaption><b>Figura 10.</b> Auditoria, com logins, senhas erradas, bloqueios e códigos de convite.</figcaption>
+</figure>
+<figure>
+  <img src="img/35-acessos.jpg" alt="">
+  <figcaption><b>Figura 11.</b> Acessos: situação de cada usuário, último login e última atualização.</figcaption>
+</figure>
+<figure>
+  <img src="img/36-parametros.jpg" alt="">
+  <figcaption><b>Figura 12.</b> Parâmetros com vigência.</figcaption>
+</figure>
+<figure>
+  <img src="img/33-clientes.jpg" alt="">
+  <figcaption><b>Figura 13.</b> Clientes: importação das DANFEs e o cadastro.</figcaption>
+</figure>
+</section>
+
+<!-- ───────────────────────── 5. SEGURANÇA ───────────────────────── -->
+<section class="cap" id="seguranca">
+<h2><span class="n">5</span>Segurança</h2>
+
+<h3 id="autenticacao"><span class="n">5.1</span>Autenticação e sessão</h3>
+<ul>
+<li><strong>Senhas</strong> com bcrypt (custo 12), mínimo de 8 caracteres. Login inexistente também passa por um bcrypt (hash fictício), para o tempo de resposta não revelar quais logins existem.</li>
+<li><strong>Sessão</strong>: token aleatório de 32 bytes no cookie <code>__Host-aslam_sessao</code> (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code>; o prefixo <code>__Host-</code> impede que outro subdomínio plante ou sobreponha a sessão); no banco fica só o SHA-256 do token. Duração de <code>ASLAM_SESSION_HOURS</code> (12 h). Trocar a senha encerra as outras sessões do usuário.</li>
+<li><strong>CSRF</strong>: um token por sessão, conferido em toda gravação (cabeçalho <code>X-CSRF-Token</code> nas requisições do htmx ou campo <code>csrf</code> no formulário), além do <code>originCheck</code>.</li>
+<li><strong>IP do cliente</strong>: com <code>ASLAM_TRUST_PROXY</code>, vem do cabeçalho do proxy (<code>Fly-Client-IP</code> no Fly; o último item do <code>X-Forwarded-For</code> atrás do Caddy).</li>
+</ul>
+<div class="duas">
+<figure><img src="img/01-entrar.jpg" alt=""><figcaption><b>Figura 14.</b> Tela de entrada.</figcaption></figure>
+<figure><img src="img/02-primeiro-acesso.jpg" alt=""><figcaption><b>Figura 15.</b> Cadastro da senha com código de convite.</figcaption></figure>
+</div>
+
+<h3 id="convite"><span class="n">5.2</span>Código de convite</h3>
+<p>Ninguém cadastra a senha de outra pessoa. O usuário criado sem senha, ou que esqueceu a senha, recebe do gestor um <strong>código de convite</strong> e cadastra a própria senha em <code>/primeiro-acesso</code>.</p>
+<ul>
+<li>10 caracteres no formato <code>XXXXX-XXXXX</code>, de um alfabeto sem caracteres ambíguos; vale <strong>30 minutos</strong> e <strong>uma única vez</strong>. No banco fica só o SHA-256 (migração 019).</li>
+<li>Gerado em Administração → Usuários (<code>POST /admin/usuarios/{id}/convite</code>) ou por <code>aslam usuario convite -login L</code>; ninguém gera código para si mesmo. Gerar outro código cancela o anterior.</li>
+<li>Dez códigos errados para o mesmo usuário cancelam o código. O uso confere o hash dentro da própria gravação, desfaz o bloqueio do login e encerra as sessões antigas.</li>
+<li>O processo é <strong>discreto e interno</strong>: a tela de entrada não mostra o caminho do cadastro; o gestor passa o código e o endereço de forma reservada.</li>
+</ul>
+
+<h3 id="bloqueio"><span class="n">5.3</span>Bloqueio do login</h3>
+<ul>
+<li><strong>No banco</strong> (migração 020): 5 senhas erradas seguidas bloqueiam o login por <strong>15 minutos</strong>, em qualquer IP e mesmo depois de um reinício. A tentativa é reservada com um <code>UPDATE … RETURNING</code> antes do bcrypt, então requisições em paralelo não passam do limite. Cada senha errada e o bloqueio vão para a auditoria ("senha errada (n de 5), IP …").</li>
+<li><strong>Em memória</strong>, por IP: 5 falhas por login e IP, e 40 por IP (vários usuários atrás do mesmo NAT), numa janela de 15 minutos.</li>
+<li><strong>Liberar login</strong> (Administração → Usuários) desfaz o bloqueio no banco e na memória; redefinir a senha ou gerar um código também.</li>
+</ul>
+
+<h3 id="acessos"><span class="n">5.4</span>Controle de acesso</h3>
+<p>Cada usuário tem uma <strong>grade de acessos</strong>: para cada tela, um nível — Sem acesso (0), Visualização (1), Edição (2) ou Acesso total (3). Cada tela aceita só os níveis que fazem sentido nela (<code>internal/store/acessos.go</code>). O <strong>modelo</strong> (Operador, Administrador, Consulta, Visualização, Visualização + Relatórios) só preenche a grade inicial; depois, cada tela é ajustada usuário a usuário. O Controle de Escoltas e a Conferência da Averbação não vêm em modelo nenhum.</p>
+<figure>
+  <img src="img/30b-grade-acessos.jpg" alt="">
+  <figcaption><b>Figura 16.</b> A grade de acessos de um usuário em Administração → Usuários.</figcaption>
+</figure>
+<p>Os itens do Mapa de Entregas (MI, ME, km, velocidade, início da viagem, pátio, AEs paradas, chegadas e Relatório de Km) ficam fora da grade e são marcados na Administração do Mapa. No WMS, quem tem acesso trabalha conforme o grupo do cadastro e a matriz de permissões do próprio WMS.</p>
+
+<h3 id="arquivos"><span class="n">5.5</span>Arquivos enviados</h3>
+<ul>
+<li>Só as rotas registradas aceitam arquivo (importar DANFE, clientes, planilha, faturamento e CTe do WMS, averbação), até <code>ASLAM_UPLOAD_MB</code> (50 MB); as demais aceitam 1 MB de formulário.</li>
+<li>O PDF é lido pelo PDFium compilado em WebAssembly, rodando no <code>wazero</code>: o leitor não tem acesso ao sistema de arquivos nem à rede do servidor. Um lote de DANFEs por vez.</li>
+<li>Os arquivos enviados não são guardados: o sistema grava só os dados lidos.</li>
+</ul>
+
+<h3 id="cabecalhos"><span class="n">5.6</span>Cabeçalhos e CSP</h3>
+<pre>Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+  img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';
+  form-action 'self'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff        X-Frame-Options: DENY        Referrer-Policy: same-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+Cross-Origin-Opener-Policy: same-origin
+Strict-Transport-Security: max-age=31536000      <span class="c">(com cookie seguro)</span></pre>
+<p>Sem script inline e sem <code>eval</code>. O <code>'unsafe-inline'</code> de estilo cobre só os atributos <code>style</code> calculados no servidor (larguras de barra e posições de ponto dos gráficos).</p>
+
+<h3 id="segredos"><span class="n">5.7</span>Segredos e servidor</h3>
+<ul>
+<li>As credenciais da OpenTech e as chaves do bucket ficam em <strong>secrets do Fly</strong>, nunca no código, no git ou nesta documentação.</li>
+<li>Certificados (<code>.pfx</code>), dados de produção, amostras e arquivos enviados não vão para o repositório.</li>
+<li>Na imagem, o Aslam e o Litestream rodam como o usuário <code>aslam</code>, sem privilégios (<code>su-exec</code>); o atalho <code>aslam</code> do <code>fly ssh console</code> também troca de usuário, para o banco nunca ficar com dono root.</li>
+<li>A imagem é montada inteira a cada deploy, com <code>apk upgrade</code> do Alpine do dia (seção 8.2).</li>
+</ul>
+</section>
+
+<!-- ───────────────────────── 6. CONFIGURAÇÃO ───────────────────────── -->
+<section class="cap" id="configuracao">
+<h2><span class="n">6</span>Configuração</h2>
+<p class="lead">Tudo por variáveis de ambiente (ou as flags equivalentes do <code>aslam serve</code>). No Fly, as comuns ficam no <code>[env]</code> do <code>fly.toml</code> e as sensíveis em secrets; na VPS, em <code>/etc/aslam/aslam.env</code> (modelo em <code>deploy/aslam.env.example</code>).</p>
+<table class="compacta">
+<thead><tr><th style="width:27%">Variável</th><th style="width:21%">Padrão</th><th style="width:17%">No Fly</th><th>Para quê</th></tr></thead>
+<tbody>
+<tr><td class="mono">ASLAM_ADDR</td><td class="mono">127.0.0.1:8080</td><td class="mono">:8080</td><td>Endereço de escuta.</td></tr>
+<tr><td class="mono">ASLAM_DB</td><td class="mono">dados/aslam.db</td><td class="mono">/data/aslam.db</td><td>Banco principal.</td></tr>
+<tr><td class="mono">ASLAM_FISCAL_DB</td><td>fiscal.db na pasta do ASLAM_DB</td><td class="mono">/data/fiscal.db</td><td>Banco fiscal (anexado ao principal).</td></tr>
+<tr><td class="mono">ASLAM_WMS_DB</td><td class="mono">dados/wms.db</td><td class="mono">/data/wms.db</td><td>Banco do WMS.</td></tr>
+<tr><td class="mono">ASLAM_ESCOLTAS_DB</td><td class="mono">dados/escoltas.db</td><td class="mono">/data/escoltas.db</td><td>Banco do Controle de Escoltas.</td></tr>
+<tr><td class="mono">ASLAM_CLIENTES_DB</td><td class="mono">dados/clientes.db</td><td class="mono">/data/clientes.db</td><td>Banco de clientes.</td></tr>
+<tr><td class="mono">ASLAM_RASTREIO_DB</td><td class="mono">dados/rastreio.db</td><td class="mono">/data/rastreio.db</td><td>Banco do rastreio.</td></tr>
+<tr><td class="mono">ASLAM_BACKUP_DIR</td><td class="mono">dados/backups</td><td class="mono">/data/backups</td><td>Pasta dos backups diários.</td></tr>
+<tr><td class="mono">ASLAM_BACKUP_KEEP</td><td class="mono">14</td><td class="mono">7</td><td>Cópias diárias guardadas (0 desliga).</td></tr>
+<tr><td class="mono">ASLAM_BACKUP_HOUR</td><td class="mono">2</td><td class="mono">2</td><td>Hora do backup diário.</td></tr>
+<tr><td class="mono">ASLAM_TZ</td><td class="mono">America/Sao_Paulo</td><td class="mono">America/Sao_Paulo</td><td>Fuso das datas e da agenda.</td></tr>
+<tr><td class="mono">ASLAM_COOKIE_SECURE</td><td class="mono">true</td><td class="mono">true</td><td>Cookie só por HTTPS (desligue só em teste local).</td></tr>
+<tr><td class="mono">ASLAM_TRUST_PROXY</td><td class="mono">true</td><td class="mono">true</td><td>Confiar no IP informado pelo proxy.</td></tr>
+<tr><td class="mono">ASLAM_IP_HEADER</td><td>vazio (X-Forwarded-For)</td><td class="mono">Fly-Client-IP</td><td>Cabeçalho com o IP do cliente.</td></tr>
+<tr><td class="mono">ASLAM_SESSION_HOURS</td><td class="mono">12</td><td class="mono">12</td><td>Duração da sessão.</td></tr>
+<tr><td class="mono">ASLAM_UPLOAD_MB</td><td class="mono">50</td><td class="mono">50</td><td>Tamanho máximo de upload.</td></tr>
+<tr><td class="mono">ASLAM_RASTREIO_MINUTOS</td><td class="mono">40</td><td>—</td><td>Intervalo das consultas à OpenTech.</td></tr>
+<tr><td class="mono" style="white-space:normal">ASLAM_RASTREIO_INICIO / _FIM</td><td class="mono">05:00 / 19:00</td><td>—</td><td>Janela do dia das consultas.</td></tr>
+<tr><td class="mono">ASLAM_RASTREIO_EXTRA</td><td class="mono">23:00</td><td>—</td><td>Horários extras (separados por vírgula; vazio, nenhum).</td></tr>
+<tr><td class="mono" style="white-space:normal">ASLAM_OPENTECH_USUARIO, _SENHA, _DOMINIO</td><td>—</td><td>secrets</td><td>Credenciais da OpenTech; sem elas, a consulta fica desligada.</td></tr>
+<tr><td class="mono" style="white-space:normal">ASLAM_OPENTECH_URL, _PAS, _CLIENTE</td><td>produção; o 1º do usuário</td><td>secrets</td><td>Endereço do serviço (homologação para teste) e PAS/cliente.</td></tr>
+<tr><td class="mono">BUCKET_NAME, AWS_*</td><td>—</td><td>secrets</td><td>Bucket do Tigris para o Litestream (criados pelo <code>fly storage create</code>).</td></tr>
+<tr><td class="mono">GOMEMLIMIT</td><td>—</td><td class="mono">560MiB</td><td>Teto flexível de memória do Go (máquina de 768 MB, swap de 512 MB).</td></tr>
+<tr><td class="mono">ASLAM_DEV, ASLAM_WEB_DIR</td><td class="mono">false, web</td><td>—</td><td>Desenvolvimento: relê os templates do disco.</td></tr>
+<tr><td class="mono">ASLAM_FISCAL_RECOPIAR</td><td class="mono">false</td><td>—</td><td>Só se o <code>fiscal.db</code> se perdeu sem backup: recopia os valores antigos.</td></tr>
+<tr><td class="mono">ASLAM_SENHA</td><td>—</td><td>—</td><td>Senha para os comandos de usuário em scripts (sem ela, é pedida no terminal).</td></tr>
+</tbody>
+</table>
+</section>
+
+<!-- ───────────────────────── 7. CLI ───────────────────────── -->
+<section class="cap" id="cli">
+<h2><span class="n">7</span>Linha de comando</h2>
+<p class="lead">O mesmo executável administra o sistema. No Fly, use o atalho <code>aslam</code> pelo <code>fly ssh console</code> (roda como o usuário <code>aslam</code>, com os caminhos de <code>/data</code>).</p>
+<table class="compacta">
+<thead><tr><th style="width:46%">Comando</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td class="mono">aslam serve [flags]</td><td>Sobe o servidor web e as tarefas agendadas.</td></tr>
+<tr><td class="mono">aslam usuario criar -login L -nome N -perfil P [-sem-senha]</td><td>Cria um usuário (perfis: admin, operador, consulta, visualizacao, visualizacao_relatorios). Com <code>-sem-senha</code>, imprime o código de convite.</td></tr>
+<tr><td class="mono">aslam usuario senha -login L</td><td>Redefine a senha (pedida no terminal).</td></tr>
+<tr><td class="mono">aslam usuario convite -login L</td><td>Gera um código de convite (30 minutos, uso único).</td></tr>
+<tr><td class="mono">aslam importar-planilha -arquivo X.xlsx [-ano A] [-modo M] [-simular]</td><td>Importa a pasta de trabalho antiga (modos: recusar, substituir, acrescentar).</td></tr>
+<tr><td class="mono">aslam backup -destino X.db</td><td>Cópia consistente do banco principal e do fiscal (<code>X-fiscal.db</code>).</td></tr>
+<tr><td class="mono">aslam wms backup -destino X.db</td><td>Cópia do banco do WMS.</td></tr>
+<tr><td class="mono">aslam wms importar-planilha -arquivo X.xlsx [-simular]</td><td>Importa a aba CARGAS da planilha do WMS.</td></tr>
+<tr><td class="mono">aslam escoltas backup -destino X.db</td><td>Cópia do banco do Controle de Escoltas.</td></tr>
+<tr><td class="mono">aslam escoltas importar-planilha -arquivo X.xlsx […]</td><td>Importa as abas mensais da planilha de escoltas (<code>-ano</code>, <code>-simular</code>, <code>-substituir</code>).</td></tr>
+<tr><td class="mono">aslam clientes backup -destino X.db</td><td>Cópia do banco de clientes.</td></tr>
+<tr><td class="mono">aslam rastreio backup -destino X.db</td><td>Cópia do banco do rastreio.</td></tr>
+<tr><td class="mono">aslam rastreio consultar [-conferir-dias N]</td><td>Faz uma consulta à OpenTech agora.</td></tr>
+<tr><td class="mono">aslam viagem excluir -id N -ae AE</td><td>Exclui uma linha do painel (a AE confere que é a linha certa).</td></tr>
+<tr><td class="mono">aslam versao</td><td>Mostra a versão (o commit do build).</td></tr>
+</tbody>
+</table>
+<pre><span class="c"># exemplos no Fly</span>
+fly ssh console --pty -C "aslam usuario criar -login fulano -nome Fulano -perfil operador -sem-senha"
+fly ssh console -C "aslam versao"
+fly ssh console -C "aslam backup -destino /data/backups/manual.db"</pre>
+</section>
+
+<!-- ───────────────────────── 8. IMPLANTAÇÃO ───────────────────────── -->
+<section class="cap" id="implantacao">
+<h2><span class="n">8</span>Implantação</h2>
+
+<h3 id="fly"><span class="n">8.1</span>Fly.io</h3>
+<table class="compacta">
+<thead><tr><th style="width:28%">Item</th><th>Configuração (<code>fly.toml</code>)</th></tr></thead>
+<tbody>
+<tr><td>App e região</td><td><code>aslam</code>, <code>gru</code> (São Paulo).</td></tr>
+<tr><td>Máquina</td><td>Uma só, <code>shared-cpu-1x</code> com 768 MB e swap de 512 MB, sempre ligada (<code>auto_stop_machines = "off"</code>, <code>min_machines_running = 1</code>).</td></tr>
+<tr><td>Volume</td><td><code>aslam_dados</code> em <code>/data</code>, 1 GB, snapshots por 14 dias.</td></tr>
+<tr><td>HTTP</td><td>Porta interna 8080, HTTPS obrigatório, concorrência por requisição (1.000 / 1.100), health check <code>GET /healthz</code> a cada 30 s.</td></tr>
+<tr><td>Encerramento</td><td><code>kill_signal = "SIGINT"</code>, <code>kill_timeout = 40</code>: 15 s para o Aslam encerrar e o resto para o último envio do Litestream.</td></tr>
+</tbody>
+</table>
+<div class="nota"><b>Nunca mais de uma máquina.</b> O SQLite tem um só escritor e cada máquina teria o próprio disco: publique sempre com <code>fly deploy --ha=false</code>.</div>
+
+<h3 id="imagem"><span class="n">8.2</span>A imagem</h3>
+<p>Cada deploy monta a imagem inteira a partir do <code>Dockerfile</code>, nunca sobre a imagem anterior:</p>
+<ol>
+<li><strong>Build</strong> (<code>golang:1.26-alpine</code>): compila o Aslam (<code>CGO_ENABLED=0</code>, <code>-trimpath</code>, versão pelo commit) e o Litestream do código publicado no proxy de módulos do Go (<code>LITESTREAM_VERSION</code>, hoje 0.5.18).</li>
+<li><strong>Execução</strong> (<code>alpine:3.22</code>): <code>apk upgrade</code> (correções do sistema, dos certificados e do OpenSSL), <code>ca-certificates</code>, <code>su-exec</code> e o usuário <code>aslam</code>; copia os dois executáveis, o <code>entrypoint.sh</code>, o atalho <code>aslam-cli.sh</code> e o <code>litestream.yml</code>.</li>
+</ol>
+<p>A imagem de 02/12/2026 tem cerca de 135 MB. Montar sobre a anterior congela os pacotes do sistema e soma camadas até o limite do Docker (foi o caso até 01/12/2026: 117 camadas e 1,6 GB).</p>
+
+<h3 id="publicar"><span class="n">8.3</span>Publicar uma versão</h3>
+<pre><span class="c"># 1. testes e CSS</span>
+make test
+./tools/tailwindcss -i assets/app.css -o web/static/css/app.css --minify
+<span class="c"># 2. backup na máquina, se houver migração nova</span>
+fly ssh console -C "aslam backup -destino /data/backups/pre-VERSAO.db"
+fly ssh console -C "aslam wms backup -destino /data/backups/pre-VERSAO-wms.db"
+<span class="c"># 3. publicar (uma máquina só)</span>
+fly deploy --ha=false
+<span class="c"># 4. conferir</span>
+fly ssh console -C "aslam versao"
+fly ssh console -C "cat /etc/alpine-release"
+fly ssh console -C "litestream version"</pre>
+<p>As migrações rodam sozinhas na subida. Depois do deploy, confira que o Litestream continua a réplica (<code>litestream ltx -config /etc/litestream.yml /data/aslam.db</code> mostra uma transação nova) e apague os backups manuais da versão anterior.</p>
+
+<h3 id="manutencao-imagem"><span class="n">8.4</span>Manutenção da imagem</h3>
+<ul>
+<li>Sem deploy por mais de um mês, publique de novo a mesma versão para a imagem receber as atualizações do Alpine.</li>
+<li>O Alpine 3.22 tem correções de segurança até maio de 2027; antes disso, troque para a versão estável seguinte no <code>Dockerfile</code>.</li>
+<li>Ao trocar a versão do Litestream, confira que a réplica existente continua e que a versão anterior restaura o que a nova gravou.</li>
+</ul>
+
+<h3 id="vps"><span class="n">8.5</span>Alternativa: VPS própria</h3>
+<p><code>deploy/INSTALACAO.md</code> descreve a instalação numa VPS Ubuntu/Debian: o binário de <code>make dist</code> (Linux amd64 ou arm64) em <code>/opt/aslam</code>, o serviço systemd (<code>deploy/aslam.service</code>), as variáveis em <code>/etc/aslam/aslam.env</code>, o Caddy na frente para o HTTPS (<code>deploy/Caddyfile</code>) e, opcionalmente, o Litestream para um bucket S3 compatível (<code>deploy/litestream.yml</code>).</p>
+</section>
+
+<!-- ───────────────────────── 9. BACKUP ───────────────────────── -->
+<section class="cap" id="backup">
+<h2><span class="n">9</span>Backup e restauração</h2>
+<table>
+<thead><tr><th style="width:24%">Camada</th><th>Como funciona</th><th style="width:22%">Retenção</th></tr></thead>
+<tbody>
+<tr><td>Litestream (contínuo)</td><td>Cada gravação dos seis bancos vai para o bucket do Tigris em segundos, cada banco no seu caminho (<code>aslam.db</code>, <code>wms.db</code>…), com snapshot diário.</td><td>7 dias, a qualquer momento</td></tr>
+<tr><td>Snapshots do volume</td><td>O Fly tira um snapshot diário do volume <code>/data</code>.</td><td>14 dias</td></tr>
+<tr><td>Cópia diária</td><td>Às 02:00, <code>VACUUM INTO</code> de cada banco em <code>/data/backups</code> (<code>aslam-</code>, <code>fiscal-</code>, <code>wms-</code>, <code>escoltas-</code>, <code>clientes-</code>, <code>rastreio-AAAAMMDD-HHMMSS.db</code>).</td><td>7 cópias</td></tr>
+<tr><td>Sob demanda</td><td>Administração → Backup e Backup fiscal; <code>aslam … backup</code> pela linha de comando.</td><td>manual</td></tr>
+</tbody>
+</table>
+
+<h3 id="restaurar"><span class="n">9.1</span>Restaurar</h3>
+<p><strong>Volume perdido:</strong> crie outro volume com o mesmo nome e publique de novo. Na subida, o Litestream encontra o volume vazio e restaura os bancos do Tigris (<code>-restore-if-db-not-exists</code>).</p>
+<pre>fly volumes create aslam_dados --app aslam --region gru --size 1 --yes
+fly deploy --ha=false</pre>
+<p><strong>Voltar a um momento anterior</strong> (por exemplo, antes de uma importação errada):</p>
+<pre>fly ssh console
+litestream restore -config /etc/litestream.yml -timestamp 2026-10-17T14:00:00Z \
+    -o /data/restaurado.db /data/aslam.db
+litestream restore -config /etc/litestream.yml -timestamp 2026-10-17T14:00:00Z \
+    -o /data/fiscal-restaurado.db /data/fiscal.db</pre>
+<p>Confira os arquivos restaurados e troque pelos atuais com o app parado. Na dúvida, baixe antes um backup pela Administração.</p>
+<div class="nota"><b>O fiscal.db anda com o aslam.db.</b> Restaure os dois para o mesmo <code>-timestamp</code>. Se o <code>aslam.db</code> voltar sem o <code>fiscal.db</code>, o Aslam não sobe e avisa. Só sem backup algum suba uma vez com <code>ASLAM_FISCAL_RECOPIAR=1</code>.</div>
+</section>
+
+<!-- ───────────────────────── 10. DESENVOLVIMENTO ───────────────────────── -->
+<section class="cap" id="desenvolvimento">
+<h2><span class="n">10</span>Desenvolvimento e testes</h2>
+<table class="compacta">
+<thead><tr><th style="width:24%">Comando</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td class="mono">make dev</td><td>Gera o CSS e sobe o servidor em modo desenvolvimento (templates relidos do disco). No Windows: <code>./build.ps1 dev</code>.</td></tr>
+<tr><td class="mono">make css</td><td>Gera <code>web/static/css/app.css</code> com o Tailwind standalone (baixado para <code>tools/</code>).</td></tr>
+<tr><td class="mono">make test</td><td><code>go vet</code> e <code>go test ./...</code>.</td></tr>
+<tr><td class="mono">make build</td><td>CSS e o executável.</td></tr>
+<tr><td class="mono">make dist</td><td>CSS, testes e os executáveis Linux amd64 e arm64 em <code>dist/</code>.</td></tr>
+</tbody>
+</table>
+
+<h3 id="testes"><span class="n">10.1</span>Testes</h3>
+<p>Os testes ficam ao lado do código (<code>*_test.go</code>) e usam bancos SQLite temporários. Cobrem as regras do domínio, as migrações (inclusive a partir de bancos em versões antigas), a sincronização com a OpenTech (com uma fonte de dados falsa no lugar do serviço), o parser da DANFE e do DACTE (PDFs sintéticos), as planilhas, o WMS e as rotas HTTP com sessão e CSRF: acesso por nível de tela, código de convite, bloqueio do login, cabeçalhos de segurança e recusa de origem.</p>
+
+<h3 id="dependencias"><span class="n">10.2</span>Dependências diretas</h3>
+<table class="compacta">
+<thead><tr><th style="width:38%">Módulo</th><th>Uso</th></tr></thead>
+<tbody>
+<tr><td class="mono">modernc.org/sqlite</td><td>Driver SQLite em Go puro.</td></tr>
+<tr><td class="mono">github.com/klippa-app/go-pdfium</td><td>PDFium (leitura de PDF) em WebAssembly.</td></tr>
+<tr><td class="mono">github.com/tetratelabs/wazero</td><td>Runtime WebAssembly do PDFium.</td></tr>
+<tr><td class="mono">github.com/xuri/excelize/v2</td><td>Planilhas .xlsx.</td></tr>
+<tr><td class="mono">golang.org/x/crypto</td><td>bcrypt.</td></tr>
+<tr><td class="mono">golang.org/x/term</td><td>Senha sem eco no terminal.</td></tr>
+<tr><td class="mono">golang.org/x/text</td><td>Normalização Unicode (acentos) no gerador de PDF.</td></tr>
+</tbody>
+</table>
+<p>No navegador: htmx 2 (servido de <code>web/static</code>, sem CDN). As versões exatas estão no <code>go.mod</code>. Para conferir as vulnerabilidades conhecidas das dependências e da biblioteca padrão, rode <code>govulncheck ./...</code>.</p>
+
+<h3 id="convencoes"><span class="n">10.3</span>Convenções</h3>
+<ul>
+<li>Textos da interface, mensagens, comentários e documentação em português.</li>
+<li>Migração nova é um arquivo novo; nunca editar a que já foi publicada.</li>
+<li>Nada de dados de produção, certificados, senhas ou chaves no repositório; prints e apresentações saem de uma instância de teste com dados fictícios.</li>
+<li>Uma alteração de comportamento atualiza também o <code>README.md</code> e, quando for o caso, o tour das telas (<code>web/static/js/tour.js</code>).</li>
+</ul>
+</section>
+
+<!-- ───────────────────────── 11. OPERAÇÃO ───────────────────────── -->
+<section class="cap" id="operacao">
+<h2><span class="n">11</span>Operação</h2>
+<table>
+<thead><tr><th style="width:30%">Tarefa</th><th>Como</th></tr></thead>
+<tbody>
+<tr><td>Ver se está no ar</td><td><code>fly status</code>; <code>GET /healthz</code> responde <code>ok</code>.</td></tr>
+<tr><td>Versão publicada</td><td><code>fly ssh console -C "aslam versao"</code> (o commit).</td></tr>
+<tr><td>Réplica funcionando</td><td>Na subida, o log mostra as mensagens do Litestream; <code>BUCKET_NAME não definido</code> quer dizer que o banco não está sendo copiado.</td></tr>
+<tr><td>Consulta à OpenTech</td><td>Resultado no sino do painel, na auditoria (<code>sincronizar_opentech</code>) e na notificação do Windows de quem a ativou. Pausar e retomar: Dados completos ou Dados Fiscais (administradores).</td></tr>
+<tr><td>Usuário bloqueado</td><td>Administração → Usuários → Liberar login (ou esperar 15 minutos).</td></tr>
+<tr><td>Senha esquecida</td><td>Administração → Usuários → Gerar código de convite (ou Redefinir senha, com uma senha provisória).</td></tr>
+<tr><td>Quem fez o quê</td><td>Administração → Auditoria (painel) e Administração do WMS → Log.</td></tr>
+<tr><td>Memória apertada</td><td>Volte o <code>[[vm]]</code> para 1 GB e o <code>GOMEMLIMIT</code> para 800 MiB.</td></tr>
+<tr><td>Atualizar o sistema operacional</td><td>Publicar de novo pelo menos uma vez por mês (seção 8.4).</td></tr>
+</tbody>
+</table>
+</section>
+
+<!-- ───────────────────────── APÊNDICES ───────────────────────── -->
+<section class="cap" id="apendice-rotas">
+<h2><span class="n">A</span>Rotas HTTP</h2>
+<p>Lidas do código (<code>internal/web/server.go</code> e o <code>modulo.go</code> de cada módulo) quando este PDF foi gerado. O acesso é a tela da grade e o nível mínimo exigido.</p>
+<!--ROTAS-->
+</section>
+
+<section class="cap" id="apendice-migracoes">
+<h2><span class="n">B</span>Migrações</h2>
+<p>Os arquivos de migração de cada banco, com a primeira linha do comentário de cada um, lidos do código quando este PDF foi gerado.</p>
+<!--MIGRACOES-->
+</section>
+
+</body>
+</html>

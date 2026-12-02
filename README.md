@@ -22,6 +22,13 @@ Para publicar:
 - **Fly.io:** siga [deploy/FLY.md](deploy/FLY.md). Usa uma máquina em São Paulo e réplica contínua do banco no Tigris.
 - **VPS própria:** siga [deploy/INSTALACAO.md](deploy/INSTALACAO.md).
 
+A documentação técnica em PDF (arquitetura, bancos, módulos, segurança, configuração, implantação, backup, rotas e migrações) está em [docs/Documentacao-Tecnica-Aslam.pdf](docs/Documentacao-Tecnica-Aslam.pdf). O fonte fica em `docs/tecnica/`: `documentacao.html` (o texto), `img/` (prints de uma instância de teste com dados fictícios) e dois scripts do Playwright com o Chromium:
+
+```bash
+node docs/tecnica/capturar-prints.js http://127.0.0.1:8096 usuario senha   # refaz os prints (instância de TESTE, nunca a produção)
+node docs/tecnica/gerar-pdf.js                                             # gera o PDF; as rotas e as migrações são lidas do código
+```
+
 | Comando | O que faz |
 |---|---|
 | `aslam serve` | sobe o site (configuração em `deploy/aslam.env.example`) |
@@ -86,6 +93,7 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `web/` | Templates, `app.js`, htmx, fontes e o CSS gerado |
 | `assets/app.css` | Entrada do Tailwind (`make css` gera `web/static/css/app.css`) |
 | `deploy/` | Fly.io (`fly/`, `FLY.md`); VPS: systemd, Caddy (HTTPS), variáveis de ambiente, Litestream |
+| `docs/` | Notas técnicas (API da OpenTech, colunas escondidas do WMS) e a documentação técnica em PDF (fonte em `docs/tecnica/`) |
 | `fly.toml`, `Dockerfile` | App e imagem do Fly.io |
 | `internal/wms`, `web/wms`, `web/static/wms`, `assets/wms.css` | WMS de Expedição (/wms), com banco próprio; veja abaixo |
 | `internal/escoltas`, `web/escoltas`, `web/static/escoltas`, `assets/escoltas.css` | Controle de Escoltas (/escoltas), com banco próprio; veja abaixo |
