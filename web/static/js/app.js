@@ -240,8 +240,9 @@
         }
     });
 
-    // Copiar um texto da página (o código de convite em Administração →
-    // Usuários). Sem a área de transferência, o texto fica selecionado.
+    // Copiar um texto da página (o código de convite e o endereço do
+    // cadastro em Administração → Usuários; data-copiado: o aviso). Sem a
+    // área de transferência, o texto fica selecionado.
     document.addEventListener('click', e => {
         const btn = e.target.closest && e.target.closest('[data-copiar-texto]');
         if (!btn) return;
@@ -253,10 +254,10 @@
             const sel = window.getSelection();
             sel.removeAllRanges();
             sel.addRange(r);
-            showToast('O código está selecionado: use Ctrl+C para copiar.', 'warning');
+            showToast('O texto está selecionado: use Ctrl+C para copiar.', 'warning');
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(el.textContent.trim()).then(() => showToast('Código copiado.', 'success'), naMao);
+            navigator.clipboard.writeText(el.textContent.trim()).then(() => showToast(btn.dataset.copiado || 'Copiado.', 'success'), naMao);
         } else {
             naMao();
         }

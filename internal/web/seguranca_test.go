@@ -464,6 +464,10 @@ func TestCodigoDeConvite(t *testing.T) {
 	if rec.Code != 200 || cod == "" || !strings.Contains(rec.Body.String(), "Usuário criado sem senha.") {
 		t.Fatalf("administrador criado sem senha, com o código na tela: %d", rec.Code)
 	}
+	// O endereço do cadastro vem junto (a tela de entrada não o mostra).
+	if !regexp.MustCompile(`id="conviteEndereco"[^>]*>https?://[^<]+/primeiro-acesso<`).MatchString(rec.Body.String()) {
+		t.Error("o endereço do cadastro deveria aparecer junto com o código")
+	}
 	for _, c := range rec.Result().Cookies() {
 		if strings.Contains(c.Value, strings.ReplaceAll(cod, "-", "")) || strings.Contains(c.Value, cod) {
 			t.Error("o código não pode ir em cookie")

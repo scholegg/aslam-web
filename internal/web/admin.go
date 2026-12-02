@@ -35,6 +35,9 @@ type usuariosView struct {
 type conviteView struct {
 	ID          int64
 	Nome, Login string
+	// Endereco: a página do cadastro com o código (a tela de entrada não
+	// tem link para ela: o gestor passa o endereço junto com o código).
+	Endereco string
 	store.Convite
 }
 
@@ -144,7 +147,12 @@ func (s *Server) mostrarConvite(w http.ResponseWriter, r *http.Request, u *store
 		return
 	}
 	s.limiter.liberarLogin(u.Login) // o código vale já, mesmo depois de tentativas erradas
-	s.renderUsuariosConvite(w, r, "", ok, &conviteView{ID: u.ID, Nome: u.Nome, Login: u.Login, Convite: *c})
+	esquema := "http"
+	if s.cfg.CookieSecure || r.TLS != nil {
+		esquema = "https"
+	}
+	s.renderUsuariosConvite(w, r, "", ok, &conviteView{ID: u.ID, Nome: u.Nome, Login: u.Login,
+		Endereco: esquema + "://" + r.Host + "/primeiro-acesso", Convite: *c})
 }
 
 func (s *Server) handleUsuarioAlterar(w http.ResponseWriter, r *http.Request) {

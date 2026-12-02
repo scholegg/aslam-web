@@ -400,7 +400,7 @@ func imprimirConvite(ctx context.Context, st *store.Store, actor store.Actor, u 
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Código de convite de %q: %s\nVale até %s, uma única vez. Na tela de entrada, o usuário clica em \"cadastre a sua senha\" e digita o login, o código e a senha nova.\n",
+	fmt.Printf("Código de convite de %q: %s\nVale até %s, uma única vez. Passe ao usuário, de forma reservada, o código e o endereço do cadastro (o do site seguido de /primeiro-acesso; a tela de entrada não tem link para ele): lá, ele digita o login, o código e a senha nova.\n",
 		u.Login, c.Codigo, c.Expira.Format("02/01/2006 15:04"))
 	return nil
 }

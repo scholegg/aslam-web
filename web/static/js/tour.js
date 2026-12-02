@@ -283,7 +283,7 @@
         admin_usuarios: [
             boasVindas('admin_usuarios', 'Usuários', 'O cadastro dos usuários e o que cada um acessa em cada tela.'),
             { alvo: 'form[action="/admin/usuarios"]', titulo: 'Novo usuário',
-                texto: 'Login, nome, senha inicial e o modelo de acesso, que preenche a grade. Sem senha inicial, aparece um código de convite (vale 30 minutos e uma única vez) para o usuário cadastrar a própria senha na tela de entrada.' },
+                texto: 'Login, nome, senha inicial e o modelo de acesso, que preenche a grade. Sem senha inicial, aparecem um código de convite (vale 30 minutos e uma única vez) e o endereço do cadastro, para passar ao usuário de forma reservada: a tela de entrada não mostra esse caminho.' },
             { alvo: 'details.user-acc > summary', titulo: 'Usuários',
                 texto: 'Um por linha, com o modelo ("ajustado" quando a grade foi mudada), a situação e o último acesso. Clique para abrir.' },
             { alvo: 'details.user-acc .acesso-grade', titulo: 'Grade de acessos', antes: abrirUsuarioCom,
@@ -297,7 +297,7 @@
             { alvo: 'details.user-acc form[action$="/liberar"]', titulo: 'Liberar login', antes: abrirUsuarioCom,
                 texto: '5 senhas erradas seguidas bloqueiam o login do usuário por 15 minutos, de qualquer computador. Liberar deixa ele entrar já. Cada senha errada e cada bloqueio ficam na Auditoria, com o IP.' },
             { alvo: 'details.user-acc form[action$="/convite"]', titulo: 'Código de convite', antes: abrirUsuarioCom,
-                texto: 'Para o primeiro acesso ou a senha esquecida: gera um código que vale 30 minutos e uma única vez. O usuário cadastra a senha nova na tela de entrada, em "cadastre a sua senha", com o login e o código. O código anterior deixa de valer; a senha atual vale até o código ser usado.' },
+                texto: 'Para o primeiro acesso ou a senha esquecida: gera um código que vale 30 minutos e uma única vez. Passe ao usuário, de forma reservada, o código e o endereço do cadastro que aparecem na tela (a tela de entrada não mostra esse caminho): lá, ele cadastra a senha nova com o login e o código. O código anterior deixa de valer; a senha atual vale até o código ser usado.' },
             { alvo: 'details.user-acc form[action$="/excluir"]', titulo: 'Excluir usuário', antes: abrirUsuarioCom,
                 texto: 'Remove o usuário (pede confirmação). As sessões dele caem na hora, o cadastro do WMS é apagado e a auditoria continua com o nome. Ninguém exclui o próprio usuário.' },
             passoFim,

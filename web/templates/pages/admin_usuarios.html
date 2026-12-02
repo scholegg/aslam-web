@@ -9,9 +9,14 @@
         <h2 class="text-[15px] font-semibold">Código de convite de {{.Nome}} <span class="font-mono text-[12px] font-normal text-ink-faint">{{.Login}}</span></h2>
         <div class="flex items-center gap-3 flex-wrap my-3">
             <code id="conviteCodigo" class="font-mono text-[24px] font-semibold tracking-[0.14em] select-all">{{.Codigo}}</code>
-            <button type="button" class="btn btn-sm" data-copiar-texto="#conviteCodigo">Copiar código</button>
+            <button type="button" class="btn btn-sm" data-copiar-texto="#conviteCodigo" data-copiado="Código copiado.">Copiar código</button>
         </div>
-        <p class="text-[12px] text-ink-faint">Vale até as {{.Expira.Format "15:04"}} de {{.Expira.Format "02/01"}} (30 minutos) e uma única vez. Passe o código só para o próprio usuário (pessoalmente, por telefone ou mensagem direta). Na tela de entrada, ele clica em "cadastre a sua senha", digita o login, o código e a senha nova duas vezes. O código não aparece de novo: se vencer ou se perder, gere outro abrindo o usuário na lista abaixo.</p>
+        <div class="flex items-center gap-3 flex-wrap mb-3">
+            <span class="filter-label">Endereço do cadastro</span>
+            <code id="conviteEndereco" class="font-mono text-[13px] select-all">{{.Endereco}}</code>
+            <button type="button" class="btn btn-sm" data-copiar-texto="#conviteEndereco" data-copiado="Endereço copiado.">Copiar endereço</button>
+        </div>
+        <p class="text-[12px] text-ink-faint">Vale até as {{.Expira.Format "15:04"}} de {{.Expira.Format "02/01"}} (30 minutos) e uma única vez. Passe o código e o endereço do cadastro só para o próprio usuário, de forma reservada (pessoalmente, por telefone ou mensagem direta): a tela de entrada não mostra esse caminho. No endereço, ele digita o login, o código e a senha nova duas vezes. O código não aparece de novo: se vencer ou se perder, gere outro abrindo o usuário na lista abaixo.</p>
     </section>
     {{end}}
 
@@ -29,7 +34,7 @@
             <button type="submit" class="btn btn-accent">Criar</button>
         </form>
         <p class="text-[11px] text-ink-faint mt-3">O modelo preenche a grade de acessos do novo usuário; depois, ajuste tela a tela abrindo o usuário na lista abaixo. Operador edita e importa no painel e abre os relatórios. Administrador libera todas as telas, menos o Controle de Escoltas e a Conferência da Averbação, que são liberados usuário a usuário na grade. Consulta vê o Painel, o Mapa de Entregas (com todos os itens), os Relatórios e o WMS sem gravar nada: os atalhos abrem as janelas só para leitura. Visualização só abre o Mapa de Entregas; Visualização + Relatórios abre o mapa e os relatórios.</p>
-        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o sistema gera um código de convite, que vale 30 minutos e uma única vez, para o usuário cadastrar a própria senha: na tela de entrada, ele clica em "cadastre a sua senha" e digita o login, o código e a senha nova duas vezes. Sem o código, ninguém cadastra a senha de outra pessoa. Quem esqueceu a senha recebe um código novo (Gerar código de convite, abrindo o usuário na lista; a senha atual continua valendo até o código ser usado) ou uma senha provisória (Redefinir senha).</p>
+        <p class="text-[11px] text-ink-faint mt-1">Sem senha inicial, o sistema gera um código de convite, que vale 30 minutos e uma única vez, para o usuário cadastrar a própria senha: o gestor passa a ele, de forma reservada, o código e o endereço do cadastro, que aparecem juntos aqui (a tela de entrada não mostra esse caminho), e o usuário digita o login, o código e a senha nova duas vezes. Sem o código, ninguém cadastra a senha de outra pessoa. Quem esqueceu a senha recebe um código novo (Gerar código de convite, abrindo o usuário na lista; a senha atual continua valendo até o código ser usado) ou uma senha provisória (Redefinir senha).</p>
     </section>
     {{end}}
 
@@ -92,7 +97,7 @@
                     {{if and (ne .ID $v.Eu) .Ativo}}
                     <form method="post" action="/admin/usuarios/{{.ID}}/convite">
                         <input type="hidden" name="csrf" value="{{$.CSRF}}">
-                        <button type="submit" class="btn btn-sm" title="Gera um código, que vale 30 minutos e uma única vez, para o usuário cadastrar a senha dele na tela de entrada. O código anterior deixa de valer; a senha atual continua valendo até o código ser usado.">{{icon "chave"}}Gerar código de convite</button>
+                        <button type="submit" class="btn btn-sm" title="Gera um código, que vale 30 minutos e uma única vez, para o usuário cadastrar a senha dele no endereço do cadastro, que aparece junto com o código. O código anterior deixa de valer; a senha atual continua valendo até o código ser usado.">{{icon "chave"}}Gerar código de convite</button>
                     </form>
                     {{end}}
                     {{if ne .ID $v.Eu}}

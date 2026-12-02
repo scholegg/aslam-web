@@ -230,6 +230,13 @@ func TestPrimeiroAcesso(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "Cadastre sua senha") || strings.Contains(rec.Body.String(), "Xavier") {
 		t.Fatalf("login sem senha não pode abrir o cadastro: %d", rec.Code)
 	}
+	// A tela de entrada não fala do convite nem leva ao cadastro (02/12/2026:
+	// o gestor passa o endereço ao usuário, de forma reservada).
+	entrar := httptest.NewRecorder()
+	h.ServeHTTP(entrar, httptest.NewRequest("GET", "/entrar", nil))
+	if b := strings.ToLower(entrar.Body.String()); entrar.Code != 200 || strings.Contains(b, "primeiro-acesso") || strings.Contains(b, "convite") || strings.Contains(b, "cadastre") {
+		t.Errorf("a tela de entrada não pode mostrar o cadastro com convite: %d", entrar.Code)
+	}
 	req := httptest.NewRequest("GET", "/primeiro-acesso", nil)
 	get := httptest.NewRecorder()
 	h.ServeHTTP(get, req)
