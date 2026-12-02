@@ -55,6 +55,34 @@ fly deploy --ha=false
 
 As migrações do banco rodam sozinhas na subida.
 
+### A imagem
+
+Cada deploy monta a imagem inteira a partir do [`Dockerfile`](../Dockerfile):
+Alpine 3.22 do dia com `apk upgrade` (atualizações de segurança do sistema,
+dos certificados e do OpenSSL), o Aslam e o Litestream compilados com o Go
+do build. Não monte a imagem nova sobre a anterior (`FROM
+registry.fly.io/aslam:...`): os pacotes do sistema param no tempo e cada
+deploy soma camadas, até o Docker recusar (cerca de 127). Foi o que
+aconteceu até 01/12/2026: 117 camadas, 1,6 GB e o Alpine de setembro; a
+imagem montada inteira tem cerca de 100 MB.
+
+Para conferir a imagem publicada:
+
+```bash
+fly ssh console -C "cat /etc/alpine-release"   # versão do Alpine
+fly ssh console -C "litestream version"
+```
+
+Sem deploy por mais de um mês, publique de novo a mesma versão (`fly
+deploy --ha=false`) para a imagem receber as atualizações do Alpine. O
+Alpine 3.22 tem correções de segurança até maio de 2027; antes disso, troque
+para a versão estável seguinte no `Dockerfile`.
+
+O Litestream (`LITESTREAM_VERSION` no Dockerfile) é compilado do código
+publicado no proxy de módulos do Go. Ao trocar de versão, confira que a
+réplica existente continua: a 0.5.18 continuou a réplica da 0.5.17, e a
+0.5.17 restaura o que a 0.5.18 gravou (teste de 02/12/2026).
+
 ## Acompanhar
 
 ```bash
