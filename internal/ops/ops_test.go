@@ -209,6 +209,39 @@ func TestImportarNotaEmOutroMes(t *testing.T) {
 	}
 }
 
+// O mesmo número de nota em outra AE, no mesmo mês, é outra nota (cada
+// unidade numera as notas à parte): entra como nova, e a linha da outra AE
+// fica como estava. Repetida é só a da mesma AE.
+func TestImportarMesmoNumeroOutraAE(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	actor := store.Actor{Nome: "OpenTech"}
+	dez := store.Comp{Ano: 2026, Mes: 12}
+	canaa := nota("38140300", "EM VIAGEM", "NO PRAZO", "93190", "CLIENTE DE NOVA CANAA", "VÁRZEA GRANDE", "01/12/2026 06:00:00", "", "04/12/2026 08:00:00", "", "")
+	if _, err := ImportarNotas(ctx, s, actor, dez, []Nota{canaa}, "sincronizar_opentech", "OpenTech"); err != nil {
+		t.Fatal(err)
+	}
+	sinop := nota("38269007", "CHEGADA AO CLIENTE", "NO PRAZO", "93190", "CLIENTE DE SINOP", "CAMPOS", "02/12/2026 06:00:00", "", "06/12/2026 08:00:00", "05/12/2026 09:00:00", "")
+	r, err := ImportarNotas(ctx, s, actor, dez, []Nota{canaa, sinop}, "sincronizar_opentech", "OpenTech")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Novas != 1 || r.Conferidas != 1 || r.Alteradas != 0 || r.Repetidas != 0 || r.EmOutroMes != 0 {
+		t.Fatalf("resultado: %+v", r)
+	}
+	ts, _ := s.Trips(ctx, dez)
+	por := map[string]*domain.Trip{}
+	for _, tr := range ts {
+		por[tr.AutEmbarque] = tr
+	}
+	if len(ts) != 2 || por["38269007"] == nil || por["38269007"].ChegadaCliente == nil || por["38269007"].CidadeDestinatario != "CAMPOS" {
+		t.Fatalf("dezembro: %d linha(s), Sinop %+v", len(ts), por["38269007"])
+	}
+	if o := por["38140300"]; o.Situacao != "EM VIAGEM" || o.ChegadaCliente != nil || o.Destinatario != "CLIENTE DE NOVA CANAA" {
+		t.Errorf("a linha da outra AE foi mexida: %+v", o)
+	}
+}
+
 // Excluir uma linha pelo id (aslam viagem excluir): só com a AE da linha;
 // a auditoria guarda os valores e a nota conta como excluída à mão (a
 // sincronização não a recria).
@@ -242,8 +275,8 @@ func TestExcluirLinha(t *testing.T) {
 		t.Fatalf("depois de excluir: %+v", ts)
 	}
 	m, err := s.EdicoesManuais(ctx)
-	if err != nil || !m.Excluidos[domain.NormalizeDocumentKey("203229 91182")] {
-		t.Fatalf("a nota excluída não ficou marcada como excluída à mão: %v %+v", err, m.Excluidos)
+	if k := domain.NormalizeDocumentKey("203229 91182"); err != nil || !m.Excluido(k, "37884069") || m.Excluido(k, "37999999") {
+		t.Fatalf("a nota excluída não ficou marcada como excluída à mão só na AE dela: %v", err)
 	}
 	es, _, _ := s.AuditLog(ctx, store.AuditFilter{Limit: 5})
 	achou := false

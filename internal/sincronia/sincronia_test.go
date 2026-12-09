@@ -243,7 +243,7 @@ func TestSincronizar(t *testing.T) {
 		t.Errorf("3ª sincronização: %+v %v (placas %v)", r, err, f.placas)
 	}
 	m, err := st.EdicoesManuais(ctx)
-	if err != nil || !m.Excluidos["D8"] || !m.Campos[d6ID(trips)]["situacaoTempoEntregaTratativa"] {
+	if err != nil || !m.Excluido("D8", "700") || m.Excluido("D8", "701") || !m.Campos[d6ID(trips)]["situacaoTempoEntregaTratativa"] {
 		t.Errorf("edições manuais: %+v %v", m, err)
 	}
 }
@@ -554,8 +554,8 @@ func TestSincronizarAECancelada(t *testing.T) {
 		}
 	}
 	m, _ := st.EdicoesManuais(ctx)
-	if n != 2 || m.Excluidos[domain.NormalizeDocumentKey("91609")] {
-		t.Errorf("auditoria: %d exclusão(ões) cancelada_opentech; nota marcada como excluída à mão: %v", n, m.Excluidos)
+	if n != 2 || m.Excluido(domain.NormalizeDocumentKey("91609"), "37950408") || m.Excluido(domain.NormalizeDocumentKey("91609"), "37950444") {
+		t.Errorf("auditoria: %d exclusão(ões) cancelada_opentech; nota marcada como excluída à mão", n)
 	}
 	// A consulta seguinte: nada mais a excluir nem a criar.
 	r, err = Sincronizar(ctx, st, f, *h(20, 10, 40), false)
@@ -743,5 +743,112 @@ func TestSincronizarPrimeiraNota(t *testing.T) {
 	// documento entra como nota nova, como antes, e as duas ficam como estão.
 	if r.Novas != 1 || por["70001"] == nil || por["70001 70002"].ChegadaCliente != nil || por["70001 A 70003"].ChegadaCliente != nil {
 		t.Errorf("primeira nota em duas linhas: %+v", r)
+	}
+}
+
+// Cada unidade numera as notas à parte: o mesmo número em outra AE é outra
+// nota. A nota 93183 da AE 38269007 (Sinop) nunca entrou no painel porque a
+// 93183 da AE 38140238 (Nova Canaã, do mês anterior, já com a saída) contava
+// como a linha dela, e a atualização ia para lá (preservada, pela saída).
+// No mesmo mês, a nota de outra AE ainda aberta não pode receber a situação
+// e a chegada da nota nova; e a exclusão à mão vale só na AE da linha.
+func TestSincronizarMesmoNumeroOutraAE(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	mai, jun := store.Comp{Ano: 2026, Mes: 5}, store.Comp{Ano: 2026, Mes: 6}
+	maio := func(dia, hora int) *time.Time {
+		t := time.Date(2026, 5, dia, hora, 0, 0, 0, domain.Loc)
+		return &t
+	}
+	nota := func(ae, doc, sit, dest string, prevIni, prevEnt, saida *time.Time) ops.Nota {
+		return ops.Nota{"autEmbarque": ae, "documento": doc, "situacao": sit, "destinatario": dest, "cidadeOrigem": "NOVA CANAÃ DO NORTE",
+			"cidadeDestinatario": "VÁRZEA GRANDE", "estadoDestinatario": "MT", "motorista": "PEDRO", "previsaoInicio": texto(prevIni),
+			"previsaoEntrega": texto(prevEnt), "chegadaCliente": texto(saida), "saidaCliente": texto(saida)}
+	}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, mai, []ops.Nota{
+		nota("38140238", "93183", "ENTREGUE/COLETADO", "CLIENTE DE NOVA CANAA", maio(20, 6), maio(26, 8), maio(26, 15)),
+	}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, jun, []ops.Nota{
+		nota("38140300", "93190", "EM VIAGEM", "OUTRO CLIENTE DE NOVA CANAA", h(17, 6, 0), h(22, 8, 0), nil),
+		nota("38140400", "93195", "EM VIAGEM", "LINHA EXCLUIDA A MAO", h(17, 6, 0), h(22, 8, 0), nil),
+	}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Write(ctx, store.Actor{Nome: "u"}, func(tx *store.Tx) error {
+		ts, err := tx.TripsForUpdate(jun)
+		if err != nil {
+			return err
+		}
+		for _, tr := range ts {
+			if tr.Documento == "93195" {
+				return tx.DeleteTrip(tr, "excluir_tabela")
+			}
+		}
+		return errors.New("sem a linha 93195")
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	f := &fonteFalsa{
+		aes: []opentech.AEResumo{{AE: "38269007", Situacao: "EM ANDAMENTO", Origem: "SINOP", Placa: "QCR9J05", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)}},
+		detalhes: map[string]*opentech.AEDetalhe{"38269007": {AE: "38269007", Motorista: "JOSE", Placa: "QCR9J05", PrevInicio: h(18, 6, 0),
+			Documentos: []opentech.DocumentoAE{
+				{Numero: "93183", Situacao: "CHEGADA AO CLIENTE", CodSituacao: 3, Destinatario: "PEDRA PRETA", Cidade: "PORCIUNCULA", UF: "RJ", Prevista: h(21, 8, 0)},
+				{Numero: "93190", Situacao: "EM VIAGEM", CodSituacao: 4, Destinatario: "CLIENTE DE SINOP", Cidade: "CAMPOS", UF: "RJ", Prevista: h(22, 8, 0)},
+				{Numero: "93195", Situacao: "EM VIAGEM", CodSituacao: 4, Destinatario: "OUTRO CLIENTE DE SINOP", Cidade: "MACAE", UF: "RJ", Prevista: h(22, 10, 0)}}}},
+		entregas: []opentech.Entrega{
+			{AE: "38269007", Documento: "93183", Situacao: "CHEGADA AO CLIENTE", Destinatario: "PEDRA PRETA", Prevista: h(21, 8, 0)},
+			{AE: "38269007", Documento: "93190", Situacao: "EM VIAGEM", Destinatario: "CLIENTE DE SINOP", Prevista: h(22, 8, 0)},
+			{AE: "38269007", Documento: "93195", Situacao: "EM VIAGEM", Destinatario: "OUTRO CLIENTE DE SINOP", Prevista: h(22, 10, 0)}},
+		chegadas: []opentech.ChegadaSaida{{AE: "38269007", Destinatario: "PEDRA PRETA", Prevista: h(21, 8, 0), Chegada: h(20, 9, 0)}},
+	}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Novas != 3 || r.Alteradas != 0 || strings.Join(f.pedidos, ",") != "38269007" || f.consultadas() != "QCR9J05" {
+		t.Fatalf("resultado: %+v (detalhadas %v, placas %v)", r, f.pedidos, f.placas)
+	}
+	ts, _ := st.Trips(ctx, jun)
+	por := map[string]*domain.Trip{}
+	for _, tr := range ts {
+		por[tr.AutEmbarque+"|"+tr.Documento] = tr
+	}
+	if len(ts) != 4 {
+		t.Fatalf("junho: %d linha(s): %v", len(ts), por)
+	}
+	for _, doc := range []string{"93183", "93190", "93195"} {
+		if n := por["38269007|"+doc]; n == nil || n.Motorista != "JOSE" || n.EstadoDestinatario != "RJ" || n.CidadeOrigem != "SINOP" {
+			t.Errorf("nota %s da AE 38269007: %+v", doc, n)
+		}
+	}
+	if n := por["38269007|93183"]; n == nil || texto(n.ChegadaCliente) != "20/06/2026 09:00:00" || n.Situacao != "CHEGADA AO CLIENTE" {
+		t.Errorf("a nota 93183 da AE 38269007 sem a chegada: %+v", n)
+	}
+	// A linha aberta da outra AE no mesmo mês fica como estava.
+	if o := por["38140300|93190"]; o == nil || o.Situacao != "EM VIAGEM" || o.ChegadaCliente != nil || o.Destinatario != "OUTRO CLIENTE DE NOVA CANAA" {
+		t.Errorf("a linha da AE 38140300 foi mexida: %+v", o)
+	}
+	// A linha encerrada da outra AE, no mês anterior, também.
+	ms, _ := st.Trips(ctx, mai)
+	if len(ms) != 1 || ms[0].AutEmbarque != "38140238" || ms[0].Destinatario != "CLIENTE DE NOVA CANAA" || texto(ms[0].SaidaCliente) != "26/05/2026 15:00:00" {
+		t.Errorf("maio: %+v", ms)
+	}
+
+	// A consulta seguinte acha as linhas da própria AE: nada a criar nem a
+	// detalhar de novo.
+	f.pedidos, f.placas = nil, nil
+	r, err = Sincronizar(ctx, st, f, *h(20, 10, 40), false)
+	if err != nil || r.Novas != 0 || r.Alteradas != 0 || len(f.pedidos) != 0 {
+		t.Errorf("consulta seguinte: %+v %v (detalhadas %v)", r, err, f.pedidos)
+	}
+	if ts, _ := st.Trips(ctx, jun); len(ts) != 4 {
+		t.Errorf("junho depois da 2ª consulta: %d linha(s)", len(ts))
 	}
 }

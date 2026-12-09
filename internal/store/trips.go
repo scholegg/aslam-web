@@ -662,32 +662,55 @@ func (s *Store) UltimasAlteracoes(ctx context.Context) (map[int64]AuditEntry, er
 
 // Manuais: o que os usuários fizeram à mão nas viagens (no painel ou em
 // Dados completos), pela auditoria: os campos alterados de cada viagem e
-// os documentos excluídos (chave normalizada). A sincronização com a
-// OpenTech não sobrescreve esses campos nem inclui de novo esses
-// documentos.
+// as notas excluídas. A sincronização com a OpenTech não sobrescreve esses
+// campos nem inclui de novo essas notas.
 type Manuais struct {
-	Campos    map[int64]map[string]bool // viagem_id → campos
-	Excluidos map[string]bool
+	Campos map[int64]map[string]bool // viagem_id → campos
+	// excluidos: AE|documento (chaves normalizadas) das linhas excluídas à
+	// mão; a linha sem AE fica como "|documento" e vale para qualquer AE.
+	excluidos map[string]bool
+}
+
+// Excluido: a nota (chave normalizada do documento) da AE foi excluída à
+// mão. O mesmo número em outra AE não conta: cada unidade numera as notas
+// à parte.
+func (m *Manuais) Excluido(chave, ae string) bool {
+	return m.excluidos[domain.AeKey(ae)+"|"+chave] || m.excluidos["|"+chave]
+}
+
+// aeExcluida: a AE da linha excluída, pelos valores que a auditoria guarda
+// (DeleteTrip: "linha excluída; valores: {...}"); vazia se não há.
+func aeExcluida(detalhe string) string {
+	i := strings.Index(detalhe, "{")
+	if i < 0 {
+		return ""
+	}
+	var vals map[string]string
+	if json.Unmarshal([]byte(detalhe[i:]), &vals) != nil {
+		return ""
+	}
+	return domain.AeKey(vals[domain.FieldByKey("autEmbarque").Header])
 }
 
 // EdicoesManuais lê da auditoria as alterações e exclusões feitas à mão.
 func (s *Store) EdicoesManuais(ctx context.Context) (*Manuais, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT acao, COALESCE(viagem_id, 0), documento, campo FROM auditoria
+	rows, err := s.r.QueryContext(ctx, `SELECT acao, COALESCE(viagem_id, 0), documento, campo,
+		CASE WHEN acao = 'excluir_tabela' THEN detalhe ELSE '' END FROM auditoria
 		WHERE acao IN ('editar', 'editar_tabela', 'editar_linha', 'excluir_tabela')`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	m := &Manuais{Campos: map[int64]map[string]bool{}, Excluidos: map[string]bool{}}
+	m := &Manuais{Campos: map[int64]map[string]bool{}, excluidos: map[string]bool{}}
 	for rows.Next() {
-		var acao, doc, campo string
+		var acao, doc, campo, detalhe string
 		var id int64
-		if err := rows.Scan(&acao, &id, &doc, &campo); err != nil {
+		if err := rows.Scan(&acao, &id, &doc, &campo, &detalhe); err != nil {
 			return nil, err
 		}
 		if acao == "excluir_tabela" {
 			if k := domain.NormalizeDocumentKey(doc); k != "" {
-				m.Excluidos[k] = true
+				m.excluidos[aeExcluida(detalhe)+"|"+k] = true
 			}
 			continue
 		}

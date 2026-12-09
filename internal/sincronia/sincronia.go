@@ -203,7 +203,7 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 		precisa := !p.aes[a.AE] && len(porAE[a.AE]) == 0
 		for _, e := range porAE[a.AE] {
 			k := domain.NormalizeDocumentKey(e.Documento)
-			if k != "" && p.nota(k, a.AE) == nil && !manuais.Excluidos[k] && !cancelada(e.Situacao, e.CodSituacao) {
+			if k != "" && p.nota(k, a.AE) == nil && !manuais.Excluido(k, a.AE) && !cancelada(e.Situacao, e.CodSituacao) {
 				precisa = true
 			}
 		}
@@ -254,7 +254,7 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 			t := p.nota(k, a.AE)
 			var falta bool
 			if t == nil {
-				falta = det != nil && !manuais.Excluidos[k] // nota nova
+				falta = det != nil && !manuais.Excluido(k, a.AE) // nota nova
 			} else {
 				// Com a saída, a linha fica preservada; sem ela, falta a
 				// chegada ou a saída (a que ninguém mexeu à mão).
@@ -322,7 +322,7 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 				continue
 			}
 			t := p.nota(chave, a.AE)
-			if t == nil && (det == nil || manuais.Excluidos[chave]) {
+			if t == nil && (det == nil || manuais.Excluido(chave, a.AE)) {
 				continue // nota nova só entra com o detalhe (cidade, UF, motorista); a excluída à mão não volta
 			}
 			prevIni := a.PrevInicio
@@ -384,23 +384,19 @@ type painel struct {
 	primeira map[string]*domain.Trip   // AE|documento da OpenTech -> a linha da AE com a mesma primeira nota
 }
 
-// nota: a nota do documento, de preferência a da mesma AE (o mesmo número
-// pode aparecer em outro mês, de outra viagem). Sem o documento igual na AE,
-// a linha dela com a mesma primeira nota (casarPrimeiraNota).
+// nota: a linha do documento na AE; sem o documento igual nela, a linha da
+// AE com a mesma primeira nota (casarPrimeiraNota). A linha de outra AE com
+// o mesmo número não serve: cada unidade numera as notas à parte e o número
+// se repete em outras viagens, no mesmo mês ou em outro. A nota 93183 da AE
+// 38269007 (Sinop, dezembro) nunca entrou porque a 93183 da AE 38140238
+// (Nova Canaã, novembro, já com a saída) contava como a linha dela.
 func (p painel) nota(chave, ae string) *domain.Trip {
-	ts := p.notas[chave]
-	for _, t := range ts {
-		if domain.AeKey(t.AutEmbarque) == ae {
+	for _, t := range p.notas[chave] {
+		if domain.AeKey(t.AutEmbarque) == domain.AeKey(ae) {
 			return t
 		}
 	}
-	if t := p.primeira[ae+"|"+chave]; t != nil {
-		return t
-	}
-	if len(ts) > 0 {
-		return ts[0]
-	}
-	return nil
+	return p.primeira[ae+"|"+chave]
 }
 
 // rxNota: um número de nota fiscal dentro da coluna Documento.

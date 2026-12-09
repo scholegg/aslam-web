@@ -27,7 +27,7 @@ type Resultado struct {
 	Conferidas int // notas abertas já existentes (com ou sem mudança)
 	Alteradas  int // notas existentes com alguma coluna mudada
 	Encerradas int // já com Saída do cliente: preservadas
-	Repetidas  int // o mesmo documento mais de uma vez (vale a última)
+	Repetidas  int // o mesmo documento da mesma AE mais de uma vez (vale a última)
 	EmOutroMes int // nota nova que a mesma AE já tem em outro mês: não duplica
 }
 
@@ -66,8 +66,9 @@ func valorDoTexto(f domain.Field, raw string) (domain.Value, error) {
 
 // ImportarNotas grava as notas de um mês, numa transação, com as regras do
 // painel:
-//   - nota nova (documento ainda não está no mês): entra com todos os
-//     campos e Revisada = 0;
+//   - nota nova (o documento ainda não está no mês na mesma AE): entra com
+//     todos os campos e Revisada = 0. O mesmo número em outra AE é outra
+//     nota: cada unidade numera as notas à parte;
 //   - nota existente: o Início da viagem só preenche vazio; com Saída do
 //     cliente preenchida, a linha fica preservada; senão, Situação e
 //     Situação tempo são atualizadas e Chegada/Saída preenchem vazio;
@@ -81,9 +82,12 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 	}
 	r := &Resultado{Comp: comp}
 	type item struct {
-		chave string
+		chave string // documento
+		ae    string
 		nota  Nota
 	}
+	// daAE: a chave de uma nota no mês (a AE e o documento).
+	daAE := func(ae, chave string) string { return ae + "|" + chave }
 	var itens []item
 	vistos := map[string]bool{}
 	for _, n := range notas {
@@ -91,11 +95,12 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 		if k == "" {
 			continue
 		}
-		if vistos[k] {
+		ae := domain.AeKey(n["autEmbarque"])
+		if vistos[daAE(ae, k)] {
 			r.Repetidas++
 		}
-		vistos[k] = true
-		itens = append(itens, item{k, n})
+		vistos[daAE(ae, k)] = true
+		itens = append(itens, item{k, ae, n})
 	}
 	r.Recebidas = len(itens)
 
@@ -107,10 +112,10 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 		if err != nil {
 			return err
 		}
-		porDoc := map[string]*domain.Trip{}
+		porDoc := map[string]*domain.Trip{} // AE|documento → a linha
 		for _, t := range existentes {
-			if k := domain.NormalizeDocumentKey(t.Documento); k != "" && porDoc[k] == nil {
-				porDoc[k] = t
+			if k := domain.NormalizeDocumentKey(t.Documento); k != "" && porDoc[daAE(domain.AeKey(t.AutEmbarque), k)] == nil {
+				porDoc[daAE(domain.AeKey(t.AutEmbarque), k)] = t
 			}
 		}
 
@@ -120,7 +125,7 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 		depois := map[int64]*domain.Trip{}
 		var novas []item
 		for _, it := range itens {
-			orig := porDoc[it.chave]
+			orig := porDoc[daAE(it.ae, it.chave)]
 			if orig == nil {
 				novas = append(novas, it)
 				continue
@@ -170,8 +175,8 @@ func ImportarNotas(ctx context.Context, s *store.Store, actor store.Actor, comp 
 		// sincronização leu o painel; a consulta seguinte a atualiza lá.
 		var criar []item
 		for _, it := range novas {
-			if ae := domain.AeKey(it.nota["autEmbarque"]); ae != "" {
-				outra, err := tx.NotaEmOutroMes(it.chave, ae, comp)
+			if it.ae != "" {
+				outra, err := tx.NotaEmOutroMes(it.chave, it.ae, comp)
 				if err != nil {
 					return err
 				}
