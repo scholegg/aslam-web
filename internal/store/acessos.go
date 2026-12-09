@@ -77,6 +77,8 @@ var Telas = []Tela{
 		"Visualização: consulta. Edição: muda a situação, marca os documentos entregues e corrige os campos. Acesso total: também reserva nº SLC."},
 	{"averbacao", "Conferência da Averbação", "Módulos", "/averbacao", []int{0, 1},
 		"Visualização: envia o relatório de notas do ERP, confere com o averbado e baixa o PDF (nada é gravado)."},
+	{"orcamento", "Orçamento Logística", "Módulos", "/orcamento", []int{0, 1, 2, 3},
+		"Visualização: consulta e exporta. Edição: altera as premissas de uma revisão em rascunho. Acesso total: também cria, fecha, reabre e exclui revisões e importa a planilha."},
 	{"admin_usuarios", "Usuários", "Administração", "/admin/usuarios", []int{0, 1, 3},
 		"Visualização: vê os usuários e os acessos. Acesso total: cria, altera, exclui e redefine senhas."},
 	{"admin_acessos", "Acessos", "Administração", "/admin/acessos", []int{0, 1}, "Visualização: vê quem acessou o sistema."},

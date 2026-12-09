@@ -1,0 +1,71 @@
+{{/* Abas de premissas: uma ou mais grades. Na revisão em rascunho, com
+     Edição, as células brancas se editam: nada vai para o banco até
+     "Gravar alterações". */}}
+{{define "orc_grades"}}{{$v := .Data}}
+{{if $v.PodeEditar}}
+<div class="orc-edbar" id="orcEd">
+    <button type="button" class="btn btn-sm btn-accent" data-orc-gravar disabled>{{icon "gravar"}}<span>Gravar alterações</span></button>
+    <button type="button" class="btn btn-sm" data-orc-descartar disabled>{{icon "x"}}Descartar</button>
+    <span class="orc-pend" data-orc-pend></span>
+    <span class="orc-dica ml-auto">Digite ou cole do Excel ([Ctrl+V] a partir da célula). [Enter] desce, [Esc] desfaz a célula, [Ctrl+S] grava. Células cinzas são calculadas.</span>
+</div>
+<div class="alert-err orc-erros" data-orc-erros role="alert" hidden></div>
+{{else if not $v.Edicao}}
+<div class="orc-dica orc-dica-bloco">Consulta: o seu acesso não permite alterar as premissas.</div>
+{{end}}
+{{if eq $v.Aba "realizado"}}{{if eq $v.Rev.MesCorte 0}}
+<section class="glass orc-card"><div class="empty-state">Esta revisão não tem meses realizados: o ano todo é calculado.
+    <div class="es-sub">Para lançar o realizado (de janeiro até o mês de corte), defina o mês de corte em Revisão → Nome, mês de corte e observação.</div></div></section>
+{{end}}{{end}}
+{{range $v.Grades}}{{$g := .}}
+<section class="glass orc-card">
+    <div class="orc-card-top"><h2>{{$g.Titulo}}</h2>{{with $g.Ajuda}}<span class="orc-dica">{{.}}</span>{{end}}</div>
+    <div class="orc-scroll">
+        <table class="orc-grade" data-aba="{{$g.Aba}}">
+            <thead>
+                {{with $g.GruposCab}}<tr class="grp"><th class="rot" colspan="{{len $g.Cab}}"></th>{{range .}}<th colspan="{{.Span}}">{{.Rotulo}}</th>{{end}}</tr>{{end}}
+                <tr>{{range $i, $c := $g.Cab}}<th class="rot{{if eq $i 0}} r0{{end}}">{{$c}}</th>{{end}}{{range $g.Cols}}<th class="{{.Cls}}{{if .Realizado}} real{{end}}{{if .Calc}} calc{{end}}"{{if .Realizado}} title="Mês realizado"{{end}}>{{.Rotulo}}</th>{{end}}</tr>
+            </thead>
+            <tbody>
+            {{range $g.Linhas}}{{$l := .}}
+            <tr class="{{$l.Cls}}{{if $l.Calc}} calc{{end}}">
+                {{range $i, $r := $l.Rotulos}}<th scope="row" class="rot{{if eq $i 0}} r0{{end}}"{{if and (eq $i 0) $l.Dica}} title="{{$l.Dica}}"{{end}}>{{$r}}{{if and (eq $i 0) $l.Dica}}<span class="orc-i" aria-hidden="true">i</span>{{end}}</th>{{end}}
+                {{range $l.Cels}}<td class="{{.Cls}}">{{if .Edit}}{{if eq .Tipo "flag"}}<input type="checkbox" class="orc-flag" data-g="{{.K.G}}" data-u="{{.K.U}}" data-i="{{.K.I}}" data-m="{{.K.M}}" data-o="{{if .TemNum}}{{if .Marcada}}1{{else}}0{{end}}{{end}}"{{if .Marcada}} checked{{end}} aria-label="{{.Dica}}">{{else}}<input type="text" class="orc-in{{if eq .Tipo "texto"}} txt{{end}}" value="{{.Valor}}" data-o="{{.Valor}}" data-g="{{.K.G}}" data-u="{{.K.U}}" data-i="{{.K.I}}" data-m="{{.K.M}}"{{if eq .Tipo "texto"}} data-t="1" maxlength="80"{{else}} inputmode="decimal"{{end}} autocomplete="off" spellcheck="false" aria-label="{{.Dica}}">{{end}}{{else if eq .Tipo "flag"}}{{if .Marcada}}Sim{{else}}Não{{end}}{{else}}{{.Valor}}{{end}}</td>{{end}}
+            </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</section>
+{{end}}
+{{end}}
+
+{{define "orc_checagens"}}{{$v := .Data}}
+<section class="glass orc-card">
+    <div class="orc-card-top"><h2>Checagens</h2><span class="orc-dica">Conferência das premissas nos meses calculados. Corrija na aba indicada; a lista se atualiza ao gravar.</span></div>
+    {{range $v.Checagens}}
+    <div class="orc-chk">
+        <span class="pill tone-{{tomNivel .Nivel}}">{{nomeNivel .Nivel}}</span>
+        <span class="orc-chk-txt">{{.Texto}}</span>
+        <a class="orc-chk-ir" href="/orcamento/{{$v.Rev.ID}}{{if ne .Aba "resumo"}}?aba={{.Aba}}{{end}}">{{nomeAba .Aba}}{{icon "chevR"}}</a>
+    </div>
+    {{else}}
+    <div class="empty-state">Nenhuma checagem pendente.<div class="es-sub">Mix por UF fechando 100%, tarifas e capacidades preenchidas onde há volume.</div></div>
+    {{end}}
+</section>
+{{end}}
+
+{{define "orc_historico"}}{{$v := .Data}}
+<section class="glass orc-card">
+    <div class="orc-card-top"><h2>Histórico da revisão</h2><span class="orc-dica">{{if gt $v.HistTotal (len $v.Hist)}}As {{len $v.Hist}} alterações mais recentes, de {{$v.HistTotal}}.{{else}}{{$v.HistTotal}} registro(s).{{end}} Criada em {{quando $v.Rev.CriadaEm}} por {{$v.Rev.CriadaPor}}{{with $v.Rev.Origem}} ({{.}}){{end}}.</span></div>
+    <div class="orc-scroll">
+        <table class="orc-hist">
+            <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Onde</th><th>Antes</th><th>Depois</th></tr></thead>
+            <tbody>
+            {{range $v.Hist}}<tr><td class="num">{{quando .Em}}</td><td>{{.Usuario}}</td><td>{{nomeAcao .Acao}}</td><td class="onde">{{.Onde}}</td><td class="num">{{.Antes}}</td><td class="num">{{.Depois}}</td></tr>
+            {{else}}<tr><td colspan="6"><div class="empty-state">Nenhum registro.</div></td></tr>{{end}}
+            </tbody>
+        </table>
+    </div>
+</section>
+{{end}}

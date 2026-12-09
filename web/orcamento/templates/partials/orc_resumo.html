@@ -1,0 +1,123 @@
+{{/* Resumo: 7 contas × 3 unidades × mês, total do período, anterior e
+     diferença; clique num valor da unidade abre a memória de cálculo. */}}
+{{define "orc_resumo"}}{{$v := .Data}}{{$r := $v.Resumo}}{{$rev := $v.Rev}}
+<div class="orc-res-topo">
+    <div class="kpi-row orc-kpis">
+        <div class="stat-card orc-kpi">
+            <span class="stat-label">Total {{$r.PeriodoRotulo}}</span>
+            <span class="stat-value">{{rs0 $r.Total.Total}}</span>
+            <span class="stat-icon tone-accent">{{icon "dinheiro"}}</span>
+        </div>
+        <div class="stat-card orc-kpi" title="{{if not $r.TemAnterior}}Sem orçamento anterior informado (aba Orç. anterior){{end}}">
+            <span class="stat-label">Orç. anterior {{$r.PeriodoRotulo}}</span>
+            <span class="stat-value">{{rs0 $r.Total.Ant}}</span>
+            <span class="stat-icon tone-muted">{{icon "calendario"}}</span>
+        </div>
+        <div class="stat-card orc-kpi">
+            <span class="stat-label">Diferença</span>
+            <span class="stat-value orc-dif-{{$r.Total.TomDif}}">{{if gt $r.Total.Dif 0.5}}+{{end}}{{rs0 $r.Total.Dif}}</span>
+            <span class="stat-icon tone-info">{{icon "tendencia"}}</span>
+            {{with $r.Total.DifPct}}<span class="orc-kpi-sub">{{.}} sobre o anterior</span>{{end}}
+        </div>
+        <a class="stat-card orc-kpi" href="/orcamento/{{$rev.ID}}?aba=checagens">
+            <span class="stat-label">Checagens</span>
+            <span class="stat-value{{if $v.NErros}} orc-dif-neg{{end}}">{{$v.NErros}}<small> erro(s) · {{$v.NAvisos}} aviso(s)</small></span>
+            <span class="stat-icon tone-{{if $v.NErros}}crit{{else if $v.NAvisos}}warn{{else}}pos{{end}}">{{icon "alerta"}}</span>
+        </a>
+    </div>
+    {{if $r.TemCorte}}
+    <div class="orc-periodo" role="group" aria-label="Período comparado">
+        <span class="filter-label">Período</span>
+        <a href="/orcamento/{{$rev.ID}}" class="orc-seg{{if eq $r.Periodo "calc"}} on{{end}}" title="Só os meses calculados (depois do mês de corte), como a coluna N da planilha">{{mesCurto (add $rev.MesCorte 1)}}–dez</a>
+        <a href="/orcamento/{{$rev.ID}}?p=ano" class="orc-seg{{if eq $r.Periodo "ano"}} on{{end}}" title="Realizado + calculado">Ano</a>
+    </div>
+    {{end}}
+</div>
+
+<section class="glass orc-card">
+    <div class="orc-card-top">
+        <h2>Total por mês</h2>
+        <div class="orc-legenda" aria-hidden="true">
+            <span><i class="lg-calc"></i>Calculado</span>
+            {{if $r.TemCorte}}<span><i class="lg-real"></i>Realizado</span>{{end}}
+            {{if $r.Grafico.TemAnt}}<span><i class="lg-ant"></i>Orç. anterior</span>{{end}}
+        </div>
+    </div>
+    <div class="orc-scroll"><svg class="orc-graf" viewBox="0 0 1100 200" role="img" aria-label="Total do orçamento por mês{{if $r.Grafico.TemAnt}}, com o orçamento anterior{{end}}. Os valores estão na tabela abaixo.">
+        {{range $r.Grafico.Grade}}<line x1="56" x2="1092" y1="{{.Y}}" y2="{{.Y}}" class="grade"/><text x="48" y="{{.Y}}" dy="4" class="eixo" text-anchor="end">{{.Rotulo}}</text>{{end}}
+        {{range $r.Grafico.Barras}}
+        <g class="mes{{if .Real}} real{{end}}">
+            <title>{{nomeMes .M}}/{{$rev.Ano}}{{if .Real}} (realizado){{end}}: {{rs2 .Total}}{{if .TemAnt}} · anterior {{rs2 .Ant}}{{end}}</title>
+            <rect x="{{.SlotX}}" y="0" width="{{.SlotW}}" height="194" class="alvo"/>
+            {{if .D}}<path d="{{.D}}" class="barra"/>{{end}}
+            {{if .TemAnt}}<line x1="{{sub0 .X 3}}" x2="{{add0 .X .W 3}}" y1="{{.AntY}}" y2="{{.AntY}}" class="ant"/>{{end}}
+            <text x="{{.Meio}}" y="192" class="eixo" text-anchor="middle">{{mesCurto .M}}</text>
+        </g>
+        {{end}}
+        <line x1="56" x2="1092" y1="{{$r.Grafico.Base}}" y2="{{$r.Grafico.Base}}" class="base"/>
+    </svg></div>
+</section>
+
+<section class="glass orc-card">
+    <div class="orc-card-top">
+        <h2>Contas por unidade</h2>
+        <span class="orc-dica">Valores em R$. Clique num valor de unidade para ver a memória de cálculo.{{if $r.Congelado}} Revisão fechada: os valores são os congelados no fechamento.{{end}}</span>
+        <button type="button" class="btn btn-sm ml-auto" data-orc-recolher aria-pressed="false">{{icon "lista"}}<span>Só as contas</span></button>
+    </div>
+    <div class="orc-scroll">
+        <table class="orc-res">
+            <thead><tr>
+                <th class="rot">Conta / unidade</th>
+                {{range $r.Meses}}<th class="{{if .Real}}real{{end}}{{if .ForaPer}} fora{{end}}" title="{{nomeMes .M}}{{if .Real}} (realizado){{end}}">{{mesCurto .M}}</th>{{end}}
+                <th class="tot">Total {{$r.PeriodoRotulo}}</th><th class="ant">Anterior</th><th>Diferença</th><th>%</th>
+            </tr></thead>
+            <tbody>
+            {{range $r.Contas}}{{$c := .C}}
+            <tr class="conta">
+                <th class="rot" scope="row"><span class="cod">{{$c.Cod}}</span>{{$c.Nome}}<span class="cc">CC {{$c.CC}}</span></th>
+                {{range .V.Meses}}<td class="{{if .Real}}real{{end}}{{if .ForaPer}} fora{{end}}">{{rs0 .Valor}}</td>{{end}}
+                <td class="tot">{{rs0 .V.Total}}</td><td class="ant">{{rs0 .V.Ant}}</td>
+                <td class="orc-dif-{{.V.TomDif}}">{{if gt .V.Dif 0.5}}+{{end}}{{rs0 .V.Dif}}</td><td class="pct">{{.V.DifPct}}</td>
+            </tr>
+            {{range .Unidades}}{{$u := .U}}
+            <tr class="un">
+                <th class="rot" scope="row">{{$u.Nome}}</th>
+                {{range .V.Meses}}<td class="{{if .Real}}real{{end}}{{if .ForaPer}} fora{{end}}"><button type="button" class="orc-v" hx-get="/orcamento/{{$rev.ID}}/memoria?c={{$c.Cod}}&amp;u={{$u.Cod}}&amp;m={{.M}}" hx-target="#modais" hx-swap="beforeend"
+                    title="Memória de cálculo: {{$c.Nome}} · {{$u.Nome}} · {{nomeMes .M}}">{{rs0 .Valor}}</button></td>{{end}}
+                <td class="tot">{{rs0 .V.Total}}</td><td class="ant">{{rs0 .V.Ant}}</td>
+                <td class="orc-dif-{{.V.TomDif}}">{{if gt .V.Dif 0.5}}+{{end}}{{rs0 .V.Dif}}</td><td class="pct">{{.V.DifPct}}</td>
+            </tr>
+            {{end}}
+            {{end}}
+            <tr class="total">
+                <th class="rot" scope="row">Total</th>
+                {{range $r.Total.Meses}}<td class="{{if .Real}}real{{end}}{{if .ForaPer}} fora{{end}}">{{rs0 .Valor}}</td>{{end}}
+                <td class="tot">{{rs0 $r.Total.Total}}</td><td class="ant">{{rs0 $r.Total.Ant}}</td>
+                <td class="orc-dif-{{$r.Total.TomDif}}">{{if gt $r.Total.Dif 0.5}}+{{end}}{{rs0 $r.Total.Dif}}</td><td class="pct">{{$r.Total.DifPct}}</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="orc-duo">
+    <section class="glass orc-card">
+        <div class="orc-card-top"><h2>Frete de venda por componente</h2><span class="orc-dica">R$, {{$r.PeriodoRotulo}}, meses calculados</span></div>
+        <div class="orc-scroll">
+            <table class="orc-res orc-mini">
+                <thead><tr><th class="rot">Componente</th>{{range $r.Unidades}}<th>{{.Nome}}</th>{{end}}<th class="tot">Total</th></tr></thead>
+                <tbody>{{range $r.Comp}}<tr><th class="rot" scope="row">{{.Rotulo}}</th>{{range .PorU}}<td>{{rs0 .}}</td>{{end}}<td class="tot">{{rs0 .Total}}</td></tr>{{end}}</tbody>
+            </table>
+        </div>
+    </section>
+    <section class="glass orc-card">
+        <div class="orc-card-top"><h2>Volumes</h2><span class="orc-dica">{{$r.PeriodoRotulo}}, das premissas de produção</span></div>
+        <div class="orc-scroll">
+            <table class="orc-res orc-mini">
+                <thead><tr><th class="rot">Volume</th>{{range $r.Unidades}}<th>{{.Nome}}</th>{{end}}<th class="tot">Total</th></tr></thead>
+                <tbody>{{range $r.Vol}}<tr><th class="rot" scope="row">{{.Rotulo}}</th>{{range .PorU}}<td>{{dec1 .}}</td>{{end}}<td class="tot">{{dec1 .Total}}</td></tr>{{end}}</tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{{end}}

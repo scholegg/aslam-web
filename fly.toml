@@ -19,6 +19,7 @@ swap_size_mb = 512
   ASLAM_ESCOLTAS_DB = "/data/escoltas.db"
   ASLAM_CLIENTES_DB = "/data/clientes.db"
   ASLAM_RASTREIO_DB = "/data/rastreio.db"
+  ASLAM_ORCAMENTO_DB = "/data/orcamento.db"
   ASLAM_BACKUP_DIR = "/data/backups"
   ASLAM_BACKUP_KEEP = "7"
   ASLAM_BACKUP_HOUR = "2"

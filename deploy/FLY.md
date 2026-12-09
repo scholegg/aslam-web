@@ -147,6 +147,11 @@ O cadastro de clientes (Administração → Clientes) tem banco próprio,
 backup diário (`clientes-AAAAMMDD-HHMMSS.db`). Backup manual:
 `fly ssh console -C "aslam clientes backup -destino /data/backups/clientes-manual.db"`.
 
+O Orçamento de Logística MI (/orcamento) tem banco próprio,
+`/data/orcamento.db`, com réplica no mesmo bucket (caminho `orcamento.db`) e
+backup diário (`orcamento-AAAAMMDD-HHMMSS.db`). Backup manual:
+`fly ssh console -C "aslam orcamento backup -destino /data/backups/orcamento-manual.db"`.
+
 O rastreio (km percorrido de cada AE pela OpenTech) tem banco próprio,
 `/data/rastreio.db`, com réplica no mesmo bucket (caminho `rastreio.db`) e
 backup diário (`rastreio-AAAAMMDD-HHMMSS.db`). Backup manual:

@@ -1,0 +1,175 @@
+/* ─────────────────────────────────────────────────────────────
+   ORÇAMENTO DE LOGÍSTICA MI (/orcamento) — mesmo tema escuro do Aslam:
+   abas, cards, o Resumo (contas × meses) e as grades de premissas com
+   edição na célula.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+    .orc { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 13px 15px 0; overflow: hidden; }
+    .orc .app-head { margin: -13px -15px 0; flex-wrap: wrap; row-gap: 8px; }
+    .orc-rev-sel .filter-input { width: auto; min-width: 170px; }
+    .orc .menu form button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border-radius: 7px; font-size: 12px; color: var(--color-ink-soft); text-align: left; }
+    .orc .menu form button:hover { background: rgba(255,255,255,.04); color: #fff; }
+    .orc .menu svg { width: 14px; height: 14px; stroke-width: 1.9; flex: none; }
+    .orc .menu .orc-perigo, .orc .menu form button.orc-perigo { color: #F87171; }
+    .orc .menu { min-width: 280px; }
+
+    .orc-abas { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--color-line); scrollbar-width: none; }
+    .orc-abas::-webkit-scrollbar { display: none; }
+    .orc-aba { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 8px; font-size: 12px; font-weight: 600; color: var(--color-label);
+        border-bottom: 2px solid transparent; white-space: nowrap; margin-bottom: -1px; transition: color .12s, border-color .12s; }
+    .orc-aba:hover { color: var(--color-ink-soft); }
+    .orc-aba.on { color: #fff; border-bottom-color: var(--color-accent); }
+    .orc-faixa, .orc-obs { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; font-size: 11.5px; }
+    .orc-faixa { color: #7CF5B4; background: rgba(0,230,118,.08); border: 1px solid rgba(0,230,118,.3); }
+    .orc-obs { color: var(--color-ink-soft); background: var(--color-card); border: 1px solid var(--color-line); }
+    .orc-faixa svg, .orc-obs svg { width: 14px; height: 14px; stroke-width: 2; flex: none; }
+
+    .orc-corpo { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 11px; padding-bottom: 14px;
+        scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+    .orc-vazio { margin-top: 20px; }
+    .orc-card { flex: none; padding: 11px 14px 12px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+    .orc-card-top { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+    .orc-card-top h2 { font-size: 13px; font-weight: 650; color: #fff; }
+    .orc-dica { font-size: 10.5px; color: var(--color-ink-faint); line-height: 1.4; }
+    .orc-dica-bloco { padding: 2px 2px 0; }
+    .orc-scroll { overflow-x: auto; min-width: 0; scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+
+    /* ── Resumo ── */
+    .orc-res-topo { display: flex; align-items: center; gap: 11px 16px; flex-wrap: wrap; flex: none; }
+    .orc-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 640px; }
+    .orc-kpi { cursor: default; }
+    a.orc-kpi { cursor: pointer; }
+    .orc-kpi .stat-value { font-size: 20px; }
+    .orc-kpi .stat-value small { font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--color-label); }
+    .orc-kpi-sub { font-size: 10.5px; color: var(--color-ink-faint); margin-top: -3px; }
+    .orc-periodo { display: inline-flex; align-items: center; gap: 4px; }
+    .orc-periodo .filter-label { margin-right: 4px; }
+    .orc-seg { height: 28px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+        color: var(--color-ink-soft); background: var(--color-card); border: 1px solid var(--color-line); }
+    .orc-seg:hover { border-color: var(--color-line-strong); color: #fff; }
+    .orc-seg.on { color: #fff; background: rgba(211,17,26,.14); border-color: rgba(211,17,26,.55); }
+    .orc-dif-neg { color: #F87171; }
+    .orc-dif-pos { color: #34D399; }
+
+    .orc-legenda { display: flex; gap: 14px; margin-left: auto; }
+    .orc-legenda span { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--color-label); }
+    .orc-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+    .orc-legenda .lg-calc { background: var(--color-accent); }
+    .orc-legenda .lg-real { background: #5B6878; }
+    .orc-legenda .lg-ant { width: 14px; height: 2px; border-radius: 1px; background: #C6D0DC; }
+    .orc-graf { width: 100%; min-width: 860px; height: auto; display: block; }
+    .orc-graf .grade { stroke: var(--color-line); stroke-width: 1; }
+    .orc-graf .base { stroke: var(--color-line-strong); stroke-width: 1; }
+    .orc-graf .eixo { fill: var(--color-label); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .orc-graf .barra { fill: var(--color-accent); }
+    .orc-graf .real .barra { fill: #5B6878; }
+    .orc-graf .ant { stroke: #C6D0DC; stroke-width: 2; stroke-linecap: round; }
+    .orc-graf .alvo { fill: transparent; }
+    .orc-graf .mes:hover .alvo { fill: rgba(255,255,255,.04); }
+    .orc-graf .mes:hover .barra { fill: var(--color-accent-hover); }
+    .orc-graf .mes.real:hover .barra { fill: #74839A; }
+
+    .orc-res { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    .orc-res th, .orc-res td { padding: 5px 9px; font-size: 11.5px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(31,42,55,.7); }
+    .orc-res thead th { font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-label); padding-top: 3px; padding-bottom: 6px; }
+    .orc-res th.rot { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--color-card); min-width: 220px; }
+    .orc-res tr.conta > * { color: #fff; font-weight: 600; background: rgba(255,255,255,.025); }
+    .orc-res tr.conta th.rot { background: #18202B; }
+    .orc-res tr.conta .cod { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-label); margin-right: 7px; }
+    .orc-res tr.conta .cc { font-size: 9.5px; font-weight: 500; color: var(--color-label); margin-left: 7px; }
+    .orc-res tr.un th.rot { padding-left: 26px; font-weight: 500; color: var(--color-ink-soft); }
+    .orc-res tr.un td { color: var(--color-ink-soft); }
+    .orc-res.so-contas tr.un { display: none; }
+    .orc-res tr.total > * { color: #fff; font-weight: 700; border-top: 1px solid var(--color-line-strong); border-bottom: none; }
+    .orc-res tr.total th.rot { background: var(--color-card); }
+    .orc-res .real { background: rgba(91,104,120,.10); }
+    .orc-res .fora { opacity: .45; }
+    .orc-res .tot { color: #fff; font-weight: 700; }
+    .orc-res .ant { color: var(--color-label); }
+    .orc-res .pct { color: var(--color-label); font-size: 10.5px; }
+    .orc-res td:has(.orc-v) { padding: 0; }
+    .orc-v { display: block; width: 100%; padding: 5px 9px; text-align: right; font: inherit; color: inherit; border-radius: 4px; }
+    .orc-v:hover, .orc-v:focus-visible { color: #fff; background: rgba(211,17,26,.14); outline: none; }
+    .orc-mini th.rot { min-width: 200px; }
+    .orc-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; flex: none; }
+    @media (max-width: 1100px) { .orc-duo { grid-template-columns: 1fr; } }
+
+    /* ── Grades de premissas ── */
+    .orc-edbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; flex: none;
+        padding: 8px 10px; border-radius: 10px; background: var(--color-panel); border: 1px solid var(--color-line); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+    .orc-pend { font-size: 11px; font-weight: 600; color: var(--color-warn); }
+    .orc-erros { flex: none; }
+    .orc-erros ul { margin: 4px 0 0 16px; list-style: disc; font-size: 11.5px; }
+    .orc-grade { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .orc-grade th, .orc-grade td { font-size: 11.5px; border-bottom: 1px solid rgba(31,42,55,.7); white-space: nowrap; }
+    .orc-grade thead th { font-size: 9.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--color-label); padding: 3px 6px 6px; text-align: right; }
+    .orc-grade thead tr.grp th { text-align: center; color: var(--color-ink-soft); border-bottom: 1px solid var(--color-line-strong); padding-bottom: 4px; }
+    .orc-grade thead tr.grp th:not(.rot) { border-left: 1px solid var(--color-line); }
+    .orc-grade th.rot { text-align: left; font-weight: 500; color: var(--color-ink-soft); padding: 3px 12px 3px 2px; position: sticky; left: 0; z-index: 1; background: var(--color-card); }
+    .orc-grade thead th.rot { color: var(--color-label); font-weight: 600; }
+    .orc-grade th.rot:not(.r0) { left: auto; position: static; color: var(--color-label); font-size: 10.5px; }
+    .orc-grade td { padding: 4px 8px; text-align: right; color: var(--color-ink-soft); }
+    .orc-grade td:has(> input) { padding: 2px 3px; }
+    .orc-grade td.calc { padding: 4px 8px; color: var(--color-ink-faint); font-style: italic; background: rgba(255,255,255,.018); }
+    .orc-grade td.tot, .orc-grade th.tot { font-weight: 700; font-style: normal; color: #fff; }
+    .orc-grade td.erro.calc, .orc-grade td.calc.erro { color: #F87171; }
+    .orc-grade th.real, .orc-grade td.real { background: rgba(91,104,120,.12); }
+    .orc-grade tr.calc th.rot { font-style: italic; color: var(--color-ink-faint); }
+    .orc-grade tr.tot > * { border-top: 1px solid var(--color-line-strong); }
+    .orc-grade tr.tot th.rot { font-weight: 700; font-style: normal; color: #fff; }
+    .orc-grade tbody tr:hover > td:not(.calc) { background: rgba(255,255,255,.02); }
+    .orc-i { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 6px; border-radius: 50%; font-size: 9px; font-style: normal; font-weight: 700;
+        color: var(--color-label); border: 1px solid var(--color-line-strong); cursor: help; vertical-align: 1px; }
+    .orc-in { font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; color: #fff; height: 24px; width: 96px; padding: 0 6px; text-align: right;
+        border-radius: 5px; background: rgba(255,255,255,.03); border: 1px solid var(--color-line); transition: border-color .12s, background .12s; }
+    .orc-in.txt { width: 170px; text-align: left; }
+    .orc-in:hover { border-color: var(--color-line-strong); }
+    .orc-in:focus { outline: none; border-color: var(--color-accent); background: var(--color-panel); }
+    .orc-flag { width: 15px; height: 15px; accent-color: var(--color-accent); cursor: pointer; margin: 0 auto; display: block; }
+    .orc-grade td.mudou .orc-in { border-color: var(--color-warn); background: rgba(245,158,11,.12); }
+    .orc-grade td.mudou:has(.orc-flag) { background: rgba(245,158,11,.16); }
+    .orc-grade td.erro .orc-in { border-color: var(--color-crit); background: rgba(239,68,68,.14); }
+
+    /* ── Checagens e histórico ── */
+    .orc-chk { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 10px; padding: 8px 2px; border-bottom: 1px solid rgba(31,42,55,.7); }
+    .orc-chk:last-child { border-bottom: none; }
+    .orc-chk .pill { min-width: 86px; text-align: center; }
+    .orc-chk-txt { font-size: 12px; color: var(--color-ink-soft); line-height: 1.45; }
+    .orc-chk-ir { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--color-label); white-space: nowrap; }
+    .orc-chk-ir:hover { color: #fff; }
+    .orc-chk-ir svg { width: 12px; height: 12px; stroke-width: 2; }
+    .orc-hist { border-collapse: collapse; width: 100%; }
+    .orc-hist th { text-align: left; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-label); padding: 3px 9px 6px; }
+    .orc-hist td { font-size: 11.5px; color: var(--color-ink-soft); padding: 5px 9px; border-top: 1px solid rgba(31,42,55,.7); vertical-align: top; }
+    .orc-hist td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .orc-hist td.onde { color: #fff; min-width: 260px; }
+
+    /* ── Memória de cálculo e janelas ── */
+    .orc-mem-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .orc-mem-t th { text-align: left; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-label); padding: 3px 8px 6px; }
+    .orc-mem-t td { font-size: 11.5px; color: var(--color-ink-soft); padding: 5px 8px; border-top: 1px solid rgba(31,42,55,.7); vertical-align: top; }
+    .orc-mem-t td.rot { color: #fff; font-weight: 600; white-space: nowrap; }
+    .orc-mem-t td.form { color: var(--color-ink-soft); line-height: 1.45; }
+    .orc-mem-t .num { text-align: right; white-space: nowrap; }
+    .orc-mem-t tr.fora td { opacity: .55; }
+    .orc-mem-t td.vazio { color: var(--color-ink-faint); padding: 14px 8px; }
+    .orc-mem-t tfoot th, .orc-mem-t tfoot td { border-top: 1px solid var(--color-line-strong); padding: 7px 8px; font-size: 12px; }
+    .orc-mem-t tfoot th { color: #fff; font-size: 12px; text-transform: none; letter-spacing: 0; }
+    .orc-mem-t tfoot tr.ant td, .orc-mem-t tfoot tr.fora td { border-top: none; color: var(--color-label); font-size: 11.5px; padding-top: 2px; }
+    .orc-mem-vol dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
+    .orc-mem-vol dt { font-size: 10px; color: var(--color-label); }
+    .orc-mem-vol dd { font-size: 13px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+    .orc-form2 { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+
+    @media (max-width: 760px) {
+        .orc { padding: 10px 10px 0; }
+        .orc .app-head { margin: -10px -10px 0; }
+        .orc .head-right { flex-wrap: wrap; width: 100%; gap: 6px; }
+        .orc-rev-sel { flex: 1 1 100%; }
+        .orc-rev-sel .filter-input { flex: 1; min-width: 0; }
+        .orc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .orc-legenda { margin-left: 0; }
+        .orc-res th.rot { min-width: 160px; }
+        .orc-chk { grid-template-columns: 1fr; gap: 4px; }
+    }
+}

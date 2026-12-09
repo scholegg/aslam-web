@@ -1,0 +1,92 @@
+{{define "content"}}{{$v := .Data}}{{$rev := $v.Rev}}
+<div class="canvas-bg h-full">
+<div id="orc" class="orc"{{with $rev}} data-rev="{{.ID}}" data-versao="{{.Versao}}"{{end}}>
+
+    <header class="app-head relative z-30 flex-none">
+        <div class="head-ic">{{icon "orcamento"}}</div>
+        <div class="min-w-0">
+            <h1>Orçamento de Logística MI</h1>
+            <p>{{if $rev}}{{$rev.Rotulo}} · {{if $rev.Aberta}}rascunho{{else}}fechada{{end}} · realizado até {{nomeCorte $rev.MesCorte}}{{else}}Matupá, Sinop e Nova Canaã{{end}}</p>
+        </div>
+        <div class="head-right">
+            {{if $v.Revs}}
+            <label class="orc-rev-sel flex items-center gap-[7px]">
+                <span class="filter-label">Revisão</span>
+                <select id="orcRevisao" class="filter-input" aria-label="Revisão do orçamento">
+                    {{range $v.Revs}}<option value="{{.ID}}"{{if eq .ID $rev.ID}} selected{{end}}>{{.Rotulo}}{{if not .Aberta}} · fechada{{end}}</option>{{end}}
+                </select>
+            </label>
+            {{end}}
+            {{if $rev}}
+            <div class="relative" data-menu>
+                <button type="button" class="btn btn-sm" data-menu-toggle aria-haspopup="true" aria-expanded="false" id="orcExportar">{{icon "download"}}Exportar</button>
+                <div class="menu" data-menu-panel hidden>
+                    <a href="/orcamento/{{$rev.ID}}/planilha">{{icon "tabela"}}Premissas (.xlsx, modelo da importação)</a>
+                    <a href="/orcamento/{{$rev.ID}}/erp">{{icon "upload"}}Carga do ERP (.xlsx)</a>
+                    <a href="/orcamento/{{$rev.ID}}/frete-venda">{{icon "caminhao"}}BI Frete Venda (.xlsx)</a>
+                </div>
+            </div>
+            {{if $v.PodeTotal}}
+            <div class="relative" data-menu>
+                <button type="button" class="btn btn-sm" data-menu-toggle aria-haspopup="true" aria-expanded="false" id="orcAcoes">{{icon "settings"}}Revisão</button>
+                <div class="menu" data-menu-panel hidden>
+                    <button type="button" data-orc-modal="tplNova">{{icon "mais"}}Nova revisão</button>
+                    {{if $rev.Aberta}}
+                    <button type="button" data-orc-modal="tplEditar">{{icon "editar"}}Nome, mês de corte e observação</button>
+                    <button type="button" data-orc-importar>{{icon "upload"}}Importar .xlsx</button>
+                    <form method="post" action="/orcamento/{{$rev.ID}}/fechar" class="m-0" data-orc-confirma="Fechar a revisão {{$rev.Rotulo}}? Os valores das contas ficam congelados e as premissas, travadas (dá para reabrir depois).">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="versao" value="{{$rev.Versao}}">
+                        <button type="submit">{{icon "ok"}}Fechar revisão</button>
+                    </form>
+                    <form method="post" action="/orcamento/{{$rev.ID}}/excluir" class="m-0" data-orc-confirma="Excluir a revisão {{$rev.Rotulo}} e todas as premissas dela? Não dá para desfazer (o histórico fica).">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="versao" value="{{$rev.Versao}}">
+                        <button type="submit" class="orc-perigo">{{icon "lixeira"}}Excluir revisão</button>
+                    </form>
+                    {{else}}
+                    <form method="post" action="/orcamento/{{$rev.ID}}/reabrir" class="m-0" data-orc-confirma="Reabrir a revisão {{$rev.Rotulo}}? Os valores congelados no fechamento são descartados e as premissas voltam a ser editáveis.">
+                        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="versao" value="{{$rev.Versao}}">
+                        <button type="submit">{{icon "editar"}}Reabrir revisão</button>
+                    </form>
+                    {{end}}
+                </div>
+            </div>
+            {{end}}
+            {{end}}
+            {{if .User.Pode "painel" 1}}<a class="icon-btn" href="/" title="Controle de Viagens" aria-label="Controle de Viagens">{{icon "truck"}}</a>{{end}}
+            {{template "usermenu" .}}
+        </div>
+    </header>
+
+    {{if $v.Ok}}<div class="alert-ok flex-none" role="status">{{$v.Ok}}</div>{{end}}
+    {{if $v.Erro}}<div class="alert-err flex-none" role="alert">{{$v.Erro}}</div>{{end}}
+
+    {{if not $rev}}
+    <section class="glass orc-vazio">
+        <div class="empty-state">Nenhuma revisão do orçamento ainda.
+            <div class="es-sub">{{if $v.PodeTotal}}Crie a primeira: ela começa com os parâmetros e as verbas da planilha RV maio; a produção, as tarifas, o mix por UF e o frete de compra são preenchidos nas abas ou importados de uma planilha.{{else}}Quem tem acesso total ao Orçamento cria as revisões.{{end}}</div>
+            {{if $v.PodeTotal}}<button type="button" class="btn btn-accent mt-4" data-orc-modal="tplNova">{{icon "mais"}}Criar revisão</button>{{end}}
+        </div>
+    </section>
+    {{else}}
+
+    <nav class="orc-abas flex-none" aria-label="Abas do orçamento">
+        {{range $v.Abas}}<a href="/orcamento/{{$rev.ID}}{{if ne .Key "resumo"}}?aba={{.Key}}{{end}}" class="orc-aba{{if .On}} on{{end}}"{{if .On}} aria-current="page"{{end}} data-aba="{{.Key}}">{{.Nome}}{{if .Badge}}<span class="pill tone-{{.Tom}}">{{.Badge}}</span>{{end}}</a>{{end}}
+    </nav>
+
+    {{if not $rev.Aberta}}
+    <div class="orc-faixa flex-none">{{icon "ok"}}<span>Revisão fechada em {{quando $rev.FechadaEm}} por {{$rev.FechadaPor}}: valores congelados e premissas travadas.{{if $v.PodeTotal}} Para alterar, reabra pelo menu Revisão.{{end}}</span></div>
+    {{end}}
+    {{with $rev.Observacao}}<div class="orc-obs flex-none">{{icon "info"}}<span>{{.}}</span></div>{{end}}
+
+    <div class="orc-corpo" id="orcCorpo">
+        {{if eq $v.Aba "resumo"}}{{template "orc_resumo" .}}
+        {{else if eq $v.Aba "checagens"}}{{template "orc_checagens" .}}
+        {{else if eq $v.Aba "historico"}}{{template "orc_historico" .}}
+        {{else}}{{template "orc_grades" .}}{{end}}
+    </div>
+    {{end}}
+</div>
+</div>
+<div id="modais"></div>
+{{template "orc_modais" .}}
+{{end}}

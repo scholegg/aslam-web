@@ -7,6 +7,8 @@
 @import "./averbacao.css";
 /* Administração → Clientes (/admin/clientes): idem. */
 @import "./clientes.css";
+/* Orçamento de Logística MI (/orcamento): idem. */
+@import "./orcamento.css";
 
 /* Classes usadas nos templates, no JS e nas strings HTML geradas em Go. */
 @source "../web/templates";
@@ -19,6 +21,9 @@
 @source "../web/static/escoltas";
 @source "../web/averbacao/templates";
 @source "../web/static/averbacao";
+@source "../web/orcamento/templates";
+@source "../web/static/orcamento";
+@source "../internal/orcamento";
 
 /* ─────────────────────────────────────────────────────────────
    TEMA PADRÃO — a linguagem visual do dashboard: fundo azul-escuro,

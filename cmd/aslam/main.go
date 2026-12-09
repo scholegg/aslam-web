@@ -11,6 +11,7 @@
 //	aslam escoltas backup -destino arquivo.db
 //	aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
 //	aslam clientes backup -destino arquivo.db
+//	aslam orcamento backup -destino arquivo.db
 //	aslam rastreio backup -destino arquivo.db
 //	aslam rastreio consultar
 //	aslam versao
@@ -42,6 +43,8 @@ import (
 	escoltasui "aslam/internal/escoltas/webui"
 	"aslam/internal/opentech"
 	"aslam/internal/ops"
+	"aslam/internal/orcamento"
+	orcamentoui "aslam/internal/orcamento/webui"
 	"aslam/internal/planilha"
 	"aslam/internal/rastreio"
 	"aslam/internal/sincronia"
@@ -54,6 +57,7 @@ import (
 	webassets "aslam/web"
 	averbacaoassets "aslam/web/averbacao"
 	escoltasassets "aslam/web/escoltas"
+	orcamentoassets "aslam/web/orcamento"
 	wmsassets "aslam/web/wms"
 
 	"golang.org/x/term"
@@ -103,6 +107,8 @@ Uso:
   aslam escoltas importar-planilha -arquivo X.xlsx [-ano 2026] [-simular] [-substituir]
                                             importa as abas mensais da planilha de escoltas do RJ
   aslam clientes backup -destino arquivo.db cópia consistente do banco de clientes (Administração → Clientes)
+  aslam orcamento backup -destino arquivo.db
+                                            cópia consistente do banco do Orçamento de Logística MI
   aslam rastreio backup -destino arquivo.db cópia consistente do banco do rastreio (km das AEs pela OpenTech)
   aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
   aslam rastreio consultar -conferir-dias N a mesma consulta, conferindo a chegada e a saída das notas sem saída de até N dias atrás
@@ -112,6 +118,7 @@ Uso:
 O WMS de Expedição (/wms) usa um banco próprio: ASLAM_WMS_DB (padrão dados/wms.db).
 O Controle de Escoltas (/escoltas) também: ASLAM_ESCOLTAS_DB (padrão dados/escoltas.db).
 E o cadastro de clientes (Administração → Clientes): ASLAM_CLIENTES_DB (padrão dados/clientes.db).
+O Orçamento de Logística MI (/orcamento): ASLAM_ORCAMENTO_DB (padrão dados/orcamento.db).
 O km percorrido das AEs (OpenTech) fica em ASLAM_RASTREIO_DB (padrão dados/rastreio.db); a consulta
 roda a cada ASLAM_RASTREIO_MINUTOS (padrão 40), de ASLAM_RASTREIO_INICIO a ASLAM_RASTREIO_FIM
 (padrão 05:00 às 19:00, horário de ASLAM_TZ) e nos horários de ASLAM_RASTREIO_EXTRA (padrão 23:00;
@@ -153,6 +160,8 @@ func main() {
 		err = cmdEscoltas(os.Args[2:])
 	case "clientes":
 		err = cmdClientes(os.Args[2:])
+	case "orcamento":
+		err = cmdOrcamento(os.Args[2:])
 	case "rastreio":
 		err = cmdRastreio(os.Args[2:])
 	case "viagem":
@@ -207,6 +216,7 @@ func cmdServe(args []string) error {
 	wmsDB := fs.String("wms-db", env("ASLAM_WMS_DB", "dados/wms.db"), "arquivo do banco do WMS de Expedição (separado do aslam.db)")
 	escoltasDB := fs.String("escoltas-db", env("ASLAM_ESCOLTAS_DB", "dados/escoltas.db"), "arquivo do banco do Controle de Escoltas (separado do aslam.db)")
 	clientesDB := fs.String("clientes-db", env("ASLAM_CLIENTES_DB", "dados/clientes.db"), "arquivo do banco de clientes (Administração → Clientes)")
+	orcamentoDB := fs.String("orcamento-db", env("ASLAM_ORCAMENTO_DB", "dados/orcamento.db"), "arquivo do banco do Orçamento de Logística MI")
 	rastreioDB := fs.String("rastreio-db", env("ASLAM_RASTREIO_DB", "dados/rastreio.db"), "arquivo do banco do rastreio (km das AEs pela OpenTech)")
 	fiscalDB := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "arquivo do banco fiscal (vazio: fiscal.db na pasta do -db)")
 	fs.Parse(args)
@@ -243,6 +253,11 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer rb.Fechar()
+	ob, err := orcamento.Abrir(*orcamentoDB)
+	if err != nil {
+		return err
+	}
+	defer ob.Fechar()
 
 	srv, err := web.New(web.Config{
 		Addr: *addr, CookieSecure: *secure, SessionTTL: time.Duration(*horas) * time.Hour,
@@ -259,6 +274,7 @@ func cmdServe(args []string) error {
 	defer modWMS.Encerrar()
 	srv.AdicionarModulo(escoltasui.Novo(eb, st, escoltasassets.FS))
 	srv.AdicionarModulo(averbacaoui.Novo(averbacaoassets.FS))
+	srv.AdicionarModulo(orcamentoui.Novo(ob, orcamentoassets.FS))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -268,6 +284,7 @@ func cmdServe(args []string) error {
 		eb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		cb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 		rb.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
+		ob.AgendarBackups(ctx, *backupDir, *backupKeep, *backupHour, logger.Printf)
 	}
 	srv.IniciarFaturamento(ctx)
 	if ot, col, err := coletorRastreio(rb, st, logger.Printf, 0, true); err != nil {
@@ -801,5 +818,29 @@ func cmdClientes(args []string) error {
 		return err
 	}
 	fmt.Println("Backup dos clientes gravado em", *dest)
+	return nil
+}
+
+func cmdOrcamento(args []string) error {
+	if len(args) == 0 || args[0] != "backup" {
+		usage()
+		return errors.New("informe backup")
+	}
+	fs := flag.NewFlagSet("orcamento", flag.ExitOnError)
+	dbPath := fs.String("db", env("ASLAM_ORCAMENTO_DB", "dados/orcamento.db"), "arquivo do banco do Orçamento de Logística MI")
+	dest := fs.String("destino", "", "arquivo de destino (backup)")
+	fs.Parse(args[1:])
+	if *dest == "" {
+		return errors.New("informe -destino")
+	}
+	ob, err := orcamento.Abrir(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer ob.Fechar()
+	if err := ob.Backup(context.Background(), *dest); err != nil {
+		return err
+	}
+	fmt.Println("Backup do orçamento gravado em", *dest)
 	return nil
 }

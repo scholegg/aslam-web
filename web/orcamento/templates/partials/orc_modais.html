@@ -1,0 +1,94 @@
+{{/* Cabeçalho das janelas (o mesmo desenho das do painel). */}}
+{{define "orc_modal_head"}}
+<div class="panel-head">
+    <div><div class="panel-title">{{.title}}</div><div class="panel-sub">{{.sub}}</div></div>
+    <button type="button" class="icon-btn sm" data-close title="Fechar" aria-label="Fechar">{{icon "x"}}</button>
+</div>
+{{end}}
+
+{{/* Memória de cálculo de uma célula do Resumo (abre por cima). */}}
+{{define "orc_memoria"}}{{$m := .Data}}
+<div class="overlay" data-modal="orcMemoria" role="dialog" aria-modal="true" aria-label="Memória de cálculo">
+    <div class="panel wide orc-mem">
+        {{template "orc_modal_head" (dict "title" (print $m.Conta.Cod " " $m.Conta.Nome) "sub" (print $m.Unidade.Nome " · " $m.Mes (or (and $m.Realizado " · realizado") "")))}}
+        <div class="panel-body">
+            {{if $m.Congelado}}<div class="orc-dica">Revisão fechada: o total é o valor congelado no fechamento; as parcelas são o cálculo das premissas da revisão.</div>{{end}}
+            <table class="orc-mem-t">
+                <thead><tr><th>Parcela</th><th>Cálculo</th><th class="num">Valor</th></tr></thead>
+                <tbody>
+                {{range $m.Parcelas}}<tr class="{{if .Fora}}fora{{end}}"><td class="rot">{{.Rotulo}}</td><td class="form">{{.Formula}}</td><td class="num">{{.Valor}}</td></tr>
+                {{else}}<tr><td colspan="3" class="vazio">Nada a calcular neste mês: sem volume, cabeças ou faturamento nas premissas.</td></tr>{{end}}
+                </tbody>
+                <tfoot>
+                    <tr><th colspan="2">Total da conta</th><th class="num">{{$m.Total}}</th></tr>
+                    {{with $m.Fora}}<tr class="fora"><td colspan="2">Calculado, mas fora do total (verbas desmarcadas)</td><td class="num">{{.}}</td></tr>{{end}}
+                    <tr class="ant"><td colspan="2">Orçamento anterior do mês</td><td class="num">{{$m.Anterior}}</td></tr>
+                </tfoot>
+            </table>
+            {{with $m.Vol}}
+            <div class="orc-mem-vol">
+                <div class="field-label">Volumes da unidade no mês</div>
+                <dl>
+                    <div><dt>t MI</dt><dd>{{dec1 .TMI}}</dd></div><div><dt>t ME</dt><dd>{{dec1 .TME}}</dd></div><div><dt>t c/osso</dt><dd>{{dec1 .TCosso}}</dd></div>
+                    <div><dt>Carretas MI</dt><dd>{{dec1 .CarretasMI}}</dd></div><div><dt>Bitrucks</dt><dd>{{dec1 .Bitrucks}}</dd></div><div><dt>Containers</dt><dd>{{dec1 .Containers}}</dd></div>
+                    {{if .CarretasTransf}}<div><dt>Carretas de transferência</dt><dd>{{dec1 .CarretasTransf}}</dd></div>{{end}}
+                </dl>
+            </div>
+            {{end}}
+        </div>
+        <div class="panel-actions"><button type="button" class="btn" data-close>Fechar</button></div>
+    </div>
+</div>
+{{end}}
+
+{{/* Janelas da revisão (Acesso total): ficam em <template> e o script as
+     abre em #modais. */}}
+{{define "orc_modais"}}{{$v := .Data}}{{if $v.PodeTotal}}
+<template id="tplNova">
+<div class="overlay" data-modal="orcNova" role="dialog" aria-modal="true" aria-label="Nova revisão">
+    <form class="panel mid" method="post" action="/orcamento/nova">
+        {{template "orc_modal_head" (dict "title" "Nova revisão" "sub" "Matupá, Sinop e Nova Canaã")}}
+        <div class="panel-body">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            {{with $v.Rev}}<input type="hidden" name="voltar" value="{{.ID}}">{{end}}
+            <div class="orc-form2">
+                <label class="field"><div class="field-label">Nome</div><input name="nome" class="edit-input" required maxlength="60" placeholder="RV junho" autofocus></label>
+                <label class="field"><div class="field-label">Ano</div><input name="ano" class="edit-input" required inputmode="numeric" value="{{$v.AnoNovo}}"></label>
+            </div>
+            <label class="field"><div class="field-label">Realizado até</div>
+                <select name="corte" class="edit-input">{{range $v.Cortes}}<option value="{{.Valor}}"{{if .On}} selected{{end}}>{{.Rotulo}}</option>{{end}}</select></label>
+            <label class="field"><div class="field-label">Começar de</div>
+                <select name="origem" class="edit-input" data-orc-origem>
+                    {{range $v.Revs}}<option value="{{.ID}}"{{if and $v.Rev (eq .ID $v.Rev.ID)}} selected{{end}}>Cópia de {{.Rotulo}}{{if not .Aberta}} (fechada){{end}}</option>{{end}}
+                    <option value="0"{{if not $v.Revs}} selected{{end}}>Em branco, com os parâmetros e verbas padrão</option>
+                </select></label>
+            <label class="check" data-orc-anterior{{if not $v.Revs}} hidden{{end}}><input type="checkbox" name="anterior" value="1" checked>Orçamento anterior = resultado da revisão copiada</label>
+            <label class="field"><div class="field-label">Observação</div><textarea name="obs" class="edit-input" rows="2" maxlength="500" placeholder="Fonte das premissas, responsável…"></textarea></label>
+        </div>
+        <div class="panel-actions"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn btn-accent">{{icon "mais"}}Criar revisão</button></div>
+    </form>
+</div>
+</template>
+{{with $v.Rev}}{{if .Aberta}}
+<template id="tplEditar">
+<div class="overlay" data-modal="orcEditar" role="dialog" aria-modal="true" aria-label="Editar revisão">
+    <form class="panel mid" method="post" action="/orcamento/{{.ID}}/editar">
+        {{template "orc_modal_head" (dict "title" (print "Revisão " .Rotulo) "sub" "Nome, mês de corte e observação")}}
+        <div class="panel-body">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="versao" value="{{.Versao}}"><input type="hidden" name="aba" value="{{$v.Aba}}">
+            <label class="field"><div class="field-label">Nome</div><input name="nome" class="edit-input" required maxlength="60" value="{{.Nome}}" autofocus></label>
+            <label class="field"><div class="field-label">Realizado até</div>
+                <select name="corte" class="edit-input">{{range $v.Cortes}}<option value="{{.Valor}}"{{if .On}} selected{{end}}>{{.Rotulo}}</option>{{end}}</select>
+                <div class="orc-dica mt-1">Até o mês de corte, as contas mostram o realizado (aba Realizado); depois dele, o cálculo.</div></label>
+            <label class="field"><div class="field-label">Observação</div><textarea name="obs" class="edit-input" rows="3" maxlength="500">{{.Observacao}}</textarea></label>
+        </div>
+        <div class="panel-actions"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn btn-accent">{{icon "gravar"}}Gravar</button></div>
+    </form>
+</div>
+</template>
+<form id="orcImportar" method="post" action="{{$v.Importar}}?csrf={{$.CSRF}}" enctype="multipart/form-data" hidden>
+    <input type="hidden" name="rev" value="{{.ID}}">
+    <input type="file" name="arquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+</form>
+{{end}}{{end}}
+{{end}}{{end}}

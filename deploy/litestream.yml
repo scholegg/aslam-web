@@ -44,6 +44,16 @@ dbs:
         region: auto
         retention: 720h
         sync-interval: 10s
+  # Orçamento de Logística MI (/orcamento): banco próprio.
+  - path: /var/lib/aslam/orcamento.db
+    replicas:
+      - type: s3
+        bucket: aslam-backup
+        path: orcamento
+        endpoint: https://<conta>.r2.cloudflarestorage.com
+        region: auto
+        retention: 720h
+        sync-interval: 10s
   # Banco fiscal (peso e autorização das NFs, CTe, descarga): restaure junto
   # com o aslam.db.
   - path: /var/lib/aslam/fiscal.db
