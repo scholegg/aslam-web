@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"aslam/internal/domain"
@@ -54,8 +56,9 @@ type dadosView struct {
 	Anos    []dadosAno
 	Comp    store.Comp
 	Colunas []dadosColuna
-	Linhas  []dadosLinha
-	Largura int // da tabela inteira, em px
+	NLinhas int           // linhas do mês
+	Corpo   template.HTML // as linhas da tabela (corpoDados)
+	Largura int           // da tabela inteira, em px
 	Editar  bool
 	Ok      string
 }
@@ -157,7 +160,7 @@ func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
 		var dono map[string]FonteExterna
 		v.Colunas, v.Largura, dono = s.dadosColunas()
 		externos := s.valoresExternos(ctx, dono, trips)
-		v.Linhas = make([]dadosLinha, len(trips))
+		linhas := make([]dadosLinha, len(trips))
 		for i, t := range trips {
 			cel := make([]string, len(v.Colunas))
 			var bloq []string
@@ -186,10 +189,67 @@ func (s *Server) handleDados(w http.ResponseWriter, r *http.Request) {
 					travar(j, m)
 				}
 			}
-			v.Linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel, Bloq: bloq}
+			linhas[i] = dadosLinha{ID: t.ID, Versao: t.Versao, N: i + 1, Celulas: cel, Bloq: bloq}
 		}
+		v.NLinhas = len(linhas)
+		v.Corpo = corpoDados(linhas, v.Colunas, userOf(r).Nivel("admin_dados") >= store.AcessoTotal)
 	}
 	s.page(w, r, "admin_dados", "Dados completos", v)
+}
+
+// escHTML escapa como o html/template (texto e valor de atributo entre
+// aspas), para que corpoDados saia igual ao que o modelo escrevia.
+var escHTML = strings.NewReplacer("\x00", "�", `"`, "&#34;", "&", "&amp;", "'", "&#39;", "+", "&#43;", "<", "&lt;", ">", "&gt;")
+
+// acoesLinhaDados: os botões Duplicar e Excluir no número da linha (só com
+// acesso total; aparecem na edição).
+var acoesLinhaDados = `<span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">` + string(iconSVG("copiar")) +
+	`</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">` + string(iconSVG("lixeira")) + `</button></span>`
+
+// corpoDados: as <tr> da tabela, escritas aqui e não no modelo HTML. Um mês
+// cheio passa de 50 mil células, e o modelo gastava quase todo o tempo da
+// página (cerca de 240 ms de CPU em março de 2026) avaliando cada célula. O
+// HTML é o mesmo que o modelo gerava: TestCorpoDadosIgualAoModelo compara.
+func corpoDados(linhas []dadosLinha, cols []dadosColuna, acoes bool) template.HTML {
+	if len(linhas) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(linhas) * (len(cols)*20 + 800))
+	for k, l := range linhas {
+		if k > 0 {
+			b.WriteString("\n                ")
+		}
+		b.WriteString(`<tr data-id="`)
+		b.WriteString(strconv.FormatInt(l.ID, 10))
+		b.WriteString(`" data-versao="`)
+		b.WriteString(strconv.FormatInt(l.Versao, 10))
+		b.WriteString(`"><td class="rn"><span class="n">`)
+		b.WriteString(strconv.Itoa(l.N))
+		b.WriteString(`</span>`)
+		if acoes {
+			b.WriteString(acoesLinhaDados)
+		}
+		b.WriteString(`</td>`)
+		for i, c := range l.Celulas {
+			b.WriteString(`<td`)
+			switch {
+			case cols[i].Calc:
+				b.WriteString(` class="calc"`)
+			case cols[i].SoLeitura:
+				b.WriteString(` class="ro"`)
+			case l.Bloq != nil && l.Bloq[i] != "":
+				b.WriteString(` class="bloq" title="`)
+				escHTML.WriteString(&b, l.Bloq[i])
+				b.WriteByte('"')
+			}
+			b.WriteByte('>')
+			escHTML.WriteString(&b, c)
+			b.WriteString(`</td>`)
+		}
+		b.WriteString(`</tr>`)
+	}
+	return template.HTML(b.String())
 }
 
 // bloqueioDaNota: peso e autorização ficam na nota; numa linha com várias

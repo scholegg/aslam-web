@@ -24,7 +24,7 @@
     {{if $v.Comp.Valid}}
     <section id="dados" class="rola-dados card-plain p-4 flex-1 min-h-0 flex flex-col gap-3" data-comp="{{$v.Comp}}"{{if and $v.Editar (ge $nivel 2)}} data-editar{{end}}>
         <div class="flex items-center gap-2 flex-wrap flex-none">
-            <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· <span data-contagem>{{len $v.Linhas}} linha(s)</span></span></div>
+            <div class="text-[14px] font-semibold mr-2">{{$v.Comp.Label}} <span class="text-[12px] font-normal text-ink-faint">· <span data-contagem>{{$v.NLinhas}} linha(s)</span></span></div>
             <a class="btn btn-sm btn-dica" href="/exportar?c={{$v.Comp}}" data-dica-hover="Exporte dados para a solicitação de diárias" aria-label="Exportar .xlsx: exporte dados para a solicitação de diárias">{{icon "download"}}Exportar .xlsx</a>
             <button type="button" class="btn btn-sm" data-acao="limpar-filtros" hidden>{{icon "filtro"}}Limpar filtros</button>
             {{if ge $nivel 2}}
@@ -54,7 +54,7 @@
                 <colgroup><col style="width: 56px">{{range $v.Colunas}}<col style="width: {{.Largura}}px">{{end}}</colgroup>
                 <thead><tr><th class="rn">#</th>{{range $v.Colunas}}<th data-key="{{.Key}}" data-tipo="{{.Tipo}}"{{if .Calc}} class="calc" data-calc title="Coluna calculada: não pode ser editada"{{else if .SoLeitura}} class="ro" data-ro title="Vem da importação (CSV do roteamento ou planilha): não é editada aqui"{{else if .Ext}} class="ext" data-ext title="Vem do WMS pela AE da linha (fica no banco do WMS): a correção grava lá e vale para todas as linhas da AE"{{end}}{{if .Dica}} data-dica="{{.Dica}}"{{end}}{{if .Mascara}} data-mascara="{{.Mascara}}"{{end}}><button type="button" class="dados-filtro" data-filtro aria-haspopup="dialog" aria-expanded="false" title="Filtrar {{.Header}}" aria-label="Filtrar {{.Header}}">{{icon "filtro"}}</button><span class="letra">{{.Letra}}</span>{{.Header}}</th>{{end}}</tr></thead>
                 <tbody>
-                {{range $v.Linhas}}{{$l := .}}<tr data-id="{{.ID}}" data-versao="{{.Versao}}"><td class="rn"><span class="n">{{.N}}</span>{{if ge $nivel 3}}<span class="acoes"><button type="button" data-dup title="Duplicar linha" aria-label="Duplicar linha">{{icon "copiar"}}</button><button type="button" data-del title="Excluir linha" aria-label="Excluir linha">{{icon "lixeira"}}</button></span>{{end}}</td>{{range $i, $c := .Celulas}}<td{{if (index $v.Colunas $i).Calc}} class="calc"{{else if (index $v.Colunas $i).SoLeitura}} class="ro"{{else if $l.Bloq}}{{with index $l.Bloq $i}} class="bloq" title="{{.}}"{{end}}{{end}}>{{$c}}</td>{{end}}</tr>
+                {{if $v.NLinhas}}{{$v.Corpo}}
                 {{else}}<tr><td class="rn"></td><td colspan="{{len $v.Colunas}}" class="text-ink-faint">Nenhuma linha neste mês.{{if ge $nivel 3}} Habilite a edição e use Nova linha para incluir.{{end}}</td></tr>{{end}}
                 </tbody>
             </table>

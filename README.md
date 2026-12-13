@@ -94,6 +94,8 @@ Tudo o que o painel antigo fazia, com as mesmas regras:
 | `internal/orcamento`, `web/orcamento`, `web/static/orcamento`, `assets/orcamento.css` | Orçamento de Logística MI (/orcamento), com banco próprio; veja abaixo |
 | `internal/opentech`, `internal/rastreio`, `internal/web/rastreio.go`, `internal/web/pausa.go` | Km das AEs pela OpenTech (rastreio.db) e no Mapa de Entregas, e a pausa das consultas; veja abaixo |
 
+**Linhas da tabela de Dados completos (desde 13/12/2026):** as `<tr>` são escritas em Go (`corpoDados`, em `internal/web/dados.go`), não em `admin_dados.html`. Um mês cheio passa de 50 mil células, e o template avaliava cada uma: abrir março de 2026 (939 linhas) custava cerca de 225 ms de CPU do servidor, que tem um só processador para todos (três pessoas abrindo o mês juntas esperavam 0,6 s); com `corpoDados`, são 22 ms. O HTML é o mesmo, caractere por caractere: `TestCorpoDadosIgualAoModelo` compara com o laço antigo do template, e os 12 meses de 2026 saíram iguais com os dados de produção. Uma mudança na linha da tabela (classe, atributo, botão) vai em `corpoDados` e no laço de referência do teste (`modeloAntigoDados`). O tempo do navegador para desenhar a tabela (cerca de 1 s em março) não muda.
+
 ## Testes
 
 ```bash
