@@ -63,6 +63,54 @@ type Resultado struct {
 	Existentes int // notas que o painel já tem no mês (na simulação; gravando, vão para Alteradas)
 	ForaDoMes  int // notas que o painel já tem em outro mês: ficam como estão
 	SemDetalhe int // AEs cujo detalhe a OpenTech não devolveu: as notas delas não entram
+	Bloqueadas int // AEs com a cidade de origem bloqueada (OrigensBloqueadas): ficam fora
+}
+
+// OrigensBloqueadas: as cidades de origem cujas AEs a OpenTech não traz para
+// o painel, nem nas consultas de cada 40 minutos nem na importação de um mês
+// passado (desde 13/12/2026): nenhuma nota nova, e a linha que o painel já
+// tem dessas AEs fica como está (a OpenTech não a atualiza mais). Vale o nome
+// exato da cidade, sem acento nem diferença de maiúscula ("SANTOS DUMONT" não
+// é "SANTOS"). A importação de planilha e a linha criada à mão não passam
+// por aqui.
+var OrigensBloqueadas = []string{"SANTOS", "PARANAGUA"}
+
+// OrigemBloqueada: a cidade é uma das OrigensBloqueadas ("Paranaguá",
+// "SANTOS - SP" e "SANTOS/SP" também).
+func OrigemBloqueada(cidade string) bool {
+	c := domain.NormalizeStatus(cidade)
+	if antes, _, ok := strings.Cut(c, "/"); ok {
+		c = antes
+	}
+	if antes, _, ok := strings.Cut(c, " - "); ok {
+		c = antes
+	}
+	c = strings.Join(strings.Fields(c), " ")
+	for _, b := range OrigensBloqueadas {
+		if c == b {
+			return true
+		}
+	}
+	return false
+}
+
+// semOrigensBloqueadas tira da relação as AEs com a cidade de origem
+// bloqueada: a da relação ou, sem ela, a do detalhe (se já consultado).
+func semOrigensBloqueadas(aes []opentech.AEResumo, detalhes map[string]*opentech.AEDetalhe) ([]opentech.AEResumo, int) {
+	fica := aes[:0:0]
+	for _, a := range aes {
+		origem := a.Origem
+		if strings.TrimSpace(origem) == "" {
+			if det := detalhes[a.AE]; det != nil {
+				origem = det.Origem
+			}
+		}
+		if OrigemBloqueada(origem) {
+			continue
+		}
+		fica = append(fica, a)
+	}
+	return fica, len(aes) - len(fica)
 }
 
 // Texto: o resumo para o aviso da consulta.
@@ -189,6 +237,11 @@ func sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		return nil, fmt.Errorf("relação de AEs: %w", err)
 	}
 	r.AEs = len(aes)
+	// As AEs das origens bloqueadas ficam fora de tudo (detalhe, placas e
+	// notas); a que vem sem a origem na relação é conferida pelo detalhe.
+	var bloqueadas int
+	aes, bloqueadas = semOrigensBloqueadas(aes, nil)
+	r.Bloqueadas += bloqueadas
 	entregas, err := f.Entregas(ctx, desde, ate.AddDate(0, 0, 30))
 	if err != nil {
 		return nil, fmt.Errorf("entregas: %w", err)
@@ -306,6 +359,8 @@ func sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time,
 		r.Avisos = append(r.Avisos, fmt.Sprintf("detalhe: %d AE(s) nova(s) ficaram para a próxima consulta", adiadas))
 	}
 	op.log("detalhe das AEs: %d consultada(s), %d sem detalhe", r.Detalhadas, r.SemDetalhe)
+	aes, bloqueadas = semOrigensBloqueadas(aes, detalhes)
+	r.Bloqueadas += bloqueadas
 
 	// Chegadas e saídas (uma chamada por placa, a mais lenta da consulta):
 	// só das placas com nota que já chegou ao cliente na OpenTech e ainda

@@ -855,6 +855,116 @@ func TestSincronizarMesmoNumeroOutraAE(t *testing.T) {
 	}
 }
 
+func TestOrigemBloqueada(t *testing.T) {
+	for _, c := range []string{"SANTOS", "Santos", " santos ", "SANTOS - SP", "SANTOS/SP", "PARANAGUA", "Paranaguá", "PARANAGUÁ - PR"} {
+		if !OrigemBloqueada(c) {
+			t.Errorf("%q devia ser bloqueada", c)
+		}
+	}
+	for _, c := range []string{"", "SINOP", "SANTOS DUMONT", "SANTO ANTONIO", "SANTA MARIA", "JI-PARANA", "PARANAIBA"} {
+		if OrigemBloqueada(c) {
+			t.Errorf("%q não devia ser bloqueada", c)
+		}
+	}
+}
+
+// As AEs com a cidade de origem SANTOS ou PARANAGUA ficam fora da OpenTech:
+// nenhuma nota nova, sem detalhe nem placa consultada; a linha que o painel
+// já tem dessas AEs fica como está (não é atualizada nem excluída). A AE sem
+// a origem na relação é conferida pela do detalhe. Vale também na
+// importação de um mês passado.
+func TestSincronizarOrigensBloqueadas(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	jun := store.Comp{Ano: 2026, Mes: 6}
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, jun, []ops.Nota{{"autEmbarque": "38332235", "documento": "500",
+		"situacao": "EM VIAGEM", "destinatario": "UNIDADE SINOP", "cidadeOrigem": "SANTOS", "cidadeDestinatario": "SINOP", "estadoDestinatario": "MT",
+		"motorista": "ANTONIO", "previsaoInicio": texto(h(17, 6, 0)), "previsaoEntrega": texto(h(22, 8, 0))}}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	doc := func(n, dest string) opentech.DocumentoAE {
+		return opentech.DocumentoAE{Numero: n, Situacao: "CHEGADA AO CLIENTE", CodSituacao: 3, Destinatario: dest, Cidade: "SINOP", UF: "MT", Prevista: h(21, 8, 0)}
+	}
+	ent := func(ae, n, sit, dest string) opentech.Entrega {
+		return opentech.Entrega{AE: ae, Documento: n, Situacao: sit, Destinatario: dest, Prevista: h(21, 8, 0)}
+	}
+	f := &fonteFalsa{
+		aes: []opentech.AEResumo{
+			{AE: "1001", Situacao: "EM ANDAMENTO", Origem: "SINOP", Placa: "AAA1A11", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)},
+			{AE: "38332235", Situacao: "EM ANDAMENTO", Origem: "Santos", Placa: "BBB2B22", PrevInicio: h(17, 6, 0), Inicio: h(17, 7, 0)},
+			{AE: "1003", Situacao: "EM ANDAMENTO", Origem: "PARANAGUÁ", Placa: "CCC3C33", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)},
+			{AE: "1004", Situacao: "EM ANDAMENTO", Placa: "DDD4D44", PrevInicio: h(18, 6, 0), Inicio: h(18, 7, 0)}, // sem a origem na relação
+		},
+		detalhes: map[string]*opentech.AEDetalhe{
+			"1001": {AE: "1001", Origem: "SINOP", Motorista: "JOSE", Placa: "AAA1A11", PrevInicio: h(18, 6, 0), Documentos: []opentech.DocumentoAE{doc("601", "CLIENTE A")}},
+			"1003": {AE: "1003", Origem: "PARANAGUA", Motorista: "PAULO", Placa: "CCC3C33", PrevInicio: h(18, 6, 0), Documentos: []opentech.DocumentoAE{doc("701", "CLIENTE B")}},
+			"1004": {AE: "1004", Origem: "SANTOS - SP", Motorista: "LUIZ", Placa: "DDD4D44", PrevInicio: h(18, 6, 0), Documentos: []opentech.DocumentoAE{doc("801", "CLIENTE C")}},
+		},
+		entregas: []opentech.Entrega{
+			ent("1001", "601", "CHEGADA AO CLIENTE", "CLIENTE A"),
+			ent("38332235", "500", "ENTREGUE/COLETADO", "UNIDADE SINOP"),
+			ent("1003", "701", "CHEGADA AO CLIENTE", "CLIENTE B"),
+			ent("1004", "801", "CHEGADA AO CLIENTE", "CLIENTE C"),
+		},
+		chegadas: []opentech.ChegadaSaida{
+			{AE: "1001", Destinatario: "CLIENTE A", Prevista: h(21, 8, 0), Chegada: h(20, 9, 0)},
+			{AE: "38332235", Destinatario: "UNIDADE SINOP", Prevista: h(21, 8, 0), Chegada: h(20, 8, 0), Saida: h(20, 9, 0)},
+			{AE: "1004", Destinatario: "CLIENTE C", Prevista: h(21, 8, 0), Chegada: h(20, 9, 0)},
+		},
+	}
+	r, err := Sincronizar(ctx, st, f, *h(20, 10, 0), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// O detalhe só da AE de Sinop e da que veio sem a origem (é ele que diz
+	// SANTOS); a placa, só a de Sinop.
+	if r.Novas != 1 || r.Alteradas != 0 || r.Bloqueadas != 3 || strings.Join(f.pedidos, ",") != "1001,1004" || f.consultadas() != "AAA1A11" {
+		t.Fatalf("resultado: %+v (detalhadas %v, placas %v)", r, f.pedidos, f.placas)
+	}
+	ts, _ := st.Trips(ctx, jun)
+	por := map[string]*domain.Trip{}
+	for _, tr := range ts {
+		por[tr.AutEmbarque+"|"+tr.Documento] = tr
+	}
+	if len(ts) != 2 || por["1001|601"] == nil || por["1001|601"].CidadeOrigem != "SINOP" || texto(por["1001|601"].ChegadaCliente) != "20/06/2026 09:00:00" {
+		t.Fatalf("junho: %d linha(s): %+v", len(ts), por)
+	}
+	// A linha de Santos que o painel já tinha fica como estava.
+	if s := por["38332235|500"]; s == nil || s.Situacao != "EM VIAGEM" || s.ChegadaCliente != nil || s.SaidaCliente != nil || s.CidadeOrigem != "SANTOS" {
+		t.Errorf("a linha de Santos foi mexida: %+v", s)
+	}
+
+	// A importação de um mês passado: a AE de Paranaguá de abril fica fora.
+	abr := func(dia int) *time.Time {
+		x := time.Date(2026, 4, dia, 6, 0, 0, 0, domain.Loc)
+		return &x
+	}
+	fa := &fonteFalsa{
+		aes: []opentech.AEResumo{
+			{AE: "2001", Situacao: "CONCLUIDA", Origem: "MATUPA", Placa: "EEE5E55", PrevInicio: abr(10)},
+			{AE: "2002", Situacao: "CONCLUIDA", Origem: "PARANAGUA", Placa: "FFF6F66", PrevInicio: abr(11)},
+		},
+		detalhes: map[string]*opentech.AEDetalhe{
+			"2001": {AE: "2001", Origem: "MATUPA", Placa: "EEE5E55", PrevInicio: abr(10), Documentos: []opentech.DocumentoAE{{Numero: "901", Situacao: "ENTREGUE/COLETADO", Prevista: abr(12)}}},
+			"2002": {AE: "2002", Origem: "PARANAGUA", Placa: "FFF6F66", PrevInicio: abr(11), Documentos: []opentech.DocumentoAE{{Numero: "902", Situacao: "ENTREGUE/COLETADO", Prevista: abr(13)}}},
+		},
+		entregas: []opentech.Entrega{{AE: "2001", Documento: "901", Situacao: "ENTREGUE/COLETADO", Prevista: abr(12)},
+			{AE: "2002", Documento: "902", Situacao: "ENTREGUE/COLETADO", Prevista: abr(13)}},
+	}
+	rm, err := SincronizarMes(ctx, st, fa, store.Comp{Ano: 2026, Mes: 4}, *h(20, 10, 0), false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	as, _ := st.Trips(ctx, store.Comp{Ano: 2026, Mes: 4})
+	if rm.Novas != 1 || rm.Bloqueadas != 1 || strings.Join(fa.pedidos, ",") != "2001" || len(as) != 1 || as[0].AutEmbarque != "2001" {
+		t.Errorf("abril: %+v (detalhadas %v), %d linha(s)", rm, fa.pedidos, len(as))
+	}
+}
+
 // Importação de um mês passado (aslam rastreio importar-mes): só o mês
 // pedido, antes do período das consultas; sem limite de AEs detalhadas; a
 // nota que o painel já tem em outro mês fica como está; nada é excluído; a

@@ -810,6 +810,9 @@ func importarMesOpenTech(principal, fiscal, mesTxt string, simular bool) error {
 		}
 		fmt.Printf("%s: %d AE(s) na OpenTech, %d detalhada(s) (%d sem detalhe), %d placa(s) para chegada e saída.\n",
 			mes.Label(), r.AEs, r.Detalhadas, r.SemDetalhe, r.Placas)
+		if r.Bloqueadas > 0 {
+			fmt.Printf("%d AE(s) com a cidade de origem bloqueada (%s) ficaram fora.\n", r.Bloqueadas, strings.Join(sincronia.OrigensBloqueadas, ", "))
+		}
 		if simular {
 			fmt.Printf("Simulação: %d nota(s) nova(s) a gravar; %d já no mês; %d já em outro mês (não mexidas); %d aviso(s). Nada foi gravado.\n",
 				r.Novas, r.Existentes, r.ForaDoMes, len(r.Avisos))
