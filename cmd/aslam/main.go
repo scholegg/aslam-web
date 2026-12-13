@@ -14,6 +14,7 @@
 //	aslam orcamento backup -destino arquivo.db
 //	aslam rastreio backup -destino arquivo.db
 //	aslam rastreio consultar
+//	aslam rastreio importar-mes -mes 01/2026 [-simular]
 //	aslam versao
 //
 // Configuração por variáveis de ambiente (ver deploy/aslam.env.example);
@@ -112,6 +113,7 @@ Uso:
   aslam rastreio backup -destino arquivo.db cópia consistente do banco do rastreio (km das AEs pela OpenTech)
   aslam rastreio consultar                  faz uma consulta à OpenTech agora (sem esperar os 40 minutos)
   aslam rastreio consultar -conferir-dias N a mesma consulta, conferindo a chegada e a saída das notas sem saída de até N dias atrás
+  aslam rastreio importar-mes -mes MM/AAAA [-simular]  importa pela OpenTech as notas de um mês passado (só naquele mês)
   aslam viagem excluir -id N -ae AE         exclui uma linha do painel (a AE confere que é a linha certa)
   aslam versao
 
@@ -665,7 +667,9 @@ func cmdEscoltas(args []string) error {
 // recuperar as antigas. retomarDia: a conferência completa que já rodou
 // hoje (em outro processo, ou antes de o servidor reiniciar) não roda de
 // novo na primeira consulta, que assim não demora mais que as outras.
-func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any), conferirDias int, retomarDia bool) (*opentech.Cliente, *rastreio.Coletor, error) {
+// configOpenTech: o acesso à OpenTech pelas variáveis de ambiente (no Fly,
+// secrets).
+func configOpenTech() (opentech.Config, error) {
 	cfg := opentech.Config{
 		URL:     env("ASLAM_OPENTECH_URL", opentech.URLProducao),
 		Usuario: env("ASLAM_OPENTECH_USUARIO", ""),
@@ -674,7 +678,12 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 		PAS:     envInt("ASLAM_OPENTECH_PAS", 0),
 		Cliente: envInt("ASLAM_OPENTECH_CLIENTE", 0),
 	}
-	if err := cfg.Validar(); err != nil {
+	return cfg, cfg.Validar()
+}
+
+func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...any), conferirDias int, retomarDia bool) (*opentech.Cliente, *rastreio.Coletor, error) {
+	cfg, err := configOpenTech()
+	if err != nil {
 		return nil, nil, err
 	}
 	janela, err := rastreio.ParseJanela(env("ASLAM_RASTREIO_INICIO", "05:00"), env("ASLAM_RASTREIO_FIM", "19:00"))
@@ -718,11 +727,12 @@ func coletorRastreio(rb *rastreio.Banco, st *store.Store, logf func(string, ...a
 	return ot, col, nil
 }
 
-// cmdRastreio: backup do rastreio.db, ou uma consulta à OpenTech agora.
+// cmdRastreio: backup do rastreio.db, uma consulta à OpenTech agora ou a
+// importação de um mês passado para o painel.
 func cmdRastreio(args []string) error {
-	if len(args) == 0 || (args[0] != "backup" && args[0] != "consultar") {
+	if len(args) == 0 || (args[0] != "backup" && args[0] != "consultar" && args[0] != "importar-mes") {
 		usage()
-		return errors.New("informe backup ou consultar")
+		return errors.New("informe backup, consultar ou importar-mes")
 	}
 	fs := flag.NewFlagSet("rastreio", flag.ExitOnError)
 	dbPath := fs.String("db", env("ASLAM_RASTREIO_DB", "dados/rastreio.db"), "arquivo do banco do rastreio")
@@ -730,7 +740,12 @@ func cmdRastreio(args []string) error {
 	principal := fs.String("db-principal", env("ASLAM_DB", "dados/aslam.db"), "banco principal (as AEs do painel, para consultar)")
 	fiscal := fs.String("fiscal-db", env("ASLAM_FISCAL_DB", ""), "banco fiscal (vazio: fiscal.db na pasta do banco principal)")
 	conferir := fs.Int("conferir-dias", 0, "consultar: conferir a chegada e a saída das notas sem saída com a previsão de entrega de até tantos dias atrás (0: os 15 da conferência do dia)")
+	mesTxt := fs.String("mes", "", "importar-mes: o mês, MM/AAAA")
+	simular := fs.Bool("simular", false, "importar-mes: consulta a OpenTech e mostra o que gravaria, sem gravar (nem as chegadas e saídas)")
 	fs.Parse(args[1:])
+	if args[0] == "importar-mes" {
+		return importarMesOpenTech(*principal, *fiscal, *mesTxt, *simular)
+	}
 	rb, err := rastreio.Abrir(*dbPath)
 	if err != nil {
 		return err
@@ -765,6 +780,45 @@ func cmdRastreio(args []string) error {
 		fmt.Println("Primeiro erro:", r.PrimeiroErro)
 	}
 	return nil
+}
+
+// importarMesOpenTech: as notas de um mês passado pela OpenTech
+// (sincronia.SincronizarMes), só naquele mês.
+func importarMesOpenTech(principal, fiscal, mesTxt string, simular bool) error {
+	var mes store.Comp
+	if _, err := fmt.Sscanf(strings.TrimSpace(mesTxt), "%d/%d", &mes.Mes, &mes.Ano); err != nil || !mes.Valid() {
+		return errors.New("informe -mes MM/AAAA")
+	}
+	cfg, err := configOpenTech()
+	if err != nil {
+		return err
+	}
+	st, err := openStoreFiscal(principal, fiscal)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	modo := "gravando"
+	if simular {
+		modo = "simulação, sem gravar"
+	}
+	log.Printf("importação de %s pela OpenTech (%s)", mes.Label(), modo)
+	r, err := sincronia.SincronizarMes(context.Background(), st, opentech.Novo(cfg), mes, domain.Now(), simular, log.Printf)
+	if r != nil {
+		for _, a := range r.Avisos {
+			log.Printf("aviso: %s", a)
+		}
+		fmt.Printf("%s: %d AE(s) na OpenTech, %d detalhada(s) (%d sem detalhe), %d placa(s) para chegada e saída.\n",
+			mes.Label(), r.AEs, r.Detalhadas, r.SemDetalhe, r.Placas)
+		if simular {
+			fmt.Printf("Simulação: %d nota(s) nova(s) a gravar; %d já no mês; %d já em outro mês (não mexidas); %d aviso(s). Nada foi gravado.\n",
+				r.Novas, r.Existentes, r.ForaDoMes, len(r.Avisos))
+		} else {
+			fmt.Printf("Gravado: %d nota(s) nova(s), %d atualizada(s); %d já em outro mês (não mexidas); %d aviso(s).\n",
+				r.Novas, r.Alteradas, r.ForaDoMes, len(r.Avisos))
+		}
+	}
+	return err
 }
 
 // cmdViagem: excluir uma linha do painel pelo id (linha duplicada), com a

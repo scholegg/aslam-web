@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"aslam/internal/domain"
@@ -57,6 +58,11 @@ type Resultado struct {
 	Canceladas map[string]int // as AEs canceladas que tinham linhas no painel e quantas saíram
 	Meses      []store.Comp
 	Avisos     []string // o que falhou sem impedir o resto
+	// Importação de um mês passado (SincronizarMes):
+	Simulacao  bool
+	Existentes int // notas que o painel já tem no mês (na simulação; gravando, vão para Alteradas)
+	ForaDoMes  int // notas que o painel já tem em outro mês: ficam como estão
+	SemDetalhe int // AEs cujo detalhe a OpenTech não devolveu: as notas delas não entram
 }
 
 // Texto: o resumo para o aviso da consulta.
@@ -118,8 +124,66 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	if diasConf <= 0 {
 		diasConf = diasConferencia
 	}
-	r := &Resultado{}
 	desde, ate := Periodo(agora)
+	return sincronizar(ctx, st, f, agora, opcoes{desde: desde, ate: ate, completa: completa, diasConf: diasConf,
+		canceladas: true, distancias: true, maxDetalhes: maxDetalhes, maxPlacas: maxPlacas,
+		origem: Origem, detalhe: "Sincronização com a OpenTech"})
+}
+
+// OrigemMes: a ação da auditoria das notas gravadas pela importação de um
+// mês passado (SincronizarMes). Não é a da sincronização: as chegadas
+// antigas não viram notificação de chegada.
+const OrigemMes = "importar_opentech"
+
+// SincronizarMes importa pela OpenTech as notas de um mês passado, que as
+// consultas não alcançam mais (vão do 1º dia do mês anterior em diante): as
+// AEs com a previsão de início no mês, com o detalhe de cada uma (cidade,
+// UF, motorista), a chegada e a saída de cada placa, e as regras de sempre
+// (ops.ImportarNotas). Só grava no mês pedido: a nota que o painel já tem
+// em outro mês fica como está, e nada é excluído (a AE cancelada nem vem
+// na relação). Sem limite de AEs detalhadas nem de placas. simular: faz as
+// consultas (sem as chegadas e saídas, as mais lentas) e não grava nada:
+// Novas e Existentes dizem o que a gravação faria. logf (opcional) mostra o
+// andamento.
+func SincronizarMes(ctx context.Context, st *store.Store, f Fonte, mes store.Comp, agora time.Time, simular bool, logf func(string, ...any)) (*Resultado, error) {
+	if !mes.Valid() {
+		return nil, fmt.Errorf("mês inválido")
+	}
+	if inicio, _ := Periodo(agora); !mes.Before(store.CompOf(inicio)) {
+		return nil, fmt.Errorf("%s é atualizado pelas consultas de cada 40 minutos (do 1º dia do mês anterior em diante): não precisa importar", mes.Label())
+	}
+	desde := time.Date(mes.Ano, time.Month(mes.Mes), 1, 0, 0, 0, 0, domain.Loc)
+	ate := desde.AddDate(0, 1, 0).Add(-time.Second)
+	dias := int(agora.Sub(desde).Hours()/24) + 45 // a conferência alcança todas as notas do mês (nova importação)
+	return sincronizar(ctx, st, f, agora, opcoes{desde: desde, ate: ate, completa: true, diasConf: dias, mes: &mes,
+		simular: simular, logf: logf, origem: OrigemMes,
+		detalhe: "Importação de " + mes.Label() + " pela OpenTech"})
+}
+
+// opcoes: o que muda entre a consulta de cada 40 minutos (SincronizarCom) e
+// a importação de um mês passado (SincronizarMes).
+type opcoes struct {
+	desde, ate             time.Time // a previsão de início das AEs
+	completa               bool
+	diasConf               int
+	canceladas             bool        // tira do painel as linhas das AEs canceladas
+	distancias             bool        // as distâncias restantes (Situação tempo de quem está em viagem)
+	mes                    *store.Comp // só grava neste mês
+	maxDetalhes, maxPlacas int         // 0: sem limite
+	simular                bool
+	logf                   func(string, ...any)
+	origem, detalhe        string // a auditoria
+}
+
+func (op opcoes) log(format string, args ...any) {
+	if op.logf != nil {
+		op.logf(format, args...)
+	}
+}
+
+func sincronizar(ctx context.Context, st *store.Store, f Fonte, agora time.Time, op opcoes) (*Resultado, error) {
+	r := &Resultado{Simulacao: op.simular}
+	desde, ate, diasConf, completa := op.desde, op.ate, op.diasConf, op.completa
 	aes, err := f.RelacaoAEs(ctx, desde, ate)
 	if err != nil {
 		return nil, fmt.Errorf("relação de AEs: %w", err)
@@ -129,17 +193,24 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	if err != nil {
 		return nil, fmt.Errorf("entregas: %w", err)
 	}
-	restantes, err := f.DistanciasRestantes(ctx)
-	if err != nil {
-		r.Avisos = append(r.Avisos, "distâncias restantes: "+err.Error())
+	op.log("relação: %d AE(s); relatório de entregas: %d documento(s)", len(aes), len(entregas))
+	var restantes []opentech.Restante
+	if op.distancias {
+		if restantes, err = f.DistanciasRestantes(ctx); err != nil {
+			r.Avisos = append(r.Avisos, "distâncias restantes: "+err.Error())
+		}
 	}
 
 	// AE cancelada na OpenTech sai do painel ANTES de ler o que ele tem: a
 	// AE que a substitui (o mesmo veículo e as mesmas notas) entra como nova,
 	// com o detalhe (cidade, UF, motorista). Sem a lista, nada é excluído.
-	canceladas, err := f.AEsCanceladas(ctx, desde, ate)
-	if err != nil {
-		r.Avisos = append(r.Avisos, "AEs canceladas: "+err.Error())
+	var canceladas []string
+	var errCanceladas error
+	if op.canceladas {
+		canceladas, errCanceladas = f.AEsCanceladas(ctx, desde, ate)
+	}
+	if errCanceladas != nil {
+		r.Avisos = append(r.Avisos, "AEs canceladas: "+errCanceladas.Error())
 	} else if len(canceladas) > 0 {
 		saidas, err := ops.ExcluirAEsCanceladas(ctx, st, store.Actor{Nome: "OpenTech"}, canceladas)
 		if err != nil {
@@ -154,9 +225,14 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	}
 
 	// O que o painel já tem, desde o mês antes do período (a nota da AE
-	// que a previsão de início trocou de mês), e o que foi feito à mão.
+	// que a previsão de início trocou de mês), e o que foi feito à mão. Na
+	// importação de um mês passado, também o mês seguinte.
+	fim := ate
+	if op.mes != nil {
+		fim = ate.AddDate(0, 1, 0)
+	}
 	var comps []store.Comp
-	for c := store.CompOf(desde.AddDate(0, -1, 0)); !store.CompOf(ate).Before(c); c = c.Next() {
+	for c := store.CompOf(desde.AddDate(0, -1, 0)); !store.CompOf(fim).Before(c); c = c.Next() {
 		comps = append(comps, c)
 	}
 	existentes, err := st.TripsOf(ctx, comps)
@@ -210,13 +286,17 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 		if !precisa {
 			continue
 		}
-		if r.Detalhadas == maxDetalhes {
+		if op.maxDetalhes > 0 && r.Detalhadas == op.maxDetalhes {
 			adiadas++
 			continue
 		}
 		r.Detalhadas++
+		if r.Detalhadas%50 == 0 {
+			op.log("detalhe das AEs: %d", r.Detalhadas)
+		}
 		d, err := f.DetalheAE(ctx, a.AE)
 		if err != nil {
+			r.SemDetalhe++
 			r.Avisos = append(r.Avisos, "AE "+a.AE+": "+err.Error())
 			continue
 		}
@@ -225,6 +305,7 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	if adiadas > 0 {
 		r.Avisos = append(r.Avisos, fmt.Sprintf("detalhe: %d AE(s) nova(s) ficaram para a próxima consulta", adiadas))
 	}
+	op.log("detalhe das AEs: %d consultada(s), %d sem detalhe", r.Detalhadas, r.SemDetalhe)
 
 	// Chegadas e saídas (uma chamada por placa, a mais lenta da consulta):
 	// só das placas com nota que já chegou ao cliente na OpenTech e ainda
@@ -252,6 +333,9 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 				continue
 			}
 			t := p.nota(k, a.AE)
+			if op.mes != nil && !noMes(*op.mes, a, det, t) {
+				continue // a importação do mês só grava nele
+			}
 			var falta bool
 			if t == nil {
 				falta = det != nil && !manuais.Excluido(k, a.AE) // nota nova
@@ -272,19 +356,27 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 		}
 	}
 	r.Placas = len(placas)
-	if len(placas) > maxPlacas {
-		r.Avisos = append(r.Avisos, fmt.Sprintf("chegadas e saídas: %d placa(s) ficaram para a próxima consulta", len(placas)-maxPlacas))
-		placas = placas[:maxPlacas]
+	if op.maxPlacas > 0 && len(placas) > op.maxPlacas {
+		r.Avisos = append(r.Avisos, fmt.Sprintf("chegadas e saídas: %d placa(s) ficaram para a próxima consulta", len(placas)-op.maxPlacas))
+		placas = placas[:op.maxPlacas]
 	}
+	if op.simular {
+		placas = nil // a simulação não consulta as chegadas e saídas (as mais lentas)
+	}
+	op.log("chegadas e saídas: %d placa(s) a consultar, %d de cada vez", len(placas), paralelasPlacas)
 	respostas := make([][]opentech.ChegadaSaida, len(placas))
 	falhas := make([]error, len(placas))
 	var wg sync.WaitGroup
+	var feitas atomic.Int64
 	vez := make(chan struct{}, paralelasPlacas)
 	for i, pl := range placas {
 		wg.Go(func() {
 			vez <- struct{}{}
 			defer func() { <-vez }()
 			respostas[i], falhas[i] = f.ChegadasSaidas(ctx, desde, ate.AddDate(0, 0, 30), pl)
+			if n := feitas.Add(1); n%20 == 0 {
+				op.log("chegadas e saídas: %d de %d placa(s)", n, len(placas))
+			}
 		})
 	}
 	wg.Wait()
@@ -336,6 +428,20 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 			if t != nil {
 				mes = store.Comp{Ano: t.Ano, Mes: t.Mes}
 			}
+			if op.mes != nil && mes != *op.mes {
+				if t != nil {
+					r.ForaDoMes++ // a importação do mês não mexe em outro mês
+				}
+				continue
+			}
+			if op.simular {
+				if t == nil {
+					r.Novas++
+				} else {
+					r.Existentes++
+				}
+				continue
+			}
 			cs := casadas[i]
 			n := montarNota(a, det, doc, *prevIni, cs)
 			if t != nil {
@@ -359,7 +465,7 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 	}
 	sort.Slice(meses, func(i, j int) bool { return meses[i].Before(meses[j]) })
 	for _, c := range meses {
-		res, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, c, notas[c], Origem, "Sincronização com a OpenTech")
+		res, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, c, notas[c], op.origem, op.detalhe)
 		if err != nil {
 			return r, fmt.Errorf("gravar %s: %w", c.Label(), err)
 		}
@@ -374,6 +480,19 @@ func SincronizarCom(ctx context.Context, st *store.Store, f Fonte, agora time.Ti
 		}
 	}
 	return r, nil
+}
+
+// noMes: a nota iria para o mês m (o da linha que o painel já tem ou, na
+// nota nova, o da previsão de início da AE).
+func noMes(m store.Comp, a opentech.AEResumo, det *opentech.AEDetalhe, t *domain.Trip) bool {
+	if t != nil {
+		return store.Comp{Ano: t.Ano, Mes: t.Mes} == m
+	}
+	prevIni := a.PrevInicio
+	if prevIni == nil && det != nil {
+		prevIni = det.PrevInicio
+	}
+	return prevIni != nil && store.CompOf(*prevIni) == m
 }
 
 // painel: as notas que o painel já tem, pela chave do documento, e as AEs.

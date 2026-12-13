@@ -3,8 +3,10 @@ package sincronia
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -850,5 +852,116 @@ func TestSincronizarMesmoNumeroOutraAE(t *testing.T) {
 	}
 	if ts, _ := st.Trips(ctx, jun); len(ts) != 4 {
 		t.Errorf("junho depois da 2ª consulta: %d linha(s)", len(ts))
+	}
+}
+
+// Importação de um mês passado (aslam rastreio importar-mes): só o mês
+// pedido, antes do período das consultas; sem limite de AEs detalhadas; a
+// nota que o painel já tem em outro mês fica como está; nada é excluído; a
+// auditoria é a da importação (não vira notificação de chegada). A
+// simulação não grava nem consulta as chegadas e saídas.
+func TestSincronizarMes(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	abr, mai := store.Comp{Ano: 2026, Mes: 4}, store.Comp{Ano: 2026, Mes: 5}
+	abril := func(dia, hora int) *time.Time {
+		t := time.Date(2026, 4, dia, hora, 0, 0, 0, domain.Loc)
+		return &t
+	}
+	maio := func(dia, hora int) *time.Time {
+		t := time.Date(2026, 5, dia, hora, 0, 0, 0, domain.Loc)
+		return &t
+	}
+	// A AE 9000 tem a nota em maio (a previsão de início foi editada).
+	if _, err := ops.ImportarNotas(ctx, st, store.Actor{Nome: "OpenTech"}, mai, []ops.Nota{{"autEmbarque": "9000", "documento": "N9000",
+		"situacao": "EM VIAGEM", "destinatario": "EDITADA À MÃO", "previsaoInicio": texto(maio(2, 6)), "previsaoEntrega": texto(maio(5, 8))}}, Origem, "t"); err != nil {
+		t.Fatal(err)
+	}
+	agora := *h(20, 10, 0) // junho: as consultas vão de 1º de maio em diante
+	f := &fonteFalsa{detalhes: map[string]*opentech.AEDetalhe{}, canceladas: []string{"9000"}}
+	for i := 0; i < 160; i++ { // mais que as 150 de cada consulta
+		ae := strconv.Itoa(8000 + i)
+		a := opentech.AEResumo{AE: ae, Situacao: "CONCLUÍDO", Origem: "SINOP", Placa: fmt.Sprintf("AAA%04d", i), PrevInicio: abril(1+i%28, 6), Inicio: abril(1+i%28, 7)}
+		f.aes = append(f.aes, a)
+		doc := opentech.DocumentoAE{Numero: "N" + ae, Situacao: "ENTREGUE/COLETADO", CodSituacao: 1, Destinatario: "CLIENTE " + ae, Cidade: "CUIABA", UF: "MT",
+			Prevista: abril(2+i%28, 8), Realizada: abril(2+i%28, 12)}
+		f.detalhes[ae] = &opentech.AEDetalhe{AE: ae, Motorista: "MOTORISTA " + ae, Placa: a.Placa, PrevInicio: a.PrevInicio, Documentos: []opentech.DocumentoAE{doc}}
+		f.entregas = append(f.entregas, opentech.Entrega{AE: ae, Documento: doc.Numero, Situacao: doc.Situacao, CodSituacao: 1,
+			Destinatario: doc.Destinatario, Prevista: doc.Prevista, Realizada: doc.Realizada})
+	}
+	f.chegadas = []opentech.ChegadaSaida{{AE: "8000", Destinatario: "CLIENTE 8000", Prevista: abril(2, 8), Chegada: abril(2, 7), Saida: abril(2, 11)}}
+	f.aes = append(f.aes, opentech.AEResumo{AE: "9000", Situacao: "CONCLUÍDO", Placa: "BBB9000", PrevInicio: abril(30, 6)})
+	f.entregas = append(f.entregas, opentech.Entrega{AE: "9000", Documento: "N9000", Situacao: "ENTREGUE/COLETADO", CodSituacao: 1, Destinatario: "OUTRO NOME", Prevista: maio(5, 8)})
+
+	// Maio e junho são das consultas.
+	for _, m := range []store.Comp{mai, {Ano: 2026, Mes: 6}} {
+		if _, err := SincronizarMes(ctx, st, f, m, agora, true, nil); err == nil || !strings.Contains(err.Error(), "consultas") {
+			t.Errorf("%s deveria ser recusado: %v", m.Label(), err)
+		}
+	}
+
+	// Simulação: consulta os detalhes, não grava, não pede chegadas e saídas.
+	r, err := SincronizarMes(ctx, st, f, abr, agora, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Simulacao || r.AEs != 161 || r.Detalhadas != 160 || r.Novas != 160 || r.ForaDoMes != 1 || r.Placas != 160 || f.consultadas() != "" {
+		t.Fatalf("simulação: %+v (placas consultadas %q)", r, f.consultadas())
+	}
+	if ts, _ := st.Trips(ctx, abr); len(ts) != 0 {
+		t.Fatalf("a simulação gravou %d linha(s)", len(ts))
+	}
+
+	// Gravando.
+	f.pedidos = nil
+	r, err = SincronizarMes(ctx, st, f, abr, agora, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Novas != 160 || r.Alteradas != 0 || r.ForaDoMes != 1 || r.Excluidas != 0 || len(f.pedidos) != 160 || len(r.Avisos) != 0 {
+		t.Fatalf("importação: %+v (detalhadas %d)", r, len(f.pedidos))
+	}
+	ts, _ := st.Trips(ctx, abr)
+	por := map[string]*domain.Trip{}
+	for _, tr := range ts {
+		por[tr.AutEmbarque] = tr
+	}
+	if len(ts) != 160 {
+		t.Fatalf("abril: %d linha(s)", len(ts))
+	}
+	if a := por["8000"]; a == nil || a.Motorista != "MOTORISTA 8000" || a.EstadoDestinatario != "MT" || texto(a.ChegadaCliente) != "02/04/2026 07:00:00" ||
+		texto(a.SaidaCliente) != "02/04/2026 11:00:00" || a.SituacaoTempoEntregaTratativa != "ADIANTADA" || a.Revisada == nil || *a.Revisada != 0 {
+		t.Errorf("nota com chegada e saída: %+v", a)
+	}
+	// A AE 9000 (cancelada na lista, nota em maio) ficou como estava.
+	ms, _ := st.Trips(ctx, mai)
+	if len(ms) != 1 || ms[0].Situacao != "EM VIAGEM" || ms[0].Destinatario != "EDITADA À MÃO" {
+		t.Errorf("maio foi mexido: %+v", ms)
+	}
+	es, _, _ := st.AuditLog(ctx, store.AuditFilter{Limit: 2000})
+	n := 0
+	for _, e := range es {
+		if e.Acao == OrigemMes && e.ViagemID == 0 && strings.Contains(e.Detalhe, "Importação de ABRIL/2026 pela OpenTech") {
+			n++
+		}
+		if e.Acao == Origem && e.Comp == abr {
+			t.Errorf("auditoria de abril com a ação da sincronização: %+v", e)
+		}
+	}
+	if n != 1 {
+		t.Errorf("resumo da importação na auditoria: %d", n)
+	}
+
+	// De novo: nada novo.
+	r, err = SincronizarMes(ctx, st, f, abr, agora, false, nil)
+	if err != nil || r.Novas != 0 || r.Alteradas != 0 {
+		t.Errorf("2ª importação: %+v %v", r, err)
+	}
+	if ts, _ := st.Trips(ctx, abr); len(ts) != 160 {
+		t.Errorf("abril depois da 2ª importação: %d linha(s)", len(ts))
 	}
 }
