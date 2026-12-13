@@ -104,8 +104,9 @@ func (h *Hub) Publish(ev store.ChangeEvent) {
 	h.mu.Unlock()
 }
 
-// AvisarDescarga: o Faturamento do WMS pediu o cadastro de Valor de
-// Descarga; a tela principal de quem pode cadastrar abre a janela.
+// AvisarDescarga: o Faturamento do WMS ou o Importar DANFE pediu o
+// cadastro de Valor de Descarga; a tela principal de quem pode cadastrar
+// abre a janela.
 func (h *Hub) AvisarDescarga() {
 	h.mu.Lock()
 	for ch := range h.subs {

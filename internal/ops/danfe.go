@@ -81,6 +81,12 @@ type DanfeResult struct {
 	// Notas: as notas lidas (o cadastro de clientes usa o destinatário e o
 	// CFOP delas); não vão ao navegador.
 	Notas []*danfe.Record `json:"-"`
+	// A descarga das notas gravadas no painel (descargaDoImportarDanfe):
+	// quantas foram para o banco da descarga, o total calculado e os CNPJs
+	// dos clientes ainda sem R$/t. Não vão ao navegador.
+	DescargaNotas  int      `json:"-"`
+	DescargaValor  float64  `json:"-"`
+	DescargaSemTon []string `json:"-"`
 }
 
 // Resumo: cópia com no máximo n itens em cada lista (e textos curtos), para
@@ -143,19 +149,41 @@ type atribuicao struct {
 
 // ImportDanfe replica IMPORT_DANFE: lê os PDFs, escolhe UMA viagem por nota
 // e grava, no banco fiscal, peso, autorização e unidade de cada
-// nota; o Pedido vai para a linha. Nunca cria linha nova.
-func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *danfe.Extractor, files []DanfeFile) (*DanfeResult, error) {
+// nota; o Pedido vai para a linha. Nunca cria linha nova. Com ton (o R$/t
+// dos clientes das notas), calcula a descarga das notas gravadas como o
+// Faturamento do WMS (descargaDoImportarDanfe).
+func ImportDanfe(ctx context.Context, s *store.Store, actor store.Actor, ex *danfe.Extractor, files []DanfeFile, ton TonDosClientes) (*DanfeResult, error) {
 	if len(files) == 0 {
 		return nil, Userf("Nenhum PDF de DANFE foi selecionado para importação.")
 	}
-	res := LerDanfes(ctx, ex, files)
+	return gravarDanfes(ctx, s, actor, LerDanfes(ctx, ex, files), ton)
+}
+
+// gravarDanfes: a gravação do ImportDanfe, com as notas já lidas (res).
+func gravarDanfes(ctx context.Context, s *store.Store, actor store.Actor, res *DanfeResult, ton TonDosClientes) (*DanfeResult, error) {
+	var tons map[string]*float64
+	if ton != nil && len(res.Notas) > 0 {
+		var err error
+		if tons, err = ton(ctx, cnpjsDasNotas(res.Notas)); err != nil {
+			return nil, err
+		}
+	}
 	err := s.Write(ctx, actor, func(tx *store.Tx) error {
 		updated, err := aplicarNoPainel(tx, res.Notas, res)
 		if err != nil {
 			return err
 		}
-		return tx.Audit(store.AuditEntry{Acao: "importar_danfe", Detalhe: fmt.Sprintf(
-			"%d PDF(s), %d nota(s), %d linha(s) preenchida(s)", len(files), len(res.Notas), updated)})
+		detalhe := fmt.Sprintf("%d PDF(s), %d nota(s), %d linha(s) preenchida(s)", res.ArquivosLidos, len(res.Notas), updated)
+		if ton != nil {
+			if err := descargaDoImportarDanfe(tx, res, tons); err != nil {
+				return err
+			}
+			detalhe += fmt.Sprintf("; descarga de %d nota(s) gravada, R$ %s", res.DescargaNotas, domain.FormatNumberBR(res.DescargaValor, 2))
+			if len(res.DescargaSemTon) > 0 {
+				detalhe += fmt.Sprintf(" (%d cliente(s) sem R$/t)", len(res.DescargaSemTon))
+			}
+		}
+		return tx.Audit(store.AuditEntry{Acao: "importar_danfe", Detalhe: detalhe})
 	})
 	if err != nil {
 		return nil, err

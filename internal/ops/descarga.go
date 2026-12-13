@@ -22,6 +22,10 @@ import (
 //  aparece; a de cliente sem R$/t fica sem valor até o cadastro.
 // ─────────────────────────────────────────────────────────────
 
+// acaoDescargaFaturamento: a auditoria do Valor Descarga gravado pelo
+// Faturamento do WMS (e pelo cadastro do R$/t do cliente depois).
+const acaoDescargaFaturamento = "descarga_faturamento"
+
 // TonDosClientes: o R$/t de descarga de cada CNPJ do cadastro de clientes
 // (sem o CNPJ ou sem valor: fora do mapa ou nil).
 type TonDosClientes func(ctx context.Context, cnpjs []string) (map[string]*float64, error)
@@ -192,6 +196,63 @@ func ImportarFaturamento(ctx context.Context, s *store.Store, actor store.Actor,
 	return f, nil
 }
 
+// cnpjsDasNotas: os CNPJs dos clientes da descarga das notas, sem repetir.
+func cnpjsDasNotas(notas []*danfe.Record) []string {
+	var out []string
+	vistos := map[string]bool{}
+	for _, n := range notas {
+		if c, _ := n.Cliente(); c != "" && !vistos[c] {
+			vistos[c] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// descargaDoImportarDanfe: a regra do Faturamento do WMS no Importar DANFE
+// da tela principal (depois de aplicarNoPainel). Cada nota que ficou numa
+// linha do painel (não está sem linha nem ambígua) tem a descarga
+// calculada, peso bruto em toneladas × R$/t do cliente, e gravada no banco
+// da descarga; o Valor Descarga das linhas dela passa a ser a soma das
+// notas. A venda à ordem não é registrada (a descarga vai na remessa), a
+// nota sem linha não entra, e a de cliente sem R$/t recebe o valor quando
+// o administrador o cadastra (PreencherDescarga). Nenhuma tabela CALCULO
+// DESCARGA: o resultado só vai para a auditoria.
+func descargaDoImportarDanfe(tx *store.Tx, res *DanfeResult, ton map[string]*float64) error {
+	fora := map[string]bool{}
+	for _, n := range res.DocumentosSemLinha {
+		fora[n] = true
+	}
+	for _, a := range res.NotasAmbiguas {
+		fora[a.NumeroNf] = true
+	}
+	notas, _ := semVendaAOrdem(res.Notas)
+	vistas := map[string]bool{}
+	var nums []string
+	for _, n := range notas {
+		k := n.NumeroNf + "|" + n.Unidade + "|" + n.Chave
+		if fora[n.NumeroNf] || vistas[k] {
+			continue
+		}
+		vistas[k] = true
+		d, err := descargaDaNota(n, ton, "", 0)
+		if err != nil {
+			return err
+		}
+		if err := tx.GravarDescargaDanfe(d); err != nil {
+			return err
+		}
+		res.DescargaNotas++
+		if d.Descarga != nil {
+			res.DescargaValor = domain.Round2(res.DescargaValor + *d.Descarga)
+		} else if d.CNPJ != "" && d.Peso != nil && !contains(res.DescargaSemTon, d.CNPJ) {
+			res.DescargaSemTon = append(res.DescargaSemTon, d.CNPJ)
+		}
+		nums = append(nums, d.Numero)
+	}
+	return recalcularLinhas(tx, nums, "importar_danfe")
+}
+
 // semVendaAOrdem tira do lote as vendas à ordem (5118/5119/6118/6119): não
 // entram no Faturamento, porque a descarga e o peso são os da nota de
 // remessa (5923/6923), que vai para quem recebe. A remessa do par guarda o
@@ -279,7 +340,7 @@ func aplicarEspera(tx *store.Tx) (map[int64]bool, error) {
 	if _, err := cteNoPainel(tx, comCTe); err != nil {
 		return nil, err
 	}
-	return noPainel, recalcularLinhas(tx, nums)
+	return noPainel, recalcularLinhas(tx, nums, acaoDescargaFaturamento)
 }
 
 // citam: as linhas que citam o número no Documento, da mesma unidade (a
@@ -301,8 +362,9 @@ func citam(linhas []*domain.Trip, numero, unidade string) []*domain.Trip {
 // recalcularLinhas: o Valor Descarga de cada linha do painel que cita estas
 // notas passa a ser a soma das descargas calculadas das notas dela. A
 // remessa que a linha não cita entra pela venda que ela entrega. Nota que
-// cai em mais de uma linha não entra (não há como saber de qual).
-func recalcularLinhas(tx *store.Tx, nums []string) error {
+// cai em mais de uma linha não entra (não há como saber de qual). acao: a
+// da auditoria da linha alterada.
+func recalcularLinhas(tx *store.Tx, nums []string, acao string) error {
 	if len(nums) == 0 {
 		return nil
 	}
@@ -366,7 +428,7 @@ func recalcularLinhas(tx *store.Tx, nums []string) error {
 		}
 		after := t.Clone()
 		after.GastosDescargas = &v
-		if _, err := tx.UpdateTrip(t, after, "descarga_faturamento"); err != nil {
+		if _, err := tx.UpdateTrip(t, after, acao); err != nil {
 			return err
 		}
 	}
@@ -394,7 +456,7 @@ func ReaplicarFaturamento(ctx context.Context, s *store.Store, ton TonDosCliente
 		if err != nil {
 			return err
 		}
-		if err := recalcularLinhas(tx, nums); err != nil {
+		if err := recalcularLinhas(tx, nums, acaoDescargaFaturamento); err != nil {
 			return err
 		}
 		_, err = aplicarEspera(tx)
@@ -467,7 +529,7 @@ func PreencherDescarga(ctx context.Context, s *store.Store, actor store.Actor, t
 			return err
 		}
 		n = len(nums)
-		return recalcularLinhas(tx, nums)
+		return recalcularLinhas(tx, nums, acaoDescargaFaturamento)
 	})
 	return n, err
 }

@@ -251,7 +251,7 @@ func TestFaturamentoComNotas(t *testing.T) {
 	// Agora com 0: a espera vira a tabela, com "Sem Valor de Descarga!"; a
 	// nota do B (sem valor) não vira linha nem entra no peso total.
 	v.Set("d_"+clienteB, "0")
-	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Descarga de 1 nota(s) do Faturamento") {
+	if rec := adm.post("/admin/clientes/gravar", v); rec.Code != 200 || !strings.Contains(rec.Header().Get("HX-Trigger"), "Descarga de 1 nota(s) importada(s)") {
 		t.Errorf("gravar o R$/t 0: %d %s", rec.Code, rec.Header().Get("HX-Trigger"))
 	}
 	code, swap, trig, b := resultado(true)

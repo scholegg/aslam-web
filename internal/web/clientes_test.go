@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"aslam/internal/clientes"
+	"aslam/internal/domain"
 	"aslam/internal/store"
 )
 
@@ -266,5 +267,60 @@ func TestDanfePainelClientes(t *testing.T) {
 		!strings.Contains(trig, "Clientes: nenhum CNPJ novo; 1 CNPJ(s) de clientes, 1 j\\u00e1 cadastrado(s): 11.222.333/0001-81 (1 sem dados: complete em Editar).") ||
 		!strings.Contains(trig, `"warning"`) {
 		t.Errorf("de novo: %d %s", rec.Code, trig)
+	}
+}
+
+// O Importar DANFE da tela principal grava a descarga das notas gravadas no
+// painel (a regra do Faturamento do WMS, com o R$/t do cadastro de
+// clientes), sem mostrar nada novo no aviso: o resultado vai para a
+// auditoria. A nota sem linha não entra.
+func TestDanfePainelDescarga(t *testing.T) {
+	if testing.Short() {
+		t.Skip("PDFium WASM: pulado em -short")
+	}
+	ctx := context.Background()
+	a := novoAmbiente(t, Config{})
+	op := a.usuario("op", "senha-de-teste-1", store.PerfilOperador)
+	cb, err := clientes.Abrir(filepath.Join(t.TempDir(), "clientes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cb.Fechar()
+	autor := clientes.Autor{Login: "admin", Nome: "Admin"}
+	if _, err := cb.Incluir(ctx, autor, []string{"11222333000181"}, "teste"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cb.Gravar(ctx, autor, []clientes.Alteracao{{CNPJ: "11222333000181", Descarga: "40,00"}}); err != nil {
+		t.Fatal(err)
+	}
+	a.srv.UsarClientes(cb)
+	jun := store.Comp{Ano: 2026, Mes: 10}
+	if err := a.srv.st.Write(ctx, store.Actor{Nome: "teste"}, func(tx *store.Tx) error {
+		if err := tx.EnsureComp(jun); err != nil {
+			return err
+		}
+		return tx.InsertTrip(&domain.Trip{Ano: 2026, Mes: 10, Ordem: 1, CidadeOrigem: "SINOP", Documento: "90900"}, "teste")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.enviarDanfes(&op, "/importar/danfe", map[string][]byte{"v.pdf": pdfDanfe("000.090.900", "6101 VENDAS", "11.222.333/0001-81"),
+		"s.pdf": pdfDanfe("000.090.950", "6101 VENDAS", "11.222.333/0001-81")})
+	trig := rec.Header().Get("HX-Trigger")
+	if rec.Code != 200 || !strings.Contains(trig, "viagens-changed") || strings.Contains(strings.ToLower(trig), "descarga") {
+		t.Fatalf("importação: %d %s", rec.Code, trig)
+	}
+	es, _, err := a.srv.st.AuditLog(ctx, store.AuditFilter{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detalhe string
+	for _, e := range es {
+		if e.Acao == "importar_danfe" && e.Documento == "" {
+			detalhe = e.Detalhe
+			break
+		}
+	}
+	if !strings.Contains(detalhe, "descarga de 1 nota(s) gravada") {
+		t.Errorf("auditoria da importação: %q", detalhe)
 	}
 }

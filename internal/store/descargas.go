@@ -123,6 +123,42 @@ func (tx *Tx) GravarDescargaNF(d *DescargaNF) error {
 		d.Numero, d.Unidade, d.Chave).Scan(&d.ID)
 }
 
+// GravarDescargaDanfe grava a nota do Importar DANFE da tela principal, já
+// gravada numa linha do painel (no_painel = 1: não espera nem expira). A
+// nota que o Faturamento do WMS já tem fica com a carga e o CTe dela, e o
+// valor já calculado não se perde quando o cliente está sem o R$/t agora.
+// Preenche d.ID, e d.DescargaTon e d.Descarga com o que ficou gravado.
+func (tx *Tx) GravarDescargaDanfe(d *DescargaNF) error {
+	agora := fmtTime(tx.now)
+	if _, err := tx.ExecContext(tx.ctx, `INSERT INTO fiscal.descargas (chave, numero, numero_venda, unidade, cnpj, fora, peso, descarga_ton, descarga,
+			dados, no_painel, carga, carga_id, criado_em, criado_por, alterado_em, expira_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', 0, ?, ?, ?, ?)
+		ON CONFLICT (numero, unidade, chave) DO UPDATE SET
+			numero_venda = CASE WHEN excluded.numero_venda <> '' THEN excluded.numero_venda ELSE numero_venda END,
+			cnpj = excluded.cnpj, fora = excluded.fora, peso = excluded.peso,
+			descarga_ton = CASE WHEN excluded.descarga IS NOT NULL OR excluded.cnpj <> cnpj THEN excluded.descarga_ton ELSE descarga_ton END,
+			descarga = CASE WHEN excluded.descarga IS NOT NULL OR excluded.cnpj <> cnpj THEN excluded.descarga ELSE descarga END,
+			dados = excluded.dados, no_painel = 1, alterado_em = excluded.alterado_em`,
+		d.Chave, d.Numero, d.NumeroVenda, d.Unidade, d.CNPJ, d.Fora, floatOrNil(d.Peso), floatOrNil(d.DescargaTon), floatOrNil(d.Descarga),
+		d.Dados, agora, tx.actor.Nome, agora, agora); err != nil {
+		return err
+	}
+	d.NoPainel = true
+	var ton, valor sql.NullFloat64
+	if err := tx.QueryRowContext(tx.ctx, "SELECT id, descarga_ton, descarga FROM fiscal.descargas WHERE numero = ? AND unidade = ? AND chave = ?",
+		d.Numero, d.Unidade, d.Chave).Scan(&d.ID, &ton, &valor); err != nil {
+		return err
+	}
+	d.DescargaTon, d.Descarga = nil, nil
+	if ton.Valid {
+		d.DescargaTon = &ton.Float64
+	}
+	if valor.Valid {
+		d.Descarga = &valor.Float64
+	}
+	return nil
+}
+
 // DescargasForaDoPainel: as notas que ainda esperam aparecer no painel.
 func (tx *Tx) DescargasForaDoPainel() ([]DescargaNF, error) {
 	return lerDescargas(tx.ctx, tx, "WHERE no_painel = 0 ORDER BY id")

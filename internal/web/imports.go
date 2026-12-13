@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,26 @@ const (
 	maxDanfeArquivoMB = 10
 	maxDanfeArquivos  = 1000
 )
+
+// tonDoImportarDanfe: o R$/t dos clientes das notas do Importar DANFE, para
+// a descarga (a regra do Faturamento do WMS). O cadastro dos CNPJs continua
+// só para quem tem acesso total em Clientes, depois da importação (a janela
+// de sempre): a nota de cliente fora do cadastro, ou sem o R$/t, fica sem o
+// valor até ele chegar (PreencherDescarga, ao gravar o cliente). Um erro do
+// cadastro não impede a importação.
+func (s *Server) tonDoImportarDanfe() ops.TonDosClientes {
+	if s.cli == nil {
+		return nil
+	}
+	return func(ctx context.Context, cnpjs []string) (map[string]*float64, error) {
+		ton, err := s.tonDosClientes(ctx, cnpjs)
+		if err != nil {
+			s.logf("descarga do Importar DANFE: R$/t dos clientes: %v", err)
+			return map[string]*float64{}, nil
+		}
+		return ton, nil
+	}
+}
 
 func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 	if !s.danfeMu.TryLock() {
@@ -74,10 +95,16 @@ func (s *Server) handleDanfe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &userMsg{"Importação de DANFE cancelada."}, http.StatusBadRequest)
 		return
 	}
-	res, err := ops.ImportDanfe(r.Context(), s.st, actorOf(r), s.pdf, files)
+	res, err := ops.ImportDanfe(r.Context(), s.st, actorOf(r), s.pdf, files, s.tonDoImportarDanfe())
 	if err != nil {
 		s.fail(w, r, err, http.StatusUnprocessableEntity)
 		return
+	}
+	// A descarga das notas foi gravada sem aparecer no aviso (como no
+	// Faturamento, sem a tabela CALCULO DESCARGA); cliente sem R$/t abre o
+	// pedido de cadastro na tela de quem pode cadastrar.
+	if len(res.DescargaSemTon) > 0 {
+		s.hub.AvisarDescarga()
 	}
 	msg, alerta := res.Message()
 	// A parte de Clientes, a mesma do botão de Administração → Clientes, só

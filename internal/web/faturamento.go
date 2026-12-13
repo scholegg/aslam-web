@@ -202,7 +202,8 @@ func (h *Host) SoltarFaturamento(r *http.Request, cargaID int64) error {
 
 // handleClientesPedidos: a janela de cadastro de Valor de Descarga que a
 // tela principal abre para quem tem acesso total em Clientes, com os
-// clientes das notas do Faturamento que esperam o R$/t. Sem pedido, nada.
+// clientes das notas que esperam o R$/t (do Faturamento do WMS e do
+// Importar DANFE). Sem pedido, nada.
 func (s *Server) handleClientesPedidos(w http.ResponseWriter, r *http.Request) {
 	if s.cli == nil {
 		s.done(w, triggers{})
@@ -244,11 +245,12 @@ func (s *Server) handleClientesPedidos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.fragment(w, r, "modal_clientes", janelaClientesView{Itens: itens, Titulo: "Cadastro de Valor de Descarga",
-		Sub: fmt.Sprintf("O Faturamento (WMS) pediu o valor da descarga por tonelada de %d cliente(s)", len(itens))})
+		Sub: fmt.Sprintf("As notas importadas (Faturamento do WMS e Importar DANFE) esperam o valor da descarga por tonelada de %d cliente(s)", len(itens))})
 }
 
-// preencherDescargaDosClientes: depois de gravar clientes, as notas do
-// Faturamento que esperavam o R$/t deles recebem a descarga. Devolve o
+// preencherDescargaDosClientes: depois de gravar clientes, as notas (do
+// Faturamento e do Importar DANFE) que esperavam o R$/t deles recebem a
+// descarga. Devolve o
 // texto para o aviso ("" quando não havia nota esperando).
 func (s *Server) preencherDescargaDosClientes(r *http.Request, cnpjs []string) string {
 	ton, err := s.tonDosClientes(r.Context(), cnpjs)
@@ -264,7 +266,7 @@ func (s *Server) preencherDescargaDosClientes(r *http.Request, cnpjs []string) s
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf(" Descarga de %d nota(s) do Faturamento calculada e gravada no painel.", n)
+	return fmt.Sprintf(" Descarga de %d nota(s) importada(s) calculada e gravada no painel.", n)
 }
 
 // IniciarFaturamento põe para rodar a nova tentativa das notas do
