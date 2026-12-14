@@ -6,6 +6,15 @@
 # o último envio.
 shutdown-sync-timeout: 15s
 
+# Faxina dos arquivos L0 já compactados: a cada varredura, o Litestream lista
+# no Tigris o nível 1 e o nível 0 de cada banco (2 LIST, requisições Classe A,
+# por banco). O padrão de 15 s dava, com 7 bancos, ~2,4 milhões de LIST por
+# mês (~US$ 12) mesmo com o sistema parado; com 10 min, ~60 mil (~US$ 0,25).
+# A réplica não muda (cada gravação segue em ~1 s); só os L0 já compactados
+# ficam até ~15 min no bucket, em vez de ~5 min. Cada banco novo soma 2 LIST
+# por varredura.
+l0-retention-check-interval: 10m
+
 # Snapshot diário, guardado por 7 dias: dá para voltar a qualquer ponto
 # desse intervalo com "litestream restore -timestamp".
 snapshot:

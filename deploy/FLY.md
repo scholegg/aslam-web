@@ -196,7 +196,13 @@ quando o DNS propagar.
   de US$ 36/ano = US$ 5/mês de uso em máquinas compartilhadas de `gru`) dá
   40% de desconto.
 - **Volume:** 1 GB.
-- **Tigris:** os primeiros 5 GB são gratuitos.
+- **Tigris:** os primeiros 5 GB são gratuitos; o que pesa são as requisições
+  (US$ 0,005 por mil PUT/LIST, com 10 mil grátis por mês). Até 14/12/2026 o
+  Litestream listava o bucket a cada 15 s para cada banco (a faxina dos
+  arquivos L0, padrão dele), ~2,4 milhões de LIST por mês com 7 bancos, perto
+  de US$ 12, mesmo com o sistema parado. O `l0-retention-check-interval: 10m`
+  do `litestream.yml` baixa para ~60 mil (~US$ 0,25). Cada banco novo na
+  réplica soma 2 LIST por varredura.
 
 O total fica em poucos dólares por mês (a máquina ligada o mês inteiro é a
 maior parte).
